@@ -1,0 +1,13 @@
+{
+  "name": "物流运费报价对比｜线路车型与附加费",
+  "installedAt": 1793869987964,
+  "source": "marketplace",
+  "version": "1.0.0",
+  "skillId": "skill_2100399796331900928",
+  "pay_mode": 0,
+  "description_zh": "比较物流线路、车型、计价口径和附加费，列出不可直接比较项。",
+  "description_en": "Compare domestic logistics quotes by lane, vehicle type, pricing basis and surcharges; flag incomparable items.",
+  "iconSource": "https://openplatform-cdn.codebuddy.cn/public/common/capability_cover/257d1415-e3ce-4ae5-8b2d-9489fc6a1e6e/e2992479-40e7-4588-b1f5-7bd1c5931f08.png",
+  "iconLocalPath": "api/skills/domestic-freight-compare/_icon.png",
+  "iconDownloadedFrom": "https://openplatform-cdn.codebuddy.cn/public/common/capability_cover/257d1415-e3ce-4ae5-8b2d-9489fc6a1e6e/e2992479-40e7-4588-b1f5-7bd1c5931f08.png"
+}

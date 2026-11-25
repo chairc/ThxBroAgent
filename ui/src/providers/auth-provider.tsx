@@ -1,0 +1,280 @@
+'use client'
+
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { authApi, setToken, removeToken, getToken, setRefreshToken, getRefreshToken, onAuthExpired, API_CONFIG } from '@/lib/api'
+import type { User, SSOLoginResponse } from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+
+const USER_KEY = 'auth_user'
+
+interface AuthContextType {
+  user: User | null
+  isLoading: boolean
+  isAuthenticated: boolean
+  /** 是否为管理员或超管(admin/super_admin) */
+  isAdmin: boolean
+  /** 是否为超级管理员(super_admin) */
+  isSuperAdmin: boolean
+  /** 跳转到统一身份认证授权页发起 SSO 登录 */
+  ssoLogin: () => Promise<void>
+  /** 处理SSO回调: 用授权码与 state 换取JWT令牌 */
+  handleSSOCallback: (code: string, state?: string) => Promise<void>
+  /** 手机号+密码登录(需管理员预先设置密码) */
+  passwordLogin: (phone: string, password: string) => Promise<void>
+  logout: () => Promise<void>
+  refreshUser: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined)
+
+function getUserFromStorage(): User | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const userStr = localStorage.getItem(USER_KEY)
+    return userStr ? JSON.parse(userStr) : null
+  } catch {
+    return null
+  }
+}
+
+function setUserToStorage(user: User | null): void {
+  if (typeof window === 'undefined') return
+  if (user) {
+    localStorage.setItem(USER_KEY, JSON.stringify(user))
+  } else {
+    localStorage.removeItem(USER_KEY)
+  }
+}
+
+/**
+ * 会话过期弹窗
+ *
+ * 令牌过期且刷新失败(长时间未操作)时展示, 明确告知用户已被自动登出。
+ * 强制模态: 不提供关闭按钮, 且阻止ESC/点击遮罩关闭, 避免会话已失效仍停留在系统内;
+ * 点击「重新登录」跳转应用登录页, 由用户选择登录方式(统一身份认证/手机号),
+ * 不再直接跳IdP授权页(避免IdP会话仍有效时被自动带回系统, 用户看不到登录界面)。
+ */
+function SessionExpiredDialog({ open, onRelogin }: { open: boolean; onRelogin: () => void }) {
+  return (
+    <Dialog open={open}>
+      <DialogContent
+        className="sm:max-w-sm"
+        showCloseButton={false}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+      >
+        <DialogHeader>
+          <DialogTitle>登录已过期</DialogTitle>
+          <DialogDescription>
+            长时间未操作, 系统已自动登出。请重新登录后继续使用。
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button className="w-full cursor-pointer" onClick={onRelogin}>
+            重新登录
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  // 始终以 loading + null 用户开始，避免 SSR/CSR 水合不匹配
+  const [user, setUser] = useState<User | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  /** 会话是否已过期(令牌失效): 为true时展示自动登出弹窗 */
+  const [sessionExpired, setSessionExpired] = useState(false)
+  const router = useRouter()
+  const initRef = useRef(false)
+
+  // 强制登出(令牌过期/401): 清除令牌并弹出「长时间未操作自动登出」提示窗
+  //
+  // 与主动logout的区别: 会话过期属被动场景, IdP 会话可能仍然有效;
+  // 但「重新登录」仍先落到应用登录页, 由用户自己选择统一身份认证或手机号,
+  // 避免直接跳authorize_url被IdP自动带回系统、用户看不到登录界面。
+  // 不设置just_logged_out标记, 避免登录页误判为主动登出。
+  //
+  // 此处不清空user状态, 以维持当前页面继续渲染(弹窗为强制模态, 阻止继续操作),
+  // 由弹窗引导用户重新登录, 避免会话过期后直接整页跳转、用户无从感知原因。
+  const forceLogout = useCallback(() => {
+    removeToken()
+    setUserToStorage(null)
+    setSessionExpired(true)
+  }, [])
+
+  /** 会话过期弹窗「重新登录」: 跳转应用登录页, 由用户选择登录方式(不直接跳IdP) */
+  const relogin = useCallback(() => {
+    // 必须同步清空user: AuthGuard 会把"已认证但停留在/login"重定向回首页,
+    // 不清空会导致刚跳到登录页又被弹回, 用户看不到登录界面
+    removeToken()
+    setUser(null)
+    setUserToStorage(null)
+    setSessionExpired(false)
+    router.replace('/login')
+  }, [router])
+
+  // 注册认证过期回调，供 fetch.ts 401 拦截器调用
+  useEffect(() => {
+    onAuthExpired(forceLogout)
+  }, [forceLogout])
+
+  const refreshUser = useCallback(async () => {
+    try {
+      const currentUser = await authApi.getCurrentUser()
+      setUser(currentUser)
+      setUserToStorage(currentUser)
+    } catch {
+      const cachedUser = getUserFromStorage()
+      if (!cachedUser) {
+        removeToken()
+        setUser(null)
+        setUserToStorage(null)
+      }
+    } finally {
+      setIsLoading(false)
+    }
+  }, [])
+
+  // 初始化：客户端 mount 后从 localStorage 恢复状态，有 token 时后台校验
+  useEffect(() => {
+    if (initRef.current) return
+    initRef.current = true
+
+    const token = getToken()
+    const cachedUser = getUserFromStorage()
+
+    if (token && cachedUser) {
+      // 先用缓存用户消除闪烁，再后台校验
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 初始化恢复缓存是合法模式
+      setUser(cachedUser)
+      refreshUser()
+    } else if (token) {
+      // 有 token 无缓存，后台获取
+      refreshUser()
+    } else {
+      // 无 token，直接完成 loading
+      setIsLoading(false)
+    }
+  }, [refreshUser])
+
+  /** SSO登录: 从后端获取统一身份认证授权页URL并重定向(失败向上抛出,由登录页展示错误) */
+  const ssoLogin = useCallback(async () => {
+    const config = await authApi.getSSOConfig()
+    if (!config?.authorize_url) {
+      throw new Error('SSO未配置: 后端未返回授权页地址')
+    }
+    // 重定向到统一身份认证授权页, 用户登录后IdP会回调 /callback?code=xxx&state=xxx
+    window.location.href = config.authorize_url
+  }, [])
+
+  /** 登录成功后统一落盘令牌与用户信息(SSO回调/手机号密码登录共用) */
+  const applyLoginResponse = useCallback(async (response: SSOLoginResponse) => {
+    setToken(response.access_token)
+    setRefreshToken(response.refresh_token)
+    // 登录响应已含用户基本信息, 先写入本地状态, 后台再获取完整信息
+    const basicUser: User = {
+      user_id: response.user_id,
+      username: response.username,
+      phone: '',
+      role: response.role as 'super_admin' | 'admin' | 'user',
+      is_active: true,
+      display_name: response.display_name,
+      avatar: response.avatar,
+    }
+    setUser(basicUser)
+    setUserToStorage(basicUser)
+    // 后台获取完整用户信息(含phone等)
+    try {
+      const fullUser = await authApi.getCurrentUser()
+      setUser(fullUser)
+      setUserToStorage(fullUser)
+    } catch {
+      // 获取失败不影响登录(基本信息已足够)
+    }
+  }, [])
+
+  /** 处理SSO回调: 用授权码与 state 向后端换取JWT令牌 */
+  const handleSSOCallback = useCallback(async (code: string, state?: string) => {
+    const response: SSOLoginResponse = await authApi.ssoCallback({ code, state })
+    await applyLoginResponse(response)
+  }, [applyLoginResponse])
+
+  /** 手机号+密码登录 */
+  const passwordLogin = useCallback(async (phone: string, password: string) => {
+    const response: SSOLoginResponse = await authApi.passwordLogin({ phone, password })
+    await applyLoginResponse(response)
+  }, [applyLoginResponse])
+
+  const logout = useCallback(async () => {
+    // 先读取令牌, 本地清理后将无法再获取
+    const accessToken = getToken()
+    const refreshToken = getRefreshToken()
+
+    // 1.立即清理本地登录态并跳转登录页(不依赖IdP是否可达)
+    //    登出标记供登录页展示"已成功登出"提示
+    sessionStorage.setItem('just_logged_out', 'true')
+    removeToken()
+    setUserToStorage(null)
+    setUser(null)
+    router.replace('/login')
+
+    // 2.异步通知后端将令牌加入黑名单(不阻塞跳转)
+    if (accessToken) {
+      void fetch(`${API_CONFIG.baseURL}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${accessToken}`,
+          'X-Refresh-Token': refreshToken || '',
+        },
+      }).catch(() => {
+        // 后端登出失败不影响前端登出流程
+      })
+    }
+
+    // 3.后台尽力清除 IdP 服务端会话(隐藏iframe访问登出页)
+    //    本地优先: IdP 清理失败只影响下次SSO是否需要重新认证, 不影响本次登出。
+    try {
+      const config = await authApi.getSSOConfig()
+      if (config.logout_url) {
+        const appLoginUrl = `${window.location.origin}/login`
+        const iframe = document.createElement('iframe')
+        iframe.style.display = 'none'
+        iframe.src = `${config.logout_url}${encodeURIComponent(appLoginUrl)}`
+        document.body.appendChild(iframe)
+        window.setTimeout(() => iframe.remove(), 30000)
+      }
+    } catch {
+      // SSO配置不可用时忽略: 本地登出已完成
+    }
+  }, [router])
+
+  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin'
+  const isSuperAdmin = user?.role === 'super_admin'
+
+  return (
+    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin, ssoLogin, handleSSOCallback, passwordLogin, logout, refreshUser }}>
+      {children}
+      {/* 会话过期(长时间未操作)自动登出弹窗 */}
+      <SessionExpiredDialog open={sessionExpired} onRelogin={relogin} />
+    </AuthContext.Provider>
+  )
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext)
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
+  return context
+}

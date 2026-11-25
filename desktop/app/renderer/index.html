@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'" />
+  <title></title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 品牌头部 -->
+  <header class="brand">
+    <img src="../assets/tray.png" alt="logo" class="brand-logo" />
+    <div>
+      <div class="brand-name" id="brand-name"></div>
+      <div class="muted">云端智能 · 本地双手 —— 您的本机受控执行节点</div>
+    </div>
+  </header>
+
+  <!-- 状态卡 -->
+  <section class="card status-card">
+    <span id="state-dot" class="dot offline"></span>
+    <div class="status-text">
+      <div id="state-label">未连接</div>
+      <div id="state-detail" class="muted">完成配置后自动连接</div>
+    </div>
+    <span id="mode-badge" class="badge">逐条审批</span>
+  </section>
+
+  <!-- 命令审批(事件驱动出现) -->
+  <section id="approval-card" class="card approval hidden">
+    <div class="card-title">命令审批 <span class="muted">60秒无响应自动拒绝</span></div>
+    <div id="approval-command" class="command-box"></div>
+    <div id="approval-dir" class="muted mono"></div>
+    <div class="btn-row">
+      <button id="btn-allow" class="btn primary">允许一次</button>
+      <button id="btn-always" class="btn">总是允许</button>
+      <button id="btn-deny" class="btn danger">拒绝</button>
+    </div>
+  </section>
+
+  <!-- 目录授权请求(AE: 会话工作空间选定未授权目录, 事件驱动出现) -->
+  <section id="dir-request-card" class="card approval hidden">
+    <div class="card-title">目录授权请求 <span class="muted">来自会话工作空间选择</span></div>
+    <div class="muted" style="margin-bottom:6px">以下目录请求加入授权(允许后立即生效):</div>
+    <div id="dir-request-path" class="command-box"></div>
+    <div class="btn-row">
+      <button id="btn-dirs-allow" class="btn primary">允许授权</button>
+      <button id="btn-dirs-deny" class="btn danger">拒绝</button>
+    </div>
+  </section>
+
+  <!-- 连接配置 -->
+  <section class="card">
+    <div class="card-title">账号
+      <span id="auth-state" class="muted">未登录</span>
+    </div>
+    <div class="muted" style="margin-bottom:10px">在主窗口登录账号后自动连接, 无需手工配置令牌</div>
+    <div class="btn-row">
+      <button id="btn-login" class="btn primary">打开主窗口登录</button>
+      <button id="btn-logout" class="btn hidden">退出登录</button>
+    </div>
+  </section>
+
+  <!-- 连接配置 -->
+  <section class="card">
+    <div class="card-title">连接配置</div>
+    <label class="field">服务器地址
+      <input id="cfg-server" type="text" placeholder="http://<api-host>:8000" />
+    </label>
+    <label class="field">节点标识(可选)
+      <input id="cfg-node-id" type="text" placeholder="默认 主机名-随机后缀" />
+    </label>
+
+    <div class="field">
+      <div class="label-row">授权目录 <span class="muted">命令仅可在这些目录内执行</span></div>
+      <ul id="dir-list" class="dir-list"></ul>
+      <div class="btn-row" style="flex-wrap: wrap; gap: 6px;">
+        <button id="btn-add-dir" class="btn slim">+ 添加授权目录</button>
+        <button id="btn-add-docs" class="btn slim" title="">+ 我的文档</button>
+        <button id="btn-add-desktop" class="btn slim" title="">+ 桌面</button>
+      </div>
+    </div>
+
+    <!-- Always-Allow程序名规则(S3): "总是允许"沉淀的受信程序, 可查看/移除 -->
+    <div class="field">
+      <div class="label-row">免审批程序 <span class="muted">"总是允许"过的程序(点击×移除)</span></div>
+      <div id="rule-list" class="btn-row" style="flex-wrap: wrap; gap: 6px;"><span class="muted">暂无</span></div>
+    </div>
+
+    <div class="field">
+      <div class="label-row">审批模式</div>
+      <div class="mode-row">
+        <label><input type="radio" name="mode" value="auto" /> 自动放行</label>
+        <label><input type="radio" name="mode" value="confirm" checked /> 逐条审批</label>
+        <label><input type="radio" name="mode" value="readonly" /> 只读</label>
+      </div>
+      <div class="muted">只读=拒绝一切命令执行; 自动放行建议仅在受控环境使用</div>
+    </div>
+
+    <div class="btn-row">
+      <button id="btn-save" class="btn primary">保存并连接</button>
+      <label class="chk"><input id="cfg-autostart" type="checkbox" /> 启动时自动连接</label>
+    </div>
+
+    <!-- 系统通知开关(S2): 审批等待/任务终局/掉线触达 -->
+    <div class="field">
+      <div class="muted">系统通知: 审批等待与任务完成时以系统通知提醒(点击可直达)</div>
+      <div class="btn-row" style="flex-wrap: wrap; gap: 8px;">
+        <label class="chk"><input id="cfg-notify-approval" type="checkbox" /> 审批等待</label>
+        <label class="chk"><input id="cfg-notify-task" type="checkbox" /> 任务完成/失败</label>
+        <label class="chk"><input id="cfg-notify-offline" type="checkbox" /> 连接断开</label>
+      </div>
+    </div>
+  </section>
+
+  <!-- 最近执行 -->
+  <section class="card">
+    <div class="card-title">最近执行</div>
+    <ul id="result-list" class="result-list"><li class="muted">暂无</li></ul>
+  </section>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

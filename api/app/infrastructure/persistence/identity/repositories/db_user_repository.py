@@ -1,0 +1,193 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""用户仓库PostgreSQL实现"""
+import logging
+from typing import Optional, List, Tuple
+
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domain.identity.models.user import User
+from app.infrastructure.persistence.identity.models.user import UserModel
+from app.infrastructure.persistence.admin.models.permission import (
+    UserMcpPermissionModel,
+    UserA2aPermissionModel,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class DBUserRepository:
+    """基于PostgreSQL的用户仓库实现"""
+
+    def __init__(self, db_session: AsyncSession) -> None:
+        self._session = db_session
+
+    async def save(self, user: User) -> None:
+        """保存用户
+
+        Args:
+            user: 参数
+        """
+        stmt = select(UserModel).where(UserModel.id == user.id)
+        result = await self._session.execute(stmt)
+        existing = result.scalar_one_or_none()
+
+        if existing:
+            existing.username = user.username
+            existing.phone = user.phone
+            existing.hashed_password = user.hashed_password or ""
+            existing.role = user.role.value if not isinstance(user.role, str) else user.role
+            existing.is_active = user.is_active
+            existing.sso_user_id = user.sso_user_id
+            existing.display_name = user.display_name
+            existing.avatar = user.avatar
+            existing.email = user.email
+            existing.updated_at = user.updated_at
+        else:
+            self._session.add(UserModel.from_domain(user))
+        await self._session.flush()
+
+    async def get_by_id(self, user_id: str) -> Optional[User]:
+        """按 ID 查询用户
+
+        Args:
+            user_id: 用户 ID
+        """
+        stmt = select(UserModel).where(UserModel.id == user_id)
+        result = await self._session.execute(stmt)
+        user_model = result.scalar_one_or_none()
+        return user_model.to_domain() if user_model else None
+
+    async def get_by_username(self, username: str) -> Optional[User]:
+        """按用户名查询用户
+
+        Args:
+            username: 参数
+        """
+        stmt = select(UserModel).where(UserModel.username == username)
+        result = await self._session.execute(stmt)
+        user_model = result.scalar_one_or_none()
+        return user_model.to_domain() if user_model else None
+
+    async def get_by_phone(self, phone: str) -> Optional[User]:
+        """按手机号查询用户
+
+        Args:
+            phone: 参数
+        """
+        stmt = select(UserModel).where(UserModel.phone == phone)
+        result = await self._session.execute(stmt)
+        user_model = result.scalar_one_or_none()
+        return user_model.to_domain() if user_model else None
+
+    async def get_by_sso_user_id(self, sso_user_id: str) -> Optional[User]:
+        """按 SSO 用户 ID 查询用户
+
+        Args:
+            sso_user_id: 参数
+        """
+        stmt = select(UserModel).where(UserModel.sso_user_id == sso_user_id)
+        result = await self._session.execute(stmt)
+        user_model = result.scalar_one_or_none()
+        return user_model.to_domain() if user_model else None
+
+    async def get_all(self) -> List[User]:
+        """查询全部用户
+        """
+        stmt = select(UserModel).order_by(UserModel.created_at.desc())
+        result = await self._session.execute(stmt)
+        return [m.to_domain() for m in result.scalars().all()]
+
+    async def get_all_paginated(
+        self, offset: int, limit: int,
+        mcp_server: Optional[str] = None,
+        a2a_server: Optional[str] = None,
+        role: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> Tuple[List[User], int]:
+        """分页查询用户
+
+        Args:
+            offset: 偏移量
+            limit: 返回数量上限
+            mcp_server: 参数
+            a2a_server: 参数
+            role: 参数
+            search: 参数
+        """
+        stmt = select(UserModel)
+        count_stmt = select(func.count()).select_from(UserModel)
+
+        # 按MCP服务名筛选(EXISTS子查询)
+        if mcp_server:
+            mcp_exists = (
+                select(UserMcpPermissionModel.user_id)
+                .where(
+                    UserMcpPermissionModel.user_id == UserModel.id,
+                    UserMcpPermissionModel.mcp_server_name == mcp_server,
+                )
+                .exists()
+            )
+            stmt = stmt.where(mcp_exists)
+            count_stmt = count_stmt.where(mcp_exists)
+
+        # 按A2A服务ID筛选(EXISTS子查询)
+        if a2a_server:
+            a2a_exists = (
+                select(UserA2aPermissionModel.user_id)
+                .where(
+                    UserA2aPermissionModel.user_id == UserModel.id,
+                    UserA2aPermissionModel.a2a_server_id == a2a_server,
+                )
+                .exists()
+            )
+            stmt = stmt.where(a2a_exists)
+            count_stmt = count_stmt.where(a2a_exists)
+
+        # 按角色筛选(精确匹配)
+        if role:
+            stmt = stmt.where(UserModel.role == role)
+            count_stmt = count_stmt.where(UserModel.role == role)
+
+        # 按关键词模糊搜索(用户名/手机号/显示名)
+        if search:
+            pattern = f"%{search}%"
+            search_filter = (
+                UserModel.username.ilike(pattern) |
+                UserModel.phone.ilike(pattern) |
+                UserModel.display_name.ilike(pattern)
+            )
+            stmt = stmt.where(search_filter)
+            count_stmt = count_stmt.where(search_filter)
+
+        total = (await self._session.execute(count_stmt)).scalar() or 0
+
+        stmt = stmt.order_by(UserModel.created_at.desc()).offset(offset).limit(limit)
+        result = await self._session.execute(stmt)
+        users = [m.to_domain() for m in result.scalars().all()]
+        return users, total
+
+    async def get_by_id_for_update(self, user_id: str) -> Optional[User]:
+        """按 ID 加锁读取用户
+
+        Args:
+            user_id: 用户 ID
+        """
+        stmt = select(UserModel).where(UserModel.id == user_id).with_for_update()
+        result = await self._session.execute(stmt)
+        user_model = result.scalar_one_or_none()
+        return user_model.to_domain() if user_model else None
+
+    async def delete_by_id(self, user_id: str) -> None:
+        """按 ID 删除用户
+
+        Args:
+            user_id: 用户 ID
+        """
+        stmt = select(UserModel).where(UserModel.id == user_id)
+        result = await self._session.execute(stmt)
+        user_model = result.scalar_one_or_none()
+        if user_model:
+            await self._session.delete(user_model)
+            await self._session.flush()

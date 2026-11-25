@@ -1,0 +1,9 @@
+# pnpm v11构建脚本白名单: v10的onlyBuiltDependencies键已不被读取(须用allowBuilds)。
+# electron-builder须一并放行(v11预运行依赖检查会硬性拦截其install脚本,
+# 实测缺失即ERR_PNPM_IGNORED_BUILDS中断打包)
+allowBuilds:
+  electron: true
+  electron-builder: true
+  app-builder-bin: true
+  esbuild: true
+

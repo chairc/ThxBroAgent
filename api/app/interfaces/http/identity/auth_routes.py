@@ -1,0 +1,244 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""认证路由 - SSO回调/登出/刷新令牌/获取当前用户/SSO配置"""
+import logging
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi.responses import JSONResponse
+
+from app.application.app_config.service import AppConfigService
+from app.application.identity.oidc.service import OidcLoginService
+from app.application.identity.user.service import UserService
+from app.core.security import get_current_user_id
+from app.domain.app_config.models.app_config import AuthConfig
+from app.interfaces.schemas import Response
+from app.interfaces.schemas.identity.auth import (
+    SSOCallbackRequest, SSOLoginResponse,
+    PasswordLoginRequest,
+    RefreshTokenRequest, RefreshTokenResponse,
+    SSOConfigResponse, UserResponse,
+)
+from app.bootstrap.wiring.config import get_app_config_service
+from app.bootstrap.wiring.identity import get_oidc_login_service, get_user_service
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/auth", tags=["认证模块"])
+
+
+@router.get(
+    path="/login-methods",
+    response_model=Response[AuthConfig],
+    summary="获取可用登录方式",
+    description="登录页免鉴权获取当前启用的登录方式(统一身份认证/手机号密码),供登录页渲染",
+)
+async def get_login_methods(
+        app_config_service: AppConfigService = Depends(get_app_config_service),
+) -> Response[AuthConfig]:
+    """获取当前启用的登录方式
+
+    Args:
+        app_config_service: app 配置服务
+    """
+    auth_config = await app_config_service.get_auth_config()
+    return Response.success(msg="获取登录方式成功", data=auth_config.model_dump())
+
+
+@router.get(
+    path="/sso/config",
+    response_model=Response[SSOConfigResponse],
+    summary="获取SSO配置",
+    description=(
+        "返回 OIDC 授权页 URL、回调地址与登出 URL,供前端发起登录。"
+        "内外网双域名部署时按请求来源(回调参数>Origin>Referer)匹配回调地址, "
+        "公网来源自动切换公网 issuer;未配置 OIDC 时返回 503"
+    ),
+)
+async def get_sso_config(
+    callback_uri: Optional[str] = Query(
+        default=None,
+        description="前端当前访问的回调地址(如 https://app.example.com/callback), 须与白名单完全一致",
+    ),
+    origin: Optional[str] = Header(default=None, description="请求Origin头(兜底来源识别)"),
+    referer: Optional[str] = Header(default=None, description="请求Referer头(Origin缺失时兜底)"),
+    oidc_login_service: OidcLoginService = Depends(get_oidc_login_service),
+) -> Response[SSOConfigResponse]:
+    """获取单点登录配置
+
+    Args:
+        callback_uri: 回调 URI
+        origin: 来源
+        referer: Referer 请求头
+        oidc_login_service: OIDC 登录编排服务
+    """
+    authorize_url, matched_callback, logout_url = await oidc_login_service.build_login_config(
+        callback_uri=callback_uri, origin=origin, referer=referer,
+    )
+    return Response.success(
+        msg="获取SSO配置成功",
+        data=SSOConfigResponse(
+            authorize_url=authorize_url,
+            callback_url=matched_callback,
+            logout_url=logout_url,
+        ),
+    )
+
+
+@router.post(
+    path="/sso/callback",
+    response_model=Response[SSOLoginResponse],
+    summary="SSO登录回调",
+    description="接收前端传递的 OIDC 授权码与 state,校验后换取令牌并完成登录",
+)
+async def sso_callback(
+    request: SSOCallbackRequest,
+    oidc_login_service: OidcLoginService = Depends(get_oidc_login_service),
+    app_config_service: AppConfigService = Depends(get_app_config_service),
+) -> Response[SSOLoginResponse]:
+    # 超级管理员可关闭统一身份认证登录: 关闭后拒绝回调,防止绕过登录页直接回调登录
+    """单点登录回调
+
+    Args:
+        request: 请求对象
+        oidc_login_service: OIDC 登录编排服务
+        app_config_service: app 配置服务
+    """
+    auth_config = await app_config_service.get_auth_config()
+    if not auth_config.sso_enabled:
+        return JSONResponse(
+            status_code=403,
+            content={"code": 403, "msg": "统一身份认证登录已关闭,请联系管理员", "data": None},
+        )
+    user, access_token, refresh_token = await oidc_login_service.complete_login(
+        request.code, request.state,
+    )
+    return Response.success(
+        msg="登录成功",
+        data=SSOLoginResponse(
+            access_token=access_token, refresh_token=refresh_token,
+            user_id=user.id, username=user.username, role=user.role.value,
+            display_name=user.display_name, avatar=user.avatar,
+        ),
+    )
+
+
+@router.post(
+    path="/login",
+    response_model=Response[SSOLoginResponse],
+    summary="手机号密码登录",
+    description="使用手机号+密码登录(需管理员预先设置密码),返回本项目JWT令牌对",
+)
+async def password_login(
+    request: PasswordLoginRequest,
+    user_service: UserService = Depends(get_user_service),
+    app_config_service: AppConfigService = Depends(get_app_config_service),
+) -> Response[SSOLoginResponse]:
+    # 超级管理员可关闭手机号密码登录: 关闭后拒绝该方式的登录请求
+    """密码登录
+
+    Args:
+        request: 请求对象
+        user_service: 用户服务
+        app_config_service: app 配置服务
+    """
+    auth_config = await app_config_service.get_auth_config()
+    if not auth_config.password_enabled:
+        return JSONResponse(
+            status_code=403,
+            content={"code": 403, "msg": "手机号密码登录已关闭,请联系管理员", "data": None},
+        )
+    user, access_token, refresh_token = await user_service.password_login(
+        request.phone, request.password,
+    )
+    return Response.success(
+        msg="登录成功",
+        data=SSOLoginResponse(
+            access_token=access_token, refresh_token=refresh_token,
+            user_id=user.id, username=user.username, role=user.role.value,
+            display_name=user.display_name, avatar=user.avatar,
+        ),
+    )
+
+
+@router.post(
+    path="/logout",
+    response_model=Response[Optional[dict]],
+    summary="用户登出",
+    description="将当前访问令牌和刷新令牌加入黑名单使其失效(不强制JWT校验,支持过期令牌登出)",
+)
+async def logout(
+    authorization: str = Header(default="", description="Bearer access_token"),
+    x_refresh_token: str = Header(default="", description="刷新令牌"),
+    user_service: UserService = Depends(get_user_service),
+) -> Response[Optional[dict]]:
+    """用户登出
+
+    Args:
+        authorization: 授权
+        x_refresh_token: 刷新令牌请求头
+        user_service: 用户服务
+    """
+    access_token = authorization.removeprefix("Bearer ").strip()
+    refresh_token = x_refresh_token.strip() or None
+    await user_service.logout(access_token, refresh_token)
+    return Response.success(msg="登出成功")
+
+
+@router.post(
+    path="/refresh",
+    response_model=Response[RefreshTokenResponse],
+    summary="刷新令牌",
+    description="使用刷新令牌获取新的访问令牌和刷新令牌",
+)
+async def refresh_token(
+    request: RefreshTokenRequest,
+    user_service: UserService = Depends(get_user_service),
+) -> Response[RefreshTokenResponse]:
+    """刷新令牌
+
+    Args:
+        request: 请求对象
+        user_service: 用户服务
+    """
+    new_access, new_refresh = await user_service.refresh_tokens(request.refresh_token)
+    return Response.success(
+        msg="刷新令牌成功",
+        data=RefreshTokenResponse(
+            access_token=new_access, refresh_token=new_refresh,
+        ),
+    )
+
+
+@router.get(
+    path="/me",
+    response_model=Response[UserResponse],
+    summary="获取当前用户信息",
+    description="根据JWT令牌获取当前登录用户信息",
+)
+async def get_current_user_info(
+    current_user_id: str = Depends(get_current_user_id),
+    user_service: UserService = Depends(get_user_service),
+) -> Response[UserResponse]:
+    """获取当前用户信息
+
+    Args:
+        current_user_id: 当前用户 ID
+        user_service: 用户服务
+    """
+    user = await user_service.get_user_by_id(current_user_id)
+    if not user:
+        return Response.fail(code=404, msg="用户不存在")
+    # 用户已被禁用: 返回401触发前端令牌刷新→刷新失败→强制登出流程
+    if not user.is_active:
+        raise HTTPException(status_code=401, detail="用户已被禁用,请联系管理员")
+    return Response.success(
+        msg="获取用户信息成功",
+        data=UserResponse(
+            user_id=user.id, username=user.username, phone=user.phone,
+            role=user.role.value, is_active=user.is_active,
+            managed_mcp_server=user.managed_mcp_server,
+            display_name=user.display_name, avatar=user.avatar,
+            email=user.email,
+            created_at=user.created_at.isoformat() if user.created_at else None,
+        ),
+    )

@@ -1,0 +1,229 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""基于OpenAI SDK的LLM调用实现，适配DeepSeek V4思考模式
+
+DeepSeek V4思考模式参数说明：
+- extra_body.thinking.type: "enabled"开启思考 / "disabled"关闭思考
+- reasoning_effort: 思考强度，仅thinking=enabled时生效，取值low/medium/high/max/xhigh
+- 思考模式下assistant响应携带reasoning_content字段，工具调用场景必须回传该字段
+
+tenacity 包装网络层重试（429/5xx），语义错误仍由 BaseAgent 处理。
+批次50增强: max_retries可配置 + 503/502专属退避策略(更长等待给服务端恢复时间)。
+"""
+import logging
+import time
+from typing import List, Dict, Any, Optional, AsyncGenerator
+
+from openai import APIError, APIStatusError, APITimeoutError, APIConnectionError, RateLimitError
+
+from app.domain.errors import ServerRequestsError
+from app.domain.ports.llm.llm import LLMStreamChunk
+from app.infrastructure.external.llm.exceptions import RetryableLLMError, NonRetryableLLMError
+from app.domain.ports.llm.usage import (
+    extract_usage,
+    report_llm_usage,
+    with_ttft,
+)
+from app.core.metrics import observe_llm_rate_limited
+
+logger = logging.getLogger(__name__)
+
+# 可重试的 HTTP 状态码：限流与服务端瞬时错误
+from app.infrastructure.external.llm.openai_llm_support import (
+    _RETRYABLE_STATUS_CODES,
+)
+
+
+class OpenaiLlmStreamMixin:
+    """OpenAI LLM 适配器的stream职责。"""
+
+    async def astream(
+            self,
+            messages: List[Dict[str, Any]],
+            tools: List[Dict[str, Any]] = None,
+            response_format: Dict[str, Any] = None,
+            tool_choice: str = None,
+            keep_response_format: bool = False,
+    ) -> AsyncGenerator[LLMStreamChunk, None]:
+        """流式调用LLM，yield LLMStreamChunk
+
+        自动注入思考模式参数。
+        keep_response_format=False(默认): 移除response_format,纯文本输出,防止JSON片段(Summarize场景)
+        keep_response_format=True: 保留response_format,支持JSON输出(ReAct流式调用场景,
+            delta_content仅累积不直推前端,JSON片段不会到达前端)
+        不加 @retry：tenacity 与 async generator 不兼容，重试由调用方处理。
+        网络层错误抛出 RetryableLLMError/NonRetryableLLMError，由调用方处理降级。
+
+        并发限流: 信号量在整个流式连接期间持有(从首个chunk到流结束),
+        通过finally确保generator被关闭时也能释放信号量。
+
+        Args:
+            messages: 消息列表
+            tools: 工具列表
+            response_format: 响应格式
+            tool_choice: 工具选择策略
+            keep_response_format: 是否保留响应格式
+        """
+        # 信号量在流式连接期间持有,generator关闭时finally释放
+        lease = await self._acquire_slot("stream")
+        try:
+            create_kwargs = self._build_create_kwargs(
+                messages, tools, response_format, tool_choice
+            )
+            create_kwargs["stream"] = True
+            # 可观测性(Phase 0): 请求末块携带usage(真实token数+缓存命中)
+            create_kwargs["stream_options"] = {"include_usage": True}
+            # keep_response_format=False时移除response_format(默认行为,Summarize场景防JSON片段)
+            # keep_response_format=True时保留(ReAct流式场景,delta_content仅累积不直推前端)
+            if not keep_response_format:
+                create_kwargs.pop("response_format", None)
+
+            logger.info(f"调用OpenAI客户端向LLM发起流式请求: {self._model_name}")
+            request_start = time.monotonic()
+            try:
+                response = await self._client.chat.completions.create(**create_kwargs)
+            except APIStatusError as e:
+                # 部分兼容网关不支持stream_options(400): 降级重发,仅丢失流式usage统计
+                if getattr(e, "status_code", None) == 400 and "stream_options" in create_kwargs:
+                    logger.warning("LLM网关不支持stream_options,已降级重发(丢失流式usage统计)")
+                    create_kwargs.pop("stream_options", None)
+                    response = await self._client.chat.completions.create(**create_kwargs)
+                elif (getattr(e, "status_code", None) == 400
+                      and tool_choice == "required"
+                      and not getattr(self, "_tool_choice_rejected", False)
+                      and self._is_tool_choice_rejection(str(e))):
+                    # 运行时参数自愈: required被网关拒绝→置位后重建kwargs重发
+                    # (流式路径tenacity不适用,局部重发;降级后不再发送tool_choice并恢复思考)
+                    self._tool_choice_rejected = True
+                    logger.warning(
+                        f"tool_choice='required'被网关拒绝(流式,模型{self._model_name}),"
+                        f"降级为不发送该参数后重发: {str(e)}"
+                    )
+                    create_kwargs = self._build_create_kwargs(
+                        messages, tools, response_format, None,
+                    )
+                    create_kwargs["stream"] = True
+                    create_kwargs["stream_options"] = {"include_usage": True}
+                    if not keep_response_format:
+                        create_kwargs.pop("response_format", None)
+                    response = await self._client.chat.completions.create(**create_kwargs)
+                elif (getattr(e, "status_code", None) == 400
+                      and self._supports_image_input
+                      and not getattr(self, "_images_rejected", False)
+                      and self._contains_image_url(messages)
+                      and (kind := self._classify_image_rejection(str(e)))):
+                    # 运行时图片自愈(流式路径, 对齐hermes两档语义): 体积类先降档
+                    # 重压缩重发(保多模态能力); 能力类/降档后仍拒才持久剥离
+                    if kind == "capability" or getattr(self, "_image_downscale_done", False):
+                        self._images_rejected = True
+                        logger.warning(
+                            f"image_url内容被网关拒绝(流式,模型{self._model_name},kind={kind}),"
+                            f"降级为剥离图片后重发(本次会话后续请求不再携带图片): {str(e)}"
+                        )
+                    else:
+                        self._image_downscale_done = True
+                        logger.warning(
+                            f"图片体积被网关拒绝(流式,模型{self._model_name}),"
+                            f"降档(半预算/半宽)重压缩后重发以保留多模态能力: {str(e)}"
+                        )
+                    create_kwargs = self._build_create_kwargs(
+                        messages, tools, response_format, tool_choice,
+                    )
+                    create_kwargs["stream"] = True
+                    if not keep_response_format:
+                        create_kwargs.pop("response_format", None)
+                    response = await self._client.chat.completions.create(**create_kwargs)
+                else:
+                    raise
+
+            # 流式首内容token时间(TTFT)与末块usage的采集状态
+            first_token_ts: Optional[float] = None
+            pending_usage = None
+            # 流式首chunk到达观测(TTFT瓶颈定位): 首chunk含keep-alive心跳块,
+            # 与下方"首个携带实际内容"的TTFT互补,用于区分"网关慢"与"生成慢"
+            first_chunk_seen = False
+
+            async for chunk in response:
+                if not first_chunk_seen:
+                    first_chunk_seen = True
+                    logger.info(
+                        f"LLM流式首chunk到达: model={self._model_name}, "
+                        f"距请求发起{time.monotonic() - request_start:.1f}s"
+                    )
+                # 末块携带usage(include_usage): choices为空,先提取再跳过
+                if getattr(chunk, "usage", None) is not None:
+                    pending_usage = chunk.usage
+                if not chunk.choices:
+                    continue
+                choice = chunk.choices[0]
+                delta = choice.delta
+
+                delta_content = ""
+                delta_reasoning = ""
+                delta_tool_calls = None
+
+                if delta:
+                    if hasattr(delta, "content") and delta.content:
+                        delta_content = delta.content
+                    # DeepSeek V4思考模式的推理内容增量（SDK扩展字段，用hasattr安全检查）
+                    if hasattr(delta, "reasoning_content") and delta.reasoning_content:
+                        delta_reasoning = delta.reasoning_content
+                    # 流式tool_calls增量(OpenAI SDK: delta.tool_calls按index分片返回)
+                    # 每个分片包含index/id/type/function.name/function.arguments的部分内容
+                    # 调用方按index累积合并,构建完整tool_calls
+                    if hasattr(delta, "tool_calls") and delta.tool_calls:
+                        delta_tool_calls = [
+                            tc.model_dump(exclude_none=True) if hasattr(tc, "model_dump") else tc
+                            for tc in delta.tool_calls
+                        ]
+
+                finish_reason = choice.finish_reason if choice.finish_reason else None
+
+                # TTFT: 首个携带实际内容的chunk(排除role-only块与keep-alive块)
+                if first_token_ts is None and (delta_content or delta_reasoning or delta_tool_calls):
+                    first_token_ts = time.monotonic()
+
+                # 跳过完全空的块（keep-alive 心跳）
+                if not delta_content and not delta_reasoning and not delta_tool_calls and not finish_reason:
+                    continue
+
+                yield LLMStreamChunk(
+                    delta_content=delta_content,
+                    delta_reasoning=delta_reasoning,
+                    delta_tool_calls=delta_tool_calls,
+                    finish_reason=finish_reason,
+                )
+
+            # 流正常结束: 上报本次调用usage与TTFT(异常路径不上报,保持降级语义)
+            ttft = (first_token_ts - request_start) if first_token_ts is not None else None
+            report_llm_usage(with_ttft(extract_usage(pending_usage), ttft))
+        except RateLimitError as e:
+            logger.warning(f"LLM流式触发限流(429): {str(e)}")
+            observe_llm_rate_limited("stream")
+            raise RetryableLLMError(str(e), status_code=429) from e
+        except APITimeoutError as e:
+            logger.warning(f"LLM流式请求超时: {str(e)}")
+            raise RetryableLLMError(str(e)) from e
+        except APIConnectionError as e:
+            logger.warning(f"LLM流式网络连接失败: {str(e)}")
+            raise RetryableLLMError(str(e)) from e
+        except APIStatusError as e:
+            status_code = getattr(e, "status_code", None) or (
+                getattr(e.response, "status_code", None) if hasattr(e, "response") else None
+            )
+            if status_code in _RETRYABLE_STATUS_CODES:
+                logger.warning(f"LLM流式返回{status_code}错误: {str(e)}")
+                raise RetryableLLMError(str(e), status_code=status_code) from e
+            logger.error(f"LLM流式返回不可重试的{status_code}错误: {str(e)}")
+            raise NonRetryableLLMError(str(e), status_code=status_code) from e
+        except APIError as e:
+            status_code = getattr(e, "status_code", None)
+            if status_code in _RETRYABLE_STATUS_CODES:
+                raise RetryableLLMError(str(e), status_code=status_code) from e
+            raise NonRetryableLLMError(str(e), status_code=status_code) from e
+        except Exception as e:
+            logger.error(f"流式调用OpenAI客户端发生未知错误: {str(e)}")
+            raise ServerRequestsError("流式调用OpenAI客户端出错") from e
+        finally:
+            # 确保generator正常结束/异常/被关闭时都释放信号量
+            await self._release_slot(lease)

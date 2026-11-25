@@ -1,0 +1,73 @@
+# interfaces/http
+
+HTTP 路由根：16 个业务域路由，由 router.py 聚合到 /api。
+
+## 目录结构
+
+```text
+http/
+├── __init__.py  # 包入口
+├── dependencies.py  # HTTP 请求级依赖：当前登录用户与角色校验。
+├── router.py  # HTTP 路由聚合（按业务域注册）。
+├── a2a/  # A2A 入站协议路由。
+├── admin/  # 管理端路由：用户/权限/内容治理/系统设置/应用配置/技能。
+├── automation/  # 自动化路由：定时/模板任务、执行历史、Webhook 与例程。
+├── bots/  # Bot 注册表与运行时路由。
+├── connectors/  # 桌面连接器 WSS 接入路由。
+├── desktop_release/  # 桌面端版本查询与发布管理路由。
+├── files/  # 文件上传、元信息与下载路由。
+├── identity/  # 认证路由：SSO 配置/回调、刷新、登出、当前用户。
+├── knowledge/  # 知识库路由：库 CRUD、文档导入与检索预览。
+├── memory/  # 用户长期记忆路由。
+├── projects/  # 项目路由：项目 CRUD 与会话归属调整。
+├── sandbox/  # 沙箱内部异步回调路由。
+├── sessions/  # 会话路由：CRUD/聊天 SSE/文件/Shell/VNC/排队/任务账本。
+├── skills/  # 技能中心路由：列表/详情/版本/安装/收藏/上传/提炼。
+├── status/  # 状态查询与存活探针路由。
+└── user_services/  # 用户自建 MCP/A2A 服务配置路由。
+```
+
+## 模块与入口
+
+| 文件 | 职责 |
+| --- | --- |
+| `dependencies.py` | HTTP 请求级依赖：当前登录用户与角色校验。 |
+| `router.py` | HTTP 路由聚合（按业务域注册）。 |
+
+## 子包
+
+| 子包 | 职责 |
+| --- | --- |
+| [`a2a/`](./a2a/README.md) | A2A 入站协议路由。 |
+| [`admin/`](./admin/README.md) | 管理端路由：用户/权限/内容治理/系统设置/应用配置/技能。 |
+| [`automation/`](./automation/README.md) | 自动化路由：定时/模板任务、执行历史、Webhook 与例程。 |
+| [`bots/`](./bots/README.md) | Bot 注册表与运行时路由。 |
+| [`connectors/`](./connectors/README.md) | 桌面连接器 WSS 接入路由。 |
+| [`desktop_release/`](./desktop_release/README.md) | 桌面端版本查询与发布管理路由。 |
+| [`files/`](./files/README.md) | 文件上传、元信息与下载路由。 |
+| [`identity/`](./identity/README.md) | 认证路由：SSO 配置/回调、刷新、登出、当前用户。 |
+| [`knowledge/`](./knowledge/README.md) | 知识库路由：库 CRUD、文档导入与检索预览。 |
+| [`memory/`](./memory/README.md) | 用户长期记忆路由。 |
+| [`projects/`](./projects/README.md) | 项目路由：项目 CRUD 与会话归属调整。 |
+| [`sandbox/`](./sandbox/README.md) | 沙箱内部异步回调路由。 |
+| [`sessions/`](./sessions/README.md) | 会话路由：CRUD/聊天 SSE/文件/Shell/VNC/排队/任务账本。 |
+| [`skills/`](./skills/README.md) | 技能中心路由：列表/详情/版本/安装/收藏/上传/提炼。 |
+| [`status/`](./status/README.md) | 状态查询与存活探针路由。 |
+| [`user_services/`](./user_services/README.md) | 用户自建 MCP/A2A 服务配置路由。 |
+
+## 依赖与边界
+
+- 只做协议转换：参数校验 → 调用 `application` 服务 → 统一响应；不写业务规则。
+- 不得直接访问数据库或基础设施客户端；跨层能力经应用服务注入。
+
+## 验证
+
+```bash
+cd api
+python -m pytest -q
+```
+
+## 相关
+
+- 上级结构：[api/app/README.md](../../README.md)
+- 上层包：[interfaces/README.md](../README.md)

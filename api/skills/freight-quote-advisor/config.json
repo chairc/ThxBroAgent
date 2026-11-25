@@ -1,0 +1,148 @@
+{
+  "_readme": "货代方案与费用测算参数配置。所有费率/时效均为教学示例，上架或实际使用前请替换为真实合约价。修改本文件即可调整 Skill 全部计算结果，无需改代码。",
+  "version": "1.0.0",
+  "updated": "2026-10-21",
+
+  "currency": {
+    "base": "USD",
+    "rates_to_base": {
+      "USD": 1.0,
+      "CNY": 0.138,
+      "EUR": 1.09
+    },
+    "display": ["USD", "CNY"]
+  },
+
+  "volumetric": {
+    "_note": "体积重换算。空运按 cm3/6000；海运拼箱按 kg/CBM；铁路按 kg/CBM。",
+    "air_divisor_cm3_per_kg": 6000,
+    "sea_lcl_kg_per_cbm": 200,
+    "rail_kg_per_cbm": 333
+  },
+
+  "containers": {
+    "20GP": { "cbm": 28, "max_kg": 20000 },
+    "40GP": { "cbm": 58, "max_kg": 25000 },
+    "40HQ": { "cbm": 68, "max_kg": 25000 },
+    "45HQ": { "cbm": 78, "max_kg": 25000 }
+  },
+
+  "fcl_threshold_cbm": 15.0,
+  "load_factor": 0.9,
+
+  "air_prefer": {
+    "_note": "计费重低于阈值且货值密度高于阈值时优先推荐空运。",
+    "max_chargeable_kg": 800,
+    "min_value_density_usd_per_kg": 8.0
+  },
+
+  "ocean_base_usd": {
+    "20GP": 1200,
+    "40GP": 1800,
+    "40HQ": 1900,
+    "45HQ": 2100
+  },
+
+  "lcl_rate_usd_per_rt": 60,
+  "air_rate_usd_per_kg": 4.5,
+  "rail_rate_usd_per_kg": 1.8,
+
+  "surcharge_pct_of_base": {
+    "BAF": 0.12,
+    "CAF": 0.05
+  },
+
+  "surcharge_flat_usd_per_box": {
+    "PSS": 200,
+    "PCS": 300
+  },
+  "surcharge_flat_usd_lcl": {
+    "PSS": 120,
+    "PCS": 150
+  },
+
+  "origin_charges_cny": {
+    "THC_20GP": 800,
+    "THC_40HQ": 1300,
+    "DOC": 500,
+    "BOOKING": 300,
+    "CUSTOMS_EXPORT": 300,
+    "TRUCKING": 1200,
+    "SEAL": 40,
+    "CFS_PER_CBM": 50
+  },
+
+  "optional_services": {
+    "insurance_rate_of_value": 0.0015,
+    "fumigation_cny": 400,
+    "certificate_of_origin_cny": 200,
+    "pickup_cny": 800
+  },
+
+  "destination_charges_usd": {
+    "DTHC": 150,
+    "DO_FEE": 80,
+    "CUSTOMS_CLEARANCE": 120,
+    "LAST_MILE_PER_CBM": 25
+  },
+
+  "country_rules": {
+    "US": {
+      "keywords": ["united states", "usa", "los angeles", "long beach", "new york", "savannah", "美国", "美西", "美东", "洛杉矶", "纽约"],
+      "manifest": ["AMS", "ISF"],
+      "manifest_fee_usd": 65,
+      "note": "AMS/ISF 须开船前 24 小时申报，漏报将扣货并罚款。"
+    },
+    "EU": {
+      "keywords": ["rotterdam", "hamburg", "antwerp", "felixstowe", "europe", "欧洲", "鹿特丹", "汉堡", "安特卫普"],
+      "manifest": ["ENS"],
+      "manifest_fee_usd": 35,
+      "note": "ENS 须开船前申报；CE/EPR 等合规认证需提前办理。"
+    },
+    "MX": {
+      "keywords": ["mexico", "manzanillo", "laredo", "墨西哥", "曼萨尼约"],
+      "manifest": [],
+      "manifest_fee_usd": 0,
+      "note": "需 RFC 税号；电子/玩具等品类须提前完成 NOM 认证，不能到港后补办。"
+    },
+    "JP": {
+      "keywords": ["japan", "tokyo", "osaka", "日本", "东京", "大阪"],
+      "manifest": [],
+      "manifest_fee_usd": 0,
+      "note": "食品/化妆品需符合日本当地检验与标签要求。"
+    }
+  },
+
+  "hs_duty": {
+    "_note": "按 HS 编码最长前缀匹配；duty_rate 为关税率，vat_rate 为进口环节增值税/消费税。均为示例。",
+    "61": { "label": "针织服装", "duty_rate": 0.16, "vat_rate": 0.0 },
+    "62": { "label": "非针织服装", "duty_rate": 0.16, "vat_rate": 0.0 },
+    "64": { "label": "鞋类", "duty_rate": 0.10, "vat_rate": 0.0 },
+    "39": { "label": "塑料制品", "duty_rate": 0.05, "vat_rate": 0.0 },
+    "33": { "label": "化妆品", "duty_rate": 0.10, "vat_rate": 0.0 },
+    "85": { "label": "电机及电气设备", "duty_rate": 0.025, "vat_rate": 0.0 },
+    "84": { "label": "机械设备", "duty_rate": 0.025, "vat_rate": 0.0 },
+    "95": { "label": "玩具", "duty_rate": 0.0, "vat_rate": 0.0 },
+    "94": { "label": "家具", "duty_rate": 0.0, "vat_rate": 0.0 },
+    "DEFAULT": { "label": "一般货物", "duty_rate": 0.05, "vat_rate": 0.0 }
+  },
+
+  "regions": {
+    "US-WEST": { "keywords": ["los angeles", "long beach", "us west", "美西", "洛杉矶", "长滩"], "sea_days": 18, "air_days": 5, "rail_days": null },
+    "US-EAST": { "keywords": ["new york", "savannah", "houston", "us east", "美东", "纽约"], "sea_days": 30, "air_days": 6, "rail_days": null },
+    "EU":      { "keywords": ["rotterdam", "hamburg", "antwerp", "europe", "欧洲", "鹿特丹", "汉堡"], "sea_days": 32, "air_days": 6, "rail_days": 18 },
+    "MX":      { "keywords": ["mexico", "manzanillo", "laredo", "墨西哥"], "sea_days": 28, "air_days": 6, "rail_days": null },
+    "JP":      { "keywords": ["japan", "tokyo", "osaka", "日本", "东京"], "sea_days": 5, "air_days": 3, "rail_days": null },
+    "SEA":     { "keywords": ["singapore", "bangkok", "port klang", "ho chi minh", "东南亚", "新加坡", "曼谷"], "sea_days": 8, "air_days": 3, "rail_days": null },
+    "DEFAULT": { "keywords": [], "sea_days": 25, "air_days": 6, "rail_days": 20 }
+  },
+
+  "transit_buffer_days": 3,
+
+  "risk_thresholds": {
+    "_note": "触发风险提示的阈值。",
+    "low_value_density_usd_per_kg": 2.0,
+    "heavy_cargo_kg_per_cbm": 400,
+    "container_fill_alert_cbm_gap": 2.0
+  }
+}

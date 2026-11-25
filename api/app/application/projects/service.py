@@ -1,0 +1,137 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""项目应用服务: 项目CRUD + 会话归属(把对话移入/移出项目)
+
+分层约定:
+- 路由层仅做参数/权限编排, 业务规则(归属校验/解绑语义)在本服务内实现
+- 所有写操作通过 uow_factory 创建独立工作单元(不持有共享会话, 避免并发覆盖)
+- 会话归属变更后通知会话列表SSE刷新(签名含project_id, 前端据此重新分组)
+"""
+import logging
+from typing import Awaitable, Callable, List, Optional
+
+from app.application.errors.exceptions import BadRequestError, NotFoundError
+from app.domain.projects.models.project import Project
+from app.domain.ports.storage.uow import IUnitOfWork
+
+logger = logging.getLogger(__name__)
+
+# 会话列表刷新通知(由装配层注入基础设施实现,应用层不直接依赖缓存模块)
+SessionListNotifier = Callable[[str], Awaitable[None]]
+
+
+class ProjectService:
+    """项目服务"""
+
+    def __init__(
+            self,
+            uow_factory: Callable[[], IUnitOfWork],
+            session_list_notifier: Optional[SessionListNotifier] = None,
+    ) -> None:
+        """构造函数，完成项目服务初始化"""
+        self._uow_factory = uow_factory
+        self._session_list_notifier = session_list_notifier
+
+    async def _notify_session_list(self, user_id: str) -> None:
+        """通知会话列表刷新(未注入通知器时静默跳过)"""
+        if self._session_list_notifier is None:
+            return
+        await self._session_list_notifier(user_id)
+
+    async def create_project(self, user_id: str, name: str, description: str = "") -> Project:
+        """创建项目
+
+        Args:
+            user_id: 用户 ID
+            name: 名称
+            description: 描述
+        """
+        project = Project(user_id=user_id, name=name, description=description)
+        async with self._uow_factory() as uow:
+            await uow.project.save(project)
+        logger.info(f"用户[{user_id}]创建项目成功: {project.id}")
+        return project
+
+    async def list_projects(self, user_id: str) -> List[Project]:
+        """获取当前用户的所有项目(按创建时间倒序)
+
+        Args:
+            user_id: 用户 ID
+        """
+        async with self._uow_factory() as uow:
+            return await uow.project.get_by_user(user_id)
+
+    async def rename_project(self, user_id: str, project_id: str, name: str) -> Project:
+        """重命名项目
+
+        Args:
+            user_id: 用户 ID
+            project_id: 项目 ID
+            name: 名称
+        """
+        project = await self._get_owned_project(user_id, project_id)
+        project.name = name
+        async with self._uow_factory() as uow:
+            await uow.project.save(project)
+        return project
+
+    async def delete_project(self, user_id: str, project_id: str) -> None:
+        """删除项目(仅解绑会话归属, 不删除会话)
+
+        会话是用户的历史资产, 删除项目不应导致对话丢失;
+        故先清空该项目下所有会话的project_id, 再删除项目记录。
+
+        Args:
+            user_id: 用户 ID
+            project_id: 项目 ID
+        """
+        await self._get_owned_project(user_id, project_id)
+        async with self._uow_factory() as uow:
+            detached = await uow.session.remove_project_from_sessions(project_id)
+            await uow.project.delete_by_id(project_id)
+        logger.info(f"用户[{user_id}]删除项目[{project_id}], 解绑会话{detached}条")
+        # 归属变化影响会话列表分组展示, 通知前端刷新
+        await self._notify_session_list(user_id)
+
+    async def assign_session(
+            self, user_id: str, session_id: str, project_id: Optional[str],
+    ) -> None:
+        """把对话(会话)移入指定项目; project_id为None表示移出项目
+
+        Args:
+            user_id: 当前用户id
+            session_id: 会话id
+            project_id: 目标项目id(None=移出项目)
+
+        Raises:
+            NotFoundError: 会话或项目不存在
+            BadRequestError: 会话/项目不属于当前用户
+        """
+        # 1.会话存在性与归属校验
+        async with self._uow_factory() as uow:
+            session = await uow.session.get_by_id(session_id)
+        if not session:
+            raise NotFoundError(f"会话[{session_id}]不存在, 请核实后重试")
+        if session.user_id and session.user_id != user_id:
+            raise BadRequestError("无权操作该会话")
+
+        # 2.目标项目存在性与归属校验(移出项目时跳过)
+        if project_id:
+            await self._get_owned_project(user_id, project_id)
+
+        # 3.更新会话归属
+        async with self._uow_factory() as uow:
+            await uow.session.update_project_id(session_id, project_id)
+        logger.info(f"用户[{user_id}]将会话[{session_id}]归属调整为项目[{project_id}]")
+        # 分组变更通知前端刷新会话列表
+        await self._notify_session_list(session.user_id or user_id)
+
+    async def _get_owned_project(self, user_id: str, project_id: str) -> Project:
+        """查询项目并校验归属(不存在/非本人所有均报错)"""
+        async with self._uow_factory() as uow:
+            project = await uow.project.get_by_id(project_id)
+        if not project:
+            raise NotFoundError(f"项目[{project_id}]不存在, 请核实后重试")
+        if project.user_id != user_id:
+            raise BadRequestError("无权操作该项目")
+        return project

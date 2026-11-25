@@ -1,0 +1,11 @@
+{
+  "name": "货代报价与方案测算顾问",
+  "installedAt": 1793869781799,
+  "source": "marketplace",
+  "version": "1.0.1",
+  "skillId": "skill_2115640478670643200",
+  "pay_mode": 0,
+  "description_zh": "输入货物体积、重量、货值与目的港，自动推荐海运整箱FCL／拼箱LCL／空运／铁路，输出计费重、逐项费用明细、进口关税估算、报关单证清单与时效风险提示。触发词：货代报价、海运费估算、走整箱还是拼箱、体积重、计费重、进口关税、报关单证。不用于实际订舱下单，不替代船公司官方报价与海关裁定。",
+  "description_en": "Input cargo volume, weight, value and destination to get a recommended shipping mode (FCL / LCL / air / rail) with chargeable weight, itemized cost breakdown, import duty estimate, customs document checklist and risk alerts. Triggers - freight quote, ocean freight estimate, FCL or LCL, volumetric weight, chargeable weight, import duty, customs documents. Not for actual booking, and does not replace official carrier quotes or customs rulings.",
+  "iconSource": "letter:auto"
+}

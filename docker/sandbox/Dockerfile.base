@@ -1,0 +1,115 @@
+# ============================================================
+# 沙箱基础层镜像(S3.3 镜像分层治理)
+# 内容: Ubuntu + 系统工具 + Python3.10 + Node.js + Chromium + 中文字体 + LibreOffice
+# 变更频率: 月级(仅系统依赖升级时重建, ~8-10分钟)
+# 构建: docker build -f Dockerfile.base -t sandbox-base:latest .
+# ============================================================
+
+# 1.使用ubuntu基础镜像来源
+FROM ubuntu:22.04
+
+# 2.安装过程避免交互式提示并设置主机名
+ENV DEBIAN_FRONTEND=noninteractive
+ENV HOSTNAME=sandbox
+
+# 3.配置apt镜像源与重试策略
+RUN sed -i 's|http://archive.ubuntu.com/ubuntu/|http://mirrors.aliyun.com/ubuntu/|g' /etc/apt/sources.list && \
+    sed -i 's|http://security.ubuntu.com/ubuntu/|http://mirrors.aliyun.com/ubuntu/|g' /etc/apt/sources.list && \
+    sed -i 's|http://ports.ubuntu.com/ubuntu-ports/|http://mirrors.aliyun.com/ubuntu-ports/|g' /etc/apt/sources.list && \
+    echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries && \
+    echo 'Acquire::http::Timeout "120";' >> /etc/apt/apt.conf.d/80-retries && \
+    echo 'APT::Get::Fix-Missing "true";' >> /etc/apt/apt.conf.d/80-retries
+
+# 4.安装基础软件后并移除依赖
+#    S3.3补充: unzip/file(真实会话发现LLM首条解压命令因缺失返回127,浪费迭代)
+#    supervisor为系统级进程管理工具,随基础层安装(应用层Dockerfile仅拷贝配置)
+#    libgl1/libglib2.0-0等: opencv-python运行时硬依赖(cv2捆绑Qt的NEEDED),
+#    显式安装不依赖Chromium/LibreOffice传递依赖"顺便"满足——生产实锤:
+#    生产构建apt静默失败后传递依赖缺失,验证步骤import cv2报
+#    libQt5Core-xxx.so cannot open,部署失败
+#    apt update重试耗尽必须显式exit 1(ok标志避免循环体sleep掩盖失败码),
+#    静默继续会让base层带病通过,缺陷潜伏到runtime验证/运行期才暴露
+RUN ok=0; for i in 1 2 3; do apt-get update && { ok=1; break; } || sleep 5; done; [ "$ok" = "1" ] || { echo "[ERROR] apt-get update failed after 3 retries"; exit 1; } && \
+    apt-get install -y --fix-missing \
+    sudo bc curl wget gnupg software-properties-common supervisor \
+    unzip file \
+    xterm socat xvfb x11vnc websockify \
+    libgl1 libglib2.0-0 libsm6 libxext6 libxrender1 \
+    && dpkg -s libgl1 libglib2.0-0 >/dev/null \
+    && echo "[OK] opencv runtime libs (libgl/libglib) installed" \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# 5.创建用户ubuntu并赋予sudo权限
+RUN useradd -m -d /home/ubuntu -s /bin/bash ubuntu && \
+    echo "ubuntu ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ubuntu
+
+# 6.安装Python 3.10(Ubuntu 22.04 jammy官方源自带python3.10,无需deadsnakes境外PPA,
+#    消除launchpad网络不可达导致的构建失败)
+RUN ok=0; for i in 1 2 3; do apt-get update && { ok=1; break; } || sleep 5; done; [ "$ok" = "1" ] || { echo "[ERROR] apt-get update failed after 3 retries"; exit 1; } && \
+    apt-get install -y --fix-missing \
+    python3.10 python3.10-venv python3.10-dev python3-pip && \
+    update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.10 1 && \
+    apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# 7.为pip3配置系统级镜像源+超时+重试(构建时与运行时均生效)
+# 必须写系统级/etc/pip.conf: 用户级配置(~/.config/pip/pip.conf)在运行时
+# 命令以ubuntu用户执行时不生效,现场pip install回退官方PyPI,大依赖下载
+# 卡死>10分钟,触发任务无事件超时(300s)误杀。
+# 直接写文件而非pip3 config set: 后者默认写用户级文件,PIP_CONFIG_FILE
+# 环境变量仅影响配置读取不影响写入目标(构建日志实锤Writing to ~/.config)
+RUN printf '[global]\nindex-url = https://mirrors.aliyun.com/pypi/simple/\ntimeout = 120\nretries = 5\n\n[install]\ntrusted-host = mirrors.aliyun.com\n' > /etc/pip.conf && \
+    python3 -c "import configparser; c=configparser.ConfigParser(); c.read('/etc/pip.conf'); assert c['global']['index-url'] == 'https://mirrors.aliyun.com/pypi/simple/', 'pip mirror config invalid'" && \
+    echo "[OK] /etc/pip.conf (system-wide) configured"
+
+# 8.安装node.js 24.x版本(LTS)
+RUN mkdir -p /etc/apt/keyrings && \
+    curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg && \
+    echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" | tee /etc/apt/sources.list.d/nodesource.list && \
+    apt-get update && \
+    apt-get install -y nodejs && \
+    apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# 9.将npm镜像源设置为阿里云镜像源并预装常用全局包
+RUN npm config set registry https://registry.npmmirror.com && \
+    npm install -g docx && \
+    npm cache clean --force
+
+# 10.安装Chromium浏览器
+RUN add-apt-repository ppa:xtradeb/apps -y && \
+    apt-get update && \
+    apt-get install -y chromium --no-install-recommends && \
+    apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# 11.安装中文字体和语言支持
+RUN ok=0; for i in 1 2 3; do apt-get update && { ok=1; break; } || sleep 5; done; [ "$ok" = "1" ] || { echo "[ERROR] apt-get update failed after 3 retries"; exit 1; } && \
+    apt-get install -y --fix-missing \
+    fonts-noto-cjk \
+    fonts-noto-color-emoji \
+    fonts-wqy-microhei \
+    language-pack-zh-hans \
+    locales \
+    && locale-gen zh_CN.UTF-8 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# 12.安装Skills依赖的系统工具(unzip/file已在步骤4安装)
+RUN ok=0; for i in 1 2 3; do apt-get update && { ok=1; break; } || sleep 5; done; [ "$ok" = "1" ] || { echo "[ERROR] apt-get update failed after 3 retries"; exit 1; } && \
+    apt-get install -y --fix-missing \
+    zip \
+    poppler-utils \
+    qpdf \
+    pandoc \
+    libreoffice-calc \
+    libreoffice-writer \
+    libreoffice-impress \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# 13.设置默认编码
+ENV LANG=zh_CN.UTF-8 \
+    LANGUAGE=zh_CN:zh \
+    LC_ALL=zh_CN.UTF-8

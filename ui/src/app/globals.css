@@ -1,0 +1,289 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@layer base {
+    /* 视口高度: 旧浏览器回落到 100vh, 现代移动端用 100dvh
+       (100vh 取的是工具栏收起时的最大视口, 会让页面底部被浏览器
+       地址栏/工具栏遮挡, 对话输入框因此被裁掉一截) */
+    html,
+    body {
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    .scrollbar-hide {
+        scrollbar-width: none;
+    }
+
+    .scrollbar-hide::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* 全局美观滚动条样式 */
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: transparent transparent;
+    }
+
+    *:hover {
+        scrollbar-color: rgba(107, 114, 128, 0.5) transparent;
+    }
+
+    *::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+
+    *::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+        background-color: transparent;
+        border-radius: 3px;
+    }
+
+    *:hover::-webkit-scrollbar-thumb {
+        background-color: rgba(107, 114, 128, 0.5);
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+        background-color: rgba(75, 85, 99, 0.7);
+    }
+
+    *::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+}
+
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 8px);
+    --radius-3xl: calc(var(--radius) + 12px);
+    --radius-4xl: calc(var(--radius) + 16px);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+    --radius: 0.625rem;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --chart-1: oklch(0.646 0.222 41.116);
+    --chart-2: oklch(0.6 0.118 184.704);
+    --chart-3: oklch(0.398 0.07 227.392);
+    --chart-4: oklch(0.828 0.189 84.429);
+    --chart-5: oklch(0.769 0.188 70.08);
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.488 0.243 264.376);
+    --chart-2: oklch(0.696 0.17 162.48);
+    --chart-3: oklch(0.769 0.188 70.08);
+    --chart-4: oklch(0.627 0.265 303.9);
+    --chart-5: oklch(0.645 0.246 16.439);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+    }
+}
+
+/* 会话标题悬停无缝滚动: 轨道内含两份相同文本, 位移 50%(即一份宽度)后首尾重合,
+   因此循环回到起点时画面完全一致, 视觉上连续无限滚动 */
+@keyframes title-marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+
+/* 折叠标题亮光轮播: 渐变色文字背景位移, 高光从标题左侧扫到右侧并循环
+   (仅思考/执行过程折叠时启用, 展开后回到普通弱化文字)
+   背景 3 倍宽: 75%→25% 为高光完整扫过可视窗口的区间;
+   两端各留 15% 行程让高光完全移出窗口(此时文字为纯基础色),
+   循环回到起点时画面与终点一致, 衔接不再生硬 */
+@keyframes thought-label-sweep {
+    0% { background-position: 100% 50%; }
+    15% { background-position: 75% 50%; }
+    85% { background-position: 25% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+.thought-label-sweep {
+    background-image: linear-gradient(
+        90deg,
+        var(--muted-foreground) 0%,
+        var(--muted-foreground) 40%,
+        var(--foreground) 50%,
+        var(--muted-foreground) 60%,
+        var(--muted-foreground) 100%
+    );
+    /* 3 倍宽度: 高光完整处于可视窗口外时文字仍被基础色覆盖, 不会出现透明断字 */
+    background-size: 300% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: thought-label-sweep 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .thought-label-sweep {
+        animation: none;
+    }
+}
+
+/* ===== 附件预览样式(FilePreviewPanel) ===== */
+
+/* xlsx预览: SheetJS sheet_to_html输出的原生表格无样式,补齐可读性
+   颜色改用设计token: markdown/表格正文由MarkdownContent或面板上下文着色,
+   底色若保持固定浅色会在深色模式下形成"深底浅字 vs 白底黑字"的撕裂 */
+.xlsx-preview-table table {
+    border-collapse: collapse;
+    font-size: 12px;
+    color: var(--foreground);
+}
+
+.xlsx-preview-table td,
+.xlsx-preview-table th {
+    border: 1px solid var(--border);
+    padding: 4px 8px;
+    white-space: nowrap;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.xlsx-preview-table thead th {
+    background-color: var(--muted);
+    font-weight: 600;
+    text-align: left;
+}
+
+/* markdown预览: 表格宽度收在面板内(超长表格不再按内容撑宽把容器/页面顶宽),单元格内容换行完整展示 */
+.md-preview table {
+    border-collapse: collapse;
+    table-layout: fixed;
+    width: 100%;
+    font-size: 12px;
+}
+
+.md-preview th,
+.md-preview td {
+    border: 1px solid var(--border);
+    padding: 4px 8px;
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}
+
+.md-preview thead th {
+    background-color: var(--muted);
+    font-weight: 600;
+    text-align: left;
+}
+
+/* docx预览: 渲染容器内纸张阴影(docx-preview自带分页纸张结构) */
+.docx-preview-container .docx-wrapper {
+    background: transparent;
+    padding-bottom: 16px;
+}
+
+.docx-preview-container .docx-wrapper > section.docx {
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+    margin-bottom: 16px;
+}
+
+/* 文件预览: pptx-preview 给容器写了黑色背景(内联样式),在白色面板中会露成黑条,覆盖为透明并为每页加阴影 */
+.pptx-preview-container .pptx-preview-wrapper {
+    background: transparent !important;
+    margin: 0;
+}

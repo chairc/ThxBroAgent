@@ -1,0 +1,41 @@
+{
+  "analysis_date": "2026-09-17",
+  "records": [
+    {
+      "record_id": "R-001",
+      "subject": "运费报价A",
+      "category": "示例分类",
+      "owner": "负责人编号A",
+      "status": "处理中",
+      "event_date": "2026-09-01",
+      "due_date": "2026-09-10",
+      "completed_date": null,
+      "expected": "已完成",
+      "actual": "处理中",
+      "previous_amount": 100,
+      "current_amount": 125,
+      "evidence": "",
+      "source_file": "演示数据.xlsx",
+      "source_locator": "Sheet1 第2行",
+      "notes": "内置虚构示例，不代表真实业务"
+    },
+    {
+      "record_id": "R-002",
+      "subject": "运费报价B",
+      "category": "示例分类B",
+      "owner": "负责人编号B",
+      "status": "已完成",
+      "event_date": "2026-09-05",
+      "due_date": "2026-09-15",
+      "completed_date": "2026-09-15",
+      "expected": "已完成",
+      "actual": "已完成",
+      "previous_amount": 200,
+      "current_amount": 202,
+      "evidence": "确认记录E-002",
+      "source_file": "演示数据.xlsx",
+      "source_locator": "Sheet1 第3行",
+      "notes": "内置虚构示例，不代表真实业务"
+    }
+  ]
+}

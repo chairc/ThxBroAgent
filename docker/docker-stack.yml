@@ -1,0 +1,192 @@
+# ============================================================================
+# Docker Swarm 多宿主部署编排
+# 使用方式: docker stack deploy -c docker-stack.yml web-app
+# 前置条件:
+#   1. docker swarm init --advertise-addr <MANAGER_IP>
+#   2. docker network create -d overlay --attachable web-app-overlay
+#   3. 所有worker节点已构建 sandbox:latest 镜像(或配置私有镜像仓库)
+#   4. .env 中 SANDBOX_SCHEDULER_MODE=swarm, SANDBOX_SWARM_NETWORK=web-app-overlay
+# ============================================================================
+
+version: "3.8"
+
+# YAML锚点: API服务公共配置(api与api-migrate共享)
+x-api-base: &api-base
+  image: api:latest
+  env_file:
+    - ../.env
+  volumes:
+    - /var/run/docker.sock:/var/run/docker.sock
+  networks:
+    - web-app-overlay
+    - web-app-internal
+
+services:
+  # ==================== 基础设施层(仅Manager节点) ====================
+
+  redis:
+    image: redis:7.2.4
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.role==manager"]
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 1gb
+      --maxmemory-policy allkeys-lru
+      --io-threads 4
+      --io-threads-do-reads yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - web-app-internal
+
+  postgres:
+    image: postgres:15-alpine
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.role==manager"]
+    command: postgres -c max_connections=600 -c shared_buffers=1GB -c effective_cache_size=4GB
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-tbdatabase}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - web-app-internal
+
+  pgbouncer:
+    image: pgbouncer:latest
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.role==manager"]
+    environment:
+      DB_HOST: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: ${POSTGRES_DB:-tbdatabase}
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 2000
+      DEFAULT_POOL_SIZE: 50
+      RESERVE_POOL_SIZE: 20
+      RESERVE_POOL_TIMEOUT: 3
+      AUTH_TYPE: plain
+    networks:
+      - web-app-internal
+
+  # ==================== 应用层(可跨节点扩展) ====================
+
+  api-migrate:
+    <<: *api-base
+    command: ["alembic", "upgrade", "head"]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.role==manager"]
+      restart_policy:
+        condition: none
+    depends_on:
+      - postgres
+      - pgbouncer
+
+  api:
+    <<: *api-base
+    deploy:
+      replicas: 3
+      update_config:
+        parallelism: 1
+        order: start-first
+        failure_action: rollback
+      rollback_config:
+        parallelism: 0
+        order: stop-first
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 3
+      placement:
+        constraints: ["node.role==manager"]
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+    depends_on:
+      - api-migrate
+      - redis
+      - pgbouncer
+      - mcp-multimodal
+      - searxng
+
+  nginx:
+    image: nginx:latest
+    ports:
+      - target: 80
+        published: 8000
+        mode: ingress
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.role==manager"]
+    networks:
+      - web-app-overlay
+      - web-app-internal
+
+  # ==================== 辅助服务 ====================
+
+  mcp-multimodal:
+    image: mcp-multimodal:latest
+    environment:
+      MULTIMODAL_API_KEY: ${MULTIMODAL_API_KEY:-}
+      MULTIMODAL_BASE_URL: ${MULTIMODAL_BASE_URL:-https://open.bigmodel.cn/api/paas/v4/}
+      MULTIMODAL_VL_MODEL: ${MULTIMODAL_VL_MODEL:-glm-4.6v}
+      MULTIMODAL_IMAGE_MODEL: ${MULTIMODAL_IMAGE_MODEL:-cogview-4}
+      MULTIMODAL_ASR_MODEL: ${MULTIMODAL_ASR_MODEL:-glm-asr-2512}
+      MCP_SERVER_HOST: "0.0.0.0"
+      MCP_SERVER_PORT: "9100"
+    ports:
+      - target: 9100
+        published: 9100
+        mode: ingress
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.role==manager"]
+    networks:
+      - web-app-internal
+
+  searxng:
+    image: searxng/searxng:latest
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-changeme}
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    deploy:
+      replicas: 1
+      placement:
+        constraints: ["node.role==manager"]
+    networks:
+      - web-app-internal
+
+# ==================== 网络与卷 ====================
+
+networks:
+  # overlay网络: API与动态创建的sandbox服务共享(服务名DNS解析)
+  web-app-overlay:
+    driver: overlay
+    attachable: true
+  # 内部网络: 基础设施服务间通信(不暴露给sandbox)
+  web-app-internal:
+    driver: overlay
+
+volumes:
+  redis_data:
+  postgres_data:

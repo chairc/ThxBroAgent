@@ -1,0 +1,21 @@
+{
+  "name": "海运运价查询",
+  "installedAt": 1793869720305,
+  "source": "marketplace",
+  "version": "1.1.0",
+  "skillId": "skill_2117788708239839232",
+  "pay_mode": 0,
+  "examples_zh": [
+    "宁波到洛杉矶下周的海运运价是多少",
+    "马士基上海到鹿特丹的运价",
+    "深圳到洛杉矶 40HQ 现在多少钱"
+  ],
+  "examples_en": [
+    "What are the ocean freight rates from Ningbo to Los Angeles next week?",
+    "Maersk rates from Shanghai to Rotterdam",
+    "How much is a 40HQ from Shenzhen to Los Angeles?"
+  ],
+  "description_zh": "查询起运港到目的港的公开海运出口运价，可按船司与开船日期筛选。",
+  "description_en": "Query public ocean freight rates by lane, carrier and ETD.",
+  "iconSource": "letter:auto"
+}

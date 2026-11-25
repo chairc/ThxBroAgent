@@ -1,0 +1,66 @@
+# bootstrap/wiring
+
+按业务域拆分的依赖工厂：把基础设施实现装配到应用服务与端口上，单例语义保持不变。
+
+## 目录结构
+
+```text
+wiring/
+├── __init__.py  # 包入口
+├── a2a.py  # A2A 入站协议服务装配。
+├── admin.py  # 管理端服务装配（用户/MCP/A2A/权限管理）。
+├── agents.py  # Agent 执行面装配：LLM/搜索/缓存/沙箱池/分布式锁/TTL 与 AgentService 单例。
+├── automation.py  # 自动化域装配：任务执行器/调度器/MCP 事件订阅/语义过滤/例程服务。
+├── bots.py  # Bot 域装配：注册表/管理面/运行时/群聊编排。
+├── config.py  # 应用配置与文件配置仓库的装配（config.yaml + DB 覆盖）。
+├── files.py  # 文件服务与文件同步后台 Worker 的装配。
+├── identity.py  # 身份域装配：用户服务与 OIDC 登录编排服务。
+├── knowledge.py  # 知识库域服务装配（含可选向量检索）。
+├── memory.py  # 用户长期记忆域服务装配。
+├── projects.py  # 项目域服务装配。
+├── queue.py  # 同会话排队执行服务装配（开关关闭时零副作用）。
+├── runtime.py  # 运行期能力注册：把基础设施实现注册到应用层端口。
+├── sessions.py  # 会话域装配：会话服务、任务账本、唤醒、Worker 派生、分叉。
+├── skills.py  # 技能服务与技能中心服务的装配（数据库为唯一事实来源）。
+├── status.py  # 存活/健康状态服务装配。
+└── user_services.py  # 用户自建 MCP/A2A 服务配置装配。
+```
+
+## 模块与入口
+
+| 文件 | 职责 |
+| --- | --- |
+| `a2a.py` | A2A 入站协议服务装配。 |
+| `admin.py` | 管理端服务装配（用户/MCP/A2A/权限管理）。 |
+| `agents.py` | Agent 执行面装配：LLM/搜索/缓存/沙箱池/分布式锁/TTL 与 AgentService 单例。 |
+| `automation.py` | 自动化域装配：任务执行器/调度器/MCP 事件订阅/语义过滤/例程服务。 |
+| `bots.py` | Bot 域装配：注册表/管理面/运行时/群聊编排。 |
+| `config.py` | 应用配置与文件配置仓库的装配（config.yaml + DB 覆盖）。 |
+| `files.py` | 文件服务与文件同步后台 Worker 的装配。 |
+| `identity.py` | 身份域装配：用户服务与 OIDC 登录编排服务。 |
+| `knowledge.py` | 知识库域服务装配（含可选向量检索）。 |
+| `memory.py` | 用户长期记忆域服务装配。 |
+| `projects.py` | 项目域服务装配。 |
+| `queue.py` | 同会话排队执行服务装配（开关关闭时零副作用）。 |
+| `runtime.py` | 运行期能力注册：把基础设施实现注册到应用层端口。 |
+| `sessions.py` | 会话域装配：会话服务、任务账本、唤醒、Worker 派生、分叉。 |
+| `skills.py` | 技能服务与技能中心服务的装配（数据库为唯一事实来源）。 |
+| `status.py` | 存活/健康状态服务装配。 |
+| `user_services.py` | 用户自建 MCP/A2A 服务配置装配。 |
+
+## 依赖与边界
+
+- 可依赖全部业务层与基础设施层完成装配；不得包含业务规则。
+- 业务代码不得反向 import `bootstrap`（独立脚本启动装配除外）。
+
+## 验证
+
+```bash
+cd api
+python -m pytest -q
+```
+
+## 相关
+
+- 上级结构：[api/app/README.md](../../README.md)
+- 上层包：[bootstrap/README.md](../README.md)

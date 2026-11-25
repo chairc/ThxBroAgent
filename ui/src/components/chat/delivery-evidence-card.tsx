@@ -1,0 +1,115 @@
+'use client'
+
+import { ClipboardCheck } from 'lucide-react'
+
+import type { DeliveryEvidence, DeliveryEvidenceItem, DeliveryItemKind } from '@/lib/delivery-evidence'
+import { DELIVERY_ITEMS_LIMIT, summarizeDeliveryEvidence } from '@/lib/delivery-evidence'
+
+export type DeliveryEvidenceCardProps = Readonly<{
+  evidence: DeliveryEvidence
+  /** P1-1 证据指针: 开启时每类计数可展开到具体条目 */
+  pointer?: boolean
+  /** 点击证据条目: 由会话页负责回到时间线/打开预览 */
+  onJumpItem?: (kind: DeliveryItemKind, id: string) => void
+}>
+
+const KIND_LABEL: Record<DeliveryItemKind, string> = {
+  step: '步骤',
+  tool: '工具',
+  file: '文件',
+  blocker: '未收口',
+}
+
+const KIND_ORDER: DeliveryItemKind[] = ['step', 'tool', 'file', 'blocker']
+
+/**
+ * 交付凭据卡（助理层P0）
+ *
+ * 对标 TRAE 宝的"过程可审"：任务结束后给出可核对事实（步骤完成度、产物、
+ * 工具失败、未收口项），默认折叠，不抢占最终回答的注意力。
+ * 只读展示，不提供任何"重试/继续"动作——那些仍由既有失败卡与完成核对承担。
+ * P1-1 起在开关开启时把每类计数展开为可点击的证据条目（关闭态只渲染计数）。
+ */
+export function DeliveryEvidenceCard({ evidence, pointer = false, onJumpItem }: DeliveryEvidenceCardProps) {
+  const { steps, tools, files, blockers } = evidence
+
+  const groupTotal = (kind: DeliveryItemKind) => {
+    if (kind === 'step') return steps.total
+    if (kind === 'tool') return tools.total
+    if (kind === 'file') return files.total
+    return blockers
+  }
+  const groups = KIND_ORDER
+    .map((kind) => ({ kind, items: evidence.items.filter((item) => item.kind === kind) }))
+    .filter((group) => group.items.length > 0)
+  const truncated = KIND_ORDER.some((kind) => groupTotal(kind) > DELIVERY_ITEMS_LIMIT)
+
+  return (
+    <details
+      className="rounded-lg border bg-card px-3 py-2 text-sm"
+      data-testid="delivery-evidence"
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2">
+        <ClipboardCheck className="size-4 shrink-0 text-muted-foreground" />
+        <span className="font-medium">
+          交付摘要：{summarizeDeliveryEvidence(evidence)}
+        </span>
+        <span className="text-xs text-muted-foreground">可核对后再决定是否收工</span>
+      </summary>
+      <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+        {steps.total > 0 && (
+          <li data-testid="delivery-steps">
+            计划步骤：完成 {steps.completed} / 共 {steps.total}
+          </li>
+        )}
+        {files.total > 0 && (
+          <li data-testid="delivery-files">
+            交付文件：{files.total} 个（已就绪 {files.synced}
+            {files.pending > 0 ? `，同步中 ${files.pending}` : ''}）
+          </li>
+        )}
+        {tools.total > 0 && (
+          <li data-testid="delivery-tools">
+            工具调用：{tools.total} 次
+            {tools.failed > 0 ? `，其中失败 ${tools.failed} 次` : '，无失败'}
+          </li>
+        )}
+        {blockers > 0 && (
+          <li data-testid="delivery-blockers">未收口项：{blockers} 项（见下方完成核对）</li>
+        )}
+      </ul>
+      {pointer && groups.length > 0 && (
+        <div className="mt-2 space-y-2 border-t pt-2" data-testid="delivery-items">
+          {groups.map((group) => (
+            <div key={group.kind}>
+              <p className="text-[11px] font-medium text-muted-foreground">
+                {KIND_LABEL[group.kind]}：{group.items.length} / {groupTotal(group.kind)}
+              </p>
+              <ul className="mt-1 space-y-0.5">
+                {group.items.map((item: DeliveryEvidenceItem) => (
+                  <li key={`${item.kind}:${item.id}`}>
+                    <button
+                      type="button"
+                      className="w-full cursor-pointer truncate text-left text-xs text-muted-foreground hover:text-foreground hover:underline"
+                      title={item.label}
+                      data-testid={`delivery-item-${item.kind}`}
+                      onClick={() => onJumpItem?.(item.kind, item.id)}
+                    >
+                      {item.attention && <span className="mr-1 text-amber-500">·</span>}
+                      {item.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {truncated && (
+            <p className="text-[11px] text-muted-foreground">
+              单类最多展开 {DELIVERY_ITEMS_LIMIT} 条，其余请在时间线中查看
+            </p>
+          )}
+        </div>
+      )}
+    </details>
+  )
+}

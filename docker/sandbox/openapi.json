@@ -1,0 +1,2466 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "沙箱系统",
+    "description": "该沙箱系统中预装了Chrome、Python、Node.js，支持运行 Shell 命令、文件管理等功能",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/file/read-file": {
+      "post": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Read File",
+        "description": "根据传递的数据读取沙箱中的文件内容",
+        "operationId": "read_file_api_file_read_file_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_FileReadResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/write-file": {
+      "post": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Write File",
+        "description": "根据传递的数据向指定文件写入内容",
+        "operationId": "write_file_api_file_write_file_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_FileWriteResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/replace-in-file": {
+      "post": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Replace In File",
+        "description": "根据传递的数据替换文件内的部分内容",
+        "operationId": "replace_in_file_api_file_replace_in_file_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileReplaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_FileReplaceResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/search-in-file": {
+      "post": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Search In File",
+        "description": "根据传递的数据检索指定文件的内容",
+        "operationId": "search_in_file_api_file_search_in_file_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_FileSearchResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/find-files": {
+      "post": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Find Files",
+        "description": "根据传递的文件夹+glob文件规则查找文件列表",
+        "operationId": "find_files_api_file_find_files_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileFindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_FileFindResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/upload-file": {
+      "post": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Upload File",
+        "description": "根据传递的文件源+路径上传文件到沙箱",
+        "operationId": "upload_file_api_file_upload_file_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_file_api_file_upload_file_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_FileUploadResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/download-file": {
+      "get": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Download File",
+        "description": "根据传递的filepath下载指定的文件",
+        "operationId": "download_file_api_file_download_file_get",
+        "parameters": [
+          {
+            "name": "filepath",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filepath"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/check-file-exists": {
+      "post": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Check File Exists",
+        "description": "根据传递的路径判断文件是否存在",
+        "operationId": "check_file_exists_api_file_check_file_exists_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_FileCheckResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/file/delete-file": {
+      "post": {
+        "tags": [
+          "文件模块"
+        ],
+        "summary": "Delete File",
+        "description": "根据传递的文件路径删除指定的文件",
+        "operationId": "delete_file_api_file_delete_file_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileDeleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_FileDeleteResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shell/exec-command": {
+      "post": {
+        "tags": [
+          "Shell模块"
+        ],
+        "summary": "Exec Command",
+        "description": "在指定的Shell会话中运行命令",
+        "operationId": "exec_command_api_shell_exec_command_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShellExecuteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_ShellExecuteResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shell/read-shell-output": {
+      "post": {
+        "tags": [
+          "Shell模块"
+        ],
+        "summary": "Read Shell Output",
+        "description": "根据传递的会话id+是否返回控制台标识获取Shell命令执行结果",
+        "operationId": "read_shell_output_api_shell_read_shell_output_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShellReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_ShellReadResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shell/wait-process": {
+      "post": {
+        "tags": [
+          "Shell模块"
+        ],
+        "summary": "Wait Process",
+        "description": "传递会话id+描述执行等待并获取等待结果",
+        "operationId": "wait_process_api_shell_wait_process_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShellWaitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_ShellWaitResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shell/write-shell-input": {
+      "post": {
+        "tags": [
+          "Shell模块"
+        ],
+        "summary": "Write Shell Input",
+        "description": "根据传递的会话+写入内容+按下回车标识向指定子进程写入数据",
+        "operationId": "write_shell_input_api_shell_write_shell_input_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShellWriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_ShellWriteResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shell/kill-process": {
+      "post": {
+        "tags": [
+          "Shell模块"
+        ],
+        "summary": "Kill Process",
+        "description": "传递Shell会话id关闭指定会话",
+        "operationId": "kill_process_api_shell_kill_process_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShellKillRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_ShellKillResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/status": {
+      "get": {
+        "tags": [
+          "Supervisor模块"
+        ],
+        "summary": "Get Status",
+        "description": "获取沙箱中所有进程服务的状态信息",
+        "operationId": "get_status_api_supervisor_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_List_ProcessInfo__"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/stop-all-processes": {
+      "post": {
+        "tags": [
+          "Supervisor模块"
+        ],
+        "summary": "Stop All Processes",
+        "description": "停止所有supervisor进程服务",
+        "operationId": "stop_all_processes_api_supervisor_stop_all_processes_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_SupervisorActionResult_"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/shutdown": {
+      "post": {
+        "tags": [
+          "Supervisor模块"
+        ],
+        "summary": "Shutdown",
+        "description": "关闭supervisor服务本身",
+        "operationId": "shutdown_api_supervisor_shutdown_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_SupervisorActionResult_"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/restart": {
+      "post": {
+        "tags": [
+          "Supervisor模块"
+        ],
+        "summary": "Restart",
+        "description": "重启supervisor管理的所有子进程",
+        "operationId": "restart_api_supervisor_restart_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_SupervisorActionResult_"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/activate-timeout": {
+      "post": {
+        "tags": [
+          "Supervisor模块"
+        ],
+        "summary": "Activate Timeout",
+        "description": "传递分钟激活超时沙箱销毁设置，并关闭自动保活配置",
+        "operationId": "activate_timeout_api_supervisor_activate_timeout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_SupervisorTimeout_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/extend-timeout": {
+      "post": {
+        "tags": [
+          "Supervisor模块"
+        ],
+        "summary": "Extend Timeout",
+        "description": "传递指定的分钟延长超时时间并关闭自动保活",
+        "operationId": "extend_timeout_api_supervisor_extend_timeout_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_SupervisorTimeout_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/cancel-timeout": {
+      "post": {
+        "tags": [
+          "Supervisor模块"
+        ],
+        "summary": "Cancel Timeout",
+        "description": "取消超时销毁配置",
+        "operationId": "cancel_timeout_api_supervisor_cancel_timeout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_SupervisorTimeout_"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/supervisor/timeout-status": {
+      "get": {
+        "tags": [
+          "Supervisor模块"
+        ],
+        "summary": "Get Timeout Status",
+        "description": "获取当前supervisor的超时状态配置",
+        "operationId": "get_timeout_status_api_supervisor_timeout_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_SupervisorTimeout_"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/python/exec-script": {
+      "post": {
+        "tags": [
+          "Python内核模块"
+        ],
+        "summary": "Exec Script",
+        "description": "在预加载内核中执行 Python 脚本\n\n通过 fork 预加载了 pandas/numpy/openpyxl 的主进程,\n子进程继承 sys.modules 缓存,避免重复 import 开销。\n\n适用场景:\n- 数据分析脚本(pandas/numpy 密集)\n- 需要多次执行 Python 脚本的批量任务\n- 对启动时间敏感的短脚本\n\n降级策略: 内核不可用时自动回退到直接 subprocess",
+        "operationId": "exec_script_api_python_exec_script_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PythonExecRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response_PythonExecResult_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Metrics Endpoint",
+        "operationId": "metrics_endpoint_metrics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_upload_file_api_file_upload_file_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "filepath": {
+            "type": "string",
+            "title": "Filepath"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_file_api_file_upload_file_post"
+      },
+      "ConsoleRecord": {
+        "properties": {
+          "ps1": {
+            "type": "string",
+            "title": "Ps1",
+            "description": "ps1"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command",
+            "description": "执行命令"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output",
+            "description": "输出内容",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "ps1",
+          "command"
+        ],
+        "title": "ConsoleRecord",
+        "description": "Shell命令行控制台记录"
+      },
+      "FileCheckRequest": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要检查是否存在的文件绝对路径"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath"
+        ],
+        "title": "FileCheckRequest",
+        "description": "检查文件是否存在请求结构体"
+      },
+      "FileCheckResult": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "需要检查文件的绝对路径"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists",
+            "description": "文件是否存在"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath",
+          "exists"
+        ],
+        "title": "FileCheckResult",
+        "description": "文件检查是否存在结果"
+      },
+      "FileDeleteRequest": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要删除的文件绝对路径"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath"
+        ],
+        "title": "FileDeleteRequest",
+        "description": "删除文件请求结构体"
+      },
+      "FileDeleteResult": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "需要删除文件的绝对路径"
+          },
+          "deleted": {
+            "type": "boolean",
+            "title": "Deleted",
+            "description": "文件是否删除成功"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath",
+          "deleted"
+        ],
+        "title": "FileDeleteResult",
+        "description": "文件删除结果模型"
+      },
+      "FileFindRequest": {
+        "properties": {
+          "dir_path": {
+            "type": "string",
+            "title": "Dir Path",
+            "description": "搜索的目录绝对路径"
+          },
+          "glob_pattern": {
+            "type": "string",
+            "title": "Glob Pattern",
+            "description": "文件名模式(glob语法)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dir_path",
+          "glob_pattern"
+        ],
+        "title": "FileFindRequest",
+        "description": "文件查找请求结构体"
+      },
+      "FileFindResult": {
+        "properties": {
+          "dir_path": {
+            "type": "string",
+            "title": "Dir Path",
+            "description": "搜索的目录绝对路径"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "检索到的文件列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dir_path"
+        ],
+        "title": "FileFindResult",
+        "description": "文件查找结果"
+      },
+      "FileReadRequest": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要读取文件的绝对路径"
+          },
+          "start_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Line",
+            "description": "(可选)读取的起始行, 索引从0开始"
+          },
+          "end_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Line",
+            "description": "(可选)结束行号, 不包含该行"
+          },
+          "sudo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sudo",
+            "description": "(可选)是否使用sudo权限",
+            "default": false
+          },
+          "max_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Length",
+            "description": "(可选)要返回的内容的最大长度",
+            "default": 10000
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath"
+        ],
+        "title": "FileReadRequest",
+        "description": "读取文件请求结构体"
+      },
+      "FileReadResult": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要读取的文件绝对路径"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "读取的文件内容"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath",
+          "content"
+        ],
+        "title": "FileReadResult",
+        "description": "文件读取结果"
+      },
+      "FileReplaceRequest": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要替换内容的文件绝对路径"
+          },
+          "old_str": {
+            "type": "string",
+            "title": "Old Str",
+            "description": "要替换的原始字符串"
+          },
+          "new_str": {
+            "type": "string",
+            "title": "New Str",
+            "description": "要替换的新字符串"
+          },
+          "sudo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sudo",
+            "description": "(可选)是否使用sudo权限",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath",
+          "old_str",
+          "new_str"
+        ],
+        "title": "FileReplaceRequest",
+        "description": "查找替换文件内容请求结构体"
+      },
+      "FileReplaceResult": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要替换内容的文件绝对路径"
+          },
+          "replaced_count": {
+            "type": "integer",
+            "title": "Replaced Count",
+            "description": "替换内容的次数",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath"
+        ],
+        "title": "FileReplaceResult",
+        "description": "文件内容替换结果模型"
+      },
+      "FileSearchRequest": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要查找内容的文件绝对路径"
+          },
+          "regex": {
+            "type": "string",
+            "title": "Regex",
+            "description": "搜索正则表达式"
+          },
+          "sudo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sudo",
+            "description": "(可选)是否使用sudo权限",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath",
+          "regex"
+        ],
+        "title": "FileSearchRequest",
+        "description": "文件内容查找请求结构体"
+      },
+      "FileSearchResult": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要搜索内容的文件绝对路径"
+          },
+          "matches": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Matches",
+            "description": "匹配内容列表"
+          },
+          "line_numbers": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Line Numbers",
+            "description": "匹配的行号列表"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath"
+        ],
+        "title": "FileSearchResult",
+        "description": "文件搜索结果"
+      },
+      "FileUploadResult": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "上传文件的绝对路径"
+          },
+          "file_size": {
+            "type": "integer",
+            "title": "File Size",
+            "description": "上传文件的大小, 单位为字节",
+            "default": 0
+          },
+          "success": {
+            "type": "boolean",
+            "title": "Success",
+            "description": "是否上传成功"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath",
+          "success"
+        ],
+        "title": "FileUploadResult",
+        "description": "文件上传结果"
+      },
+      "FileWriteRequest": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要写入文件的绝对路径"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "要写入的文本内容"
+          },
+          "append": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Append",
+            "description": "(可选)是否使用追加模式",
+            "default": false
+          },
+          "leading_newline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leading Newline",
+            "description": "(可选)是否在内容开头添加前置空行",
+            "default": false
+          },
+          "trailing_newline": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trailing Newline",
+            "description": "(可选)是否在内容结尾添加前置空行",
+            "default": false
+          },
+          "sudo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sudo",
+            "description": "(可选)是否使用sudo权限",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath",
+          "content"
+        ],
+        "title": "FileWriteRequest",
+        "description": "写入文件请求结构体"
+      },
+      "FileWriteResult": {
+        "properties": {
+          "filepath": {
+            "type": "string",
+            "title": "Filepath",
+            "description": "要写入的文件绝对路径"
+          },
+          "bytes_written": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes Written",
+            "description": "写入文件内容的字节数"
+          }
+        },
+        "type": "object",
+        "required": [
+          "filepath"
+        ],
+        "title": "FileWriteResult",
+        "description": "文件写入结果"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ProcessInfo": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "进程名字"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group",
+            "description": "进程分组"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "进程描述"
+          },
+          "start": {
+            "type": "integer",
+            "title": "Start",
+            "description": "进程开始时间戳"
+          },
+          "stop": {
+            "type": "integer",
+            "title": "Stop",
+            "description": "进程结束时间戳"
+          },
+          "now": {
+            "type": "integer",
+            "title": "Now",
+            "description": "当前时间戳"
+          },
+          "state": {
+            "type": "integer",
+            "title": "State",
+            "description": "状态代码"
+          },
+          "statename": {
+            "type": "string",
+            "title": "Statename",
+            "description": "状态名字"
+          },
+          "spawnerr": {
+            "type": "string",
+            "title": "Spawnerr",
+            "description": "Spawn错误"
+          },
+          "exitstatus": {
+            "type": "integer",
+            "title": "Exitstatus",
+            "description": "退出状态"
+          },
+          "logfile": {
+            "type": "string",
+            "title": "Logfile",
+            "description": "日志文件"
+          },
+          "stdout_logfile": {
+            "type": "string",
+            "title": "Stdout Logfile",
+            "description": "标准输出日志文件"
+          },
+          "stderr_logfile": {
+            "type": "string",
+            "title": "Stderr Logfile",
+            "description": "标准错误日志文件"
+          },
+          "pid": {
+            "type": "integer",
+            "title": "Pid",
+            "description": "进程id(Process ID)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "group",
+          "description",
+          "start",
+          "stop",
+          "now",
+          "state",
+          "statename",
+          "spawnerr",
+          "exitstatus",
+          "logfile",
+          "stdout_logfile",
+          "stderr_logfile",
+          "pid"
+        ],
+        "title": "ProcessInfo",
+        "description": "进程信息模型"
+      },
+      "PythonExecRequest": {
+        "properties": {
+          "script_path": {
+            "type": "string",
+            "title": "Script Path",
+            "description": "Python 脚本绝对路径"
+          },
+          "timeout": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout",
+            "description": "执行超时(秒),默认300秒,超时自动终止进程"
+          }
+        },
+        "type": "object",
+        "required": [
+          "script_path"
+        ],
+        "title": "PythonExecRequest",
+        "description": "在预加载内核中执行 Python 脚本请求"
+      },
+      "PythonExecResult": {
+        "properties": {
+          "returncode": {
+            "type": "integer",
+            "title": "Returncode",
+            "description": "进程退出码,0 表示成功"
+          },
+          "stdout": {
+            "type": "string",
+            "title": "Stdout",
+            "description": "标准输出内容",
+            "default": ""
+          },
+          "stderr": {
+            "type": "string",
+            "title": "Stderr",
+            "description": "标准错误内容",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "returncode"
+        ],
+        "title": "PythonExecResult",
+        "description": "Python 脚本执行结果"
+      },
+      "Response_FileCheckResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileCheckResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[FileCheckResult]"
+      },
+      "Response_FileDeleteResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileDeleteResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[FileDeleteResult]"
+      },
+      "Response_FileFindResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileFindResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[FileFindResult]"
+      },
+      "Response_FileReadResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileReadResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[FileReadResult]"
+      },
+      "Response_FileReplaceResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileReplaceResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[FileReplaceResult]"
+      },
+      "Response_FileSearchResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileSearchResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[FileSearchResult]"
+      },
+      "Response_FileUploadResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileUploadResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[FileUploadResult]"
+      },
+      "Response_FileWriteResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileWriteResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[FileWriteResult]"
+      },
+      "Response_List_ProcessInfo__": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ProcessInfo"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "title": "Response[List[ProcessInfo]]"
+      },
+      "Response_PythonExecResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PythonExecResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[PythonExecResult]"
+      },
+      "Response_ShellExecuteResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShellExecuteResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[ShellExecuteResult]"
+      },
+      "Response_ShellKillResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShellKillResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[ShellKillResult]"
+      },
+      "Response_ShellReadResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShellReadResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[ShellReadResult]"
+      },
+      "Response_ShellWaitResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShellWaitResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[ShellWaitResult]"
+      },
+      "Response_ShellWriteResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShellWriteResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[ShellWriteResult]"
+      },
+      "Response_SupervisorActionResult_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupervisorActionResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[SupervisorActionResult]"
+      },
+      "Response_SupervisorTimeout_": {
+        "properties": {
+          "code": {
+            "type": "integer",
+            "title": "Code",
+            "default": 200
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupervisorTimeout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "Response[SupervisorTimeout]"
+      },
+      "ShellExecuteRequest": {
+        "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "目标 Shell 会话的唯一标识符"
+          },
+          "exec_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exec Dir",
+            "description": "执行命令的工作目录(必须使用绝对路径)"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command",
+            "description": "要执行的 Shell 命令"
+          },
+          "timeout": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout",
+            "description": "命令超时时间(秒)，超时后自动终止进程，默认300秒"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command"
+        ],
+        "title": "ShellExecuteRequest",
+        "description": "执行命令请求结构体"
+      },
+      "ShellExecuteResult": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "description": "Shell会话id"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command",
+            "description": "执行命令"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "命令执行状态"
+          },
+          "returncode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returncode",
+            "description": "进程返回代码，只有进程结束时才有值"
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output",
+            "description": "进程执行结果，只有进程结束时才有值"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "command",
+          "status"
+        ],
+        "title": "ShellExecuteResult",
+        "description": "Shell命令执行结果"
+      },
+      "ShellKillRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "description": "目标 Shell 会话的唯一标识符"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "ShellKillRequest",
+        "description": "关闭进程请求结构体"
+      },
+      "ShellKillResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "进程状态"
+          },
+          "returncode": {
+            "type": "integer",
+            "title": "Returncode",
+            "description": "进程返回状态"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "returncode"
+        ],
+        "title": "ShellKillResult",
+        "description": "Shell命令关闭结果"
+      },
+      "ShellReadRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "description": "目标 Shell 会话的唯一标识符"
+          },
+          "console": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Console",
+            "description": "是否返回控制台记录列表"
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset",
+            "description": "增量游标(上次响应的output_length),仅返回该位置之后的新增输出;不传返回全量"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "ShellReadRequest",
+        "description": "查看Shell执行内容请求结构体"
+      },
+      "ShellReadResult": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "description": "Shell会话id"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output",
+            "description": "Shell会话输出内容"
+          },
+          "console_records": {
+            "items": {
+              "$ref": "#/components/schemas/ConsoleRecord"
+            },
+            "type": "array",
+            "title": "Console Records",
+            "description": "控制台记录"
+          },
+          "output_length": {
+            "type": "integer",
+            "title": "Output Length",
+            "description": "当前会话输出总字符数(增量游标,作为下次请求的offset)",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "output"
+        ],
+        "title": "ShellReadResult",
+        "description": "Shell命令结果模型"
+      },
+      "ShellWaitRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "description": "目标 Shell 会话的唯一标识符"
+          },
+          "seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds",
+            "description": "等待时间, 单位为秒"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "ShellWaitRequest",
+        "description": "等待Shell命令执行请求结构体"
+      },
+      "ShellWaitResult": {
+        "properties": {
+          "returncode": {
+            "type": "integer",
+            "title": "Returncode",
+            "description": "子进程返回代码"
+          }
+        },
+        "type": "object",
+        "required": [
+          "returncode"
+        ],
+        "title": "ShellWaitResult",
+        "description": "会话等待结果模型"
+      },
+      "ShellWriteRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "description": "目标 Shell 会话的唯一标识符"
+          },
+          "input_text": {
+            "type": "string",
+            "title": "Input Text",
+            "description": "需要写入的内容文本"
+          },
+          "press_enter": {
+            "type": "boolean",
+            "title": "Press Enter",
+            "description": "是否按下回车键",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "input_text"
+        ],
+        "title": "ShellWriteRequest",
+        "description": "写入数据到子进程请求结构体"
+      },
+      "ShellWriteResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "写入状态"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ShellWriteResult",
+        "description": "Shell命令写入结果模型"
+      },
+      "SupervisorActionResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "执行状态"
+          },
+          "result": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result",
+            "description": "执行结果"
+          },
+          "stop_result": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Result",
+            "description": "停止结果"
+          },
+          "start_result": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Result",
+            "description": "开始结果"
+          },
+          "shutdown_result": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shutdown Result",
+            "description": "关闭结果"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "SupervisorActionResult",
+        "description": "Supervisor动作/执行结果"
+      },
+      "SupervisorTimeout": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "超时设置状态"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "description": "超时销毁是否激活",
+            "default": false
+          },
+          "shutdown_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shutdown Time",
+            "description": "销毁时间"
+          },
+          "timeout_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Minutes",
+            "description": "超时时间, 单位为分钟"
+          },
+          "remaining_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Seconds",
+            "description": "超时剩余秒数"
+          }
+        },
+        "type": "object",
+        "title": "SupervisorTimeout",
+        "description": "Supervisor超时销毁模型"
+      },
+      "TimeoutRequest": {
+        "properties": {
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes",
+            "description": "分钟数"
+          }
+        },
+        "type": "object",
+        "title": "TimeoutRequest",
+        "description": "激活超时销毁请求"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "文件模块",
+      "description": "包含 **文件增删改查** 等 API 接口，用于实现对沙箱文件的操作。"
+    },
+    {
+      "name": "Shell模块",
+      "description": "包含 **执行/查看Shell** 等 API 接口，用于实现操控沙箱内部的 Shell 命令。"
+    },
+    {
+      "name": "Supervisor模块",
+      "description": "使用接口+Supervisor实现管理沙箱系统的程序逻辑"
+    }
+  ]
+}

@@ -1,0 +1,747 @@
+# 货代比选与全包成本测算 · 规则库（跨境电商）
+#
+# 版本：v0.1.0 ｜ 生效日期：2026-09-03 ｜ 下次复查：2026-12-07（每季度首周）
+# 维护：供应链资产矩阵项目 ｜ 配套 PRD：_交付物/PRD/T5.md
+#
+# ---------------------------------------------------------------------------
+# 口径查证记录（SOP 第 1 步，2026-09-03 完成，不可跳过）
+# ---------------------------------------------------------------------------
+# 1. 【最容易被改回去的一条】账期是**抵减项**，不是成本项
+#    净占用天数 = 在途天数 − 账期天数
+#    资金占用   = 已报价小计 × 净占用天数 / 365 × 年化资金成本率     ← 可为负
+#      在途 30 / 账期  0 → 净 +30 天，付成本（钱先付、货还在路上）
+#      在途 30 / 账期 30 → 净   0 天，不付成本（货到才付钱）
+#      在途 30 / 账期 60 → 净 −30 天，**得收益**（货到了 30 天之后才付钱）
+#    内核 logistics.normalize_quote 原写成 `× 账期天数/365`，方向反了：
+#    按原式，账期 90 天比 0 天**多一笔成本**，比价会系统性偏向要求现款现货的货代，
+#    而那家恰恰吃掉最多资金。已于 2026-09-03 修复（commit e284055）。
+#    **不 clamp 到 0**：clamp 会让账期 50 天与 180 天看起来一样，
+#    恰好抹掉谈判最关心的那一段。负值在报告里单列「账期价值」。
+#    与 tco.yaml 第 1 条是同一条口径，两处措辞刻意保持一致。
+#
+# 2. 同项异名——对称差之前必须先归一，否则产出大量假差异
+#    燃油附加费：欧美线 BAF / FAF，亚洲线 EBS / EBA，空运 FSC，是**同一笔钱**
+#    日本线 YAS 本质是货币类不是燃油类，不可并入燃油
+#    华南港口用 ORC **替代** OTHC（起运港端），与 DTHC（目的港端）是两端不可合并
+#    滞港 Demurrage = 货压在码头，码头收；滞箱 Detention = 柜在你手上，船公司收
+#    ——两者管理动作完全不同：前者催提货，后者催还柜。目录里分两项。
+#
+# 3. 计费重量恒取 max(实重, 体积重)，不是固定用实重，也不是相加
+#    空运 167 kg/m³（体积 cm³ ÷ 6000）
+#    国际快递 200 kg/m³（体积 cm³ ÷ 5000）
+#    海运 1000 kg/m³（按水尺，1 CBM 对 1 吨取高）
+#    铁运 333 kg/m³ —— **口径未确认，规则库标记 unverified，使用前必须与承运人核对**
+#
+# 4. 柜型容积：理论值 vs 实务值差 15–20%
+#    20GP 33 / 26-28 ｜ 40GP 67 / 54-58 ｜ 40HQ 76 / 62-68 ｜ 45HQ 86 / 70-76
+#    **分母用实务值**（保守方向）：用理论值算单位成本会低估约 18%，
+#    因为货物有包装间隙、形状损耗与配载限制，柜子永远装不到理论容积。
+#    宁可高估成本，不可低估。
+#
+# 5. 结构性风险：市场低迷时船公司把 O/F 压到极低，但 BAF/LSS/PSS 照收，
+#    某些航线附加费总额**超过基本运费**。只看 O/F 比价等于只看冰山一角。
+#    与 tco.yaml 的「表面单价 vs TCO」是同一个病。
+#
+# ---------------------------------------------------------------------------
+# 反模式警示（改这个文件前先读）
+# ---------------------------------------------------------------------------
+# - 改了任何条目，_meta.counts 里的数字必须同步改，否则 selftest 第一层立刻红
+# - 本文件属于 L3 参数层。行业词只允许出现在这里，绝不允许进 L1 引擎
+#   （架构护栏 test_no_industry_literals_in_engine 强制检查）
+# - **别名字面量必须全库唯一**：同一别名映射到两个 code 会让归一产生歧义。
+#   加重复别名时护栏断言立刻红，这不是限制，是在帮你发现"我记错了"
+# - 每个 aliases 必须包含 name 本身，否则自己认不出自己
+# - 出现目录外的费项名时，引擎标「未收录」而**不报错**——新费种是常态
+#   （如某年新增的碳税附加费），报错会让工具在遇到未知费项时整个瘫掉
+# - **本文件的所有「值」都是纯文本**，会被直接渲染进终端报告。
+#   禁止在值里使用 Markdown 标记（**粗体** / # 标题 / * 斜体），
+#   否则报告里会漏出星号。需要强调请用「」引号。
+#   注释里用 ** 强调不受此限。
+# - 汇率表带 as_of 日期，超过 fx_stale_days 天引擎在报告顶部警告。
+#   汇率缺失一律**报错**，绝不按 1.0 折算。
+# ---------------------------------------------------------------------------
+
+_meta:
+  version: "0.1.0"
+  effective_date: "2026-09-03"
+  next_review: "2026-12-07"
+  verified_on: "2026-09-03"
+  counts:
+    surcharge_catalog: 49
+    modes: 5
+    containers: 4
+    service_segments: 5
+
+# ===========================================================================
+# 一、全局设置
+# ===========================================================================
+
+settings:
+  base_currency: "CNY"
+  base_unit: "kg"
+  days_per_year: 365
+
+  # 年化资金成本率 = 钱的成本（利率 / 机会成本 / WACC）
+  # 注意与库存持有成本率（15%–35%）区分，两个数不能混用
+  annual_capital_rate: 0.08
+
+  # 账期缺失按 0（现款现货）计 —— 这是**保守**方向：
+  # 不会低估全包成本，只可能高估
+  default_payment_days: 0.0
+
+  # 在途天数缺失 → 资金占用**不可算**（返回 None + note），不按 0 计
+  # 理由：没有在途天数，账期无法折算成钱，按 0 等于假装没有资金成本
+  transit_days_missing_policy: "uncomputable"
+
+  # 缺失费用项：标记「未报价」，绝不静默置 0
+  missing_fee_policy: "mark_not_zero"
+
+  # 体积系数缺失 / 未知运输方式 → 报错，不猜
+  volumetric_factor_missing_policy: "error"
+  unknown_mode_policy: "error"
+
+  # 补齐估算：服务对象边界未覆盖的段，按规则库估算补齐
+  # **一律标记为估算，绝不混进实际报价**
+  padding_is_estimate: true
+
+# ===========================================================================
+# 二、附加费目录（目标 40+ 项，实到 49 项）
+#
+# code     规范码，引擎内部用
+# name     中文规范名，报告显示用
+# aliases  别名表（含中英文与缩写），归一化的唯一依据
+# modes    适用的运输方式
+# scope    费用域，报告里按域分组展示
+# basis    常见计费基准，提示用，不参与计算
+# caution  易错提示，会出现在报告的差异对照表里
+# hidden   是否属于「常见但报价单未列」的隐含费用
+# ===========================================================================
+
+surcharge_catalog:
+  # ---------------------------------------------- 燃油与货币
+  - code: fuel
+    name: 燃油附加费
+    aliases: [BAF, FAF, EBS, EBA, FSC, Fuel Surcharge, Bunker Adjustment Factor, 燃油附加费, 燃油费]
+    modes: [海运整柜, 海运拼箱, 空运, 国际快递, 铁运]
+    scope: fuel_currency
+    basis: per_container
+    caution: 欧美线称 BAF 或 FAF，亚洲线称 EBS 或 EBA，空运与快递称 FSC，是同一笔钱的不同叫法。比价前必须归一，否则会误报成差异
+    hidden: false
+
+  - code: yas
+    name: 日元升值附加费
+    aliases: [YAS, Yen Appreciation Surcharge, 日元升值附加费, 日元附加费]
+    modes: [海运整柜, 海运拼箱]
+    scope: fuel_currency
+    basis: per_container
+    caution: 日本线专属。本质是货币类不是燃油类，**不可并入燃油附加费**——两笔钱机制不同，合并会掩盖涨价来源
+    hidden: false
+
+  - code: caf
+    name: 货币贬值附加费
+    aliases: [CAF, Currency Adjustment Factor, 货币贬值附加费, 币值调整费]
+    modes: [海运整柜, 海运拼箱, 空运, 铁运]
+    scope: fuel_currency
+    basis: pct_of_freight
+    caution: 按运费百分比计收，运费涨时它会跟着涨，属于会自我放大的费用项
+    hidden: false
+
+  - code: lss
+    name: 低硫燃油附加费
+    aliases: [LSS, Low Sulphur Surcharge, 低硫附加费, 低硫燃油附加费]
+    modes: [海运整柜, 海运拼箱]
+    scope: fuel_currency
+    basis: per_container
+    caution: IMO 2020 限硫令后常态化。与燃油附加费是两项，有些船公司合并报，有些分开报，比价时要看清是合并还是分列
+    hidden: false
+
+  # ---------------------------------------------- 码头操作
+  - code: othc
+    name: 起运港码头操作费
+    aliases: [OTHC, ORC, Origin Terminal Handling Charge, 起运港码头操作费, 原产地收货费]
+    modes: [海运整柜, 海运拼箱]
+    scope: terminal
+    basis: per_container
+    caution: 华南港口用 ORC 替代 OTHC，是同一端同一笔钱。与 DTHC 是两端，**不可合并**
+    hidden: false
+
+  - code: dthc
+    name: 目的港码头操作费
+    aliases: [DTHC, Destination Terminal Handling Charge, 目的港码头操作费]
+    modes: [海运整柜, 海运拼箱]
+    scope: terminal
+    basis: per_container
+    caution: 与 OTHC 分属起运/目的两端。有些报价把两端合并报作 THC，比价前要确认是单端还是双端
+    hidden: false
+
+  - code: thc
+    name: 码头操作费
+    aliases: [THC, Terminal Handling Charge, 码头操作费, 码头费]
+    modes: [海运整柜, 海运拼箱]
+    scope: terminal
+    basis: per_container
+    caution: 未区分起运/目的端时的通用叫法。若别家分别报 OTHC 与 DTHC，本项只覆盖一端，差异是**真的**，必须追问
+    hidden: false
+
+  - code: cfs
+    name: 拼箱费
+    aliases: [CFS, Container Freight Station, 拼箱费, 集拼费, 装箱费]
+    modes: [海运拼箱]
+    scope: terminal
+    basis: per_cbm
+    caution: 拼箱专属。整柜报价里出现拼箱费是异常，应当场质疑
+    hidden: false
+
+  # ---------------------------------------------- 运力与旺季
+  - code: gri
+    name: 综合费率上涨
+    aliases: [GRI, General Rate Increase, 综合费率上涨, 费率上调]
+    modes: [海运整柜, 海运拼箱]
+    scope: capacity
+    basis: per_container
+    caution: 船公司统一宣布的涨价，所有货代都会传导。若某家没报，不是它便宜，是它还没更新
+    hidden: false
+
+  - code: pss
+    name: 旺季附加费
+    aliases: [PSS, Peak Season Surcharge, 旺季附加费, 旺季费]
+    modes: [海运整柜, 海运拼箱, 空运]
+    scope: capacity
+    basis: per_container
+    caution: 谈年度价时要问清旺季窗口的起止日期与费率，否则淡季报价便宜、旺季被加价
+    hidden: false
+
+  - code: cic
+    name: 集装箱不平衡附加费
+    aliases: [CIC, Container Imbalance Charge, 集装箱不平衡附加费, 箱量不平衡附加费, 箱体不平衡费]
+    modes: [海运整柜, 海运拼箱]
+    scope: capacity
+    basis: per_container
+    caution: 箱源紧张航线常见，金额随季节大幅波动，年度价里通常是浮动项
+    hidden: false
+
+  - code: ets
+    name: 空箱调运费
+    aliases: [ETS, Equipment Transfer Surcharge, 空箱调运费, 设备调运费]
+    modes: [海运整柜]
+    scope: capacity
+    basis: per_container
+    caution: 与 CIC 同属箱源类但机制不同，不要合并
+    hidden: false
+
+  # ---------------------------------------------- 风险
+  - code: wrs
+    name: 战争风险附加费
+    aliases: [WRS, War Risk Surcharge, 战争风险附加费, 战争险附加费, 战险费, 战争风险费]
+    modes: [海运整柜, 海运拼箱, 空运]
+    scope: risk
+    basis: per_container
+    caution: 与货物保险是两回事：它保的是船舶与航线风险，不保货物。买了 WRS 不等于货损有赔偿
+    hidden: false
+
+  - code: pcs
+    name: 巴拿马运河附加费
+    aliases: [PCS, Panama Canal Surcharge, 巴拿马运河附加费]
+    modes: [海运整柜, 海运拼箱]
+    scope: risk
+    basis: per_container
+    caution: 运河拥堵或限吃水时会临时加征，报价时点不同金额差异极大
+    hidden: false
+
+  - code: scs
+    name: 苏伊士运河附加费
+    aliases: [SCS, Suez Canal Surcharge, 苏伊士运河附加费]
+    modes: [海运整柜, 海运拼箱]
+    scope: risk
+    basis: per_container
+    caution: 与 PCS 是两条不同运河，同时走两条运河的航线会两项都收
+    hidden: false
+
+  # ---------------------------------------------- 单证与申报
+  - code: doc
+    name: 文件费
+    aliases: [DOC, Document Fee, 文件费, 单证费, 制单费]
+    modes: [海运整柜, 海运拼箱, 空运, 国际快递, 铁运]
+    scope: documentation
+    basis: per_shipment
+    caution: 与提单费是两项。有些货代合并报「单证费」，比价时要拆开对齐
+    hidden: false
+
+  - code: bl_fee
+    name: 提单费
+    aliases: [BL Fee, B/L Fee, Bill of Lading Fee, 提单费, 提单工本费]
+    modes: [海运整柜, 海运拼箱]
+    scope: documentation
+    basis: per_shipment
+    caution: 与文件费是两项。正本提单与电放通常只收其一，同时报两项要质疑
+    hidden: false
+
+  - code: telex_release
+    name: 电放费
+    aliases: [Telex Release, 电放费, Surrender Fee, Express Release, 电报放货费]
+    modes: [海运整柜, 海运拼箱]
+    scope: documentation
+    basis: per_shipment
+    caution: 电放了就不再出正本提单，与提单费通常二选一
+    hidden: false
+
+  - code: amendment
+    name: 改单费
+    aliases: [Amendment, 改单费, 修改费, 提单更改费]
+    modes: [海运整柜, 海运拼箱, 空运, 铁运]
+    scope: documentation
+    basis: per_shipment
+    caution: 按次收，正常流程不该发生。报价单里出现说明前面环节容易出错，是流程质量信号
+    hidden: false
+
+  - code: vgm
+    name: 核重申报费
+    aliases: [VGM, Verified Gross Mass, 核重费, 核重申报费, 称重费]
+    modes: [海运整柜, 海运拼箱]
+    scope: documentation
+    basis: per_container
+    caution: SOLAS 公约强制要求，每柜必收。未报即视为隐含费用
+    hidden: true
+
+  - code: ams
+    name: 美线舱单申报费
+    aliases: [AMS, Automated Manifest System, 美线舱单申报费, 美线舱单费, 美国舱单费]
+    modes: [海运整柜, 海运拼箱, 空运]
+    scope: documentation
+    basis: per_shipment
+    caution: 美国线专属。与 ISF 是两套不同申报，都要收
+    hidden: false
+
+  - code: ens
+    name: 欧盟舱单申报费
+    aliases: [ENS, Entry Summary Declaration, 欧盟舱单申报费, 欧盟舱单费, 欧洲舱单费]
+    modes: [海运整柜, 海运拼箱, 空运]
+    scope: documentation
+    basis: per_shipment
+    caution: 欧盟线专属。与 AMS 分属不同关区，不可互相替代
+    hidden: false
+
+  - code: afr
+    name: 日本舱单申报费
+    aliases: [AFR, Advance Filing Rules, 日本舱单申报费, 日本舱单费]
+    modes: [海运整柜, 海运拼箱]
+    scope: documentation
+    basis: per_shipment
+    caution: 日本线专属
+    hidden: false
+
+  - code: aci
+    name: 加拿大舱单申报费
+    aliases: [ACI, Advance Commercial Information, 加拿大舱单申报费, 加拿大舱单费]
+    modes: [海运整柜, 海运拼箱]
+    scope: documentation
+    basis: per_shipment
+    caution: 加拿大线专属
+    hidden: false
+
+  - code: ccam
+    name: 墨西哥舱单申报费
+    aliases: [CCAM, 墨西哥舱单申报费, 墨西哥舱单费]
+    modes: [海运整柜, 海运拼箱]
+    scope: documentation
+    basis: per_shipment
+    caution: 墨西哥线专属
+    hidden: false
+
+  - code: isf
+    name: 美线进口安全申报费
+    aliases: [ISF, Importer Security Filing, 10+2, 美线进口安全申报费, ISF申报费, 进口安全申报费]
+    modes: [海运整柜, 海运拼箱]
+    scope: documentation
+    basis: per_shipment
+    caution: 美国线 10+2 申报，与 AMS 是两套不同申报。未按时申报罚款极高，属必收项
+    hidden: false
+
+  - code: co_cert
+    name: 原产地证
+    aliases: [Certificate of Origin, C/O, CO, 原产地证, 产地证, Form E]
+    modes: [海运整柜, 海运拼箱, 空运, 铁运]
+    scope: documentation
+    basis: per_shipment
+    caution: 享关税优惠的必需文件。Form E 是东盟专属的原产地证，办错等于白办
+    hidden: false
+
+  # ---------------------------------------------- 特殊货物
+  - code: ows
+    name: 超重附加费
+    aliases: [OWS, Over Weight Surcharge, 超重附加费, 超重费]
+    modes: [海运整柜, 海运拼箱, 空运, 国际快递]
+    scope: special_cargo
+    basis: per_container
+    caution: 阈值各家不同（海运常见 18 吨起，空运常见 80 公斤起）。比价前必须确认阈值，否则便宜那家可能是阈值更严
+    hidden: false
+
+  - code: oog
+    name: 超尺寸附加费
+    aliases: [OOG, Out of Gauge, 超尺寸附加费, 超限费, 超尺码费]
+    modes: [海运整柜, 海运拼箱, 空运]
+    scope: special_cargo
+    basis: per_container
+    caution: 与超重附加费是两项，超重又超尺寸的两项都收
+    hidden: false
+
+  - code: dg_fee
+    name: 危险品附加费
+    aliases: [DG Fee, Dangerous Goods, 危险品附加费, 危品费]
+    modes: [海运整柜, 海运拼箱, 空运]
+    scope: special_cargo
+    basis: per_shipment
+    caution: 带电池的电子产品常被判定为危险品。若你的货带电而报价单没有这一项，是重大隐含费用风险
+    hidden: false
+
+  - code: reefer
+    name: 冷藏箱附加费
+    aliases: [Reefer Surcharge, 冷藏箱附加费, 冻柜附加费, 温控箱费]
+    modes: [海运整柜]
+    scope: special_cargo
+    basis: per_container
+    caution: 通常还另收插电费与温控设置费，报价单上往往只写冷藏费本身
+    hidden: false
+
+  - code: remote_port
+    name: 偏远港附加费
+    aliases: [Remote Port, 偏远港附加费, 偏港费, 港口偏远费]
+    modes: [海运整柜, 海运拼箱]
+    scope: special_cargo
+    basis: per_shipment
+    caution: 目的港是否偏远由船公司定义，不取决于实际距离。同个国家不同港口差异可能很大
+    hidden: false
+
+  # ---------------------------------------------- 关务与内陆
+  - code: customs_clearance
+    name: 报关费
+    aliases: [Customs Clearance, Customs Entry, 报关费, 清关费]
+    modes: [海运整柜, 海运拼箱, 空运, 国际快递, 铁运]
+    scope: customs_inland
+    basis: per_shipment
+    caution: 出口报关与进口清关是两笔，分别在起运地与目的港发生。报价单只写「报关费」时必须问清是哪一端
+    hidden: true
+
+  - code: drayage
+    name: 拖车费
+    aliases: [Drayage, 拖车费, 内陆运输费, Trucking, Cartage, 内陆运费]
+    modes: [海运整柜, 海运拼箱, 空运, 铁运]
+    scope: customs_inland
+    basis: per_shipment
+    caution: 按距离与柜型计，报价单上的数字通常只对某个里程区间有效。超出部分按公里加价
+    hidden: false
+
+  - code: storage
+    name: 仓储费
+    aliases: [Storage, 仓储费, 仓租, 堆存费, Warehouse]
+    modes: [海运整柜, 海运拼箱, 空运, 铁运]
+    scope: customs_inland
+    basis: per_day
+    caution: 按天累进，是唯一会随时间自动增长的费用项。清关延误时它会 quietly 吃掉全部价差
+    hidden: true
+
+  - code: demurrage
+    name: 滞港费
+    aliases: [Demurrage, 滞港费, 码头堆存费, 滞港]
+    modes: [海运整柜, 海运拼箱]
+    scope: customs_inland
+    basis: per_day
+    caution: 货到港后堆在码头没提走，**码头向你收**。与滞箱费是两回事：这个催的是提货
+    hidden: true
+
+  - code: detention
+    name: 滞箱费
+    aliases: [Detention, 滞箱费, 柜租, 滞柜费]
+    modes: [海运整柜, 海运拼箱]
+    scope: customs_inland
+    basis: per_day
+    caution: 柜提出码头后没还，**船公司向你收**。与滞港费是两回事：这个催的是还柜。两者可同时发生
+    hidden: true
+
+  - code: drop_off
+    name: 落箱费
+    aliases: [Drop Off, 落箱费, 还箱费, Drop Off Charge]
+    modes: [海运整柜]
+    scope: customs_inland
+    basis: per_container
+    caution: 还柜到指定堆场的费用。免箱期与落箱费是两笔，不要混
+    hidden: true
+
+  - code: pre_pull
+    name: 预提箱费
+    aliases: [Pre-pull, Pre Pull, 预提箱费, 提前提柜费]
+    modes: [海运整柜]
+    scope: customs_inland
+    basis: per_container
+    caution: 为赶免箱期提前把柜提出码头暂存，反而多出仓储费。是「为了省滞港费而付出的代价」，要算总账
+    hidden: true
+
+  # ---------------------------------------------- 辅助服务
+  - code: insurance
+    name: 货运保险费
+    aliases: [Insurance, 货运保险费, 保险费, 货运保险, Cargo Insurance]
+    modes: [海运整柜, 海运拼箱, 空运, 国际快递, 铁运]
+    scope: ancillary
+    basis: pct_of_freight
+    caution: 常见按货值 110% 的千分之一至千分之三计。与战争险附加费不同：这个保货物，那个保船舶
+    hidden: true
+
+  - code: security
+    name: 安全附加费
+    aliases: [Security Surcharge, 安全附加费, 安检费, ISC]
+    modes: [空运, 国际快递]
+    scope: ancillary
+    basis: per_kg
+    caution: 空运与快递专属，按公斤计。海运没有这一项
+    hidden: false
+
+  - code: terminal_handling
+    name: 地面操作费
+    aliases: [Terminal Handling, 地面操作费, 站场操作费, Handling Fee]
+    modes: [空运, 国际快递]
+    scope: ancillary
+    basis: per_kg
+    caution: 空运的站场处理费，与海运的 THC 名字像但机制完全不同，不可互译
+    hidden: true
+
+  - code: palletizing
+    name: 打板费
+    aliases: [Palletizing, 打板费, 托盘费, 打托费]
+    modes: [空运]
+    scope: ancillary
+    basis: per_shipment
+    caution: 空运集板费用。未打板的散货也可能被要求打板，是常见隐含费用
+    hidden: true
+
+  - code: pickup
+    name: 提货费
+    aliases: [Pickup, 提货费, 上门提货, Collection]
+    modes: [空运, 国际快递, 海运拼箱]
+    scope: ancillary
+    basis: per_shipment
+    caution: 门到门服务的一部分。若报价是港到港却收了提货费，要当场质疑
+    hidden: false
+
+  - code: delivery
+    name: 派送费
+    aliases: [Delivery, 派送费, 送货费, Last Mile]
+    modes: [空运, 国际快递, 海运拼箱]
+    scope: ancillary
+    basis: per_shipment
+    caution: 门到门服务的一部分。与提货费分属两端
+    hidden: false
+
+  - code: remote_area
+    name: 偏远地区派送费
+    aliases: [Remote Area, 偏远地区派送费, 偏远费, Remote Area Surcharge]
+    modes: [国际快递, 空运]
+    scope: ancillary
+    basis: per_shipment
+    caution: 快递公司按邮编判定，不按实际距离。发货前必须核对收件邮编是否在偏远区
+    hidden: true
+
+  - code: residential
+    name: 住宅派送费
+    aliases: [Residential Delivery, 住宅派送费, 住宅地址费]
+    modes: [国际快递]
+    scope: ancillary
+    basis: per_shipment
+    caution: 派送到住宅地址比商业地址贵。跨境电商的终端客户多为住宅地址，这一项几乎必然发生
+    hidden: true
+
+  - code: rail_transfer
+    name: 换轨费
+    aliases: [换轨费, 换装费, Transshipment, 换装作业费]
+    modes: [铁运]
+    scope: ancillary
+    basis: per_container
+    caution: 中欧班列在宽轨与标准轨交界处换装产生。报价单上常不单列，属典型隐含费用
+    hidden: true
+
+  - code: customs_transit
+    name: 转关费
+    aliases: [转关费, 过境报关费, Transit Declaration]
+    modes: [铁运, 海运拼箱]
+    scope: ancillary
+    basis: per_shipment
+    caution: 过境第三国时的海关申报费用。中欧班列途经多国，可能多次发生
+    hidden: true
+
+# ===========================================================================
+# 三、运输方式规则
+# ===========================================================================
+
+mode_rules:
+  海运整柜:
+    volumetric_factor: 1000
+    weight_basis: per_container
+    unverified: false
+    typical_hidden: [滞港费, 滞箱费, 落箱费, 预提箱费, 货运保险费, 核重申报费]
+    note: 按水尺计，1 CBM 对 1 吨取高。整柜按柜型容积折算计费重量
+
+  海运拼箱:
+    volumetric_factor: 1000
+    weight_basis: wm
+    unverified: false
+    min_chargeable_cbm: 1.0
+    min_chargeable_kg: 1000.0
+    typical_hidden: [仓储费, 滞港费, 拼箱费, 报关费]
+    note: 最低计费通常为 1 CBM 或 1 吨，取高。不足最低按最低收
+
+  空运:
+    volumetric_factor: 167
+    weight_basis: chargeable_kg
+    unverified: false
+    typical_hidden: [地面操作费, 打板费, 仓储费, 报关费]
+    note: 167 kg/m³，等价于体积 cm³ 除以 6000
+
+  国际快递:
+    volumetric_factor: 200
+    weight_basis: chargeable_kg
+    unverified: false
+    typical_hidden: [偏远地区派送费, 住宅派送费, 燃油附加费]
+    note: 200 kg/m³，等价于体积 cm³ 除以 5000。比空运更贵的原因是快递按 200 而非 167
+
+  铁运:
+    volumetric_factor: 333
+    weight_basis: chargeable_kg
+    unverified: true
+    typical_hidden: [换轨费, 转关费, 仓储费, 滞箱费]
+    note: 口径未确认。中欧班列常用 1 CBM 对 333 kg 的说法未在权威来源核实，**使用前必须与承运人核对**
+
+# ===========================================================================
+# 四、柜型容积（理论 vs 实务）
+#
+# practical_cbm 是实务可装载容积，默认用它做分母。
+# 用理论值会低估单位成本约 18%——宁可高估成本，不可低估。
+# ===========================================================================
+
+containers:
+  20GP:
+    theoretical_cbm: 33.0
+    practical_cbm: 27.0
+    max_payload_kg: 28000
+  40GP:
+    theoretical_cbm: 67.0
+    practical_cbm: 56.0
+    max_payload_kg: 26700
+  40HQ:
+    theoretical_cbm: 76.0
+    practical_cbm: 65.0
+    max_payload_kg: 26500
+  45HQ:
+    theoretical_cbm: 86.0
+    practical_cbm: 73.0
+    max_payload_kg: 27600
+
+# ===========================================================================
+# 五、服务责任边界（方案未覆盖，本期核心增量）
+#
+# 为什么必须对齐：A 家报 DDP（送到仓）、B 家报 CIF（只到港），
+# 两个数字直接比是拿「整车价」和「裸车价」比。
+# B 家看着便宜，因为清关费和拖车费根本不在报价里。
+# ===========================================================================
+
+service_scope:
+  segments:
+    origin_pickup: 起运地提货
+    origin_customs: 出口报关
+    main_leg: 主运输
+    dest_customs: 目的港清关
+    dest_delivery: 目的港派送
+
+  required_by_mode:
+    海运整柜: [main_leg, dest_customs, dest_delivery]
+    海运拼箱: [main_leg, dest_customs, dest_delivery]
+    空运: [main_leg, dest_customs, dest_delivery]
+    国际快递: [origin_pickup, main_leg, dest_customs, dest_delivery]
+    铁运: [main_leg, dest_customs, dest_delivery]
+
+  # 补齐估算：未覆盖的段按此金额补上，一律标记为估算
+  # 可按 lane 覆盖，见 lane_overrides
+  padding:
+    origin_pickup:
+      label: 起运地提货
+      estimate_cny: 600
+      note: 按同城提货估算，跨城需按实际里程调整
+    origin_customs:
+      label: 出口报关
+      estimate_cny: 500
+      note: 按一般贸易单票估算，涉证涉检另行加收
+    dest_customs:
+      label: 目的港清关与报关
+      estimate_cny: 800
+      note: 按主要目的港中位数估算，实际随国家与货值浮动
+    dest_delivery:
+      label: 目的港拖车派送
+      estimate_cny: 1200
+      note: 按 50 公里内估算，超出需按实际里程调整
+
+  # 按航线覆盖补齐估算。key 与 lane 字符串做**子串匹配**，
+  # 所以 key 要写 lane 里实际出现的字（用目的港名或国家名都行，
+  # 取决于你的 lane 怎么记——下面按目的港写，因为 lane 通常记作「深圳-洛杉矶」）。
+  lane_overrides:
+    洛杉矶:
+      dest_customs:
+        label: 美国进口清关
+        estimate_cny: 1100
+        note: 含 ISF 与 AMS 申报代理费
+      dest_delivery:
+        label: 美国境内派送
+        estimate_cny: 1800
+        note: 按 50 公里内估算，美国内陆段普遍高于欧洲
+    纽约:
+      dest_customs:
+        label: 美国进口清关
+        estimate_cny: 1100
+        note: 含 ISF 与 AMS 申报代理费
+      dest_delivery:
+        label: 美国境内派送
+        estimate_cny: 1800
+        note: 按 50 公里内估算，美国内陆段普遍高于欧洲
+    鹿特丹:
+      dest_customs:
+        label: 欧盟进口清关
+        estimate_cny: 950
+        note: 含 ENS 申报与 EORI 使用
+      dest_delivery:
+        label: 欧盟境内派送
+        estimate_cny: 1400
+        note: 按 50 公里内估算
+    汉堡:
+      dest_customs:
+        label: 欧盟进口清关
+        estimate_cny: 950
+        note: 含 ENS 申报与 EORI 使用
+      dest_delivery:
+        label: 欧盟境内派送
+        estimate_cny: 1400
+        note: 按 50 公里内估算
+
+  # 报关费与拖车费在输入表里是**独立列**，不在「附加费_」前缀列里。
+  # 判隐含费用时必须把这两列算进「已报项」，否则会出现
+  # 「明明报了报关费，却提示报关费是隐含费用」的假警报。
+  # 值是 surcharge_catalog 里的规范 code。
+  field_to_code:
+    报关费: customs_clearance
+    拖车费: drayage
+
+# ===========================================================================
+# 六、单位与汇率归一化
+#
+# 汇率是快照，会过期。缺失一律报错，绝不按 1.0 折算。
+# ===========================================================================
+
+unit_normalization:
+  base_currency: "CNY"
+  base_unit: "kg"
+  fx_as_of: "2026-09-03"
+  fx_stale_days: 90
+  fx_missing_policy: "error"
+  fx:
+    CNY: 1.0
+    USD: 7.10
+    EUR: 7.75
+    HKD: 0.91
+    JPY: 0.047
+    GBP: 9.05

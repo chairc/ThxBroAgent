@@ -1,0 +1,957 @@
+'use client'
+
+import { useState, useMemo, useRef } from 'react'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { Badge } from '@/components/ui/badge'
+import { toast } from 'sonner'
+import { MoreVertical, Trash2, Plus, Globe, Lock, Search, Wrench, Info } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { adminApi } from '@/lib/api'
+import { MCPServerHealthPanel } from '@/components/admin/mcp-health-panel'
+import { useAuth } from '@/providers/auth-provider'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { AdminMCPServer, McpToolInfo, MCPTransport } from '@/lib/api/types'
+
+/**
+ * MCP服务管理视图
+ *
+ * 卡片形式展示MCP服务列表,支持:
+ * - 搜索过滤(按服务名/平台名/描述/工具名)
+ * - 启用/禁用切换
+ * - 设置类别(系统/平台) — 需超管权限
+ * - 删除服务 — 需超管权限
+ *
+ * 注: 用户级MCP/A2A权限绑定请在「用户管理」页面操作,
+ * 此处不再提供按服务维度的授权管理(用户量大时无法一次加载)。
+ */
+export function McpManagement({ servers, loading, onRefresh }: { servers: AdminMCPServer[]; loading: boolean; onRefresh: () => Promise<void> }) {
+  const { user } = useAuth()
+  const isSuperAdmin = user?.role === 'super_admin'
+  const [searchQuery, setSearchQuery] = useState('')
+  const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminMCPServer | null }>({
+    open: false,
+    server: null,
+  })
+  /** 删除确认弹窗目标(非null时显示弹窗) */
+  const [deleteTarget, setDeleteTarget] = useState<AdminMCPServer | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  /** 工具列表懒加载缓存(server_name→{tools, status, error?}) */
+  const [toolsCache, setToolsCache] = useState<Record<string, {tools: McpToolInfo[]; status: string; error?: string}>>({})
+  /** 正在加载工具列表的服务名集合 */
+  const [toolsLoading, setToolsLoading] = useState<Set<string>>(new Set())
+  /** 编辑弹窗工具列表预取状态(tools=null时降级多行文本录入) */
+  const [editTools, setEditTools] = useState<{ tools: McpToolInfo[] | null; loading: boolean; notice: string | null }>({
+    tools: null,
+    loading: false,
+    notice: null,
+  })
+  /** 编辑弹窗当前目标服务名(预取回调竞态守卫: 快速切换目标时丢弃过期响应) */
+  const editTargetRef = useRef<string | null>(null)
+  /** 启停请求在途的服务名集合(防连点发出反向并发请求) */
+  const [toggling, setToggling] = useState<Set<string>>(new Set())
+
+  /**
+   * 打开新增/编辑弹窗(编辑时预取工具列表作为多选选项)
+   *
+   * 优先复用列表页toolsCache,未命中时拉取并回写缓存;
+   * 获取失败/无工具时降级标签录入(notice提示),不阻塞编辑;
+   * 回调按目标服务名守卫,快速切换编辑对象时过期响应不污染当前弹窗。
+   */
+  const openEditDialog = (server: AdminMCPServer | null) => {
+    editTargetRef.current = server?.server_name ?? null
+    setEditDialog({ open: true, server })
+    if (!server) {
+      setEditTools({ tools: null, loading: false, notice: null })
+      return
+    }
+    const cached = toolsCache[server.server_name]
+    if (cached?.status === 'ok' && cached.tools.length > 0) {
+      setEditTools({ tools: cached.tools, loading: false, notice: null })
+      return
+    }
+    setEditTools({ tools: null, loading: true, notice: null })
+    adminApi.getMCPServerTools(server.server_name)
+      .then((data) => {
+        setToolsCache((prev) => ({
+          ...prev,
+          [server.server_name]: { tools: data.tools || [], status: data.status || 'ok', error: data.error },
+        }))
+        if (editTargetRef.current !== server.server_name) return // 弹窗已切换目标,仅回写缓存
+        if (data.status === 'ok' && data.tools.length > 0) {
+          setEditTools({ tools: data.tools, loading: false, notice: null })
+        } else {
+          // 不可达/超时/鉴权缺失等统一如实提示(E5:优先透传后端结构化原因),不提供手动添加
+          setEditTools({ tools: null, loading: false, notice: data.error || '服务未返回可用工具,仅展示已配置项' })
+        }
+      })
+      .catch(() => {
+        if (editTargetRef.current !== server.server_name) return
+        setEditTools({ tools: null, loading: false, notice: '服务未返回可用工具,仅展示已配置项' })
+      })
+  }
+
+  /** 懒加载指定MCP服务的工具列表 */
+  const handleFetchTools = async (serverName: string) => {
+    setToolsLoading((prev) => new Set(prev).add(serverName))
+    try {
+      const data = await adminApi.getMCPServerTools(serverName)
+      setToolsCache((prev) => ({
+        ...prev,
+        [serverName]: {tools: data.tools || [], status: data.status || 'ok', error: data.error},
+      }))
+    } catch {
+      toast.error('获取工具列表失败')
+    } finally {
+      setToolsLoading((prev) => {
+        const next = new Set(prev)
+        next.delete(serverName)
+        return next
+      })
+    }
+  }
+
+  const handleToggleEnabled = async (server: AdminMCPServer) => {
+    if (toggling.has(server.server_name)) return
+    setToggling((prev) => new Set(prev).add(server.server_name))
+    try {
+      await adminApi.setMCPServerEnabled(server.server_name, !server.enabled)
+      toast.success(`已${server.enabled ? '禁用' : '启用'}「${server.server_name}」`)
+      onRefresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败')
+    } finally {
+      setToggling((prev) => {
+        const next = new Set(prev)
+        next.delete(server.server_name)
+        return next
+      })
+    }
+  }
+
+  const handleSetCategory = async (server: AdminMCPServer, category: 'system' | 'platform') => {
+    if (server.category === category) return
+    try {
+      await adminApi.updateMCPServer(server.server_name, { category })
+      toast.success(`已将「${server.server_name}」设置为${category === 'system' ? '系统' : '平台'}MCP`)
+      onRefresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败')
+    }
+  }
+
+  /** 点击删除按钮,打开确认弹窗 */
+  const handleDelete = (server: AdminMCPServer) => {
+    setDeleteTarget(server)
+  }
+
+  /** 确认删除(弹窗确认按钮) */
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await adminApi.deleteMCPServer(deleteTarget.server_name)
+      toast.success('删除成功')
+      onRefresh()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '删除失败')
+    } finally {
+      setDeleting(false)
+      setDeleteTarget(null)
+    }
+  }
+
+  const renderCategoryBadge = (category: string) => {
+    if (category === 'platform') {
+      return (
+        <Badge variant="secondary" className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+          <Lock className="h-3 w-3 mr-1" />
+          平台
+        </Badge>
+      )
+    }
+    return (
+      <Badge variant="outline" className="bg-green-50 dark:bg-green-950/40 text-green-600 dark:text-green-400 border-green-200 dark:border-green-800">
+        <Globe className="h-3 w-3 mr-1" />
+        系统
+      </Badge>
+    )
+  }
+
+  // 搜索过滤(按服务名/平台名/描述,已加载的工具名)
+  const filteredServers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+    if (!query) return servers
+    return servers.filter((s) =>
+      s.server_name.toLowerCase().includes(query) ||
+      (s.platform_name || '').toLowerCase().includes(query) ||
+      (s.description || '').toLowerCase().includes(query) ||
+      (toolsCache[s.server_name]?.tools || []).some((t) => t.name.toLowerCase().includes(query))
+    )
+  }, [servers, searchQuery, toolsCache])
+
+  return (
+    <div className="space-y-3">
+      {/* 工具栏: 搜索 + 新增 */}
+      <div className="flex items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="搜索服务名/平台名/工具..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-8 h-9"
+          />
+        </div>
+        {isSuperAdmin && (
+          <Button size="sm" onClick={() => setEditDialog({ open: true, server: null })}>
+            <Plus className="h-4 w-4" />
+            新增服务
+          </Button>
+        )}
+      </div>
+
+      {/* per-server健康与延迟(E5排障视图,本副本口径) */}
+      <MCPServerHealthPanel />
+
+      {/* 统计信息 */}
+      <p className="text-sm text-muted-foreground">
+        {loading
+          ? '加载中...'
+          : `共 ${filteredServers.length} 个MCP服务${searchQuery ? ` (从 ${servers.length} 个中过滤)` : ''}`}
+      </p>
+
+      {/* MCP列表 */}
+      {filteredServers.length === 0 && !loading ? (
+        <div className="text-center py-16 text-muted-foreground">
+          <p>{searchQuery ? '未找到匹配的MCP服务' : '暂无MCP服务'}</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {filteredServers.map((server) => (
+            <div
+              key={server.server_name}
+              className="p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex-1 min-w-0">
+                  {/* 标题行 */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-sm">{server.server_name}</span>
+                    {renderCategoryBadge(server.category)}
+                    {server.platform_name && (
+                      <span className="text-xs text-muted-foreground">
+                        平台: {server.platform_name}
+                      </span>
+                    )}
+                    {!server.enabled && (
+                      <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                        已停用
+                      </span>
+                    )}
+                  </div>
+                  {/* 描述 */}
+                  {server.description && (
+                    <p className="text-xs text-muted-foreground mt-1">{server.description}</p>
+                  )}
+                  {/* 工具列表(懒加载: 点击"查看工具"后请求) */}
+                  {toolsCache[server.server_name] ? (
+                    (() => {
+                      const cached = toolsCache[server.server_name]
+                      if (cached.status === 'ok' && cached.tools.length > 0) {
+                        return (
+                          <div className="flex flex-wrap gap-1 mt-2">
+                            {cached.tools.slice(0, 8).map((tool) => (
+                              <Tooltip key={tool.name}>
+                                <TooltipTrigger asChild>
+                                  <span
+                                    className="text-xs px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground cursor-default max-w-[240px] truncate"
+                                  >
+                                    {tool.name}
+                                  </span>
+                                </TooltipTrigger>
+                                {tool.description && (
+                                  <TooltipContent className="max-w-sm text-left whitespace-pre-wrap">
+                                    {tool.description}
+                                  </TooltipContent>
+                                )}
+                              </Tooltip>
+                            ))}
+                            {cached.tools.length > 8 && (
+                              <span className="text-xs px-1.5 py-0.5 text-muted-foreground">
+                                +{cached.tools.length - 8}
+                              </span>
+                            )}
+                          </div>
+                        )
+                      }
+                      return (
+                        <p className="text-xs text-muted-foreground mt-2">
+                          {cached.error || MCP_TOOLS_STATUS_MESSAGES[cached.status] || '无可用工具'}
+                        </p>
+                      )
+                    })()
+                  ) : (
+                    <button
+                      onClick={() => handleFetchTools(server.server_name)}
+                      disabled={toolsLoading.has(server.server_name)}
+                      className="flex items-center gap-1 text-xs text-primary hover:underline cursor-pointer mt-2 disabled:opacity-50"
+                    >
+                      <Wrench className="h-3 w-3" />
+                      {toolsLoading.has(server.server_name) ? '加载中...' : '查看工具'}
+                    </button>
+                  )}
+                </div>
+
+                {/* 操作区 */}
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <Switch
+                    checked={server.enabled}
+                    disabled={toggling.has(server.server_name)}
+                    onCheckedChange={() => handleToggleEnabled(server)}
+                  />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 cursor-pointer focus-visible:ring-0">
+                        <MoreVertical className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {isSuperAdmin && (
+                        <>
+                          <DropdownMenuItem
+                            onClick={() => openEditDialog(server)}
+                            className="cursor-pointer"
+                          >
+                            编辑配置
+                          </DropdownMenuItem>
+                          {server.category === 'system' ? (
+                            <DropdownMenuItem
+                              onClick={() => handleSetCategory(server, 'platform')}
+                              className="cursor-pointer"
+                            >
+                              设为平台MCP
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem
+                              onClick={() => handleSetCategory(server, 'system')}
+                              className="cursor-pointer"
+                            >
+                              设为系统MCP
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            onClick={() => handleDelete(server)}
+                            className="cursor-pointer text-destructive"
+                          >
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            删除
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 新增/编辑对话框(key随server与open变化重挂载,表单以props初始值重置) */}
+      <McpEditDialog
+        key={`${editDialog.server?.server_name ?? 'new'}-${editDialog.open}`}
+        open={editDialog.open}
+        onOpenChange={(open) => setEditDialog({ open, server: editDialog.server })}
+        editingServer={editDialog.server}
+        serverTools={editTools.tools}
+        toolsLoading={editTools.loading}
+        toolsNotice={editTools.notice}
+        onSuccess={async (serverName) => {
+          // 1.失效该服务的工具探测缓存(url/transport变更后可达性可能改变,
+          //   旧失败/空结果若不失效,列表行工具状态停留在保存前状态)
+          setToolsCache((prev) => {
+            if (!(serverName in prev)) return prev
+            const next = { ...prev }
+            delete next[serverName]
+            return next
+          })
+          // 2.刷新服务基础列表
+          await onRefresh()
+          // 3.自动重探工具列表,保存后立即呈现最新可用状态
+          handleFetchTools(serverName)
+        }}
+      />
+
+      {/* 删除确认弹窗 */}
+      <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-semibold">确认删除</DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
+              确定删除MCP服务「{deleteTarget?.server_name}」吗? 此操作不可撤销。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              className="cursor-pointer"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleting}
+            >
+              取消
+            </Button>
+            <Button
+              className="cursor-pointer"
+              onClick={confirmDelete}
+              disabled={deleting}
+            >
+              {deleting ? '删除中...' : '确认删除'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+// ==================== MCP 新增/编辑对话框 ====================
+
+/**
+ * 按工具列表过滤白名单(仅保留MCP服务实际提供的工具)
+ *
+ * 多选模式选项与提交值均以此为约束: 不在服务工具列表中的配置值被移除。
+ * tools为null(服务不可达,仅展示已配置项)时原样返回,避免探测失败清空已有配置。
+ * 导出供单元测试使用。
+ */
+export function filterWhitelistByTools(whitelist: string[], tools: McpToolInfo[] | null): string[] {
+  if (tools === null) return whitelist
+  const toolSet = new Set(tools.map((t) => t.name))
+  return whitelist.filter((name) => toolSet.has(name))
+}
+
+/**
+ * 白名单推荐类别
+ *
+ * polling: 状态轮询类查询(导出任务状态等)——负向提示,两个白名单都不应包含,
+ *          冻结轮询结果会导致导出流程卡死(会话jxc配置事故实证)
+ */
+export type WhitelistKind = 'cacheable' | 'idempotent' | 'polling'
+
+/** 轮询类识别: 名字以任务状态查询语义结尾,或描述含轮询/任务状态关键词 */
+const POLLING_NAME_RE = /(DownloadTask|TaskStatus|PollStatus)$/i
+const POLLING_DESC_RE = /任务状态|轮询/
+/** 幂等去重推荐: 导出(名字任意位置,覆盖post_ai_export_*Detail等词中形态)/提交/发送/创建/下载结尾 */
+const IDEMPOTENT_ANYWHERE_RE = /export/i
+const IDEMPOTENT_RECOMMEND_RE = /(Submit|Send|Create|Download)$/i
+/** 可缓存推荐: 列表/详情/查询类读操作工具(名尾后缀) */
+const CACHEABLE_RECOMMEND_RE = /(List|Detail|Query|Search|Info|Page)$/i
+/** 描述含查询类关键词(读操作语义,优先于写类词,处理"查询导出任务列表"等混合语义) */
+const CACHEABLE_DESC_RE = /查询|列表|获取|搜索|分页|详情|查找|统计/
+/** 描述含异步任务发起类关键词(写操作语义) */
+const IDEMPOTENT_DESC_RE = /导出|发起|提交|生成|发送|创建/
+
+/**
+ * 按工具名与中文描述推断白名单推荐类别(展示层启发式,不落库)
+ *
+ * 推断顺序: 轮询类识别(负向,优先级最高——轮询工具误入白名单危害最大)
+ * → 名字含export(任意位置,jxc的post_ai_export_*Detail等词中形态) → 名字语义
+ * 后缀(*Submit/*List等) → 描述查询类关键词(读优先,覆盖"查询导出任务列表"混合
+ * 语义) → 描述任务发起类关键词。
+ * 仅影响前端视觉提示(行变色+徽章),不改变提交语义。
+ * 导出供单元测试使用。
+ */
+export function getWhitelistRecommendation(
+  toolName: string,
+  description?: string,
+): WhitelistKind | null {
+  if (POLLING_NAME_RE.test(toolName)) return 'polling'
+  if (description && POLLING_DESC_RE.test(description)) return 'polling'
+  if (IDEMPOTENT_ANYWHERE_RE.test(toolName)) return 'idempotent'
+  if (IDEMPOTENT_RECOMMEND_RE.test(toolName)) return 'idempotent'
+  if (CACHEABLE_RECOMMEND_RE.test(toolName)) return 'cacheable'
+  if (description) {
+    if (CACHEABLE_DESC_RE.test(description)) return 'cacheable'
+    if (IDEMPOTENT_DESC_RE.test(description)) return 'idempotent'
+  }
+  return null
+}
+
+/** 工具列表获取状态提示(与后端get_mcp_server_tools返回status对齐) */
+const MCP_TOOLS_STATUS_MESSAGES: Record<string, string> = {
+  ok: '服务未返回可用工具',
+  timeout: '连接超时,请稍后重试',
+  error: '连接失败,请检查服务状态',
+  auth_required: '需要配置个人MCP密钥后才能获取工具列表',
+  unreachable: '服务不可达,请检查网络或服务状态',
+  handshake_failed: 'MCP握手失败(服务可达但协议交互异常),请联系服务提供方',
+  zero_tools: '服务已连通但未注册任何工具,请联系服务提供方确认工具注册',
+}
+
+type McpEditDialogProps = Readonly<{
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  editingServer: AdminMCPServer | null
+  /** 保存成功回调(携带服务名,供父层失效工具缓存并自动重探) */
+  onSuccess: (serverName: string) => Promise<void>
+  /** 预取的工具列表(来自tools接口,null=不可用时降级标签录入) */
+  serverTools: McpToolInfo[] | null
+  toolsLoading: boolean
+  /** 工具列表不可用提示(降级标签录入时展示) */
+  toolsNotice: string | null
+}>
+
+type ToolWhitelistFieldProps = Readonly<{
+  label: string
+  description: string
+  value: string[]
+  onChange: (next: string[]) => void
+  /** 可选工具列表(来自tools接口,null=不可用时仅展示已配置项) */
+  tools: McpToolInfo[] | null
+  /** 白名单类别(用于推荐匹配: 推荐工具行变色+徽章提示) */
+  kind: WhitelistKind
+  loading?: boolean
+}>
+
+/**
+ * 白名单卡片行样式(选中态主色/推荐态天蓝/默认悬浮)
+ *
+ * 多选与降级两种模式共用同一渲染路径,保证交互形态完全一致。
+ */
+function whitelistCardClass(selected: boolean, recommended: boolean): string {
+  return `flex items-center justify-between gap-2 p-2 rounded-md border transition-colors cursor-pointer ${
+    selected
+      ? 'bg-primary/5 border-primary/30'
+      : recommended
+        ? 'bg-sky-50/70 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800 hover:bg-sky-100/70 dark:hover:bg-sky-900/40'
+        : 'hover:bg-muted/30'
+  }`
+}
+
+/**
+ * 工具白名单编辑字段: 统一Switch行卡片交互
+ *
+ * 多选模式(工具列表可用): 卡片为服务实际工具全集,开关即勾选/取消,
+ * 推荐工具以主题色行高亮+徽章提示。
+ * 降级模式(服务超时/不可达): 卡片仅为已有配置项(选中态,关掉即移除),
+ * 不提供手动添加——工具全集以服务实际探测为准,不可达即如实提示。
+ * 两种模式共用同一卡片渲染路径,交互与视觉完全统一;
+ * 工具详情通过卡片尾部info按钮点击展开(卡片下方内联显示),替代悬浮Tooltip。
+ */
+function ToolWhitelistField({
+  label,
+  description,
+  value,
+  onChange,
+  tools,
+  kind,
+  loading,
+}: ToolWhitelistFieldProps) {
+  /** 详情展开的工具名集合(info按钮点击切换) */
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+
+  /** 卡片数据源: 多选模式=服务工具全集,降级模式=已有配置项 */
+  const items = useMemo(
+    () =>
+      tools
+        ? tools.map((t) => ({ name: t.name, description: t.description }))
+        : value.map((name) => ({ name, description: '' })),
+    [tools, value],
+  )
+  const selectedCount = useMemo(
+    () => items.reduce((count, item) => count + (value.includes(item.name) ? 1 : 0), 0),
+    [items, value],
+  )
+
+  const toggle = (tool: string) => {
+    onChange(value.includes(tool) ? value.filter((t) => t !== tool) : [...value, tool])
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <Label>{label}</Label>
+        {tools ? (
+          <span className="text-xs text-muted-foreground">
+            已选 {selectedCount} / {items.length}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">已配置 {value.length}</span>
+        )}
+      </div>
+      {loading ? (
+        <div className="h-28 flex items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
+          工具列表加载中...
+        </div>
+      ) : items.length === 0 ? (
+        <div className="h-20 flex items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
+          暂无工具
+        </div>
+      ) : (
+        <div className="max-h-56 space-y-1 overflow-y-auto">
+          {items.map(({ name, description }) => {
+            const isSelected = value.includes(name)
+            const recommendation = getWhitelistRecommendation(name, description)
+            const isRecommended = !isSelected && recommendation === kind
+            const isPolling = !isSelected && recommendation === 'polling'
+            const isExpanded = expanded.has(name)
+            return (
+              <div key={name}>
+                <div
+                  className={whitelistCardClass(isSelected, isRecommended)}
+                  onClick={() => toggle(name)}
+                >
+                  <div className="min-w-0 flex-1 flex items-center gap-1.5">
+                    <span className="text-xs font-mono truncate">{name}</span>
+                    {isRecommended && (
+                      <Badge
+                        variant="outline"
+                        className="bg-sky-100/80 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800 px-1 py-0 text-[10px] flex-shrink-0"
+                      >
+                        推荐
+                      </Badge>
+                    )}
+                    {isPolling && (
+                      <Badge
+                        variant="outline"
+                        className="bg-amber-100/80 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 px-1 py-0 text-[10px] flex-shrink-0"
+                      >
+                        轮询·勿缓存
+                      </Badge>
+                    )}
+                  </div>
+                  {description && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className={`size-6 flex-shrink-0 ${isExpanded ? 'text-primary' : 'text-muted-foreground'}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setExpanded((prev) => {
+                          const next = new Set(prev)
+                          if (next.has(name)) {
+                            next.delete(name)
+                          } else {
+                            next.add(name)
+                          }
+                          return next
+                        })
+                      }}
+                      aria-label={`查看${name}详情`}
+                    >
+                      <Info className="size-3.5" />
+                    </Button>
+                  )}
+                  <Switch
+                    checked={isSelected}
+                    onCheckedChange={() => toggle(name)}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                </div>
+                {isExpanded && description && (
+                  <div className="mx-1 mb-1 rounded-md border bg-muted/30 px-2 py-1.5 text-xs text-muted-foreground whitespace-pre-wrap break-all">
+                    {description}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground">{description}</p>
+    </div>
+  )
+}
+
+/**
+ * MCP新增/编辑对话框
+ *
+ * 组件由父级以key(server_name+open)控制重挂载,表单字段用useState惰性初始化回显,
+ * 避免effect内同步setState(react-hooks/set-state-in-effect)。
+ */
+function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverTools, toolsLoading, toolsNotice }: McpEditDialogProps) {
+  const [serverName, setServerName] = useState(editingServer?.server_name || '')
+  const [url, setUrl] = useState(editingServer?.url || '')
+  /** 传输协议: streamable_http(默认,如/mcp端点) | sse(/sse端点,如腾讯地图) */
+  const [transport, setTransport] = useState<MCPTransport>(
+    editingServer?.transport === 'sse' ? 'sse' : 'streamable_http'
+  )
+  const [description, setDescription] = useState(editingServer?.description || '')
+  const [category, setCategory] = useState<'system' | 'platform'>(editingServer?.category || 'system')
+  const [platformName, setPlatformName] = useState(editingServer?.platform_name || '')
+  const [enabled, setEnabled] = useState(editingServer?.enabled ?? true)
+  /** 可缓存工具白名单(bare tool name数组) */
+  const [cacheableTools, setCacheableTools] = useState<string[]>(editingServer?.cacheable_tools || [])
+  /** 幂等去重工具白名单(bare tool name数组) */
+  const [idempotentTools, setIdempotentTools] = useState<string[]>(editingServer?.idempotent_tools || [])
+  /** 调用稳定性: 超时(秒,空串=平台默认) */
+  const [invokeTimeout, setInvokeTimeout] = useState<string>(
+    editingServer?.invoke_timeout != null ? String(editingServer.invoke_timeout) : ''
+  )
+  /** 调用稳定性: 并发上限(空串=平台默认) */
+  const [maxConcurrency, setMaxConcurrency] = useState<string>(
+    editingServer?.max_concurrency != null ? String(editingServer.max_concurrency) : ''
+  )
+  const [submitting, setSubmitting] = useState(false)
+
+  const handleSubmit = async () => {
+    if (!serverName.trim()) {
+      toast.error('请填写服务名称')
+      return
+    }
+    // 服务名拼入LLM工具名(mcp_{name}_{tool}),仅允许ASCII标识字符,
+    // 中文等非法字符会被LLM API拒绝(Invalid function name)导致会话异常
+    if (!/^[a-zA-Z0-9_-]+$/.test(serverName.trim())) {
+      toast.error('服务名称仅允许英文字母/数字/中划线/下划线(如 qqmap),中文名请填写到描述')
+      return
+    }
+    if (!url.trim()) {
+      toast.error('请填写服务URL')
+      return
+    }
+    if (category === 'platform' && !platformName.trim()) {
+      toast.error('平台MCP必须填写平台名称')
+      return
+    }
+
+    setSubmitting(true)
+    try {
+      // 多选模式(工具列表可用)下仅提交服务实际提供的工具,列表外的存量配置值被移除
+      const finalCacheable = filterWhitelistByTools(cacheableTools, serverTools)
+      const finalIdempotent = filterWhitelistByTools(idempotentTools, serverTools)
+      // 调用稳定性: 空串→null(平台默认),非法/越界输入直接拒绝
+      const parsedTimeout = invokeTimeout.trim() === '' ? null : Number(invokeTimeout)
+      const parsedConcurrency = maxConcurrency.trim() === '' ? null : Number(maxConcurrency)
+      if (parsedTimeout !== null && (!Number.isInteger(parsedTimeout) || parsedTimeout < 1 || parsedTimeout > 3600)) {
+        toast.error('调用超时须为1~3600的整数秒数')
+        return
+      }
+      if (parsedConcurrency !== null && (!Number.isInteger(parsedConcurrency) || parsedConcurrency < 1 || parsedConcurrency > 64)) {
+        toast.error('并发上限须为1~64的整数')
+        return
+      }
+      // B模式标准: 鉴权字段不在表单暴露,后端按分类派生(platform→user_api_key,system→none)
+      if (editingServer) {
+        await adminApi.updateMCPServer(editingServer.server_name, {
+          url,
+          transport,
+          description,
+          category,
+          platform_name: category === 'platform' ? platformName : undefined,
+          enabled,
+          cacheable_tools: finalCacheable,
+          idempotent_tools: finalIdempotent,
+          invoke_timeout: parsedTimeout,
+          max_concurrency: parsedConcurrency,
+        })
+        toast.success('更新成功')
+      } else {
+        await adminApi.createMCPServer({
+          server_name: serverName,
+          transport,
+          url,
+          description,
+          category,
+          platform_name: category === 'platform' ? platformName : undefined,
+          enabled,
+          cacheable_tools: finalCacheable,
+          idempotent_tools: finalIdempotent,
+          invoke_timeout: parsedTimeout,
+          max_concurrency: parsedConcurrency,
+        })
+        toast.success('新增成功')
+      }
+      onSuccess(serverName.trim())
+      onOpenChange(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '操作失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{editingServer ? '编辑MCP服务' : '新增MCP服务'}</DialogTitle>
+          <DialogDescription>
+            配置MCP服务连接信息和权限分类
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>服务名称</Label>
+            <Input
+              value={serverName}
+              onChange={(e) => setServerName(e.target.value)}
+              placeholder="如: my-server"
+              disabled={!!editingServer}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>服务URL</Label>
+            <Input
+              value={url}
+              onChange={(e) => {
+                const value = e.target.value
+                setUrl(value)
+                // 粘贴/sse端点时自动切换SSE传输(如腾讯地图mcp.map.qq.com/sse),
+                // 协议不匹配会导致连接失败无可用工具;仍可手动改回
+                if (/\/sse(\?|$)/.test(value)) {
+                  setTransport('sse')
+                }
+              }}
+              placeholder="https://example.com/mcp 或 https://example.com/sse?key=xxx"
+            />
+          </div>
+          <div className="flex items-center gap-4">
+            <Label>传输协议</Label>
+            <div className="flex gap-2">
+              <Button
+                variant={transport === 'streamable_http' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setTransport('streamable_http')}
+                className="cursor-pointer"
+              >
+                Streamable HTTP
+              </Button>
+              <Button
+                variant={transport === 'sse' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setTransport('sse')}
+                className="cursor-pointer"
+              >
+                SSE
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {url.includes('/sse') ? '/sse 端点请使用 SSE 协议' : '/mcp 端点通常使用 Streamable HTTP 协议'}
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label>描述</Label>
+            <Input
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="服务用途说明"
+            />
+          </div>
+          <div className="flex items-center gap-4">
+            <Label>类型</Label>
+            <div className="flex gap-2">
+              <Button
+                variant={category === 'system' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setCategory('system')}
+                className="cursor-pointer"
+              >
+                系统(公共)
+              </Button>
+              <Button
+                variant={category === 'platform' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setCategory('platform')}
+                className="cursor-pointer"
+              >
+                平台(权限控制)
+              </Button>
+            </div>
+          </div>
+          {category === 'platform' && (
+            <div className="space-y-1.5">
+              <Label>平台名称</Label>
+              <Input
+                value={platformName}
+                onChange={(e) => setPlatformName(e.target.value)}
+                placeholder="请填写平台名称"
+              />
+            </div>
+          )}
+          {toolsNotice && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">{toolsNotice}</p>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2 items-start">
+            <ToolWhitelistField
+              label="可缓存工具白名单"
+              description="幂等查询类工具(列表/详情/搜索)的结果缓存白名单,默认不缓存"
+              value={cacheableTools}
+              onChange={setCacheableTools}
+              tools={serverTools}
+              kind="cacheable"
+              loading={toolsLoading}
+            />
+            <ToolWhitelistField
+              label="幂等去重工具白名单"
+              description="会话内相同参数调用的去重白名单(如导出/提交类任务发起工具)"
+              value={idempotentTools}
+              onChange={setIdempotentTools}
+              tools={serverTools}
+              kind="idempotent"
+              loading={toolsLoading}
+            />
+          </div>
+          {/* B模式标准: 鉴权由分类派生(platform→用户API Key,system→无鉴权),表单不再配置 */}
+          <div className="flex items-center gap-4">
+            <Label>启用</Label>
+            <Switch checked={enabled} onCheckedChange={setEnabled} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label>调用超时(秒)</Label>
+              <Input
+                type="number"
+                min={1}
+                max={3600}
+                placeholder="留空=平台默认(120)"
+                value={invokeTimeout}
+                onChange={(e) => setInvokeTimeout(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>并发上限</Label>
+              <Input
+                type="number"
+                min={1}
+                max={64}
+                placeholder="留空=平台默认(4)"
+                value={maxConcurrency}
+                onChange={(e) => setMaxConcurrency(e.target.value)}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground col-span-2">
+              调用稳定性配置: 超时控制单次工具调用上限(超时自动转异步任务),
+              并发上限为单服务背压信号量;留空使用平台默认值。
+            </p>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
+            取消
+          </Button>
+          <Button onClick={handleSubmit} disabled={submitting}>
+            {submitting ? '保存中...' : '保存'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

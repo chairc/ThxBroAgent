@@ -1,0 +1,11 @@
+{
+  "name": "货代比选与全包成本测算",
+  "installedAt": 1793869955836,
+  "source": "marketplace",
+  "version": "1.0.0",
+  "skillId": "skill_2095903723054329856",
+  "pay_mode": 0,
+  "description_zh": "面向多运输方式（海运整柜/拼箱、空运、国际快递、铁运）的货代/物流商比选与全包成本测算工具。 给一份同批货的多家报价，输出全包成本排序（已报价 + 责任边界补齐 + 账期价值）、 不可比与降级说明、服务责任边界补齐、附加费差异对照（同项异名已归一）、隐含费用提示、 成本-时效帕累托前沿、账期价值。五条 Excel 做不到的判定：缺失费用项绝不静默置 0、 账期是抵减项不是成本项、同项异名先归一再求差、责任边界不对齐不比、 计费重量取 max 而非实重。规则外置为 YAML，含 49 项附加费目录与同项异名映射、 柜型容积、体积系数、补齐估算、汇率。关键词：货代比价、全包成本、附加费、同项异名、 BAF、EBS、账期、帕累托前沿、海运、空运、铁运、DDP、CIF。",
+  "description_en": "Freight forwarder comparison and all-in cost calculator across modes (FCL/LCL sea, air, express, rail). Feed competing quotes for one shipment and get an all-in cost ranking (quoted + service-scope padding + payment-term value), incomparable/downgrade notes, service-boundary padding, a surcharge diff table with aliases normalized, hidden-fee hints, a cost-vs-transit Pareto front, and payment-term value. Five checks a spreadsheet cannot do: missing items never silently zeroed, payment terms are a deduction not a cost, same-fee aliases normalized before diffing, mismatched service scope padded not compared raw, chargeable weight uses max not actual. Rules live in an external YAML: 49-item surcharge catalog with alias map, container volumes, volumetric factors, padding estimates, FX. Keywords — freight comparison, all-in cost, surcharge, BAF, EBS, payment terms, Pareto front, FCL, LCL, air, rail, DDP, CIF.",
+  "iconSource": "letter:auto"
+}

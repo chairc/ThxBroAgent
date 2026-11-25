@@ -1,0 +1,61 @@
+# T4.1 可观测性栈(Prometheus抓取api副本指标+告警;Grafana五大盘)
+# 启动(必须在仓库根目录执行,并显式指定根.env;compose默认不会读上级目录的.env):
+#   docker compose --env-file .env -f monitoring/docker-compose.monitoring.yml up -d
+# 说明: 独立于主栈按需启用,不参与deploy.ps1默认部署(测试环境资源节约)
+# 网络复用主栈web-app-network(dns_sd发现api副本依赖容器DNS)
+services:
+  # 宿主机指标(Linux生产: 挂载宿主rootfs只读,提供node_memory_*等指标供内存告警)
+  # 注意: Windows Docker Desktop无法挂载宿主根,测试环境不启动该服务
+  # (docker compose up -d prometheus grafana);生产Linux直接 up -d 全量启动。
+  node-exporter:
+    image: docker.m.daocloud.io/prom/node-exporter:v1.8.0
+    container_name: node-exporter
+    command:
+      - --path.rootfs=/hostfs
+    volumes:
+      - /:/hostfs:ro,rslave
+    pid: host
+    networks: [web-app-network]
+    restart: unless-stopped
+
+  prometheus:
+    image: docker.m.daocloud.io/prom/prometheus:v2.53.0
+    container_name: prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    networks: [web-app-network]
+    restart: unless-stopped
+
+  grafana:
+    image: docker.m.daocloud.io/grafana/grafana:11.1.0
+    container_name: grafana
+    depends_on: [prometheus]
+    environment:
+      # 必须显式传入根目录.env(compose默认只读本目录.env,缺失时会静默回落admin导致401):
+      # docker compose --env-file .env -f monitoring/docker-compose.monitoring.yml up -d
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD未设置,请用 --env-file .env 启动}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"   # 仅本机访问,生产按需放开内网
+    networks: [web-app-network]
+    restart: unless-stopped
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  # 主栈业务网络(名称随COMPOSE_PROJECT_NAME变化,与主compose网络命名规则对齐;
+  # prometheus dns_sd 解析 "api" 依赖同网容器DNS返回全部副本IP)
+  web-app-network:
+    name: ${COMPOSE_PROJECT_NAME:-web-app}-network
+    external: true

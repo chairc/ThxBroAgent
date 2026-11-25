@@ -1,0 +1,72 @@
+{
+  "name": "thxbro-desktop",
+  "productName": "ThxBro助手",
+  "version": "0.5.9",
+  "description": "桌面连接器(P2桌面MVP): 托盘常驻 + 命令审批 + 授权中心",
+  "main": "main.js",
+  "author": "ictrlcv",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"tests/*.test.js\"",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "thxbro.desktop",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "app-info.js",
+      "auth_flow.js",
+      "menus.js",
+      "mode_state.js",
+      "frame_codec.js",
+      "version_cache.js",
+      "preload.js",
+      "web-preload.js",
+      "renderer/**",
+      "assets/tray.png",
+      "build-config.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../connector/dist/app_node.exe",
+        "to": "sidecar/app_node.exe"
+      },
+      {
+        "from": "../connector/runtime/python",
+        "to": "runtime/python"
+      },
+      {
+        "from": "../connector/runtime/manifest.json",
+        "to": "runtime/manifest.json"
+      }
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": ["nsis"]
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "executableName": "thxbro-desktop",
+      "category": "Utility",
+      "extraResources": [
+        {
+          "from": "../connector/dist/app_node",
+          "to": "sidecar/app_node"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}

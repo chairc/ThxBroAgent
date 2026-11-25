@@ -1,0 +1,114 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""用户ORM模型"""
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import String, Boolean, DateTime, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.infrastructure.persistence.base import Base
+
+if TYPE_CHECKING:
+    # 仅类型检查期导入，避免运行时循环依赖与未使用导入告警
+    from app.domain.identity.models.user import User
+
+
+class UserModel(Base):
+    """用户ORM模型"""
+    __tablename__ = "users"
+    __table_args__ = (
+        {"comment": "用户表"},
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(255), nullable=False, primary_key=True,
+        default=lambda: str(uuid.uuid4()),
+    )
+    username: Mapped[str] = mapped_column(
+        String(255), nullable=False, unique=True, index=True,
+    )
+    phone: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default=text("''"), index=True,
+    )
+    hashed_password: Mapped[str] = mapped_column(
+        String(255), nullable=False, server_default=text("''"),
+    )
+    role: Mapped[str] = mapped_column(
+        String(50), nullable=False, server_default=text("'user'"),
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true"),
+    )
+    # 平台管理员管理域: 绑定的平台MCP服务名(仅role=admin有效)
+    managed_mcp_server: Mapped[str | None] = mapped_column(
+        String(255), nullable=True,
+    )
+    # SSO集成字段: OIDC统一身份认证返回的用户信息
+    sso_user_id: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, index=True,
+    )
+    display_name: Mapped[str | None] = mapped_column(
+        String(255), nullable=True,
+    )
+    avatar: Mapped[str | None] = mapped_column(
+        String(512), nullable=True,
+    )
+    email: Mapped[str | None] = mapped_column(
+        String(255), nullable=True,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False,
+        onupdate=datetime.now,
+        server_default=text("CURRENT_TIMESTAMP(0)"),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False,
+        server_default=text("CURRENT_TIMESTAMP(0)"),
+    )
+
+    @classmethod
+    def from_domain(cls, user: "User") -> "UserModel":
+        """从领域模型构建
+
+        Args:
+            user: 用户对象
+        """
+        return cls(
+            id=user.id,
+            username=user.username,
+            phone=user.phone,
+            hashed_password=user.hashed_password or "",
+            role=user.role.value if isinstance(user.role, str) is False else user.role,
+            is_active=user.is_active,
+            managed_mcp_server=user.managed_mcp_server,
+            sso_user_id=user.sso_user_id,
+            display_name=user.display_name,
+            avatar=user.avatar,
+            email=user.email,
+            updated_at=user.updated_at,
+            created_at=user.created_at,
+        )
+
+    def to_domain(self) -> "User":
+        """转换为领域模型
+        """
+        from app.domain.identity.models.user import User, UserRole
+        return User(
+            id=self.id,
+            username=self.username,
+            phone=self.phone,
+            hashed_password=self.hashed_password,
+            role=UserRole(self.role),
+            is_active=self.is_active,
+            managed_mcp_server=self.managed_mcp_server,
+            sso_user_id=self.sso_user_id,
+            display_name=self.display_name,
+            avatar=self.avatar,
+            email=self.email,
+            updated_at=self.updated_at,
+            created_at=self.created_at,
+        )

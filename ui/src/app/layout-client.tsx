@@ -1,0 +1,109 @@
+'use client'
+
+import React from 'react'
+import { usePathname, useRouter } from 'next/navigation'
+import { SidebarProvider } from '@/components/ui/sidebar'
+import { SessionsProvider } from '@/providers/sessions-provider'
+import { ProjectsProvider } from '@/providers/projects-provider'
+import { AuthProvider, useAuth } from '@/providers/auth-provider'
+import { ThemeProvider } from '@/providers/theme-provider'
+import { AppSettingsProvider } from '@/providers/app-settings-provider'
+import { Toaster } from '@/components/ui/sonner'
+import { LeftPanel } from '@/components/sessions/left-panel'
+import { Skeleton } from '@/components/ui/skeleton'
+
+function AuthGuard({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading, isAdmin } = useAuth()
+  const pathname = usePathname()
+  const router = useRouter()
+
+  // SSO集成: 公开路径为登录页和SSO回调页
+  const isPublicPath = pathname === '/login' || pathname === '/callback'
+  // 系统管理路径需要管理员权限
+  const isAdminPath = pathname.startsWith('/admin')
+
+  React.useEffect(() => {
+    if (isLoading) return
+    if (!isAuthenticated && !isPublicPath) {
+      router.push('/login')
+    } else if (isAuthenticated && isPublicPath) {
+      router.push('/')
+    } else if (isAuthenticated && isAdminPath && !isAdmin) {
+      // 普通用户访问系统管理页,重定向到首页
+      router.push('/')
+    }
+  }, [isAuthenticated, isLoading, isPublicPath, isAdminPath, isAdmin, router])
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="space-y-4">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-4 w-48" />
+        </div>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated && !isPublicPath) {
+    return null
+  }
+
+  if (isAuthenticated && isPublicPath) {
+    return null
+  }
+
+  if (isAuthenticated && isAdminPath && !isAdmin) {
+    return null
+  }
+
+  return <>{children}</>
+}
+
+function LayoutContent({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  // SSO集成: 登录页和回调页不显示侧边栏
+  const isAuthPage = pathname === '/login' || pathname === '/callback'
+
+  if (isAuthPage) {
+    return <>{children}</>
+  }
+
+  return (
+    <SessionsProvider>
+      <ProjectsProvider>
+        <SidebarProvider
+          className="h-full overflow-hidden"
+          style={{
+            '--sidebar-width': '300px',
+            '--sidebar-width-icon': '300px',
+          } as React.CSSProperties}
+        >
+          <LeftPanel />
+          <div className="flex-1 bg-background h-full overflow-hidden">
+            {children}
+          </div>
+        </SidebarProvider>
+      </ProjectsProvider>
+    </SessionsProvider>
+  )
+}
+
+export function RootLayoutClient({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <ThemeProvider>
+      <AppSettingsProvider>
+        <AuthProvider>
+          <AuthGuard>
+            <LayoutContent>{children}</LayoutContent>
+          </AuthGuard>
+        </AuthProvider>
+      </AppSettingsProvider>
+      <Toaster position="top-center" richColors />
+    </ThemeProvider>
+  )
+}

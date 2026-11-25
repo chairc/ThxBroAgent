@@ -1,0 +1,341 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""用户管理子服务：列表、角色/状态/资料/密码、删除、会话列表。"""
+import json
+from app.application.admin.models import AdminUserItem, PaginationMeta
+from app.application.errors.exceptions import AssetDeletionBlockedError, BadRequestError, NotFoundError
+from app.core.config import get_settings
+from app.core.security import hash_password
+from app.domain.identity.models.user import User, UserRole
+from app.domain.ports.storage.session_prompt_cache import ISessionPromptCache
+from app.domain.ports.storage.uow import IUnitOfWork
+from app.domain.sessions.models.session import Session
+from datetime import datetime
+from sqlalchemy.exc import IntegrityError
+from typing import Callable, Dict, List, Optional, Tuple
+from app.application.admin.base import AdminSubService, logger
+from app.application.admin.services.asset_admin_service import AssetAdminService
+
+
+class UserAdminService(AdminSubService):
+    """用户管理子服务：列表、角色/状态/资料/密码、删除、会话列表。"""
+
+    def __init__(
+            self,
+            uow_factory: Callable[[], IUnitOfWork],
+            asset_service: AssetAdminService,
+            prompt_cache: Optional[ISessionPromptCache] = None,
+    ) -> None:
+        """初始化用户子服务并注入资产处置子服务"""
+        super().__init__(uow_factory, prompt_cache)
+        self._assets = asset_service
+
+    # ==================== 用户管理 ====================
+
+    async def list_users(
+        self, page: int = 1, page_size: int = 20,
+        mcp_server: Optional[str] = None,
+        a2a_server: Optional[str] = None,
+        role: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> Tuple[List[AdminUserItem], PaginationMeta]:
+        """获取用户列表(分页,含MCP/A2A权限摘要)
+
+        可选筛选条件:
+        - mcp_server/a2a_server: 按已授权服务筛选
+        - role: 按角色筛选
+        - search: 按用户名/手机号/显示名模糊搜索
+
+        Args:
+            page: 页码
+            page_size: 每页数量
+            mcp_server: MCP 服务端名称
+            a2a_server: A2A 服务端名称
+            role: 角色
+            search: 搜索
+        """
+        page = max(1, page)
+        page_size = max(1, min(page_size, 100))
+        offset = (page - 1) * page_size
+
+        async with self._uow_factory() as uow:
+            users, total = await uow.user.get_all_paginated(
+                offset, page_size, mcp_server, a2a_server, role, search,
+            )
+            user_ids = [u.id for u in users]
+            mcp_perms = await uow.permission.get_bulk_mcp_permissions(user_ids)
+            a2a_perms = await uow.permission.get_bulk_a2a_permissions(user_ids)
+
+        items = []
+        for u in users:
+            item = self._user_to_item(u)
+            item.mcp_count = len(mcp_perms.get(u.id, []))
+            item.a2a_count = len(a2a_perms.get(u.id, []))
+            items.append(item)
+
+        total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0
+        pagination = PaginationMeta(
+            page=page, page_size=page_size, total=total, total_pages=total_pages,
+        )
+        return items, pagination
+
+    async def update_user_role(
+        self, user_id: str, role: str,
+        managed_mcp_server: Optional[str] = None,
+    ) -> AdminUserItem:
+        """更新用户角色(超管不可被修改)
+
+        :param managed_mcp_server: 平台管理员绑定管理域(role=admin时生效):
+            非空=绑定该platform分类服务,空/None=清除绑定;role=user时强制清除
+
+        Args:
+            user_id: 用户 ID
+            role: 角色
+            managed_mcp_server: 托管的 MCP 服务端
+        """
+        if role not in (UserRole.ADMIN.value, UserRole.USER.value):
+            raise BadRequestError(f"无效角色: {role}, 仅支持admin/user")
+
+        async with self._uow_factory() as uow:
+            user = await uow.user.get_by_id(user_id)
+            if not user:
+                raise NotFoundError(f"用户[{user_id}]不存在")
+            self._check_super_admin_protection(user)
+            user.role = UserRole(role)
+            if role == UserRole.ADMIN.value and managed_mcp_server:
+                cfg = await uow.mcp_server.get_by_name(managed_mcp_server)
+                if not cfg:
+                    raise BadRequestError(f"MCP服务[{managed_mcp_server}]不存在")
+                if cfg.category != "platform":
+                    raise BadRequestError(
+                        f"MCP服务[{managed_mcp_server}]不是平台类型,不可绑定平台管理员"
+                    )
+                user.managed_mcp_server = managed_mcp_server
+            else:
+                # role=user或未指定管理域: 清除绑定
+                user.managed_mcp_server = None
+            await uow.user.save(user)
+
+        return self._user_to_item(user)
+
+    async def update_user_status(
+        self, user_id: str, is_active: bool, operator_id: Optional[str] = None,
+    ) -> AdminUserItem:
+        """启用/禁用用户(超管不可被禁用,管理员不可禁用自己)
+
+        :param operator_id: 发起操作的管理员ID,用于禁止禁用自己
+
+        Args:
+            user_id: 用户 ID
+            is_active: 是否启用
+            operator_id: 操作者 ID
+        """
+        if not is_active and operator_id and operator_id == user_id:
+            raise BadRequestError("不能禁用自己的账户")
+
+        async with self._uow_factory() as uow:
+            user = await uow.user.get_by_id(user_id)
+            if not user:
+                raise NotFoundError(f"用户[{user_id}]不存在")
+            self._check_super_admin_protection(user)
+            user.is_active = is_active
+            await uow.user.save(user)
+
+        return self._user_to_item(user)
+
+    async def update_user_profile(
+        self, user_id: str,
+        display_name: Optional[str] = None,
+        phone: Optional[str] = None,
+        email: Optional[str] = None,
+        avatar: Optional[str] = None,
+    ) -> AdminUserItem:
+        """更新用户基本信息(仅非空字段,支持部分更新)
+
+        可编辑字段: display_name/phone/email/avatar。
+        与角色/状态/删除不同,基本信息编辑不触发超管保护:
+        这些字段为展示性信息,不涉及权限或安全敏感操作。
+        username 不在此范围(涉及SSO主键,不可变更)。
+
+        Args:
+            user_id: 用户 ID
+            display_name: 显示名称
+            phone: 手机号
+            email: 邮箱
+            avatar: 头像
+        """
+        async with self._uow_factory() as uow:
+            user = await uow.user.get_by_id(user_id)
+            if not user:
+                raise NotFoundError(f"用户[{user_id}]不存在")
+
+            if display_name is not None:
+                user.display_name = display_name
+            if phone is not None:
+                user.phone = phone
+            if email is not None:
+                user.email = email
+            if avatar is not None:
+                user.avatar = avatar
+
+            user.updated_at = datetime.now()
+            await uow.user.save(user)
+
+        return self._user_to_item(user)
+
+    async def set_user_password(self, user_id: str, password: str) -> None:
+        """设置/重置用户登录密码(手机号+密码登录, 仅超管可操作)
+
+        密码以PBKDF2哈希存储, 明文不落库。
+
+        Args:
+            user_id: 用户 ID
+            password: 密码
+        """
+        async with self._uow_factory() as uow:
+            user = await uow.user.get_by_id(user_id)
+            if not user:
+                raise NotFoundError(f"用户[{user_id}]不存在")
+            user.hashed_password = hash_password(password)
+            user.updated_at = datetime.now()
+            await uow.user.save(user)
+
+    async def delete_user(
+            self, user_id: str,
+            confirm_user_id: Optional[str] = None,
+            archive_assets: bool = False,
+            revoke_inbound: bool = False,
+            force_public: bool = False,
+            operator_id: Optional[str] = None,
+    ) -> Dict[str, int]:
+        """删除用户(资产影响预检 + 资源级处置)
+
+        规则:
+        - 无资产: 保持原语义直接删除;
+        - 有资产: 必须 confirm_user_id == user_id 显式确认;
+        - archive_assets=true: 资源级处置(见 dispose_owned_assets), 私有Bot/
+          自建MCP/A2A/个人技能不再因属主外键(RESTRICT)阻断删号;
+        - 未开启 archive_assets 时按资产类型精确阻断, 并给出对应放行位,
+          避免把"删不掉"笼统归因为外键。
+
+        处置顺序先代码后外键: 先吊销凭证、再改属/归档, 最后删用户行;
+        不通过放宽外键约束绕过。
+
+        返回各处置项条数, 供审计与前端结果呈现。
+
+        Args:
+            user_id: 用户 ID
+            confirm_user_id: 确认用户 ID
+            archive_assets: 归档资产
+            revoke_inbound: 吊销入站
+            force_public: 是否强制公开
+            operator_id: 操作者 ID
+        """
+        async with self._uow_factory() as uow:
+            # 行锁串行化并发删号: 后到的事务在锁释放后读到用户已不存在, 返回404
+            user = await uow.user.get_by_id_for_update(user_id)
+            if not user:
+                raise NotFoundError(f"用户[{user_id}]不存在")
+            self._check_super_admin_protection(user)
+            impact = await self._assets.collect_asset_impact(uow, user_id)
+            if self._assets.has_assets(impact):
+                if confirm_user_id != user_id:
+                    raise AssetDeletionBlockedError(
+                        msg="用户存在关联资产,删除已被阻断;请先确认影响面并显式传confirm_user_id",
+                        impact=impact,
+                        remediation=self._assets.delete_block_remediation(),
+                    )
+                if not archive_assets:
+                    blockers = self._assets.deletion_blockers(impact, force_public, revoke_inbound)
+                    if blockers:
+                        raise AssetDeletionBlockedError(
+                            msg="用户存在需处置的资产:" + ";".join(blockers),
+                            impact=impact,
+                            remediation=self._assets.delete_block_remediation(),
+                        )
+            disposed = {
+                "bots_archived_transferred": 0,
+                "mcp_servers_disabled_transferred": 0,
+                "a2a_servers_disabled_transferred": 0,
+                "skills_archived": 0,
+                "inbound_clients_revoked": 0,
+            }
+            if self._assets.has_assets(impact):
+                disposed = await self._assets.dispose_owned_assets(
+                    uow, user, operator_id, archive_assets, force_public, revoke_inbound,
+                )
+            try:
+                await uow.user.delete_by_id(user_id)
+            except IntegrityError as exc:
+                # 外键 RESTRICT 兜底: 预检后并发新增资产时, 数据库会拒绝删除,
+                # 这里转成可读 409 而不是把 IntegrityError 冒到接口层变成 500
+                await uow.rollback()
+                logger.warning(
+                    "admin_audit action=delete_user_blocked operator=%s target=%s reason=fk_restrict",
+                    operator_id, user_id,
+                )
+                raise AssetDeletionBlockedError(
+                    msg="用户仍被资产引用(数据库外键约束),删除已被阻断;请先转移或归档相关资产后重试",
+                    impact=impact,
+                    remediation=self._assets.delete_block_remediation(),
+                ) from exc
+
+        logger.info(
+            "admin_audit action=delete_user operator=%s target=%s impact=%s disposed=%s",
+            operator_id, user_id,
+            json.dumps(impact.model_dump(), ensure_ascii=False, separators=(",", ":")),
+            json.dumps(disposed, ensure_ascii=False, separators=(",", ":")),
+        )
+        return disposed
+
+    async def list_user_sessions(
+        self, user_id: str, actor_scope: Optional[str] = None,
+    ) -> List[Session]:
+        """获取指定用户的任务会话列表(超管/平台管理员用户管理页查看)
+
+        复用session仓库get_all_by_user(DB级user_id过滤+轻量列,含空会话过滤),
+        与用户自身会话列表口径一致;仅展示列表信息,不含events/files大字段。
+
+        :param actor_scope: 平台管理员管理域约束(超管传None): 非空时
+            目标用户须已授权该平台服务,否则拒绝(只能查看本平台用户会话)。
+
+        Args:
+            user_id: 用户 ID
+            actor_scope: 操作者范围
+        """
+        async with self._uow_factory() as uow:
+            user = await uow.user.get_by_id(user_id)
+            if not user:
+                raise NotFoundError(f"用户[{user_id}]不存在")
+            if actor_scope is not None:
+                authorized = await uow.permission.get_user_mcp_permissions(user_id)
+                if actor_scope not in authorized:
+                    raise BadRequestError(
+                        f"用户未授权平台服务[{actor_scope}],无法查看其会话"
+                    )
+            return await uow.session.get_all_by_user(user_id)
+
+    # ==================== 内部工具方法 ====================
+
+    @staticmethod
+    def _check_super_admin_protection(user: User) -> None:
+        """超管保护: 超管用户不可被修改/删除"""
+        settings = get_settings()
+        if user.role == UserRole.SUPER_ADMIN or user.phone == settings.super_admin_phone:
+            raise BadRequestError("超级管理员账户不可被修改或删除")
+
+    @staticmethod
+    def _user_to_item(user: User) -> AdminUserItem:
+        """User领域模型转管理端列表项"""
+        return AdminUserItem(
+            user_id=user.id,
+            username=user.username,
+            phone=user.phone,
+            role=user.role.value,
+            is_active=user.is_active,
+            managed_mcp_server=user.managed_mcp_server,
+            display_name=user.display_name,
+            avatar=user.avatar,
+            email=user.email,
+            created_at=user.created_at.isoformat() if user.created_at else None,
+        )

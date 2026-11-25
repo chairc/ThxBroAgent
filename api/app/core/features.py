@@ -1,0 +1,278 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""运行时功能开关
+
+Bot 注册表按 U1 设计默认关闭：
+- off: 所有 Bot 目录接口返回 404，现有会话/工具/A2A 链路完全不受影响
+- shadow: 开放只读目录，并允许执行 legacy 影子差异对比
+- on: 后续单元使用（U1 阶段与 shadow 行为一致）
+"""
+import logging
+import os
+from enum import Enum
+
+logger = logging.getLogger(__name__)
+
+_ENV_KEY = "BOT_REGISTRY_MODE"
+_RUNTIME_ENV_KEY = "BOT_RUNTIME_MODE"
+_INBOUND_ENV_KEY = "A2A_INBOUND_MODE"
+
+
+class BotRegistryMode(str, Enum):
+    """Bot 注册表运行模式"""
+
+    OFF = "off"
+    SHADOW = "shadow"
+    ON = "on"
+
+
+def get_bot_registry_mode() -> BotRegistryMode:
+    """读取当前 Bot 注册表模式（非法值按 off 处理，避免误开启）"""
+    raw = os.getenv(_ENV_KEY, BotRegistryMode.OFF.value).strip().lower()
+    try:
+        return BotRegistryMode(raw)
+    except ValueError:
+        logger.warning("invalid %s=%s, fallback to off", _ENV_KEY, raw)
+        return BotRegistryMode.OFF
+
+
+def is_bot_registry_enabled() -> bool:
+    """Bot 注册表是否已开放只读目录"""
+    return get_bot_registry_mode() is not BotRegistryMode.OFF
+
+
+class BotRuntimeMode(str, Enum):
+    """Bot 运行时（U2 1v1 闭环）开关"""
+
+    OFF = "off"
+    ON = "on"
+
+
+def get_bot_runtime_mode() -> BotRuntimeMode:
+    """读取 Bot 运行时模式（非法值按 off 处理，避免误开启）"""
+    raw = os.getenv(_RUNTIME_ENV_KEY, BotRuntimeMode.OFF.value).strip().lower()
+    try:
+        return BotRuntimeMode(raw)
+    except ValueError:
+        logger.warning("invalid %s=%s, fallback to off", _RUNTIME_ENV_KEY, raw)
+        return BotRuntimeMode.OFF
+
+
+def is_bot_runtime_enabled() -> bool:
+    """Bot 运行时是否启用（关闭时会话执行路径与现状一致）"""
+    return get_bot_runtime_mode() is BotRuntimeMode.ON
+
+
+class A2AInboundMode(str, Enum):
+    """A2A 入站协议（U5）开关
+
+    默认 off：入站三条路径全部 404，与 Bot 注册表/运行时的关闭语义一致。
+    """
+
+    OFF = "off"
+    ON = "on"
+
+
+def get_a2a_inbound_mode() -> A2AInboundMode:
+    """读取入站协议模式（非法值按 off 处理，避免误开启）"""
+    raw = os.getenv(_INBOUND_ENV_KEY, A2AInboundMode.OFF.value).strip().lower()
+    try:
+        return A2AInboundMode(raw)
+    except ValueError:
+        logger.warning("invalid %s=%s, fallback to off", _INBOUND_ENV_KEY, raw)
+        return A2AInboundMode.OFF
+
+
+def is_a2a_inbound_enabled() -> bool:
+    """A2A 入站协议是否启用"""
+    return get_a2a_inbound_mode() is A2AInboundMode.ON
+
+
+# ==================== 交互/质量单元开关（默认全关，关闭即现状） ====================
+#
+# 纪律：新能力默认 off，非法值告警并回落 off，避免误开启。
+# 说明：这些开关只影响"展示与信息填充"，不参与执行判定。
+
+_ON_VALUES = {"on", "true", "1", "yes"}
+
+
+def _is_on(env_key: str) -> bool:
+    """读取布尔开关：仅 on/true/1/yes 视为开启，缺省与非法值均为关闭"""
+    raw = os.getenv(env_key, "").strip().lower()
+    if not raw:
+        return False
+    if raw in _ON_VALUES:
+        return True
+    if raw not in {"off", "false", "0", "no"}:
+        logger.warning("invalid %s=%s, fallback to off", env_key, raw)
+    return False
+
+
+def _is_projection_on(env_key: str) -> bool:
+    """读取只读投影类开关：缺省开启，仅显式 off/false/0/no 关闭
+
+    默认值纪律：只读投影（只影响展示/聚合，不改变执行、并发或写入）默认开，
+    避免"入口默认可见、内容却永远不可用"的组合；执行/并发/写入类开关仍用
+    `_is_on`（默认关），关闭态与改动前逐项一致。
+    """
+    raw = os.getenv(env_key, "").strip().lower()
+    if not raw or raw in _ON_VALUES:
+        return True
+    if raw in {"off", "false", "0", "no"}:
+        return False
+    logger.warning("invalid %s=%s, fallback to on", env_key, raw)
+    return True
+
+
+def is_failure_card_enabled() -> bool:
+    """U1 统一失败卡片：关闭时不填充 hint/actions，前端走旧渲染"""
+    return _is_on("FAILURE_CARD_ENABLED")
+
+
+def is_wait_reason_enabled() -> bool:
+    """U2 等待原因可见化：关闭时状态条维持单行文案"""
+    return _is_on("WAIT_REASON_ENABLED")
+
+
+class CompletionGateMode(str, Enum):
+    """U3 完成核对模式：本轮只支持 off/warn（无 enforce）"""
+
+    OFF = "off"
+    WARN = "warn"
+
+
+def get_completion_gate_mode() -> CompletionGateMode:
+    """读取完成核对模式（非法值按 off 处理）"""
+    raw = os.getenv("COMPLETION_GATE_MODE", CompletionGateMode.OFF.value).strip().lower()
+    try:
+        return CompletionGateMode(raw)
+    except ValueError:
+        logger.warning(
+            "invalid COMPLETION_GATE_MODE=%s, fallback to off", raw,
+        )
+        return CompletionGateMode.OFF
+
+
+def is_task_notes_enabled() -> bool:
+    """U5 任务工作笔记：关闭时不读不写 sessions.memories.task_state"""
+    return _is_on("TASK_NOTES_ENABLED")
+
+
+def is_discovery_guide_enabled() -> bool:
+    """U6 可发现性引导：关闭时左栏/引导与现状一致"""
+    return _is_on("DISCOVERY_GUIDE_ENABLED")
+
+
+def is_group_collab_visibility_enabled() -> bool:
+    """U8 群 Bot 协作可见：关闭时群消息不带来源标签"""
+    return _is_on("GROUP_COLLAB_VISIBILITY_ENABLED")
+
+
+# ==================== 助理层开关（默认全关，关闭即现状） ====================
+#
+# 对标 TRAE 宝的助理层能力：任务账本 / 并行派活 / 交付凭据。
+# 关闭时: 不新增任何可见入口与接口(404)，既有会话/执行链路零影响。
+
+
+def is_task_ledger_enabled() -> bool:
+    """任务账本：只读聚合投影，默认开；显式关闭时 /tasks 页与接口按不存在处理"""
+    return _is_projection_on("TASK_LEDGER_ENABLED")
+
+
+def is_parallel_dispatch_enabled() -> bool:
+    """并行派活：关闭时会话页不出现"并行新任务"入口"""
+    return _is_on("PARALLEL_DISPATCH_ENABLED")
+
+
+def is_delivery_evidence_enabled() -> bool:
+    """交付凭据：只读展示投影，默认开；显式关闭时会话结束不渲染交付摘要卡"""
+    return _is_projection_on("DELIVERY_EVIDENCE_ENABLED")
+
+
+def is_project_memory_enabled() -> bool:
+    """项目级记忆：关闭时忽略 project_id，记忆读写与改动前一致"""
+    return _is_on("PROJECT_MEMORY_ENABLED")
+
+
+def is_ledger_worker_view_enabled() -> bool:
+    """账本父子视图：只读查询投影，默认开；关闭时不查询 Worker 子会话"""
+    return _is_projection_on("TASK_LEDGER_WORKER_VIEW_ENABLED")
+
+
+def is_queued_execution_enabled() -> bool:
+    """同会话排队执行：关闭时抢锁失败仍返回 SESSION_BUSY，队列零读写
+
+    仅用户路由显式开启入队；唤醒/自动化/Worker/分叉/A2A 等内部调用方
+    保持 SESSION_BUSY 语义不变。
+    """
+    return _is_on("QUEUED_EXECUTION_ENABLED")
+
+
+def is_session_lock_hardened() -> bool:
+    """会话锁加固(P1-4)：owner token + 比对释放 + 续期
+
+    关闭时逐字节等同现状(SET "locked" NX EX 300 + 无条件 DEL)。
+    构造期生效(锁实例在装配层创建)，切换需重启进程。
+    """
+    return _is_on("SESSION_LOCK_HARDENED")
+
+
+def is_ledger_signals_enabled() -> bool:
+    """账本轮次信号(等待原因/失败摘要)：关闭时不写这两列且响应不含对应字段
+
+    写入侧复用事件追加的同一条 UPDATE，关闭时两列保持 NULL，执行链路零影响。
+    """
+    return _is_on("TASK_LEDGER_SIGNALS_ENABLED")
+
+
+def is_session_input_trigger_enabled() -> bool:
+    """运行中输入触发收敛：关闭时回车行为与事件消费逐项等同现状
+
+    开启后才做两件事：消费服务端 queued 事件给出即时位次提示；
+    "队列关+派活开"时拦截注定失败的回车并指向可执行动作。
+    """
+    return _is_on("SESSION_INPUT_TRIGGER_ENABLED")
+
+
+def is_session_draft_enabled() -> bool:
+    """会话草稿：关闭时前端不读写 localStorage，输入框行为不变"""
+    return _is_on("SESSION_DRAFT_ENABLED")
+
+
+def is_background_completion_notify_enabled() -> bool:
+    """后台完成主动回报：关闭时无 toast/通知/未读点，只有会话内既有通知"""
+    return _is_on("BACKGROUND_COMPLETION_NOTIFY_ENABLED")
+
+
+def is_session_origin_labels_enabled() -> bool:
+    """账本线索来源统一标签：只读派生投影，默认开
+
+    开启后按既有 parent/bot/automation/fork 列派生来源，与列表同一套标签。
+    """
+    return _is_projection_on("SESSION_ORIGIN_LABELS_ENABLED")
+
+
+def is_failure_approach_presets_enabled() -> bool:
+    """失败后结构化"换路子"：关闭时失败卡只保留自由改写对话框
+
+    开启后提供三个结构化分支（只读模式 / 缩小范围 / 换工具链），
+    点击即预填文案与审批模式参数，不需要用户从零重写目标。
+    """
+    return _is_on("FAILURE_APPROACH_PRESETS_ENABLED")
+
+
+def is_delivery_evidence_pointer_enabled() -> bool:
+    """交付凭据证据指针：只读展示投影，默认开
+
+    开启后每类计数可展开到具体步骤/工具/文件/未收口项，并可点击回到时间线。
+    """
+    return _is_projection_on("DELIVERY_EVIDENCE_POINTER_ENABLED")
+
+
+def is_quick_start_enabled() -> bool:
+    """首页"一动手就开始"：本机作用域折叠为高级行
+
+    关闭时输入区渲染与改动前逐项一致（作用域双下拉直接展示）；
+    开启时默认只显示输入框与"高级"摘要，展开后才出现双下拉。
+    """
+    return _is_on("QUICK_START_ENABLED")

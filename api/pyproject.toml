@@ -1,0 +1,54 @@
+[project]
+name = "api"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.16.5",
+    "apscheduler>=3.10,<4.0",
+    "async-lru>=2.0.5",
+    "asyncpg>=0.30.0",
+    "beautifulsoup4>=4.14.2",
+    "boto3>=1.34.0",
+    "cos-python-sdk-v5>=1.9.30",
+    "oss2>=2.19.0",
+    "aiohttp>=3.11.0",
+    "docker>=7.1.0",
+    "fastapi>=0.116.1",
+    "filelock>=3.20.0",
+    "httpx>=0.28.1",
+    "json-repair>=0.53.0",
+    "markdownify>=1.2.2",
+    "mcp>=1.22.0,<2.0.0",
+    "openai>=1.107.2",
+    # 图片压缩(cbfaf8d7): 浏览器截图字节预算/用户附件压缩依赖PIL;
+    # 缺失时双双降级原始PNG透传——大图直发LLM请求体被中间设备截断,
+    # 网关报"Invalid base64 data"400中断会话(实测api镜像未装的根因)
+    "pillow>=10.0.0",
+    "prometheus-client>=0.21.0",
+    "playwright>=1.56.0",
+    "psycopg2-binary>=2.9.10",
+    "pydantic>=2.11.9",
+    "pydantic-settings>=2.10.1",
+    "pypdf>=6.0.0,<7.0.0",
+    "python-jose[cryptography]>=3.3.0",
+    "pytz>=2024.1",
+    "pyyaml>=6.0",
+    "redis>=6.4.0",
+    "sqlalchemy>=2.0.43",
+    "tenacity>=8.2.3",
+    "tiktoken>=0.7.0",
+    "uvicorn[standard]>=0.35.0",
+]
+
+[dependency-groups]
+dev = [
+    "fakeredis[lua]>=2.26.0",
+    "httpx>=0.28.1",
+    "pytest>=8.4.2",
+    # 异步用例已使用 @pytest.mark.asyncio, 缺少插件时全量基线不可运行
+    "pytest-asyncio>=1.0",
+    # 单测超时保护(pytest.ini addopts 引用),防止异步循环/网络等待挂起拖垮执行机
+    "pytest-timeout>=2.3.1",
+]

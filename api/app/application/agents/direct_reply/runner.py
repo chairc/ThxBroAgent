@@ -1,0 +1,201 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""简单问题直答任务运行器
+
+寒暄/简单问答不需要沙箱、浏览器、MCP/A2A 等执行环境。本运行器只做:
+1. 从任务输入流读取用户消息
+2. 单次轻量 LLM 调用生成回复
+3. 产出最终 MessageEvent + DoneEvent
+
+与 AgentTaskRunner 的区别: 不创建/初始化任何执行环境,不进入规划-执行-汇总流程。
+"""
+import asyncio
+import logging
+from typing import Callable
+
+from pydantic import TypeAdapter
+
+from app.domain.ports.llm.llm import LLM
+from app.domain.ports.task.task import Task, TaskRunner
+from app.domain.sessions.models.event import BaseEvent, DoneEvent, ErrorEvent, Event, MessageEvent, TitleEvent
+from app.domain.sessions.models.session import SessionStatus
+from app.domain.ports.storage.uow import IUnitOfWork
+from app.domain.agents.prompts.react import DIRECT_REPLY_PROMPT
+from app.domain.ports.llm.dsml_parser import strip_dsml_artifacts
+from app.core.system_settings import get_app_creator, get_app_name
+
+logger = logging.getLogger(__name__)
+
+# 简单问题直答等待文案(与复杂任务的"正在准备运行环境"区分)
+DIRECT_REPLY_WAITING_TEXT = "正在思考，请稍候..."
+
+# 直答会话自动标题最大长度(超出截断,避免标题过长)
+_TITLE_MAX_CHARS = 30
+# 会话创建时的占位标题: 视为"未生成",允许直答链路覆盖
+_PLACEHOLDER_TITLES = {"新对话", "未命名任务", "未命名会话"}
+
+
+def _derive_title(user_text: str) -> str:
+    """从用户问题派生会话标题(简单问题无Planner计划标题可用)
+
+    取首行并压缩空白,超长截断;空文本回退"新会话"。
+    例:"你好"→"你好","地月距离是多少"→"地月距离是多少"。
+    """
+    text = " ".join((user_text or "").strip().split())
+    title = text[:_TITLE_MAX_CHARS].rstrip("，,。.?？!！;；:：、 ")
+    return title or "新会话"
+
+# LLM 失败/空内容时的兜底文案(直答场景不向用户暴露技术错误)
+_FALLBACK_REPLY = "抱歉，刚才没能生成回复，请再试一次。"
+
+
+class DirectReplyRunner(TaskRunner):
+    """简单问题直答运行器(无执行环境)"""
+
+    def __init__(
+            self,
+            uow_factory: Callable[[], IUnitOfWork],
+            llm: LLM,
+            session_id: str,
+    ) -> None:
+        self._uow_factory = uow_factory
+        self._llm = llm
+        self._session_id = session_id
+
+    async def invoke(self, task: Task) -> None:
+        """读取并回复任务输入流中的消息,结束后将会话置为 COMPLETED
+
+        Args:
+            task: 任务对象
+        """
+        try:
+            # 直答确认后立即推送"正在思考"心跳,替换创建任务阶段的通用等待文案;
+            # is_streaming=True 仅推SSE不落库,前端ThinkingIndicator按is_heartbeat展示
+            await self._put_and_add_event(
+                task,
+                MessageEvent(
+                    role="assistant",
+                    message=DIRECT_REPLY_WAITING_TEXT,
+                    is_streaming=True,
+                    is_heartbeat=True,
+                ),
+            )
+            while not await task.input_stream.is_empty():
+                event_id, event_str = await task.input_stream.pop()
+                if not event_str:
+                    continue
+                event = TypeAdapter(Event).validate_json(event_str)
+                event.id = event_id
+                user_text = getattr(event, "message", "") or ""
+                if not user_text.strip():
+                    logger.warning(f"会话[{self._session_id}]直答收到空消息,跳过")
+                    continue
+
+                # 简单问题无Planner计划标题: 用首个用户问题派生标题并推送TitleEvent,
+                # 保证"你好/我是谁/地月距离"等直答会话也能自动生成题目
+                await self._ensure_title(task, user_text)
+
+                content = await self._generate_reply(user_text)
+                final_event = MessageEvent(
+                    role="assistant",
+                    message=content,
+                    is_final=True,
+                )
+                await self._put_and_add_event(task, final_event)
+                try:
+                    async with self._uow_factory() as uow:
+                        await uow.session.update_latest_message(
+                            self._session_id, content, final_event.created_at,
+                        )
+                        await uow.session.increment_unread_message_count(self._session_id)
+                except Exception as e:
+                    # 展示侧更新失败不阻断回复交付(事件已入输出流)
+                    logger.warning(f"会话[{self._session_id}]直答更新最新消息失败: {e}")
+
+            await self._put_and_add_event(task, DoneEvent())
+        except asyncio.CancelledError:
+            logger.info(f"会话[{self._session_id}]简单问题直答被取消")
+            raise
+        except Exception as e:
+            logger.exception(f"会话[{self._session_id}]简单问题直答运行失败: {e}")
+            try:
+                await self._put_and_add_event(
+                    task, ErrorEvent(error=f"AI回复失败: {str(e)[:100]}")
+                )
+            except Exception as put_err:
+                logger.warning(f"会话[{self._session_id}]直答错误事件写入失败: {put_err}")
+        finally:
+            try:
+                async with self._uow_factory() as uow:
+                    await uow.session.update_status(self._session_id, SessionStatus.COMPLETED)
+            except Exception as e:
+                logger.warning(f"会话[{self._session_id}]直答会话状态更新失败: {e}")
+
+    async def _ensure_title(self, task: Task, user_text: str) -> None:
+        """首次直答时生成会话标题(已有标题不覆盖,避免覆盖用户重命名)
+
+        标题持久化到会话并推送TitleEvent,前端会话列表可实时更新。
+        失败仅告警,不影响直答主流程。
+        """
+        try:
+            title = _derive_title(user_text)
+            async with self._uow_factory() as uow:
+                session = await uow.session.get_by_id(self._session_id)
+                existing_title = (session.title or "").strip() if session is not None else ""
+                # 仅空标题或创建时的占位标题("新对话")可覆盖;用户主动重命名后不覆盖
+                if existing_title and existing_title not in _PLACEHOLDER_TITLES:
+                    return
+                await uow.session.update_title(self._session_id, title)
+            await self._put_and_add_event(task, TitleEvent(title=title))
+        except Exception as e:
+            logger.warning(f"会话[{self._session_id}]直答标题生成失败(不阻断): {e}")
+
+    async def _generate_reply(self, user_text: str) -> str:
+        """单次轻量 LLM 调用生成直答内容(失败返回兜底文案)"""
+        try:
+            response = await self._llm.invoke(
+                messages=[{
+                    "role": "user",
+                    "content": DIRECT_REPLY_PROMPT.format(
+                        message=user_text,
+                        app_name=get_app_name(),
+                        creator_name=get_app_creator(),
+                    ),
+                }],
+                tools=None,
+                response_format=None,
+            )
+            content = strip_dsml_artifacts((response.get("content") or "").strip())
+            if content:
+                return content
+            logger.warning(f"会话[{self._session_id}]直答LLM返回空内容,使用兜底文案")
+        except Exception as e:
+            logger.warning(f"会话[{self._session_id}]直答LLM调用失败,使用兜底文案: {e}")
+        return _FALLBACK_REPLY
+
+    async def _put_and_add_event(self, task: Task, event: BaseEvent) -> None:
+        """写入任务输出流并持久化到会话事件(与 AgentTaskRunner 语义一致)
+
+        is_streaming=True 的心跳/增量事件仅推SSE,不落库。
+        """
+        event_id = await task.output_stream.put(event.model_dump_json())
+        event.id = event_id
+        if getattr(event, "is_streaming", False):
+            return
+        try:
+            async with self._uow_factory() as uow:
+                await uow.session.add_event(self._session_id, event)
+        except Exception as e:
+            logger.warning(f"会话[{self._session_id}]直答事件持久化失败: {e}")
+
+    async def destroy(self) -> None:
+        """无执行环境需要释放"""
+        return None
+
+    async def on_done(self, task: Task) -> None:
+        """任务结束回调(直答无额外资源需清理)
+
+        Args:
+            task: 任务对象
+        """
+        return None

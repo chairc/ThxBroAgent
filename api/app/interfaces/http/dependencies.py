@@ -1,0 +1,71 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""HTTP 请求级依赖：当前登录用户与角色校验。
+
+只依赖 application/domain 的用例与模型，不承担对象装配（装配在 app.bootstrap.wiring）。
+迁移自 app/interfaces/service_dependencies.py（202611-api-business-layout T2）。
+"""
+import logging
+
+from fastapi import Depends, HTTPException, status
+
+from app.core.security import get_current_user_id
+from app.domain.identity.models.user import User, UserRole
+from app.infrastructure.storage.postgres import get_uow
+
+logger = logging.getLogger(__name__)
+
+
+async def get_current_user(
+        user_id: str = Depends(get_current_user_id),
+) -> User:
+    """获取当前登录的完整User对象(含角色信息)
+
+    用于需要角色判断的路由,通过UoW从DB加载用户。
+
+    Args:
+        user_id: 用户 ID
+    """
+    async with get_uow() as uow:
+        user = await uow.user.get_by_id(user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="用户不存在或令牌无效",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
+
+
+async def require_admin(
+        current_user: User = Depends(get_current_user),
+) -> User:
+    """要求当前用户为平台管理员或超管(可访问系统管理功能)
+
+    平台管理员(role=admin)的管理域由路由层按managed_mcp_server收敛。
+
+    Args:
+        current_user: 当前用户
+    """
+    if current_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="权限不足,需要管理员权限",
+        )
+    return current_user
+
+
+async def require_super_admin(
+        current_user: User = Depends(get_current_user),
+) -> User:
+    """要求当前用户为超管(可修改系统MCP/A2A配置)
+
+    Args:
+        current_user: 当前用户
+    """
+    if current_user.role != UserRole.SUPER_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="权限不足,需要超级管理员权限",
+        )
+    return current_user

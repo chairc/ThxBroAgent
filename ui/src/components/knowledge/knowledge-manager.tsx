@@ -1,0 +1,775 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  BookOpen,
+  FileText,
+  Files,
+  LayoutGrid,
+  Plus,
+  Power,
+  Pencil,
+  RefreshCw,
+  Settings2,
+  Trash,
+} from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
+import { knowledgeApi } from '@/lib/api/knowledge'
+import { withMinDuration } from '@/lib/utils'
+import type {
+  KnowledgeBase,
+  KnowledgeDocument,
+  ListKnowledgeBaseData,
+} from '@/lib/api/types'
+import { KnowledgeSettingsForm } from './knowledge-form-dialog'
+import { KnowledgeCreateWizard } from './knowledge-create-wizard'
+import { DocumentImportPanel } from './document-import-dialog'
+import { DocumentDetailView } from './document-detail-view'
+import { toast } from 'sonner'
+
+/** 格式化时间戳(本地时区短格式) */
+function formatTime(value?: string | null): string {
+  if (!value) return '-'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? '-'
+    : date.toLocaleString('zh-CN', { hour12: false })
+}
+
+/** 检索方式展示文案 */
+function retrievalModeLabel(mode: string): string {
+  switch (mode) {
+    case 'vector':
+      return '向量检索'
+    case 'fulltext':
+      return '全文检索'
+    case 'keyword':
+      return '关键词检索'
+    default:
+      return '混合检索'
+  }
+}
+
+/** 分段模式展示文案 */
+function chunkModeLabel(kb: KnowledgeBase): string {
+  if (kb.chunk_mode === 'parent_child') {
+    return kb.parent_child_mode === 'fulltext' ? '父子分段 · 全文' : '父子分段 · 段落'
+  }
+  return '通用分段'
+}
+
+/** 配置概览条目 */
+function InfoItem({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 truncate text-sm" title={value}>
+        {value}
+      </dd>
+    </div>
+  )
+}
+
+/**
+ * 知识库管理面板
+ *
+ * 左右布局:
+ *  - 左侧: 知识库列表(切换选中/新建)
+ *  - 右侧: 统一承载新建向导、知识库详情管理、设置编辑与文档详情, 全部内嵌展示
+ *
+ * 数据加载约定: effect体内零同步setState(React推荐模式),
+ * 所有setState均位于promise回调或事件处理器中, 请求以序号ref做过期结果守卫。
+ */
+export function KnowledgeManager() {
+  const [kbs, setKbs] = useState<KnowledgeBase[]>([])
+  const [loading, setLoading] = useState(true)
+  const [activeKbId, setActiveKbId] = useState<string | null>(null)
+
+  const [documents, setDocuments] = useState<KnowledgeDocument[]>([])
+  const [docsKbId, setDocsKbId] = useState<string | null>(null) // 已加载文档归属的库id
+
+  // 右侧面板模式: 新建向导 / 设置编辑 / 文档详情 / 知识库管理
+  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<KnowledgeBase | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const [kbDeleteTarget, setKbDeleteTarget] = useState<KnowledgeBase | null>(null)
+  const [docDeleteTarget, setDocDeleteTarget] = useState<KnowledgeDocument | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  // 文档详情视图目标(null=停留在文档列表)
+  const [detailDoc, setDetailDoc] = useState<KnowledgeDocument | null>(null)
+
+  // 请求过期守卫: 并发加载时仅最新请求的结果生效
+  const kbLoadSeqRef = useRef(0)
+  const docsLoadSeqRef = useRef(0)
+
+  const activeKb = kbs.find((kb) => kb.kb_id === activeKbId) ?? null
+  const docsLoading = activeKbId !== null && docsKbId !== activeKbId
+  const visibleDocs = docsKbId === activeKbId ? documents : []
+  const docCharCount = visibleDocs.reduce((sum, doc) => sum + doc.char_count, 0)
+  const docChunkCount = visibleDocs.reduce((sum, doc) => sum + doc.chunk_count, 0)
+
+  // 切换知识库时在渲染期重置右侧的子视图(React推荐模式, 避免effect级联渲染)
+  const [prevActiveKbId, setPrevActiveKbId] = useState(activeKbId)
+  if (prevActiveKbId !== activeKbId) {
+    setPrevActiveKbId(activeKbId)
+    setEditing(null)
+    setImportOpen(false)
+    setDetailDoc(null)
+  }
+
+  /** 应用知识库列表(保持选中项, 失效时回到总览; 初始加载与刷新共用) */
+  const applyKnowledgeBaseList = useCallback((data: ListKnowledgeBaseData) => {
+    setKbs(data.knowledge_bases)
+    setActiveKbId((current) => {
+      if (current && data.knowledge_bases.some((kb) => kb.kb_id === current)) {
+        return current
+      }
+      return null
+    })
+  }, [])
+
+  /** 刷新知识库列表(事件处理器路径: 刷新按钮/变更后重载) */
+  const loadKnowledgeBases = useCallback(async (withFeedback = false) => {
+    setLoading(true)
+    const seq = ++kbLoadSeqRef.current
+    try {
+      const request = knowledgeApi.listKnowledgeBases()
+      const data = withFeedback ? await withMinDuration(request) : await request
+      if (seq !== kbLoadSeqRef.current) return // 已有更新请求, 丢弃过期结果
+      applyKnowledgeBaseList(data)
+      if (withFeedback) toast.success('已刷新')
+    } catch (error) {
+      if (seq === kbLoadSeqRef.current) {
+        toast.error('加载知识库列表失败', {
+          description: error instanceof Error ? error.message : '请稍后重试',
+        })
+      }
+    } finally {
+      if (seq === kbLoadSeqRef.current) {
+        setLoading(false)
+      }
+    }
+  }, [applyKnowledgeBaseList])
+
+  /** 加载选中库的文档列表(结果带归属库id, 供渲染期派生loading) */
+  useEffect(() => {
+    if (!activeKbId) return
+    const kbId = activeKbId
+    const seq = ++docsLoadSeqRef.current
+    knowledgeApi
+      .listDocuments(kbId)
+      .then((data) => {
+        if (seq !== docsLoadSeqRef.current) return
+        setDocuments(data.documents)
+        setDocsKbId(kbId)
+      })
+      .catch((error) => {
+        if (seq === docsLoadSeqRef.current) {
+          toast.error('加载文档列表失败', {
+            description: error instanceof Error ? error.message : '请稍后重试',
+          })
+        }
+      })
+    return () => {
+      docsLoadSeqRef.current += 1 // 卸载/切换库时使未完成请求失效
+    }
+  }, [activeKbId])
+
+  // 初始加载(kb列表; 文档列表由activeKbId effect驱动)
+  useEffect(() => {
+    let cancelled = false
+    knowledgeApi
+      .listKnowledgeBases()
+      .then((data) => {
+        if (!cancelled) applyKnowledgeBaseList(data)
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          toast.error('加载知识库列表失败', {
+            description: error instanceof Error ? error.message : '请稍后重试',
+          })
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [applyKnowledgeBaseList])
+
+  /** 刷新选中库的文档列表(导入/删除后复用, 事件路径setState合法) */
+  const refreshDocuments = useCallback(async (kbId: string) => {
+    // 过期守卫: 与effect共用序号源,刷新期间切库/重挂载后到达的旧响应直接丢弃,
+    // 防止setDocsKbId(旧库)覆盖新库状态导致视图卡在"加载中"
+    const seq = ++docsLoadSeqRef.current
+    try {
+      const data = await knowledgeApi.listDocuments(kbId)
+      if (seq !== docsLoadSeqRef.current) return
+      setDocuments(data.documents)
+      setDocsKbId(kbId)
+    } catch (error) {
+      if (seq !== docsLoadSeqRef.current) return
+      toast.error('加载文档列表失败', {
+        description: error instanceof Error ? error.message : '请稍后重试',
+      })
+    }
+  }, [])
+
+  /** 切换到某个知识库(退出新建/编辑/导入/详情子视图) */
+  const selectKnowledgeBase = (kbId: string) => {
+    setCreating(false)
+    setEditing(null)
+    setImportOpen(false)
+    setDetailDoc(null)
+    setActiveKbId(kbId)
+  }
+
+  /** 编辑知识库提交(含检索配置和分块参数) */
+  const handleFormSubmit = async (data: {
+    name: string;
+    description: string;
+    icon: string;
+    retrieval_mode: string;
+    embedding_base_url: string;
+    embedding_model: string;
+    embedding_dim: number;
+    similarity_threshold: number;
+    chunk_size: number;
+    chunk_overlap: number;
+  }): Promise<boolean> => {
+    if (!editing) return false
+    try {
+      await knowledgeApi.updateKnowledgeBase(editing.kb_id, data)
+      toast.success('知识库已更新')
+      setEditing(null)
+      await loadKnowledgeBases()
+      return true
+    } catch (error) {
+      toast.error('更新知识库失败', {
+        description: error instanceof Error ? error.message : '请稍后重试',
+      })
+      return false
+    }
+  }
+
+  /** 删除知识库(级联删除文档与索引) */
+  const handleKbDelete = async () => {
+    if (!kbDeleteTarget || deleting) return
+    setDeleting(true)
+    try {
+      await knowledgeApi.deleteKnowledgeBase(kbDeleteTarget.kb_id)
+      toast.success('知识库已删除')
+      setKbDeleteTarget(null)
+      await loadKnowledgeBases()
+    } catch (error) {
+      toast.error('删除知识库失败', {
+        description: error instanceof Error ? error.message : '请稍后重试',
+      })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  /** 切换知识库启停(进行中守卫防连击竞态) */
+  const [togglingKbId, setTogglingKbId] = useState<string | null>(null)
+  const handleToggleEnabled = async (kb: KnowledgeBase) => {
+    if (togglingKbId) return
+    setTogglingKbId(kb.kb_id)
+    try {
+      await knowledgeApi.updateKnowledgeBase(kb.kb_id, { enabled: !kb.enabled })
+      await loadKnowledgeBases()
+    } catch (error) {
+      toast.error('更新知识库状态失败', {
+        description: error instanceof Error ? error.message : '请稍后重试',
+      })
+    } finally {
+      setTogglingKbId(null)
+    }
+  }
+
+  /** 导入文档(文本直读或base64二进制通道, encoding透传服务端) */
+  const handleImport = async (filename: string, content: string, encoding: 'text' | 'base64') => {
+    if (!activeKbId) return false
+    try {
+      const created = await knowledgeApi.importDocument(activeKbId, {
+        filename,
+        content,
+        encoding,
+      })
+      toast.success(`导入成功, 已建立 ${created.chunk_count} 个检索分块`)
+      await refreshDocuments(activeKbId)
+      return true
+    } catch (error) {
+      toast.error('导入文档失败', {
+        description: error instanceof Error ? error.message : '请稍后重试',
+      })
+      return false
+    }
+  }
+
+  /** 删除文档 */
+  const handleDocDelete = async () => {
+    if (!activeKbId || !docDeleteTarget || deleting) return
+    setDeleting(true)
+    try {
+      await knowledgeApi.deleteDocument(activeKbId, docDeleteTarget.doc_id)
+      toast.success('文档已删除')
+      setDocDeleteTarget(null)
+      await refreshDocuments(activeKbId)
+    } catch (error) {
+      toast.error('删除文档失败', {
+        description: error instanceof Error ? error.message : '请稍后重试',
+      })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col md:flex-row">
+      {/* 左侧: 知识库列表(移动端置顶, 桌面端固定侧栏) */}
+      <div className="flex max-h-[45%] w-full shrink-0 flex-col border-b bg-card md:max-h-none md:w-72 md:border-b-0 md:border-r">
+        <div className="flex items-center justify-between border-b px-4 py-4">
+          <h2 className="flex min-h-7 items-center gap-2 text-xl font-semibold">
+            {/* 侧边栏展开/收起按钮: 左上角常驻 */}
+            <SidebarTrigger className={HEADER_SIDEBAR_TRIGGER_CLASS} />
+            知识库
+          </h2>
+          <div className="flex items-center gap-1">
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              className="cursor-pointer"
+              title={loading ? '刷新中' : '刷新'}
+              disabled={loading}
+              onClick={() => void loadKnowledgeBases(true)}
+            >
+              <RefreshCw className={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
+            </Button>
+            <Button
+              size="icon-xs"
+              className="cursor-pointer"
+              title="新建知识库"
+              onClick={() => {
+                setEditing(null)
+                setCreating(true)
+              }}
+            >
+              <Plus />
+            </Button>
+          </div>
+        </div>
+        <RefreshableContent
+          refreshing={loading && kbs.length > 0}
+          className="min-h-0 flex-1"
+          contentClassName="h-full overflow-y-auto p-2"
+        >
+          {loading && kbs.length === 0 && (
+            <p className="px-2 py-4 text-sm text-muted-foreground">加载中...</p>
+          )}
+          {!loading && kbs.length === 0 && (
+            <p className="px-2 py-4 text-sm text-muted-foreground">
+              暂无知识库, 点击右上角「+」创建
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCreating(false)
+              setEditing(null)
+              setImportOpen(false)
+              setDetailDoc(null)
+              setActiveKbId(null)
+            }}
+            className={`mb-1 flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${
+              !creating && !activeKbId ? 'bg-muted' : 'hover:bg-accent'
+            }`}
+          >
+            <LayoutGrid className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate">全部知识库</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{kbs.length}</span>
+          </button>
+          {creating && (
+            <div className="mb-1 flex w-full items-center gap-2 rounded-lg bg-muted px-3 py-2 text-left text-sm">
+              <Plus className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">新建知识库</span>
+            </div>
+          )}
+          {kbs.map((kb) => (
+            <div
+              key={kb.kb_id}
+              role="button"
+              tabIndex={0}
+              onClick={() => selectKnowledgeBase(kb.kb_id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  selectKnowledgeBase(kb.kb_id)
+                }
+              }}
+              className={`mb-1 flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${
+                !creating && kb.kb_id === activeKbId ? 'bg-muted' : 'hover:bg-accent'
+              }`}
+            >
+              {kb.icon ? (
+                <span className="flex h-4 w-4 shrink-0 items-center justify-center text-base leading-none">
+                  {kb.icon}
+                </span>
+              ) : (
+                <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{kb.name}</span>
+                {kb.description && (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {kb.description}
+                  </span>
+                )}
+              </span>
+              {!kb.enabled && (
+                <Badge variant="secondary" className="shrink-0 text-xs">
+                  已停用
+                </Badge>
+              )}
+            </div>
+          ))}
+        </RefreshableContent>
+      </div>
+
+      {/* 右侧: 统一承载新建/管理/设置/文档详情 */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {creating ? (
+          <KnowledgeCreateWizard
+            onCancel={() => setCreating(false)}
+            onCreated={async (kbId) => {
+              setCreating(false)
+              setActiveKbId(kbId)
+              await loadKnowledgeBases()
+              await refreshDocuments(kbId)
+            }}
+          />
+        ) : editing ? (
+          <KnowledgeSettingsForm
+            key={editing.kb_id}
+            editing={editing}
+            onSubmit={handleFormSubmit}
+            onCancel={() => setEditing(null)}
+          />
+        ) : detailDoc && activeKb ? (
+          <DocumentDetailView
+            kbId={activeKb.kb_id}
+            document={detailDoc}
+            onBack={() => setDetailDoc(null)}
+            onChanged={() => void refreshDocuments(activeKb.kb_id)}
+          />
+        ) : !activeKb ? (
+          kbs.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+              <BookOpen className="h-10 w-10 text-muted-foreground/40" />
+              <div>
+                <p className="text-sm font-medium">还没有知识库</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  新建知识库并导入文档后, Agent 可在对话中检索其中的内容。
+                </p>
+              </div>
+              <Button className="cursor-pointer" onClick={() => setCreating(true)}>
+                <Plus />
+                新建知识库
+              </Button>
+            </div>
+          ) : (
+            <div className="flex h-full min-h-0 flex-col">
+              {/* 总览头部 */}
+              <div className="shrink-0 border-b px-4 py-4 md:px-6">
+                <div className="mx-auto w-full max-w-5xl">
+                  <h1 className="text-lg font-semibold">全部知识库</h1>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    共 {kbs.length} 个知识库, 点击卡片进入配置与管理
+                  </p>
+                </div>
+              </div>
+              {/* 知识库卡片: 仅展示图标/名称/配置, 点击进入详情 */}
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+                <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {kbs.map((kb) => (
+                    <button
+                      key={kb.kb_id}
+                      type="button"
+                      onClick={() => selectKnowledgeBase(kb.kb_id)}
+                      title={`进入「${kb.name}」管理`}
+                      className="flex cursor-pointer flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg text-primary">
+                          {kb.icon || <BookOpen className="h-5 w-5" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-medium">{kb.name}</span>
+                            {!kb.enabled && (
+                              <Badge variant="outline" className="shrink-0 text-[10px]">
+                                已停用
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        <Badge variant="outline" className="text-[10px]">
+                          {chunkModeLabel(kb)}
+                        </Badge>
+                        <Badge variant="outline" className="text-[10px]">
+                          {kb.index_method === 'economy' ? '经济模式' : '高质量模式'}
+                        </Badge>
+                        <Badge variant="outline" className="text-[10px]">
+                          {retrievalModeLabel(kb.retrieval_mode)}
+                        </Badge>
+                        <Badge variant="outline" className="text-[10px]">
+                          分块 {kb.chunk_size}
+                        </Badge>
+                        <Badge variant="outline" className="text-[10px]">
+                          Top K {kb.top_k}
+                        </Badge>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )
+        ) : (
+          <>
+            {/* 知识库信息 + 管理操作(固定头部) */}
+            <div className="shrink-0 border-b px-4 py-4 md:px-6">
+              <div className="mx-auto flex w-full max-w-4xl flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-3">
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="mt-0.5 shrink-0 cursor-pointer"
+                    title="返回全部知识库"
+                    onClick={() => setActiveKbId(null)}
+                  >
+                    <ArrowLeft />
+                  </Button>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg text-primary">
+                    {activeKb.icon || <BookOpen className="h-5 w-5" />}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="truncate text-lg font-semibold">{activeKb.name}</h1>
+                      <Badge variant={activeKb.enabled ? 'secondary' : 'outline'} className="text-xs">
+                        {activeKb.enabled ? '已启用' : '已停用'}
+                      </Badge>
+                    </div>
+                    {activeKb.description && (
+                      <p className="mt-0.5 text-sm text-muted-foreground">
+                        {activeKb.description}
+                      </p>
+                    )}
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      <span>{chunkModeLabel(activeKb)}</span>
+                      <span aria-hidden>·</span>
+                      <span>{activeKb.index_method === 'economy' ? '经济模式' : '高质量模式'}</span>
+                      <span aria-hidden>·</span>
+                      <span>{retrievalModeLabel(activeKb.retrieval_mode)}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="cursor-pointer"
+                    onClick={() => setEditing(activeKb)}
+                  >
+                    <Pencil />
+                    编辑设置
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="cursor-pointer"
+                    disabled={togglingKbId === activeKb.kb_id}
+                    onClick={() => void handleToggleEnabled(activeKb)}
+                  >
+                    <Power />
+                    {togglingKbId === activeKb.kb_id
+                      ? '处理中...'
+                      : activeKb.enabled
+                        ? '停用'
+                        : '启用'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="cursor-pointer text-destructive hover:text-destructive"
+                    onClick={() => setKbDeleteTarget(activeKb)}
+                  >
+                    <Trash />
+                    删除
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {/* 管理内容(内部滚动区) */}
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+              <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+                {/* 配置概览 */}
+                <section className="overflow-hidden rounded-xl border bg-card">
+                  <div className="flex items-center gap-2 border-b px-4 py-2.5 text-sm font-medium">
+                    <Settings2 className="h-4 w-4 text-muted-foreground" />
+                    配置概览
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
+                    <InfoItem label="分段模式" value={chunkModeLabel(activeKb)} />
+                    <InfoItem label="分块长度" value={`${activeKb.chunk_size} 字符`} />
+                    <InfoItem label="重叠长度" value={`${activeKb.chunk_overlap} 字符`} />
+                    <InfoItem
+                      label="索引方式"
+                      value={activeKb.index_method === 'economy' ? '经济模式' : '高质量模式'}
+                    />
+                    <InfoItem
+                      label="检索方式"
+                      value={retrievalModeLabel(activeKb.retrieval_mode)}
+                    />
+                    <InfoItem label="Top K" value={String(activeKb.top_k)} />
+                    <InfoItem
+                      label="相似度阈值"
+                      value={activeKb.similarity_threshold.toFixed(2)}
+                    />
+                    <InfoItem label="Rerank 模型" value={activeKb.rerank_model || '未启用'} />
+                    <InfoItem
+                      label="嵌入模型"
+                      value={activeKb.embedding_model || '全局默认'}
+                    />
+                    <InfoItem
+                      label="Ollama 服务地址"
+                      value={activeKb.embedding_base_url || '全局默认'}
+                    />
+                    <InfoItem label="创建时间" value={formatTime(activeKb.created_at)} />
+                    <InfoItem label="更新时间" value={formatTime(activeKb.updated_at)} />
+                  </dl>
+                </section>
+
+                {/* 文档管理 */}
+                <section className="overflow-hidden rounded-xl border bg-card">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                      <Files className="h-4 w-4 text-muted-foreground" />
+                      文档管理
+                      <Badge variant="secondary" className="text-xs">
+                        {visibleDocs.length}
+                      </Badge>
+                      <span className="text-xs font-normal text-muted-foreground">
+                        {docCharCount.toLocaleString()} 字符 · {docChunkCount.toLocaleString()} 块
+                      </span>
+                    </div>
+                    <Button
+                      size="sm"
+                      className="cursor-pointer"
+                      disabled={!activeKb.enabled}
+                      title={activeKb.enabled ? '导入文档' : '知识库已停用, 无法导入'}
+                      onClick={() => setImportOpen((open) => !open)}
+                    >
+                      <Plus />
+                      {importOpen ? '收起导入' : '导入文档'}
+                    </Button>
+                  </div>
+
+                  {/* 内嵌导入面板(非弹窗) */}
+                  {importOpen && (
+                    <div className="border-b p-3">
+                      <DocumentImportPanel
+                        kbName={activeKb.name}
+                        onSubmit={handleImport}
+                        onClose={() => setImportOpen(false)}
+                      />
+                    </div>
+                  )}
+
+                  {docsLoading ? (
+                    <p className="px-4 py-6 text-sm text-muted-foreground">加载中...</p>
+                  ) : visibleDocs.length === 0 ? (
+                    <p className="px-4 py-6 text-sm text-muted-foreground">
+                      暂无文档, 点击「导入文档」添加
+                    </p>
+                  ) : (
+                    visibleDocs.map((doc) => (
+                      <div
+                        key={doc.doc_id}
+                        className="flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-b-0"
+                      >
+                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <button
+                          type="button"
+                          className="min-w-0 flex-1 cursor-pointer truncate text-left hover:text-primary hover:underline"
+                          title={`查看详情: ${doc.filename}`}
+                          onClick={() => setDetailDoc(doc)}
+                        >
+                          {doc.filename}
+                        </button>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {doc.char_count.toLocaleString()} 字符 · {doc.chunk_count} 块
+                        </span>
+                        <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
+                          {formatTime(doc.created_at)}
+                        </span>
+                        <Button
+                          size="icon-xs"
+                          variant="ghost"
+                          className="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive"
+                          title="删除文档"
+                          onClick={() => setDocDeleteTarget(doc)}
+                        >
+                          <Trash />
+                        </Button>
+                      </div>
+                    ))
+                  )}
+                </section>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 知识库删除确认 */}
+      <ConfirmDialog
+        open={!!kbDeleteTarget}
+        onOpenChange={(open) => {
+          if (!open) setKbDeleteTarget(null)
+        }}
+        title="确认删除知识库"
+        description={
+          <>删除后知识库「{kbDeleteTarget?.name}」及其全部文档与检索索引将被移除, 不可恢复。</>
+        }
+        confirmText="确认删除"
+        loading={deleting}
+        onConfirm={() => void handleKbDelete()}
+      />
+
+      {/* 文档删除确认 */}
+      <ConfirmDialog
+        open={!!docDeleteTarget}
+        onOpenChange={(open) => {
+          if (!open) setDocDeleteTarget(null)
+        }}
+        title="确认删除文档"
+        description={
+          <>删除后文档「{docDeleteTarget?.filename}」及其检索索引将被移除, 不可恢复。</>
+        }
+        confirmText="确认删除"
+        loading={deleting}
+        onConfirm={() => void handleDocDelete()}
+      />
+    </div>
+  )
+}

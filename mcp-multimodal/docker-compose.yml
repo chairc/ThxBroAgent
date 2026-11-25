@@ -1,0 +1,37 @@
+# ============================================================================
+# mcp-multimodal 独立部署 Docker Compose 编排
+# 依赖: 主项目(api)的 web-app-network 网络需已存在
+# 用法: 在 mcp-multimodal/ 目录下执行  .\deploy.ps1
+# ============================================================================
+
+services:
+  mcp-multimodal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mcp-multimodal:latest
+    container_name: mcp-multimodal
+    restart: unless-stopped
+    pull_policy: never
+    env_file:
+      - .env
+    environment:
+      MCP_SERVER_HOST: "0.0.0.0"
+      MCP_SERVER_PORT: "9100"
+    ports:
+      - "${MCP_MULTIMODAL_PORT:-9100}:9100"
+    networks:
+      - web-app-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9100/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+# 复用主项目网络(external=true),使 api 容器可通过 http://mcp-multimodal:9100 访问
+# 前提: 主项目(deploy.ps1)至少执行过一次,网络已创建
+networks:
+  web-app-network:
+    external: true
+    name: web-app-network

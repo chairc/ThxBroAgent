@@ -1,0 +1,43 @@
+# identity
+
+用户账号、OIDC 单点登录与 MCP 服务级令牌
+
+> 目录形态：能力型（无门面）｜规范：[APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md)
+
+## 目录结构
+
+```text
+__init__.py
+oidc/
+    __init__.py
+    service.py
+token/
+    __init__.py
+    service.py
+user/
+    __init__.py
+    service.py
+```
+
+## 模块与入口
+
+- `oidc/`：OIDC 单点登录
+- `token/`：MCP 服务级令牌
+- `user/`：用户账号与认证
+
+## 依赖
+
+- 跨业务域：`errors`
+- 领域层：是
+- 基础设施：无
+- 核心配置：是
+
+## 使用方
+
+`app/application/admin/services/mcp_admin_service.py`、`app/application/automation/events/mcp_subscriber.py`、`app/bootstrap/wiring/agents.py`、`app/bootstrap/wiring/identity.py`、`app/interfaces/http/identity/auth_routes.py`、`tests/app/application/identity/test_mcp_service_token_service.py`、`tests/app/application/identity/test_oidc_login_service.py`、`tests/app/application/identity/test_user_sso_mapping.py`
+
+## 扩展指引
+
+- 各能力子包主类即对外契约；只有出现跨能力编排时才引入 `service.py` 门面，不要新增只做转发的门面。
+
+- 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md) 为准。

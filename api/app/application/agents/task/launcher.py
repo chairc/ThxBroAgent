@@ -1,0 +1,141 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""任务启动 mixin：后台创建任务、投递消息、启动执行与启动埋点。"""
+import anyio
+import asyncio
+import logging
+import time
+from typing import Optional
+
+from app.application.agents.runtime.shared import (
+    _ROUND_INTERRUPTED_ERROR_TEXT,
+    _ROUND_START_ERROR_TEXT,
+)
+from app.application.errors.exceptions import BotUnavailableError
+from app.domain.sessions.models.event import MessageEvent
+from app.domain.sessions.models.session import Session, SessionStatus
+
+logger = logging.getLogger(__name__)
+
+
+class TaskLaunchMixin:
+    """任务启动 mixin：后台创建任务、投递消息、启动执行与启动埋点。"""
+
+    async def _create_and_invoke_task_background(
+        self, session_id: str, session: Session, message_event: MessageEvent,
+        trace_t0: Optional[float] = None,
+    ) -> None:
+        """在后台创建并启动任务(独立于SSE连接生命周期)
+
+        核心重构: _create_task涉及沙箱创建(秒级耗时),在SSE流中直接await会
+        阻塞事件输出20s+,导致SSE断连和用户体验问题。改为后台asyncio.create_task
+        执行,SSE流通过_wait_for_task轮询等待task就绪。
+
+        流程:
+        1. shield保护_create_task不被SSE断连取消
+        2. _create_task完成后检查停止请求(用户可能在等待期间点击停止)
+        3. 检查并恢复被重连请求过早标记的COMPLETED状态
+        4. 投递消息到任务输入流并启动任务
+
+        异常处理: 任何异常都触发_safe_complete_session,防止会话永久PENDING。
+        """
+        # 首响应埋点基准: 优先沿用chat入口T0(含会话准备), 缺省以本函数入口为基准
+        t0 = trace_t0 if trace_t0 is not None else time.monotonic()
+        try:
+            with anyio.CancelScope(shield=True):
+                # 写入"任务创建中"标记(跨副本SSE重连请求据此等待而非误标COMPLETED)
+                await self._mark_task_creating(session_id)
+                task = await self._create_task(session, message_event)
+                logger.info(
+                    f"startup_trace session={session_id} phase=create_task_done "
+                    f"elapsed_ms={int((time.monotonic() - t0) * 1000)}"
+                )
+                self._bind_startup_trace(task, t0)
+                if not task:
+                    logger.error(f"会话[{session_id}]后台创建任务失败")
+                    await self._persist_round_error(session_id, _ROUND_START_ERROR_TEXT)
+                    asyncio.create_task(self._safe_complete_session(session_id))
+                    return
+
+                # 检查用户是否在_create_task执行期间请求了停止
+                # 跨实例检查,即便stop请求落在其它API实例也能感知
+                if await self._is_stop_requested(session_id):
+                    await self._remove_stop_request(session_id)
+                    logger.info(f"会话[{session_id}]_create_task完成但用户已请求停止,不启动任务")
+                    asyncio.create_task(self._safe_complete_session(session_id))
+                    return
+
+                # 检查并恢复被重连请求过早标记的COMPLETED状态
+                async with self._uow_factory() as uow:
+                    latest_session = await uow.session.get_by_id(session_id)
+                    if latest_session and latest_session.status == SessionStatus.COMPLETED:
+                        await uow.session.update_status(
+                            session_id, SessionStatus.RUNNING
+                        )
+                        logger.info(
+                            f"会话[{session_id}]_create_task完成,检测到状态已被重连请求改为COMPLETED,"
+                            f"恢复为RUNNING以保障任务输出正常展示"
+                        )
+
+                # 投递消息并启动任务
+                event_id = await task.input_stream.put(message_event.model_dump_json())
+                message_event.id = event_id
+                from app.core.metrics import task_started, task_finished
+                task_started()
+                try:
+                    await task.invoke()
+                finally:
+                    task_finished()
+                logger.info(f"会话[{session_id}]后台任务已启动,消息已投递: {message_event.message[:50]}...")
+        except BotUnavailableError as e:
+            # U3 显式拒绝: Bot 停用/无权限/版本撤回/配置非法 → 用户可见错误,不静默降级
+            logger.warning(f"会话[{session_id}]Bot 不可用: {e.reason} {e.msg}")
+            await self._remove_stop_request(session_id)
+            reason = getattr(e, "reason", "")
+            # U1: 授权被撤回单独成码（可区分"用户无权用该 Bot"与"Bot 本身失效"）
+            await self._persist_round_error(
+                session_id, e.msg,
+                error_code=("BOT_PERMISSION_REVOKED" if reason == "permission_revoked"
+                            else "BOT_UNAVAILABLE"),
+                retryable=False,
+                user_message=e.msg, bot_reason=reason,
+            )
+            asyncio.create_task(self._safe_complete_session(session_id))
+        except Exception as e:
+            logger.error(f"会话[{session_id}]后台创建任务异常: {e}", exc_info=True)
+            # 清理停止标记(进程内+Redis),避免僵尸标记影响后续_create_task
+            await self._remove_stop_request(session_id)
+            # 持久化失败事件(先于状态收敛,保证chat等待循环退出时补发可见)
+            await self._persist_round_error(session_id, _ROUND_START_ERROR_TEXT)
+            asyncio.create_task(self._safe_complete_session(session_id))
+        except BaseException as e:
+            # 修复: 捕获GeneratorExit等非Exception的BaseException,防止后台任务静默死亡。
+            # GeneratorExit不被except Exception捕获,会跳过_safe_complete_session,
+            # 导致会话永久停留在PENDING/RUNNING/WAITING状态(僵尸会话)。
+            # 此处作为invoke() except BaseException的上层安全网,确保会话状态一定被更新。
+            logger.error(
+                f"会话[{session_id}]后台任务被{type(e).__name__}中断: {e}",
+                exc_info=True,
+            )
+            await self._persist_round_error(session_id, _ROUND_INTERRUPTED_ERROR_TEXT)
+            asyncio.create_task(self._safe_complete_session(session_id))
+            raise
+        finally:
+            # 清除"任务创建中"标记(成功/失败/异常均清理;副本崩溃残留由TTL兜底)
+            await self._clear_task_creating(session_id)
+
+    def _bind_startup_trace(self, task: object, t0: float) -> None:
+        """把首响应埋点基准T0绑定到Runner/Flow(供后续沙箱/工具/Flow/计划分段上报)
+
+        仅写实例属性, 不改变任何执行语义; task为None或测试替身时静默跳过。
+        """
+        runner = getattr(task, "_task_runner", None)
+        if runner is None:
+            return
+        try:
+            setattr(runner, "_startup_t0", t0)
+            flow = getattr(runner, "_flow", None)
+            if flow is not None:
+                setattr(flow, "_startup_t0", t0)
+        except Exception as e:
+            logger.debug(f"首响应埋点基准绑定失败(忽略): {e}")

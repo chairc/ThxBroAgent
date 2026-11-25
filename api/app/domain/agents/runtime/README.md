@@ -1,0 +1,40 @@
+# domain/agents/runtime
+
+任务运行时、沙箱引导、执行环境与进展监督。
+
+## 目录结构
+
+```text
+runtime/
+├── __init__.py  # 包入口
+├── agent_task_runner.py  # Agent 任务运行时。
+├── execution_env.py  # 执行环境路由器(E2统一工具协议收口, AF轮)
+├── sandbox_bootstrap.py  # 7.0巨类拆分收官组件: 运行时引导器。
+└── watchdog_service.py  # Q1进展监督器(Watchdog): 独立于执行循环的过程监督(对齐Super-Agent Watchdog设计)
+```
+
+## 模块与入口
+
+| 文件 | 职责 |
+| --- | --- |
+| `agent_task_runner.py` | Agent 任务运行时。 |
+| `execution_env.py` | 执行环境路由器(E2统一工具协议收口, AF轮) |
+| `sandbox_bootstrap.py` | 7.0巨类拆分收官组件: 运行时引导器。 |
+| `watchdog_service.py` | Q1进展监督器(Watchdog): 独立于执行循环的过程监督(对齐Super-Agent Watchdog设计) |
+
+## 依赖与边界
+
+- 依赖只能向内：不得 import `application` / `interfaces` / `infrastructure` / `bootstrap`。
+- 跨层能力通过 `app/domain/ports` 的 Protocol 获取；实现由组合根注入。
+
+## 验证
+
+```bash
+cd api
+python -m pytest -q
+```
+
+## 相关
+
+- 上级结构：[api/app/README.md](../../../README.md)
+- 上层包：[domain/agents/README.md](../README.md)

@@ -1,0 +1,25 @@
+# 多模态 MCP 服务配置
+# 敏感配置(api_key)通过 .env 环境变量注入,不在此文件硬编码
+# 环境变量优先级高于此文件(见 mcp_multimodal/config.py 的 AppConfig.load)
+
+# 智谱 BigModel API 配置
+multimodal:
+  base_url: "https://open.bigmodel.cn/api/paas/v4/"
+  api_key: ""  # 由 MULTIMODAL_API_KEY 环境变量注入,生产环境必须配置
+  vl_model: "glm-5.3-flash"      # 视觉/视频理解模型
+  image_model: "cogview-4"        # 图像生成模型
+  asr_model: "glm-asr-2512"       # 语音识别模型
+  max_tokens: 4096
+  temperature: 0.7
+
+# Playwright 网页截图配置
+screenshot:
+  width: 1280
+  height: 800
+  timeout_ms: 30000
+  full_page: false
+
+# MCP 服务监听配置
+server:
+  host: "0.0.0.0"
+  port: 9100

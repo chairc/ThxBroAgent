@@ -1,0 +1,42 @@
+# interfaces/http/admin
+
+管理端路由：用户/权限/内容治理/系统设置/应用配置/技能。
+
+## 目录结构
+
+```text
+admin/
+├── __init__.py  # 包入口
+├── admin_content_routes.py  # 管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置
+├── admin_routes.py  # 系统管理路由 - 用户管理/MCP&A2A配置管理/权限分配
+├── admin_skill_routes.py  # 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计
+├── app_config_routes.py  # 应用配置管理路由。
+└── system_settings_routes.py  # 系统设置路由
+```
+
+## 模块与入口
+
+| 文件 | 职责 |
+| --- | --- |
+| `admin_content_routes.py` | 管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置 |
+| `admin_routes.py` | 系统管理路由 - 用户管理/MCP&A2A配置管理/权限分配 |
+| `admin_skill_routes.py` | 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计 |
+| `app_config_routes.py` | 应用配置管理路由。 |
+| `system_settings_routes.py` | 系统设置路由 |
+
+## 依赖与边界
+
+- 只做协议转换：参数校验 → 调用 `application` 服务 → 统一响应；不写业务规则。
+- 不得直接访问数据库或基础设施客户端；跨层能力经应用服务注入。
+
+## 验证
+
+```bash
+cd api
+python -m pytest -q
+```
+
+## 相关
+
+- 上级结构：[api/app/README.md](../../../README.md)
+- 上层包：[interfaces/http/README.md](../README.md)

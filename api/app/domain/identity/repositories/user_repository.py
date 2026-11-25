@@ -1,0 +1,85 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""用户仓储端口。
+
+抽象用户查询、创建、状态更新与凭据字段的持久化操作。
+"""
+from typing import Protocol, Optional, List, Tuple
+
+from app.domain.identity.models.user import User
+
+
+class UserRepository(Protocol):
+    """用户仓库协议"""
+
+    async def save(self, user: User) -> None:
+        """保存用户
+
+        Args:
+            user: 用户对象
+        """
+        ...
+    async def get_by_id(self, user_id: str) -> Optional[User]:
+        """按 ID 查询用户
+
+        Args:
+            user_id: 用户 ID
+        """
+        ...
+    async def get_by_id_for_update(self, user_id: str) -> Optional[User]:
+        """按 ID 加锁读取用户
+
+        Args:
+            user_id: 用户 ID
+        """
+        ...
+    async def get_by_username(self, username: str) -> Optional[User]:
+        """按用户名查询用户
+
+        Args:
+            username: 用户名
+        """
+        ...
+    async def get_by_phone(self, phone: str) -> Optional[User]:
+        """按手机号查询用户
+
+        Args:
+            phone: 手机号
+        """
+        ...
+    async def get_by_sso_user_id(self, sso_user_id: str) -> Optional[User]:
+        """按 SSO 用户 ID 查询用户
+
+        Args:
+            sso_user_id: 参数
+        """
+        ...
+    async def get_all(self) -> List[User]:
+        """查询全部用户
+        """
+        ...
+    async def get_all_paginated(
+        self, offset: int, limit: int,
+        mcp_server: Optional[str] = None,
+        a2a_server: Optional[str] = None,
+        role: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> Tuple[List[User], int]:
+        """分页查询用户
+
+        Args:
+            offset: 偏移量
+            limit: 返回数量上限
+            mcp_server: 参数
+            a2a_server: 参数
+            role: 角色
+            search: 参数
+        """
+        ...
+    async def delete_by_id(self, user_id: str) -> None:
+        """按 ID 删除用户
+
+        Args:
+            user_id: 用户 ID
+        """
+        ...

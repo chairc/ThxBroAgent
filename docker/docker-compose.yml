@@ -1,0 +1,311 @@
+# ============================================================================
+# 开发环境 Docker Compose 编排
+# P4横向扩展: Nginx负载均衡 + PgBouncer连接池 + 多API副本
+# 使用方式: docker compose --env-file .env -f docker/docker-compose.yml up -d --scale api=3
+# ============================================================================
+
+# 固定项目名: 编排文件位于 docker/ 子目录,compose v2 默认以首个 -f 文件所在目录名
+# 作为项目名(迁移后会变成 "docker"),导致具名卷与既有部署对不上,故显式固定;
+# 默认 web-app, 可用 COMPOSE_PROJECT_NAME 覆盖
+# (沿用旧部署数据卷时请在 .env 显式设置 COMPOSE_PROJECT_NAME=旧名称;
+#  各服务不再固定 container_name,网络名随项目名变化,同一宿主机可并行部署多套实例)
+name: ${COMPOSE_PROJECT_NAME:-web-app}
+
+# YAML锚点: API服务公共配置(api与api-migrate共享,避免重复)
+x-api-base: &api-base
+  build:
+    context: ../api
+    dockerfile: Dockerfile
+    # 构建RUN步骤走宿主机网络: 生产服务器docker0默认网桥对外TLS握手大包被丢
+    # (宿主机curl正常、构建容器内TLS unexpected eof),自定义业务网络不受影响
+    network: host
+  image: api:latest
+  pull_policy: never
+  env_file:
+    - ../.env
+  volumes:
+    - /var/run/docker.sock:/var/run/docker.sock
+    # LLM/Agent运行时配置单一事实源(修复: 原COPY进镜像,UI保存模型供应商配置只写单个副本
+    # 可写层→其他副本仍用旧key导致401,且容器重建后回退镜像旧key;挂载后任一副本保存,
+    # 全副本经配置签名热重建在下一次请求生效,宿主文件持久化)
+    #
+    # create_host_path: false — 源文件缺失时必须直接报错, 禁止Docker自动创建同名空目录。
+    # 单文件bind mount的默认行为是源不存在就建目录: 源文件被删后旧容器仍绑定原inode可正常读,
+    # 一旦重建容器就会把 /app/config.yaml 挂成目录, 应用读取报 "Is a directory",
+    # 所有依赖配置的接口(含 /api/auth/sso/callback)统一500。生产已实锤, 故显式关闭。
+    - type: bind
+      source: ../api/config.yaml
+      target: /app/config.yaml
+      bind:
+        create_host_path: false
+    # 系统技能已迁移到数据库(统一 skills/skill_versions/skill_assets):
+    # 运行时不再读取宿主 api/skills 目录, 不再挂载该目录。
+    # 迁移期如需从源文件导入, 使用镜像内 /app/skills 执行
+    # `python scripts/migrate_skills_to_db.py`; 校验通过后源目录仅作回退源。
+  networks:
+    - web-app-network
+  # 关闭宽限期: 给API足够时间清理预热沙箱池+Agent任务资源
+  # 默认10s不足以销毁预热沙箱(docker rm需1~2s/个),导致SIGKILL后沙箱孤儿化
+  stop_grace_period: 30s
+
+services:
+  redis:
+    image: redis:7.2.4
+    restart: unless-stopped
+    pull_policy: never
+    # Redis内存与淘汰策略优化(多用户并发场景)
+    # - maxmemory 2gb: 多用户并发下session_lock/stop_requested/sandbox_ttl/
+    #   search_cache/prompt_cache/tool_cache/task_stream等key总量上升,
+    #   --scale api=3并发场景下需留足缓冲。
+    # - maxmemory-policy volatile-lru: 仅淘汰带TTL的可过期key,
+    #   保护无TTL的持久化key(如用户会话相关key等)。关键带TTL key(session_lock/
+    #   stop_requested/sandbox_ttl)在应用层已有降级容错(RedisSessionLock失败
+    #   降级asyncio.Lock、stop_requested降级进程内set、sandbox_ttl降级asyncio.Task),
+    #   淘汰不致命;配合监控evicted_keys指标触发告警及时扩容。
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 2gb
+      --maxmemory-policy volatile-lru
+      --io-threads 4
+      --io-threads-do-reads yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - web-app-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    # 必须使用含 pgvector 的镜像: 存量数据卷内已注册 vector 扩展(0.8.7)且
+    # user_memories.embedding 列为 vector 类型, alpine 官方镜像缺少 $libdir/vector,
+    # 任何触碰该表的查询都会报 could not access file "$libdir/vector"。
+    image: pgvector/pgvector:pg15
+    restart: unless-stopped
+    pull_policy: never
+    # 并发优化: max_connections=600(默认100), shared_buffers适配Docker VM内存
+    # shared_buffers=1GB(适配12GB Docker VM),生产环境可调至4GB+
+    command: postgres -c max_connections=600 -c shared_buffers=1GB -c effective_cache_size=4GB
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-tbdatabase}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - web-app-network
+    # 仅绑定宿主机回环地址: 数据库仅供宿主机psql调试使用,
+    # 生产环境禁止对公网暴露,应用统一经pgbouncer访问
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-tbdatabase}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # PgBouncer连接池复用 — transaction模式最大化连接利用率
+  # 3个API实例 × 60连接(pool_size=20+overflow=40) = 180客户端连接
+  # 后端连接池扩容应对多用户并发突发:
+  # - DEFAULT_POOL_SIZE=80: 多用户并发下同时活跃事务数上升,
+  #   50后端连接在峰值场景下排队等待,提升至80降低query_wait_timeout触发概率。
+  # - RESERVE_POOL_SIZE=30: 预留连接扩容,突发流量时更充裕的缓冲。
+  # PostgreSQL max_connections=600,80后端连接+直接连接(migration等)余量充足。
+  pgbouncer:
+    build:
+      context: ./pgbouncer
+      dockerfile: Dockerfile
+    image: pgbouncer:latest
+    restart: unless-stopped
+    pull_policy: never
+    environment:
+      DB_HOST: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_NAME: ${POSTGRES_DB:-tbdatabase}
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 2000
+      DEFAULT_POOL_SIZE: 80
+      RESERVE_POOL_SIZE: 30
+      RESERVE_POOL_TIMEOUT: 3
+      AUTH_TYPE: plain
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - web-app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  sandbox:
+    build:
+      context: ./sandbox
+      dockerfile: Dockerfile
+    # 镜像名与 .env SANDBOX_IMAGE 保持一致: 同一宿主机并行部署多套实例时
+    # 各自构建独立 tag,避免互相覆盖 sandbox:latest
+    image: ${SANDBOX_IMAGE:-sandbox:latest}
+    restart: "no"
+    pull_policy: never
+    networks:
+      - web-app-network
+
+  # SearXNG元搜索引擎(搜索工具主引擎,Bing兜底) — compose profiles按需启用:
+  # - 默认不启动(dev零负担);根.env设置COMPOSE_PROFILES=searxng后随up -d启动(生产必配)
+  # - dev临时启用: docker compose --profile searxng up -d searxng
+  # - 未启动时后端search_web自动降级Bing兜底(fallback_search),不影响可用性
+  # SEARXNG_SECRET插值修复: 原注释块${SEARXNG_SECRET:-$(openssl rand -hex 32)}中的
+  # $(...)非compose合法插值,config渲染报Invalid interpolation format,改为env默认值
+  searxng:
+    image: searxng/searxng:latest
+    restart: unless-stopped
+    pull_policy: never
+    profiles: ["searxng"]
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-dev-searxng-secret-change-in-production}
+    volumes:
+      # 单文件挂载: 源缺失时快速失败, 不被Docker建成同名目录(否则searxng读配置异常)
+      - type: bind
+        source: ./searxng/settings.yml
+        target: /etc/searxng/settings.yml
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - web-app-network
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # 对象存储 MinIO — 私有桶 + 预签名下载(默认 OSS_PROVIDER=minio)
+  # 配置说明见 docker/minio/README.md; 桶初始化见 docker/minio/init-bucket.sh
+  # MINIO_BIND_IP 默认仅本机; 跨主机访问预签名URL时需改为 0.0.0.0 并同步
+  # OSS_PUBLIC_ENDPOINT 为浏览器可访问地址(域名/IP:端口)
+  minio:
+    image: ${MINIO_IMAGE:-swr.cn-north-4.myhuaweicloud.com/ddn-k8s/quay.io/minio/minio:latest}
+    restart: unless-stopped
+    pull_policy: never
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    volumes:
+      - minio_data:/data
+      # TLS 证书目录: 放入 public.crt/private.key 即启用 MinIO HTTPS(见 minio/README.md)
+      - ./minio/certs:/root/.minio/certs:ro
+    ports:
+      - "${MINIO_BIND_IP:-127.0.0.1}:${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_BIND_IP:-127.0.0.1}:${MINIO_CONSOLE_PORT:-9001}:9001"
+    networks:
+      - web-app-network
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # 数据库迁移服务 — 在API启动前执行Alembic迁移(幂等),确保schema一致
+  # 多API副本场景下避免并发迁移竞态: 迁移服务先完成,API副本再启动
+  # 技能迁移紧随其后: 将镜像内 api/skills 幂等导入统一技能表
+  # (已存在且内容/资源一致则跳过; 个人技能已存在不覆盖人工编辑)
+  api-migrate:
+    <<: *api-base
+    # 使用块序列+折叠标量, 避免 flow 序列中 && 被部分 YAML 工具误解析为锚点
+    command:
+      - sh
+      - -c
+      - >-
+        alembic upgrade head
+        && python scripts/migrate_skills_to_db.py --drop-legacy-user-skills
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    restart: "no"
+
+  # API服务 — 支持多副本水平扩展(docker compose up --scale api=3)
+  # 移除container_name(多副本时容器名冲突),移除ports(Nginx统一代理)
+  api:
+    <<: *api-base
+    restart: unless-stopped
+    dns:
+      - 223.5.5.5
+      - 114.114.114.114
+    depends_on:
+      api-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      # searxng:
+      #   condition: service_healthy
+    healthcheck:
+      # 存活探针(免认证,零信息泄露);详情端点/api/status已要求JWT
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/api/status/live"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  # Nginx负载均衡网关 — ip_hash会话粘性 + SSE/WebSocket支持
+  # 外部请求统一经Nginx代理,API服务不直接暴露端口
+  nginx:
+    image: nginx:latest
+    restart: unless-stopped
+    pull_policy: never
+    ports:
+      # API入口端口: 开发默认8000; 生产 .env 设 API_PORT=80
+      # (固定80/443与桌面连接器8000入口由 docker-compose.prod.yml 覆盖补齐)
+      - "${API_PORT:-8000}:80"
+    volumes:
+      # 单文件挂载统一用长语法 + create_host_path:false, 源缺失时快速失败而不是建成目录
+      # (同名目录会让nginx/应用读到错误内容, 见 api 服务 config.yaml 挂载注释)
+      - type: bind
+        source: ./nginx/nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      # 文件挂载(非目录): 生产环境通过 docker-compose.prod.yml 同路径文件挂载覆盖为HTTPS配置
+      - type: bind
+        source: ./nginx/conf.d/default.conf
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - web-app-network
+
+volumes:
+  redis_data:
+    driver: local
+  postgres_data:
+    driver: local
+  minio_data:
+    driver: local
+
+networks:
+  web-app-network:
+    # 网络名随项目名变化,避免同一宿主机部署多套实例时网络互相复用
+    name: ${COMPOSE_PROJECT_NAME:-web-app}-network
+    driver: bridge

@@ -1,0 +1,244 @@
+'use client'
+
+import { useState, useCallback, useEffect } from 'react'
+import { deferTask } from '@/lib/defer'
+import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { toast } from 'sonner'
+import { MoreVertical, Play, Pencil, Trash2, Plus } from 'lucide-react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { scheduledTaskApi } from '@/lib/api'
+import type { ScheduledTask } from '@/lib/api/types'
+import { ScheduledTaskFormDialog } from './scheduled-task-form-dialog'
+import { scheduleDesc, formatDateTime } from './schedule-desc'
+
+/**
+ * 定时任务列表视图
+ *
+ * 展示任务卡片: 名称/调度描述/下次执行/启用开关/下拉操作(编辑/立即执行/删除)
+ */
+export function ScheduledTaskList() {
+  const router = useRouter()
+  const [tasks, setTasks] = useState<ScheduledTask[]>([])
+  const [loading, setLoading] = useState(true)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingTask, setEditingTask] = useState<ScheduledTask | null>(null)
+  /** 删除确认弹窗目标(非null时显示弹窗) */
+  const [deleteTarget, setDeleteTarget] = useState<ScheduledTask | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const fetchTasks = useCallback(async () => {
+    try {
+      setLoading(true)
+      const data = await scheduledTaskApi.list()
+      setTasks(data.tasks || [])
+    } catch {
+      toast.error('加载定时任务列表失败')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    deferTask(fetchTasks)
+  }, [fetchTasks])
+
+  const handleToggleEnabled = async (task: ScheduledTask) => {
+    try {
+      if (task.enabled) {
+        await scheduledTaskApi.disable(task.task_id)
+        toast.success(`已停用「${task.name}」`)
+      } else {
+        await scheduledTaskApi.enable(task.task_id)
+        toast.success(`已启用「${task.name}」`)
+      }
+      fetchTasks()
+    } catch {
+      toast.error('操作失败')
+    }
+  }
+
+  const handleTrigger = async (task: ScheduledTask) => {
+    try {
+      toast.info(`正在触发「${task.name}」...`)
+      const result = await scheduledTaskApi.trigger(task.task_id)
+      if (result.session_id) {
+        toast.success('任务已触发, 正在跳转会话页')
+        router.push(`/sessions/${result.session_id}`)
+      } else {
+        toast.warning('任务触发但未创建会话')
+        fetchTasks()
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : '触发失败')
+    }
+  }
+
+  /** 点击删除按钮,打开确认弹窗 */
+  const handleDeleteClick = (task: ScheduledTask) => {
+    setDeleteTarget(task)
+  }
+
+  /** 确认删除(弹窗确认按钮) */
+  const handleDelete = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await scheduledTaskApi.delete(deleteTarget.task_id)
+      toast.success('删除成功')
+      fetchTasks()
+    } catch {
+      toast.error('删除失败')
+    } finally {
+      setDeleting(false)
+      setDeleteTarget(null)
+    }
+  }
+
+  const handleEdit = (task: ScheduledTask) => {
+    setEditingTask(task)
+    setDialogOpen(true)
+  }
+
+  const handleCreate = () => {
+    setEditingTask(null)
+    setDialogOpen(true)
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-between items-center">
+        <p className="text-sm text-muted-foreground">
+          {loading ? '加载中...' : `共 ${tasks.length} 个定时任务`}
+        </p>
+        <Button size="sm" onClick={handleCreate}>
+          <Plus className="h-4 w-4" />
+          新建任务
+        </Button>
+      </div>
+
+      {tasks.length === 0 && !loading ? (
+        <div className="text-center py-16 text-muted-foreground">
+          <p>暂无定时任务</p>
+          <p className="text-xs mt-1">点击右上角「新建任务」创建第一个定时任务</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {tasks.map((task) => (
+            <div
+              key={task.task_id}
+              className="flex items-center justify-between gap-3 p-3 rounded-lg border bg-card hover:shadow-sm transition-shadow"
+            >
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm truncate">{task.name}</span>
+                  {task.execution_env === 'local_node' && (
+                    <span className="shrink-0 text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+                      本机
+                    </span>
+                  )}
+                  {!task.enabled && (
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                      已停用
+                    </span>
+                  )}
+                  {task.routine_id && (
+                    <span className="shrink-0 text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+                      例程
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  {scheduleDesc(task)}
+                </div>
+                {task.schedule_type === 'webhook' && task.webhook_secret && (
+                  <div className="mt-1.5 rounded border bg-muted/40 p-2 text-xs leading-relaxed">
+                    <div className="break-all">
+                      <span className="text-muted-foreground">Webhook入口:</span>{' '}
+                      <code className="text-[11px]">{task.webhook_url}</code>
+                    </div>
+                    <div className="break-all mt-0.5">
+                      <span className="text-muted-foreground">签名密钥:</span>{' '}
+                      <code className="text-[11px]">{task.webhook_secret}</code>
+                    </div>
+                    <div className="text-muted-foreground mt-0.5">
+                      调用方式: POST以上入口, 头部 X-Webhook-Timestamp=当前unix秒,
+                      X-Webhook-Signature=hex(HMAC-SHA256(请求体, 密钥))
+                    </div>
+                    {task.webhook_direct_session_id && (
+                      <div className="break-all mt-0.5">
+                        <span className="text-muted-foreground">直通会话:</span>{' '}
+                        <code className="text-[11px]">{task.webhook_direct_session_id}</code>
+                        <span className="text-muted-foreground">
+                          {' '}(事件注入该会话续接, 不新建会话)
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="text-xs text-muted-foreground mt-0.5">
+                  下次执行: {formatDateTime(task.next_run_at)}
+                  {task.last_run_at && ` | 上次: ${formatDateTime(task.last_run_at)}`}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={task.enabled}
+                  onCheckedChange={() => handleToggleEnabled(task)}
+                />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 cursor-pointer focus-visible:ring-0">
+                      <MoreVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => handleTrigger(task)} className="cursor-pointer">
+                      <Play className="h-4 w-4 mr-2" />
+                      立即执行
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleEdit(task)} className="cursor-pointer">
+                      <Pencil className="h-4 w-4 mr-2" />
+                      编辑
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => handleDeleteClick(task)}
+                      className="cursor-pointer text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      删除
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <ScheduledTaskFormDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        editingTask={editingTask}
+        onSuccess={fetchTasks}
+      />
+
+      {/* 删除确认弹窗 */}
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        description={<>确定删除定时任务「{deleteTarget?.name}」吗? 执行历史将一并删除。</>}
+        loading={deleting}
+        onConfirm={handleDelete}
+      />
+    </div>
+  )
+}

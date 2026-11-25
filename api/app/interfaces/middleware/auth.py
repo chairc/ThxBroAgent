@@ -1,0 +1,119 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""全局认证中间件 - 强制所有业务接口携带JWT令牌
+
+设计说明:
+参考MCP项目所有接口调用均需token的机制,通过Starlette中间件
+在请求进入路由前校验Authorization头。白名单放行以下路径:
+- /api/auth/sso/config, /api/auth/sso/callback, /api/auth/login, /api/auth/refresh: 登录流程
+- /api/status: 健康检查(K8s/Nginx探针)
+- /api/internal/sandbox/callback: 沙箱内部回调(Docker网络隔离)
+- /docs, /openapi.json, /redoc: API文档
+
+其余所有路径必须携带有效的JWT access_token,否则返回401。
+
+token传递方式(二选一):
+1. Authorization头: Bearer {token} (标准方式,适用于fetch/XHR请求)
+2. URL查询参数: ?token={token} (回退方式,适用于浏览器直接访问的文件下载等场景)
+"""
+import logging
+from typing import Awaitable, Callable
+
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+from app.core.security import _get_token_blacklist, _validate_token_type, _ACCESS_TOKEN_TYPE
+
+logger = logging.getLogger(__name__)
+
+# 白名单路径前缀(无需认证)
+_PUBLIC_PATH_PREFIXES = (
+    "/api/auth/sso/config",
+    "/api/auth/sso/callback",
+    "/api/auth/login-methods",  # 登录页获取可用登录方式
+    "/api/app-config/ui",  # 登录页/侧边栏获取平台名称与LOGO(仅展示信息)
+    "/api/auth/login",
+    "/api/auth/refresh",
+    "/api/auth/logout",
+    # "/api/status",  # 详情端点需认证(安全组要求不放开);探针走下方/live
+    "/api/status/live",  # 存活探针(零信息泄露): Docker健康检查专用
+    "/api/desktop/latest-release",  # 桌面端EXE启动升级检查(仅版本元信息, AV轮)
+    # 沙箱异步任务回调(Docker网络隔离, Batch 40 P11): 路径须与
+    # sandbox_callback_routes 的 /internal/sandbox 前缀一致——历史条目
+    # 误写 /api/sandbox/callback 与实际端点不匹配,回调被401拒绝,曾被
+    # wrapper模板缺陷掩盖(wrapper崩溃回调从未发出),十五轮E2E方暴露
+    "/api/internal/sandbox/callback",
+    # Q4事件触发: 外部系统webhook入口(自身HMAC签名鉴权, 无需JWT)
+    "/api/automation/webhook",
+    # U5: A2A 入站协议(自身 Bearer/API Key/HMAC 鉴权, 无需JWT;
+    # 开关 A2A_INBOUND_MODE=off 时路由层统一 404, 不会在此泄露 Bot 信息)
+    "/api/a2a/bots",
+    # T4.1: Prometheus抓取端点(信息暴露面由nginx层location IP白名单收口——
+    # 仅内网段可访问;容器网内Prometheus经dns_sd直抓api:8000,同属内网信任域)
+    "/api/metrics",
+    # "/docs",
+    # "/openapi.json",
+    # "/redoc",
+)
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    """全局JWT认证中间件
+
+    在路由分发前校验请求的Authorization头或token查询参数,
+    白名单路径直接放行,其余路径要求有效JWT access_token。
+    """
+
+    async def dispatch(
+        self, request: Request, call_next: Callable[[Request], Awaitable]
+    ):
+        """处理请求分发
+
+        Args:
+            request: 请求对象
+            call_next: 下游处理器
+        """
+        path = request.url.path
+
+        # 白名单路径直接放行
+        if path.startswith(_PUBLIC_PATH_PREFIXES):
+            return await call_next(request)
+
+        # OPTIONS预检请求直接放行(CORS)
+        if request.method == "OPTIONS":
+            return await call_next(request)
+
+        # 提取token: 优先Authorization头,回退到URL查询参数(用于文件下载等浏览器直接访问场景)
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            token = auth_header.removeprefix("Bearer ").strip()
+        else:
+            token = request.query_params.get("token", "")
+
+        if not token:
+            return JSONResponse(
+                status_code=401,
+                content={"code": 401, "msg": "未提供认证令牌", "data": None},
+            )
+
+        # 校验JWT令牌类型与有效性
+        try:
+            user_id = _validate_token_type(token, _ACCESS_TOKEN_TYPE)
+        except Exception:
+            return JSONResponse(
+                status_code=401,
+                content={"code": 401, "msg": "认证令牌无效或已过期", "data": None},
+            )
+
+        # 校验令牌黑名单(登出失效)
+        blacklist = _get_token_blacklist()
+        if blacklist and await blacklist.is_blacklisted(token):
+            return JSONResponse(
+                status_code=401,
+                content={"code": 401, "msg": "令牌已失效,请重新登录", "data": None},
+            )
+
+        # 将user_id注入request.state,供下游依赖复用(避免重复解码)
+        request.state.user_id = user_id
+        return await call_next(request)

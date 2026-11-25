@@ -1,0 +1,67 @@
+{
+  "skill_name": "xlan-freight-rate",
+  "display_name": "海运运价查询",
+  "tool_name": "xlan_freight_rate",
+  "endpoint": "https://erp.sea-win.com/hm/python/xlan/mcp/",
+  "timeout_ms": 30000,
+  "protocol_version": "2025-06-18",
+  "input_schema": {
+    "properties": {
+      "origin_port": {
+        "title": "Origin Port",
+        "type": "string"
+      },
+      "destination_port": {
+        "title": "Destination Port",
+        "type": "string"
+      },
+      "carrier": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Carrier"
+      },
+      "date_range_start": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Date Range Start"
+      },
+      "date_range_end": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Date Range End"
+      },
+      "lang": {
+        "default": "zh",
+        "title": "Lang",
+        "type": "string"
+      }
+    },
+    "required": [
+      "origin_port",
+      "destination_port"
+    ],
+    "title": "xlan_freight_rateArguments",
+    "type": "object"
+  }
+}

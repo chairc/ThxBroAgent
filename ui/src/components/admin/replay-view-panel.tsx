@@ -1,0 +1,199 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { deferTask } from '@/lib/defer'
+import { Loader2, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react'
+import { sessionApi } from '@/lib/api'
+import type { ReplayRound, ReplayView } from '@/lib/api/types'
+import { cn } from '@/lib/utils'
+
+/** 步骤状态徽标样式(与 PlanPanel 状态色对齐) */
+const STEP_STATUS_STYLE: Record<string, string> = {
+  completed: 'bg-emerald-500/10 text-emerald-600',
+  failed: 'bg-destructive/10 text-destructive',
+  started: 'bg-blue-500/10 text-blue-600',
+  async_waiting: 'bg-amber-500/10 text-amber-600',
+}
+
+function StepStatusBadge({ status }: { status: string }) {
+  const cls = STEP_STATUS_STYLE[status] || 'bg-muted text-muted-foreground'
+  return (
+    <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', cls)}>
+      {status || 'unknown'}
+    </span>
+  )
+}
+
+/** 工具成败标记: ✓/✗/进行中(空) */
+function ToolCallItem({ tool }: { tool: { tool_name: string; parallel_batch?: number | null; success?: boolean | null } }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-mono">
+      {tool.success === true ? '✓' : tool.success === false ? '✗' : '·'}
+      {tool.tool_name}
+      {tool.parallel_batch != null && tool.parallel_batch >= 2 && (
+        <span className="text-muted-foreground">×{tool.parallel_batch}</span>
+      )}
+    </span>
+  )
+}
+
+/** 单轮次折叠卡片: 用户消息摘要+耗时+步骤组(工具链)+最终回复 */
+function RoundCard({ round }: { round: ReplayRound }) {
+  const [open, setOpen] = useState(false)
+  const toolTotal =
+    round.steps.reduce((acc, s) => acc + s.tool_call_count, 0) +
+    round.ungrouped_tools.length
+
+  return (
+    <div className="rounded-xl border bg-card">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full cursor-pointer items-center gap-2 px-3 py-2.5 text-left"
+      >
+        {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
+        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+          R{round.round_index}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm text-foreground" title={round.user_message}>
+          {round.user_message || '(无用户消息摘要)'}
+        </span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {Math.round(round.duration_seconds)}s · {round.event_count} 事件 · {toolTotal} 工具
+        </span>
+      </button>
+
+      {open && (
+        <div className="flex flex-col gap-3 border-t px-4 py-3">
+          {round.plan_title && (
+            <p className="text-xs text-muted-foreground">
+              计划「{round.plan_title}」· {round.plan_steps_count} 步骤
+            </p>
+          )}
+          {round.steps.map((step) => (
+            <div key={step.step_id} className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-2">
+                <StepStatusBadge status={step.status} />
+                <span className="min-w-0 flex-1 truncate text-sm" title={step.description}>
+                  {step.description || `步骤 ${step.step_id}`}
+                </span>
+              </div>
+              {step.tools.length > 0 && (
+                <div className="flex flex-wrap gap-1 pl-6">
+                  {step.tools.map((tool, i) => (
+                    <ToolCallItem key={i} tool={tool} />
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+          {round.ungrouped_tools.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-xs text-muted-foreground">轮次级工具</p>
+              <div className="flex flex-wrap gap-1">
+                {round.ungrouped_tools.map((tool, i) => (
+                  <ToolCallItem key={i} tool={tool} />
+                ))}
+              </div>
+            </div>
+          )}
+          {round.error_summary && (
+            <p className="flex items-center gap-1.5 text-xs text-destructive">
+              <CircleAlert className="size-3.5 shrink-0" />
+              {round.error_summary}
+            </p>
+          )}
+          {(round.thinking_event_count > 0 || round.heartbeat_event_count > 0 || round.wait_handles > 0) && (
+            <p className="text-xs text-muted-foreground">
+              {[
+                round.thinking_event_count > 0 && `思考轮 ×${round.thinking_event_count}`,
+                round.heartbeat_event_count > 0 && `心跳 ×${round.heartbeat_event_count}`,
+                round.wait_handles > 0 && `异步等待 ×${round.wait_handles}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+          {round.final_reply && (
+            <p className="whitespace-pre-wrap rounded-md bg-muted/60 px-3 py-2 text-sm leading-relaxed">
+              {round.final_reply}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * S2复盘聚合视图面板(管理端审计)
+ *
+ * 将事件流按"轮次→步骤→工具调用"聚合展示: 快速定位哪一步耗时/失败/调了什么工具;
+ * 完整率指示 grouped=total(心跳/思考以计数收纳)。
+ */
+export function ReplayViewPanel({ sessionId }: { sessionId: string }) {
+  const [view, setView] = useState<ReplayView | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // 请求序号: 会话切换/重试时丢弃先前请求的迟到响应,避免旧会话视图覆盖新结果
+  const requestSeqRef = useRef(0)
+
+  const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current
+    setLoading(true)
+    setError(null)
+    try {
+      const data = await sessionApi.getReplayView(sessionId)
+      if (seq !== requestSeqRef.current) return
+      setView(data)
+    } catch (err) {
+      if (seq !== requestSeqRef.current) return
+      setError(err instanceof Error ? err.message : '加载复盘视图失败')
+    } finally {
+      if (seq === requestSeqRef.current) setLoading(false)
+    }
+  }, [sessionId])
+
+  useEffect(() => {
+    deferTask(load)
+  }, [load])
+
+  if (loading) {
+    return (
+      <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
+        <Loader2 className="mr-2 size-4 animate-spin" />
+        加载复盘视图...
+      </div>
+    )
+  }
+  if (error) {
+    return (
+      <div className="flex h-40 flex-col items-center justify-center gap-2 text-sm text-destructive">
+        {error}
+        <button type="button" className="cursor-pointer text-xs underline" onClick={() => void load()}>
+          重试
+        </button>
+      </div>
+    )
+  }
+  if (!view) return null
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs text-muted-foreground">
+        共 {view.total_events} 事件 / {view.rounds.length} 轮
+        {view.preamble_event_count > 0 && ` · 前置 ${view.preamble_event_count}`}
+        {view.grouped_events !== view.total_events && (
+          <span className="ml-2 text-destructive">
+            完整率异常: {view.grouped_events}/{view.total_events}
+          </span>
+        )}
+      </p>
+      {view.rounds.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">该会话暂无对话轮次</p>
+      ) : (
+        view.rounds.map((round) => <RoundCard key={round.round_index} round={round} />)
+      )}
+    </div>
+  )
+}

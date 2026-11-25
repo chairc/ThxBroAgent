@@ -1,0 +1,106 @@
+# ============================================================
+# 沙箱运行时层镜像(S3.3 镜像分层治理)
+# 内容: Python科学栈/文档处理依赖 + matplotlib中文字体配置 + 关键依赖校验
+# 变更频率: 周级(仅requirements.txt变更时重建, ~3-5分钟)
+# 构建: docker build -f Dockerfile.runtime -t sandbox-runtime:latest .
+# 前置: 需先构建 sandbox-base:latest
+# ============================================================
+FROM sandbox-base:latest
+
+# 1.设置工作空间
+WORKDIR /sandbox
+
+# 2.拷贝依赖清单并安装(链式重试应对镜像源偶发超时)
+# 使用链式重试+长超时应对镜像源偶发超时(pyarrow/pydantic-core等大型wheel)
+COPY requirements.txt .
+RUN pip3 install --no-cache-dir --timeout 300 --retries 5 -r requirements.txt || \
+    (sleep 10 && pip3 install --no-cache-dir --timeout 300 --retries 5 -r requirements.txt) || \
+    (sleep 10 && pip3 install --no-cache-dir --timeout 300 --retries 5 -r requirements.txt)
+
+# 2.5 预装中文OCR能力(治理: 消除LLM运行时现场安装大依赖)
+# 生产实锤: 沙箱未预装中文OCR库,LLM处理印章识别任务时现场
+# pip install rapidocr-onnxruntime(onnxruntime+opencv等大依赖)下载
+# 卡死>10分钟,工具长时间无返回触发任务无事件超时(300s)误杀。
+# tesseract+chi_sim覆盖传统OCR场景;rapidocr覆盖深度学习OCR场景。
+# rapidocr用--no-deps安装(根治): 其声明的opencv-python(完整版,捆绑Qt)会
+# 覆盖requirements锁定的opencv-python-headless
+# 缺系统libgl/libglib报libQt5Core缺失。headless无Qt/X11依赖,为容器标准做法,
+# 版本由requirements锁定(4.13.0.92)。其余依赖(onnxruntime/numpy/six/pyyaml/
+# opencv-headless)由requirements保证,此处仅补装缺失的pyclipper/shapely。
+# apt update重试耗尽显式exit 1(同base层,ok标志避免循环体sleep掩盖失败码)
+RUN ok=0; for i in 1 2 3; do apt-get update && { ok=1; break; } || sleep 5; done; [ "$ok" = "1" ] || { echo "[ERROR] apt-get update failed after 3 retries"; exit 1; } && \
+    apt-get install -y --fix-missing tesseract-ocr tesseract-ocr-chi-sim && \
+    dpkg -s tesseract-ocr tesseract-ocr-chi-sim >/dev/null && echo "[OK] tesseract+chi_sim installed" && \
+    apt-get clean && rm -rf /var/lib/apt/lists/* && \
+    pip3 install --no-cache-dir --timeout 300 --retries 5 pyclipper shapely && \
+    pip3 install --no-cache-dir --timeout 300 --retries 5 --no-deps rapidocr-onnxruntime==1.4.4
+
+# 2.6 预装rembg人像/通用分割模型(治理: 消除LLM运行时现场下载大模型)
+# 生产实锤(会话799d80fc): rembg首次使用需从GitHub releases下载u2net模型
+# (~176MB),国内直连实测仅92B/s基本不可用,任务挂起8分钟+LLM自寻镜像自救,
+# 证件照任务整体延迟超15分钟。预装至rembg(pooch)默认模型目录
+# /home/ubuntu/.u2net,rembg按文件名+md5命中即跳过运行时下载。
+# - u2net_human_seg.onnx: 人像分割(证件照/换底场景)
+# - u2net.onnx: 通用分割(rembg默认模型)
+# md5为rembg源码(sessions/u2net*.py的download_models)定义的官方契约,
+# pooch运行时按此校验,**必须与沙箱预装rembg版本的源码一致**(实证方法:
+# docker run --rm sandbox:latest cat /usr/local/lib/python3.10/dist-packages/
+# rembg/sessions/u2net.py)。md5精确校验熔断: 校验失败即换源,全部失败构建
+# 熔断,防止镜像缓存/代理返回半包或错误内容导致预装失效(pooch会重新下载)。
+# 下载源链: gh-proxy.com镜像优先(国内快),GitHub直连兜底。
+# 镜像体积影响: +344MB,换取沙箱秒级可用的人像/通用抠图能力。
+RUN set -e; mkdir -p /home/ubuntu/.u2net; \
+    download_model() { \
+      f="/home/ubuntu/.u2net/$1"; expected="$2"; \
+      if [ -s "$f" ] && [ "$(md5sum "$f" | awk '{print $1}')" = "$expected" ]; then echo "[skip] $1 cached"; return 0; fi; \
+      rm -f "$f" "$f.part"; \
+      for base in "https://gh-proxy.com/https://github.com" "https://github.com"; do \
+        echo "[download] $1 from $base"; \
+        if curl -fL --retry 3 --connect-timeout 15 -o "$f.part" "$base/danielgatis/rembg/releases/download/v0.0.0/$1"; then \
+          actual="$(md5sum "$f.part" | awk '{print $1}')"; \
+          if [ "$actual" = "$expected" ]; then mv "$f.part" "$f"; return 0; fi; \
+          echo "[WARN] $1 md5 mismatch from $base (got=$actual want=$expected), trying next source"; \
+        fi; \
+      done; \
+      echo "[ERROR] download $1 failed (md5 verify) from all sources"; return 1; \
+    }; \
+    download_model u2net_human_seg.onnx c09ddc2e0104f800e3e1bb4652583d1f && \
+    download_model u2net.onnx 60024c5c889badc19c04ad937298a77b && \
+    chown -R ubuntu:ubuntu /home/ubuntu/.u2net && \
+    echo "[OK] rembg models preinstalled (md5 verified):" && ls -la /home/ubuntu/.u2net
+
+# 3.配置matplotlib中文字体支持
+# WenQuanYi Micro Hei置首(独立ttc文件,matplotlib稳定识别);
+# Noto Sans CJK SC/JP次之(TTC集合字体,matplotlib仅注册首个子字体JP,SC需fontconfig回退);
+# DejaVu Sans兜底(非CJK字符)
+# 同时清除所有用户的matplotlib字体缓存,确保首启动时重新扫描注册CJK字体
+RUN MPL_CONFIG=$(python3 -c "import matplotlib; print(matplotlib.matplotlib_fname())") && \
+    sed -i 's/^#\?font\.family:.*/font.family: sans-serif/' "$MPL_CONFIG" && \
+    sed -i 's/^#\?font\.sans-serif:.*/font.sans-serif: WenQuanYi Micro Hei, Noto Sans CJK SC, Noto Sans CJK JP, DejaVu Sans, sans-serif/' "$MPL_CONFIG" && \
+    sed -i 's/^#\?axes\.unicode_minus:.*/axes.unicode_minus: False/' "$MPL_CONFIG" && \
+    python3 -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.font_manager as fm; fm.fontManager.__init__(); fm.findfont(fm.FontProperties(family=['WenQuanYi Micro Hei']))" && \
+    rm -rf /root/.cache/matplotlib /home/*/.cache/matplotlib /tmp/.fontcache
+
+# 4.设置NODE_PATH使Node.js的require()能查找全局模块(默认仅查找本地node_modules)
+ENV NODE_PATH=/usr/lib/node_modules
+
+# 5.验证关键预装依赖是否安装成功(构建期熔断: 缺失直接失败而非运行期发现)
+# cv2失败时自动输出缺失的共享库清单(ldd),生产诊断零猜测
+# libQt5Core报错实为系统级libgl/libglib缺失,需base层显式安装)
+RUN python3 -c "import cv2; print(f'OpenCV {cv2.__version__} OK')" || { \
+    echo "[ERROR] cv2 import failed - missing shared libraries:"; \
+    python3 -c "import os, sysconfig; d=os.path.join(sysconfig.get_paths()['purelib'],'cv2'); print('\n'.join(os.listdir(d) if os.path.isdir(d) else ['cv2 dir missing: '+d]))"; \
+    find "$(python3 -c "import os, sysconfig; print(os.path.join(sysconfig.get_paths()['purelib'],'cv2'))")" -name '*.so*' -exec ldd {} \; 2>/dev/null | grep 'not found' | sort -u; \
+    exit 1; } && \
+    python3 -c "import numpy; print(f'NumPy {numpy.__version__} OK')" && \
+    python3 -c "import rembg; print(f'rembg {rembg.__version__} OK')" && \
+    echo "c09ddc2e0104f800e3e1bb4652583d1f  /home/ubuntu/.u2net/u2net_human_seg.onnx" | md5sum -c - && \
+    echo "60024c5c889badc19c04ad937298a77b  /home/ubuntu/.u2net/u2net.onnx" | md5sum -c - && \
+    python3 -c "import pyarrow; print(f'PyArrow {pyarrow.__version__} OK')" && \
+    python3 -c "from rapidocr_onnxruntime import RapidOCR; print('RapidOCR OK')" && \
+    tesseract --version 2>&1 | head -1 && \
+    tesseract --list-langs 2>&1 | grep -q chi_sim && echo "tesseract chi_sim OK" && \
+    node -e "require('docx'); console.log('docx(npm) OK')" && \
+    unzip -v >/dev/null && file --version >/dev/null && echo "unzip/file OK" && \
+    sudo -u ubuntu -H python3 -m pip config list | grep -q "global.index-url=.*mirrors.aliyun.com" && \
+    echo "pip mirror OK (ubuntu user, /etc/pip.conf)"

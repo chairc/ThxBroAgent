@@ -1,0 +1,33 @@
+'use client'
+
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  PlayCircle,
+  XCircle,
+  type LucideIcon,
+} from 'lucide-react'
+
+import { resolveSessionStatusMeta, type SessionStatusTone } from '@/lib/session-status'
+
+/** 语义色 → 样式/图标: 账本三视图共用, 词表见 session-status.ts */
+const TONE_META: Record<SessionStatusTone, { className: string; icon: LucideIcon; spin: boolean }> = {
+  active: { className: 'text-emerald-600 bg-emerald-500/10', icon: Loader2, spin: true },
+  waiting: { className: 'text-amber-600 bg-amber-500/10', icon: AlertCircle, spin: false },
+  pending: { className: 'text-muted-foreground bg-muted', icon: PlayCircle, spin: true },
+  done: { className: 'text-muted-foreground bg-muted', icon: CheckCircle2, spin: false },
+  failed: { className: 'text-destructive bg-destructive/10', icon: XCircle, spin: false },
+}
+
+export function SessionStatusBadge({ status }: { status?: string | null }) {
+  const { label, tone } = resolveSessionStatusMeta(status)
+  const meta = TONE_META[tone]
+  const Icon = meta.icon
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs ${meta.className}`}>
+      <Icon className={`h-3 w-3 ${meta.spin ? 'animate-spin' : ''}`} />
+      {label}
+    </span>
+  )
+}

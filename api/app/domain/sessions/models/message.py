@@ -1,0 +1,27 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""消息与附件模型。
+
+定义会话消息、角色、附件图片与元数据。
+"""
+from typing import List
+
+from pydantic import BaseModel, Field
+
+
+class AttachmentImage(BaseModel):
+    """用户消息中的图片附件(多模态直发LLM)
+
+    data_url为压缩后的data:image/...;base64形式,由Runner在附件同步阶段构建。
+    仅当主LLM支持图像输入(supports_image_input)时被注入user消息content块,
+    生命周期与浏览器截图一致: 当步注入→LLM决策后驱逐→下步重新注入。
+    """
+    name: str = ""  # 原始文件名(日志追踪用)
+    data_url: str = ""  # 压缩后的图片数据URL
+
+
+class Message(BaseModel):
+    """用户传递的消息"""
+    message: str = ""  # 用户发送的消息
+    attachments: List[str] = Field(default_factory=list)  # 用户发送的附件
+    images: List[AttachmentImage] = Field(default_factory=list)  # 图片附件(多模态直发用)

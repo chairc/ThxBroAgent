@@ -1,0 +1,653 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+import {
+  BookOpen,
+  Brain,
+  CalendarClock,
+  ChevronRight,
+  ChevronUp,
+  ListChecks,
+  LogIn,
+  LogOut,
+  MoreHorizontal,
+  Plus,
+  Puzzle,
+  Server,
+  Settings,
+  Sparkles,
+  SunMoon,
+  User,
+  Users,
+  X,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from '@/components/ui/sidebar'
+import { useSidebar } from '@/components/ui/sidebar'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Separator } from '@/components/ui/separator'
+import { Kbd } from '@/components/ui/kbd'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { SessionList } from '@/components/sessions/session-list'
+import { ProjectList } from '@/components/projects/project-list'
+import { ThemeModeMenuItems, ThemeToggle } from '@/components/theme-toggle'
+import { useAuth } from '@/providers/auth-provider'
+import { useProjects } from '@/providers/projects-provider'
+import { useSessions } from '@/hooks/use-sessions'
+import { useAppLogoUrl, useAppSettings } from '@/providers/app-settings-provider'
+import { useUiFeatures } from '@/hooks/use-ui-features'
+import { sessionApi } from '@/lib/api'
+import { toast } from 'sonner'
+
+/** 基础功能条条目 */
+type EntryItem = {
+  key: string
+  label: string
+  icon: LucideIcon
+  /** 点击行为(缺省=占位空链接) */
+  onClick?: () => void
+  /** 快捷键字母(展示为 Alt+X, 与键盘监听同源); 未映射路由的字母只展示不响应按键 */
+  hotkey?: string
+  /** 悬停补充说明(不进入主标签, 避免侧栏变拥挤) */
+  hint?: string
+}
+
+/**
+ * 基础功能条统一样式: 横向长条 + 两端对齐(无边框, hover背景加深)
+ *
+ * 具名group(entry): Sidebar外层容器自带无名group, 无名group-hover会匹配到该祖先,
+ * 导致鼠标在侧边栏任意位置时所有条目的快捷键一起显现; 具名后各自独立。
+ */
+const ENTRY_BAR_CLASS =
+  'group/entry flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent outline-none cursor-pointer'
+
+/**
+ * 快捷键字母 → 目标路由(Alt+字母)
+ *
+ * 需与下方 entryGroups 中同一条目的点击目标保持一致;
+ * 未列入的字母(技能j/插件p)暂无目标页面, 只展示不响应按键。
+ */
+const HOTKEY_ROUTE_MAP: Record<string, string> = {
+  n: '/',            // 新建任务
+  t: '/tasks',       // 任务总览(助理层P0)
+  a: '/automation',  // 自动化任务
+  k: '/knowledge',   // 知识库
+  j: '/skills', // 技能
+  b: '/bots',   // Bot 群聊
+}
+
+/** 「更多」快捷键字母(切换下拉菜单, 无路由) */
+const HOTKEY_MORE = 'm'
+
+/** 快捷键展示文案: 统一 Alt+字母(大写) */
+function formatHotkey(letter: string): string {
+  return `Alt+${letter.toUpperCase()}`
+}
+
+/**
+ * 判断按键是否发生在可编辑区域(输入框/文本域/下拉/富文本)
+ *
+ * 快捷键为全局监听, 需避免用户打字时被劫持: 例如在聊天输入框输入内容时
+ * 按 Alt+N 不应跳转到新建任务页。
+ */
+function isEditableTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  if (!el) return false
+  return (
+    el.tagName === 'INPUT' ||
+    el.tagName === 'TEXTAREA' ||
+    el.tagName === 'SELECT' ||
+    el.isContentEditable
+  )
+}
+
+/**
+ * 左侧面板
+ *
+ * 竖向四段式布局:
+ *  1. 基础功能: 新建任务 / 自动化任务 / 知识库 / 技能 / 插件 / 更多
+ *  2. 项目: 新建项目, 并把对话(会话)移入项目
+ *  3. 任务: 当前用户的全部对话(选中项目时按项目过滤)
+ *  4. 个人信息: 点击左下角弹出菜单(系统设置/登录/退出登录)
+ */
+export function LeftPanel() {
+  const router = useRouter()
+  const { user, logout, isAdmin, isAuthenticated } = useAuth()
+  const {
+    app_name: appName,
+    app_header_mode: headerMode,
+    app_banner: bannerUrl,
+    app_banner_dark: bannerDarkUrl,
+    app_logo_dark: logoDarkUrl,
+    nav,
+  } = useAppSettings()
+  const logoUrl = useAppLogoUrl()
+  const { sessions, prependSession } = useSessions()
+  const { projects, activeProjectId, setActiveProjectId } = useProjects()
+  // 悬停浮层: 收起态下「更多」菜单展开期间需锁定浮层(菜单浮在面板之外)
+  const { open: sidebarOpen, isMobile, openPeek, closePeekSoon, setPeekHold } = useSidebar()
+  // 任务区收起状态(点击「任务」标题切换)
+  const [tasksCollapsed, setTasksCollapsed] = useState(false)
+  // 「更多」下拉菜单受控状态(悬停自动展开/Alt+M 可切换)
+  const [moreOpen, setMoreOpen] = useState(false)
+  // 悬停收起的延迟定时器: 留出鼠标从按钮移入菜单的过渡时间
+  const moreCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  /** 指针当前是否仍悬停在左侧面板上(菜单收起时决定是否连带收起悬停浮层) */
+  const isPanelHovered = () =>
+    typeof document !== 'undefined' &&
+    Boolean(document.querySelector('[data-slot="sidebar-container"]')?.matches(':hover'))
+
+  /** 展开「更多」菜单(取消待执行的收起) */
+  const openMoreMenu = () => {
+    if (moreCloseTimerRef.current) {
+      clearTimeout(moreCloseTimerRef.current)
+      moreCloseTimerRef.current = null
+    }
+    setMoreOpen(true)
+    // 收起态(悬停浮层)下: 保持浮层可见, 便于鼠标移入右侧菜单
+    if (!sidebarOpen && !isMobile) {
+      openPeek()
+      setPeekHold(true)
+    }
+  }
+
+  /** 延迟收起「更多」菜单(鼠标移出按钮后仍可移入菜单继续操作) */
+  const closeMoreMenuSoon = () => {
+    if (moreCloseTimerRef.current) clearTimeout(moreCloseTimerRef.current)
+    moreCloseTimerRef.current = setTimeout(() => {
+      setMoreOpen(false)
+      setPeekHold(false)
+      // 鼠标已移回面板内则保持浮层, 由面板自身的 mouseleave 负责收起
+      if (!sidebarOpen && !isMobile && !isPanelHovered()) closePeekSoon()
+      moreCloseTimerRef.current = null
+    }, 150)
+  }
+
+  // 卸载时清理待执行的收起定时器
+  useEffect(
+    () => () => {
+      if (moreCloseTimerRef.current) clearTimeout(moreCloseTimerRef.current)
+    },
+    []
+  )
+
+  const activeProject = projects.find((p) => p.project_id === activeProjectId)
+  const visibleTaskCount = activeProjectId
+    ? sessions.filter((s) => s.project_id === activeProjectId).length
+    : sessions.length
+
+  // U6: 发现引导开关决定基础功能条布局(分组/平铺)
+  const uiFeatures = useUiFeatures()
+  const discoveryEnabled = uiFeatures.discovery_guide
+  // 助理层P0: 任务总览入口(默认关闭, 关闭时与改动前完全一致)
+  const taskLedgerEnabled = uiFeatures.task_ledger
+  // 助理层: 运行中也能一键新建独立会话(默认关闭, 关闭时入口不渲染)
+  const quickNewSessionEnabled = uiFeatures.parallel_dispatch
+  // 同步锁: 连点只创建一条, 避免产生多个空会话
+  const quickCreateLockRef = useRef(false)
+
+  /**
+   * 一键新建会话: 不发送首条消息, 直接进入可输入状态的空会话。
+   * 与首页发送走同一创建接口; 不读取、不阻塞任何正在执行的任务。
+   */
+  const handleQuickNewSession = async () => {
+    if (quickCreateLockRef.current) return
+    quickCreateLockRef.current = true
+    try {
+      const created = await sessionApi.createSession()
+      prependSession(created)
+      router.push(`/sessions/${created.session_id}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '创建会话失败'
+      if (message.includes('上限')) {
+        toast.error('活跃会话数已达上限，请先停止或删除部分任务', {
+          action: { label: '去任务总览', onClick: () => router.push('/tasks') },
+        })
+      } else {
+        toast.error(message)
+      }
+    } finally {
+      quickCreateLockRef.current = false
+    }
+  }
+
+  const taskLedgerEntry: EntryItem = {
+    key: 'task-ledger',
+    label: '任务总览',
+    icon: ListChecks,
+    onClick: () => router.push('/tasks'),
+    hotkey: 't',
+    hint: '任务总览（进行中 / 最近完成 / 工作产物）',
+  }
+
+  // 基础功能: 知识库/技能/插件显隐由后台「通用配置」控制(DB > config.yaml > 代码默认值)
+  // 快捷键统一 Alt+字母: 避开浏览器默认键(Firefox菜单F/E/V/S/B/T/H、Chrome的Alt+D/E/F/方向键)
+  // 与 Windows 输入法切换(Alt+Shift/Ctrl+Shift)
+  const legacyEntryItems: EntryItem[] = [
+    { key: 'new-task', label: '新建任务', icon: Plus, onClick: () => router.push('/'), hotkey: 'n' },
+    ...(taskLedgerEnabled ? [taskLedgerEntry] : []),
+    { key: 'automation', label: '自动化任务', icon: CalendarClock, onClick: () => router.push('/automation'), hotkey: 'a' },
+    ...(nav.knowledge
+      ? [{ key: 'knowledge', label: '知识库', icon: BookOpen, onClick: () => router.push('/knowledge'), hotkey: 'k' }]
+      : []),
+    ...(nav.skills
+      ? [{ key: 'skill', label: '技能', icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
+      : []),
+    { key: 'bot-group', label: 'Bot 群聊', icon: Users, onClick: () => router.push('/bots'), hotkey: 'b' },
+    ...(nav.plugins ? [{ key: 'plugin', label: '插件', icon: Puzzle, hotkey: 'p' }] : []),
+  ]
+
+  // 基础功能: 按"工作区 / 协作"分组, 让 Bot 群聊与我的服务不再藏在"更多"里
+  // 快捷键统一 Alt+字母: 避开浏览器默认键(Firefox菜单F/E/V/S/B/T/H、Chrome的Alt+D/E/F/方向键)
+  // 与 Windows 输入法切换(Alt+Shift/Ctrl+Shift)
+  const groupedEntryGroups: Array<{ title: string; items: EntryItem[] }> = [
+    {
+      title: '工作区',
+      items: [
+        { key: 'new-task', label: '新建任务', icon: Plus, onClick: () => router.push('/'), hotkey: 'n' },
+        ...(taskLedgerEnabled ? [taskLedgerEntry] : []),
+        {
+          key: 'automation',
+          label: '自动化任务',
+          icon: CalendarClock,
+          onClick: () => router.push('/automation'),
+          hotkey: 'a',
+          hint: '自动化任务（含例程、任务模板与执行历史）',
+        },
+        ...(nav.knowledge
+          ? [{ key: 'knowledge', label: '知识库', icon: BookOpen, onClick: () => router.push('/knowledge'), hotkey: 'k' }]
+          : []),
+        ...(nav.skills
+          ? [{ key: 'skill', label: '技能', icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
+          : []),
+      ],
+    },
+    {
+      title: '协作',
+      items: [
+        {
+          key: 'bot-group',
+          label: 'Bot 群聊',
+          icon: Users,
+          onClick: () => router.push('/bots'),
+          hotkey: 'b',
+          hint: 'Bot 群聊与入站协议（Alt+B）',
+        },
+        {
+          key: 'services',
+          label: '我的服务',
+          icon: Server,
+          onClick: () => router.push('/services'),
+          hint: '我的服务（MCP/A2A 接入）',
+        },
+        ...(nav.more_items.memory
+          ? [{ key: 'memory', label: '我的记忆', icon: Brain, onClick: () => router.push('/memory') }]
+          : []),
+      ],
+    },
+  ]
+
+  const entryGroups: Array<{ title: string; items: EntryItem[] }> = discoveryEnabled
+    ? groupedEntryGroups
+    : [{ title: '', items: legacyEntryItems }]
+
+  // 全局快捷键监听(Alt+字母)
+  // 严格只响应裸 Alt+字母: 叠加 Ctrl/Meta/Shift 的组合会与输入法切换等系统热键冲突;
+  // 可编辑区域内不劫持按键, 避免用户打字时误触发跳转。
+  // 用 event.code 而非 event.key 取字母: macOS 上 Alt+字母会录入特殊字符(Option+N → ˜),
+  // event.key 拿不到字母本身, 而 code 恒为 KeyX 不受影响。
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (isEditableTarget(event.target)) return
+
+      const matched = /^Key([A-Z])$/.exec(event.code)
+      if (!matched) return
+      const letter = matched[1].toLowerCase()
+
+      if (letter === HOTKEY_MORE) {
+        if (!nav.more) return
+        event.preventDefault()
+        setMoreOpen((open) => !open)
+        return
+      }
+
+      // 被后台隐藏的条目同样不响应快捷键
+      if ((letter === 'k' && !nav.knowledge) || (letter === 'j' && !nav.skills)) return
+
+      const route = HOTKEY_ROUTE_MAP[letter]
+      if (route) {
+        event.preventDefault()
+        router.push(route)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [router, nav.knowledge, nav.skills, nav.more])
+
+  /**
+   * 图标 + 平台名称
+   *
+   * 深色 LOGO 通过 Tailwind dark: 变体渲染, 跟随 .dark 类自动切换外观,
+   * 避免 JS 读取主题导致水合前后闪烁; 未配置深色 LOGO 时沿用浅色版本。
+   */
+  const brandIconText = (
+    <>
+      {logoDarkUrl ? (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={logoUrl}
+            alt={appName}
+            width={24}
+            height={24}
+            className="h-6 w-6 shrink-0 rounded object-cover dark:hidden"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={logoDarkUrl}
+            alt={appName}
+            width={24}
+            height={24}
+            className="hidden h-6 w-6 shrink-0 rounded object-cover dark:block"
+          />
+        </>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={logoUrl}
+          alt={appName}
+          width={24}
+          height={24}
+          className="h-6 w-6 shrink-0 rounded object-cover"
+        />
+      )}
+      <span className="truncate text-sm font-semibold">{appName}</span>
+    </>
+  )
+
+  return (
+    <Sidebar>
+      {/* 面板自身不再放展开/收起按钮: 统一由各页面左上角的按钮控制 */}
+      {/* 高度与会话页 header 对齐: 60px(标题 28 + 副标题 16 + py-2 16) */}
+      <SidebarHeader className="flex-row items-center justify-between h-[60px] shrink-0 px-2">
+        {/* Logo 位: 后台可切换「Banner 图片」或「图标 + 名称」, 点击回到新建任务页 */}
+        {headerMode === 'banner' && (bannerUrl || bannerDarkUrl) ? (
+          <Link
+            href="/"
+            title={appName}
+            className="flex min-w-0 flex-1 items-center rounded-md px-1 py-0.5 outline-none transition-opacity hover:opacity-80"
+          >
+            {/* Banner 单图: 按原始宽高比自适应(限高保持与标题栏对齐, 限宽避免挤压主题切换) */}
+            {bannerUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={bannerUrl}
+                alt={appName}
+                className={`h-auto max-h-10 w-auto max-w-full object-contain ${bannerDarkUrl ? 'dark:hidden' : ''}`}
+              />
+            ) : (
+              // 仅配置深色 Banner 时, 浅色外观回退图标 + 文字
+              <span className="flex min-w-0 items-center gap-2 dark:hidden">{brandIconText}</span>
+            )}
+            {bannerDarkUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={bannerDarkUrl}
+                alt={appName}
+                className="hidden h-auto max-h-10 w-auto max-w-full object-contain dark:block"
+              />
+            )}
+          </Link>
+        ) : (
+          <Link
+            href="/"
+            title={appName}
+            className="flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 outline-none transition-opacity hover:opacity-80"
+          >
+            {brandIconText}
+          </Link>
+        )}
+        {/* 主题切换(点击展开): 菜单展开期间锁定浮层, 避免鼠标移入菜单时面板收起 */}
+        <ThemeToggle
+          onOpenChange={(open) => {
+            if (sidebarOpen || isMobile) return
+            if (open) {
+              openPeek()
+              setPeekHold(true)
+            } else {
+              setPeekHold(false)
+              // 鼠标已移回面板内则保持浮层, 由面板自身的 mouseleave 负责收起
+              if (!isPanelHovered()) closePeekSoon()
+            }
+          }}
+        />
+      </SidebarHeader>
+
+      <SidebarContent className="p-2 gap-3 overflow-hidden">
+        {/* 第一部分: 基础功能条(按工作区/协作分组, hover 时最右显示快捷键) */}
+        <div className="flex flex-col gap-1 shrink-0">
+          {entryGroups.map((group) => (
+            <div key={group.title || 'legacy'} className="flex flex-col gap-1">
+              {group.title && (
+                <div className="px-2 pb-0.5 pt-1 text-[11px] font-medium tracking-wide text-muted-foreground/70">
+                  {group.title}
+                </div>
+              )}
+              {group.items.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  title={item.hint || (item.onClick ? item.label : `${item.label}(暂未开放)`)}
+                  onClick={item.onClick}
+                  className={ENTRY_BAR_CLASS}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <item.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.hotkey && (
+                    <Kbd className="ml-auto shrink-0 opacity-0 transition-opacity group-hover/entry:opacity-100">
+                      {formatHotkey(item.hotkey)}
+                    </Kbd>
+                  )}
+                </button>
+              ))}
+            </div>
+          ))}
+
+          {/* 更多: 鼠标悬停自动展开下拉菜单(Alt+M 亦可切换), 显隐由后台配置控制 */}
+          {/* modal=false: 菜单打开时不屏蔽外部指针事件, 否则触发按钮会立刻收到 mouseleave 造成开关抖动 */}
+          {nav.more && (
+            <DropdownMenu
+              open={moreOpen}
+              modal={false}
+              onOpenChange={(open) => {
+                setMoreOpen(open)
+                if (!open) {
+                  setPeekHold(false)
+                  if (!sidebarOpen && !isMobile) closePeekSoon()
+                }
+              }}
+            >
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className={ENTRY_BAR_CLASS}
+                  onMouseEnter={openMoreMenu}
+                  onMouseLeave={closeMoreMenuSoon}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <MoreHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">更多</span>
+                  </span>
+                  <Kbd className="ml-auto shrink-0 opacity-0 transition-opacity group-hover/entry:opacity-100">
+                    {formatHotkey(HOTKEY_MORE)}
+                  </Kbd>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="start"
+                side="right"
+                onMouseEnter={openMoreMenu}
+                onMouseLeave={closeMoreMenuSoon}
+              >
+                {!discoveryEnabled && (
+                  <>
+                    {nav.more_items.memory && (
+                      <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/memory')}>
+                        我的记忆
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/services')}>
+                      我的服务(MCP/A2A)
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {discoveryEnabled && nav.plugins && (
+                  <DropdownMenuItem disabled>插件（暂未开放）</DropdownMenuItem>
+                )}
+                <DropdownMenuItem disabled>更多能力敬请期待</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+
+        {/* 第二部分: 项目 */}
+        <ProjectList />
+
+        {/* 第三部分: 任务(点击标题可收起/展开) */}
+        <div className={`flex flex-col min-h-0 ${tasksCollapsed ? 'shrink-0' : 'flex-1'}`}>
+          <div className="flex items-center justify-between px-2 mb-1 shrink-0">
+            <button
+              type="button"
+              title={tasksCollapsed ? '展开任务' : '收起任务'}
+              onClick={() => setTasksCollapsed((v) => !v)}
+              className="flex items-center gap-1 min-w-0 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <ChevronRight
+                className={`h-3 w-3 shrink-0 transition-transform ${tasksCollapsed ? '' : 'rotate-90'}`}
+              />
+              <span className="truncate">
+                任务
+                {activeProject ? ` · ${activeProject.name}` : ''}
+                <span className="ml-1 text-muted-foreground">{visibleTaskCount}</span>
+              </span>
+            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {quickNewSessionEnabled && (
+                <button
+                  type="button"
+                  data-testid="new-session-quick"
+                  title="新建会话（不影响正在执行的任务）"
+                  aria-label="新建会话"
+                  onClick={() => void handleQuickNewSession()}
+                  className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              )}
+              {activeProject && (
+                <button
+                  type="button"
+                  title="清除项目筛选"
+                  onClick={() => setActiveProjectId(null)}
+                  className="flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                  清除
+                </button>
+              )}
+            </div>
+          </div>
+          {!tasksCollapsed && (
+            <div className="flex-1 min-h-0 overflow-y-auto">
+              <SessionList />
+            </div>
+          )}
+        </div>
+      </SidebarContent>
+
+      {/* 第四部分: 个人信息(点击左下角弹出菜单) */}
+      <SidebarFooter className="p-2">
+        <Separator className="mb-2" />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 rounded-md p-1.5 transition-colors hover:bg-sidebar-accent outline-none cursor-pointer"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Avatar className="h-8 w-8">
+                  <AvatarFallback>
+                    <User className="h-4 w-4" />
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col min-w-0 text-left">
+                  <span className="text-sm font-medium truncate">
+                    {isAuthenticated ? user?.username || '用户' : '未登录'}
+                  </span>
+                  <span className="text-xs text-muted-foreground truncate">
+                    {isAuthenticated ? user?.phone || '' : '请登录后使用'}
+                  </span>
+                </div>
+              </div>
+              <ChevronUp className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side="top"
+            align="start"
+            className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
+          >
+            {isAdmin && (
+              <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/admin')}>
+                <Settings />
+                系统设置
+              </DropdownMenuItem>
+            )}
+            {/* 外观设置: 与系统设置/登录退出同级的菜单项, 鼠标移入右侧弹出三态主题子菜单 */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="cursor-pointer">
+                <SunMoon />
+                外观设置
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <ThemeModeMenuItems />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
+            {isAuthenticated ? (
+              <DropdownMenuItem
+                variant="destructive"
+                className="cursor-pointer"
+                onClick={() => void logout()}
+              >
+                <LogOut />
+                退出登录
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/login')}>
+                <LogIn />
+                登录
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarFooter>
+    </Sidebar>
+  )
+}

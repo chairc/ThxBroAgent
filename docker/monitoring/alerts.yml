@@ -1,0 +1,190 @@
+# T4.1 告警规则(对应 readiness-assessment 验收四条)
+groups:
+  - name: t4-api-slo
+    rules:
+      # 1.Pub/Sub多路复用降级: 可接受订阅的worker数持续低于总量(3副本x4worker=12)
+      #   正常=12;低于10意味着2+worker处于重连窗口或直连降级(降级率>1%等效信号)
+      - alert: PubSubPoolDegraded
+        expr: pubsub_pool_accepting < 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pub/Sub多路复用池降级(worker接受数={{ $value }}/12)"
+          description: "持续5分钟低于总量,检查Redis连通性与pubsub_pool重连日志。"
+
+      # 2.LLM排队P95>15s(信号量acquire等待,1000人模型下上游配额不足的最早信号)
+      - alert: LLMSemaphoreQueueP95High
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(llm_semaphore_wait_seconds_bucket[5m]))) > 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM信号量排队P95={{ $value }}s > 15s"
+          description: "上游429配额或max_concurrency偏低,评估T5.4配额扩容/多key。"
+
+      # 3.LLM 429限流速率(1分钟>10次即上游硬限流打满)
+      - alert: LLMRateLimitedBurst
+        expr: sum(rate(llm_rate_limited_total[1m])) > 0.17
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "LLM 429限流速率={{ $value }}/s"
+          description: "tenacity退避自动重试中,持续触发需扩容配额。"
+
+      # 4.DB连接池水位: 借出/容量>90%持续5分钟(池满即checkout等待发生,等效P95>100ms预警)
+      - alert: DBPoolNearExhausted
+        expr: db_pool_checked_out / db_pool_size > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "DB池水位{{ $value | humanizePercentage }}(借出/容量)"
+          description: "考虑上调pool_size或排查长事务/PgBouncer配置。"
+
+      # 5.沙箱创建延迟P95>20s(冷创建异常,预热池补给不足)
+      - alert: SandboxCreateSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(sandbox_create_duration_seconds_bucket[10m]))) > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "沙箱创建P95={{ $value }}s"
+          description: "检查宿主负载/预热池补充/调度器日志。"
+
+      # 6.会话级并发锁拒绝突增(用户重复提交或前端重试风暴)
+      - alert: SessionLockRejections
+        expr: sum(rate(agent_session_lock_rejected_total[5m])) > 0.5
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "会话锁拒绝速率={{ $value }}/s"
+          description: "排查前端重复提交或SSE断连重试风暴。"
+
+      # 7.沙箱泄漏: 活跃数持续超过当前会话规模(destroy路径遗漏)
+      - alert: SandboxLeakSuspected
+        expr: sandbox_active > on() group_left sum(sse_active_connections) + 20
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "活跃沙箱{{ $value }}个,远超SSE在线规模"
+          description: "检查destroy调用路径与TTL二级销毁消费循环。"
+
+      # 8.沙箱宿主内存>85%(T4.1验收项;node_exporter指标,测试环境Windows下node target为down,
+      #   生产Linux部署node_exporter后即生效)
+      - alert: HostMemoryHigh
+        expr: (1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"}) > 0.85
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "沙箱宿主内存{{ $value | humanizePercentage }} > 85%"
+          description: "冻结+二级销毁TTL未覆盖负载,评估调低hibernate阈值或扩容。"
+
+      # 9.沙箱宿主内存增长趋势(30分钟增速>8%,提前于85%触发的容量预警)
+      - alert: HostMemoryRising
+        expr: |
+          deriv((1 - node_memory_MemAvailable_bytes{job="node"} / node_memory_MemTotal_bytes{job="node"})[30m:15s]) * 1800 > 0.08
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "宿主内存30分钟增长>8%(线性外推)"
+          description: "沙箱休眠/销毁可能未生效,检查TTL消费循环与休眠日志。"
+
+  # Phase 0/1 效率与治理盘告警(执行效率专项+交付验证环+挂起唤醒链路)
+  - name: agent-efficiency-governance
+    rules:
+      # 10.计划创建降级率持续偏高(planner JSON解析失败兜底路径,会话取证d141/cfae治理项)
+      - alert: AgentPlanDegradedRising
+        expr: sum(rate(agent_plan_degraded_total[15m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "计划创建降级速率={{ $value }}/s"
+          description: "planner输出JSON解析失败持续走高,排查planner提示词与模型输出格式漂移。"
+
+      # 11.E3回流唤醒丢弃率高(挂起会话未被自动唤醒,灰度放量期核心健康指标)
+      - alert: AgentAsyncWakeDropped
+        expr: sum(rate(agent_async_tool_total{event="wake_dropped"}[15m])) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "异步唤醒丢弃速率={{ $value }}/s"
+          description: "挂起会话唤醒持续丢弃(非WAITING/忙碌重试耗尽),检查SessionWakeService日志与回调链路。"
+
+      # 12.交付验收失败占比偏高(Q2判据核验回退频繁,交付质量下滑信号)
+      - alert: DeliveryVerificationFailHigh
+        expr: |
+          1 - sum(rate(agent_delivery_guard_total{result="delivered"}[30m]))
+              / clamp_min(sum(rate(agent_delivery_guard_total[30m])), 1e-9) > 0.3
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "交付验收未通过占比>30%(30m)"
+          description: "判据核验回退修复频繁,抽检会话确认判据合理性(过严)或交付质量(过松)。"
+
+      # 13.MCP服务熔断打开(单服务持续熔断,业务查询不可用)
+      - alert: MCPCircuitOpen
+        expr: max by (server) (mcp_circuit_state) >= 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "MCP服务[{{ $labels.server }}]熔断打开持续5m"
+          description: "检查该服务连通性/鉴权与熔断恢复(half_open试探)日志。"
+
+      # 14.webhook验签失败突增(密钥配置错误或签名探测)
+      - alert: WebhookBadSignatureBurst
+        expr: sum(rate(automation_webhook_requests_total{result="bad_signature"}[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "webhook验签失败速率={{ $value }}/s"
+          description: "调用方密钥配置错误或异常探测,核对任务密钥与调用方签名实现。"
+
+  # U8 Bot 平台盘告警: 预算硬中断是"用户任务被掐断"信号, 首次出现即告警
+  - name: bot-platform-budget
+    rules:
+      # 1.预算硬中断(enforce 达到单次上限并停止任务)
+      #    for: 0m —— 首次出现立即触发, 不允许只躺在图里
+      - alert: BotBudgetHardBlocked
+        expr: sum by (bot) (increase(bot_budget_events_total{event="hard_blocked"}[5m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Bot[{{ $labels.bot }}]任务被预算硬上限中断"
+          description: "用户任务已被停止并收到预算说明。核查该 Bot 的 per_turn 上限是否过低/异常长任务, 必要时上调 budget.per_turn 或临时切 observe。"
+
+      # 2.observe 模式命中硬上限(未中断, 灰度期评估 enforce 影响面)
+      - alert: BotBudgetHardLimitObserved
+        expr: sum by (bot) (increase(bot_budget_events_total{event="hard_observed"}[15m])) > 0
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: "Bot[{{ $labels.bot }}]observe 模式命中硬上限"
+          description: "当前未中断任务; 若持续出现, 说明上限偏低, 开启 enforce 前需先调整上限。"
+
+      # 3.软阈值命中偏多(会话用量达阈值, 只告警不中断)
+      - alert: BotBudgetSoftExceededRising
+        expr: sum by (bot) (increase(bot_budget_events_total{event="soft_exceeded"}[30m])) > 10
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Bot[{{ $labels.bot }}]30 分钟内软阈值命中 {{ $value }} 次"
+          description: "会话预算接近上限频繁告警, 评估 session 上限与单任务 token 结构。"
+

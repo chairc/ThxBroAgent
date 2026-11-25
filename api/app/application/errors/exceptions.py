@@ -1,0 +1,100 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""应用层异常定义
+
+定义应用层业务异常的基类、错误码与用户可见文案，供接口层映射为统一响应体。
+`NotFoundError` / `ValidationError` / `ServerRequestsError` 为跨层共享异常，
+定义在 `app.domain.errors`，在此再导出以保持应用层异常入口统一。
+"""
+from typing import Any, List, Optional
+
+from app.domain.errors import NotFoundError, ServerRequestsError, ValidationError
+
+__all__ = [
+    "AppException",
+    "BadRequestError",
+    "NotFoundError",
+    "ForbiddenError",
+    "BotUnavailableError",
+    "ValidationError",
+    "AssetDeletionBlockedError",
+    "TooManyRequestsError",
+    "ServiceUnavailableError",
+    "ServerRequestsError",
+]
+
+
+class AppException(RuntimeError):
+    """基础应用异常类，继承RuntimeError"""
+
+    def __init__(
+            self,
+            code: int = 400,  # 自定义业务错误码
+            status_code: int = 400,
+            msg: str = "应用发生错误请稍后尝试",
+            data: Any = None,
+    ):
+        """构造函数，完成错误数据初始化"""
+        self.code = code
+        self.status_code = status_code
+        self.msg = msg
+        self.data = data
+        super().__init__()
+
+
+class BadRequestError(AppException):
+    """客户端请求错误"""
+
+    def __init__(self, msg: str = "客户端请求错误，请检查后重试"):
+        super().__init__(status_code=400, code=400, msg=msg)
+
+
+class ForbiddenError(AppException):
+    """权限不足错误(已登录但无权访问该资源)"""
+
+    def __init__(self, msg: str = "无权访问该资源"):
+        super().__init__(status_code=403, code=403, msg=msg)
+
+
+class BotUnavailableError(AppException):
+    """Bot 不可用（执行期显式拒绝，不做静默降级）
+
+    reason 用于机器可读的原因分类：
+    bot_missing / bot_disabled / version_revoked / permission_revoked / config_invalid
+    """
+
+    def __init__(self, msg: str, reason: str = "bot_unavailable"):
+        self.reason = reason
+        super().__init__(status_code=409, code=409, msg=msg)
+
+
+class AssetDeletionBlockedError(AppException):
+    """删除用户资产预检阻断(409)
+
+    全局异常处理器只回传 code/msg, 不转发 data; 路由捕获本异常后
+    自行组装统一 Response, 把 impact/remediation 放入 data 返回。
+    """
+
+    def __init__(
+            self,
+            msg: str,
+            impact: Any = None,
+            remediation: Optional[List[str]] = None,
+    ):
+        self.impact = impact
+        self.remediation = list(remediation or [])
+        super().__init__(status_code=409, code=409, msg=msg)
+
+
+class TooManyRequestsError(AppException):
+    """请求过多错误（触发限流）"""
+
+    def __init__(self, msg: str = "请求过多，触发限流，请稍后重试"):
+        super().__init__(status_code=429, code=429, msg=msg)
+
+
+class ServiceUnavailableError(AppException):
+    """依赖服务不可用错误(如 OIDC IdP / Redis 不可达)"""
+
+    def __init__(self, msg: str = "服务暂不可用，请稍后重试"):
+        super().__init__(status_code=503, code=503, msg=msg)

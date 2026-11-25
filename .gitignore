@@ -1,0 +1,90 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# IDE临时分享产物(html-share打包, 误入库一次)
+.trae-html-share-packages/
+
+# Virtual environments
+.venv
+
+# 包管理器本地存储(沙箱受限时项目内兜底store/cache,体积大不入库)
+.pnpm-store/
+.pnpm-cache/
+
+# Python测试缓存
+.pytest_cache/
+
+# 忽略所有__pycache__
+**/__pycache__/
+
+# Environment files (含敏感配置,不入版本库; *.example模板可追踪)
+.env
+.env.local
+.env.*.local
+
+
+*-deep_build/
+
+
+
+**/docs/
+
+
+
+# 本地临时目录(脚本/编译产物/调试输出,不入版本库)
+.tmp/
+
+# 业务系统源码独立仓库管理,父仓库不跟踪
+**/systems/
+
+# 第三方参考仓库代码(优化实施期间克隆,仅作设计借鉴,不入库)
+reference/
+
+# 架构演进方案HTML报告交付物(含3.5MB自包含图表库,非工程源码,不入库)
+agent-architecture-evolution/
+
+# 部署与测试输出日志(含敏感运行时信息,不入版本库)
+**/deploy_output.log
+**/e2e_test_output.log
+**/e2e_3session_output.log
+**/e2e_p1p2p3_output.log
+# 临时测试输出文件(本地排查残留,不入版本库)
+.tmp_pytest*.log
+.tmp_pytest2.log
+
+
+# Coding Agent 内部工作目录
+.trae/
+.claude/
+.codegraph/
+
+# dev 配置文件
+ui/next.config.ts
+api/core/config.py
+
+# 桌面连接器EXE打包产物(PyInstaller; spec为构建输入须入库, 不可忽略)
+desktop/connector/dist/
+desktop/connector/build/
+
+# P3内嵌Python运行时(组装产物, 198MB二进制; 经build脚本重建)
+desktop/connector/runtime/
+
+# 桌面壳Electron工程(npm)
+desktop/app/node_modules/
+desktop/app/release/
+# BH: 构建期服务地址注入产物(build-exe.ps1按参数生成, 勿入库防环境串包)
+desktop/app/build-config.json
+# 桌面壳Linux打包产物(AppImage/linux-unpacked, 经build-linux.sh重建)
+desktop/app/release-linux/
+
+node_modules/.modules.yaml
+node_modules/.pnpm-workspace-state-v1.json
+
+.idea/
+.specs/features/*
+!.specs/features/.gitkeep

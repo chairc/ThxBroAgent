@@ -1,0 +1,224 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""查询意图分类器(简单问题快速通道)
+
+判定用户消息属于以下类型:
+- chitchat: 寒暄/问候/道谢/告别/闲聊
+- simple_qa: 仅凭通用知识即可回答,无需联网/工具/文件/代码
+- complex: 需要工具/多步执行/文件操作(默认,保守分类)
+
+3层降级(与 task_type_classifier 同构):
+- Layer 1: 关键词快路径(< 1ms) — 高置信度直接返回
+- Layer 2: LLM 1-token 分类(200-500ms) — 仅短消息且关键词无法判定时调用
+- Layer 3: complex 降级 — LLM 未传入/超时/失败时兜底
+
+设计原则:
+- 保守分类: 无法确定一律归 complex,宁可多走标准流程,不可误直答业务请求
+- 上下文依赖消息(继续/重新生成/好的等)直接归 complex,防止续接任务被直答截断
+- 带附件消息直接归 complex(直答通道不解析附件)
+- LLM 分类仅对短消息启用,避免长消息额外增加一次调用
+"""
+import asyncio
+import logging
+import re
+from typing import Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.domain.ports.llm.llm import LLM
+
+logger = logging.getLogger(__name__)
+
+QUERY_TYPE_CHITCHAT = "chitchat"
+QUERY_TYPE_SIMPLE_QA = "simple_qa"
+QUERY_TYPE_COMPLEX = "complex"
+
+# 直答类型集合(供调用方判定是否走快速通道)
+DIRECT_REPLY_QUERY_TYPES = frozenset({QUERY_TYPE_CHITCHAT, QUERY_TYPE_SIMPLE_QA})
+
+# 归一化: 去除空白与常见标点,便于短句精确匹配
+_NORMALIZE_PATTERN = re.compile(r"[\s,，.。!！?？~～、;；:：'\"“”‘’()（）\[\]【】]+")
+
+# 寒暄精确匹配(归一化后)
+_CHITCHAT_EXACT = frozenset({
+    "你好", "您好", "你们好", "大家好", "在吗", "在不在",
+    "谢谢", "谢谢你", "谢谢您", "多谢", "感谢", "感谢你", "感谢您",
+    "再见", "拜拜", "早安", "早上好", "中午好", "晚上好",
+    "hello", "hi", "hey", "thanks", "thankyou", "goodmorning",
+    "goodafternoon", "goodevening", "bye", "goodbye",
+})
+
+# 寒暄前缀变体: 覆盖"你好呀/您好啊/hello"等
+_CHITCHAT_PATTERN = re.compile(r"^(你好|您好|hello|hi|hey)[呀啊哦哈呢]*$")
+
+# 自身/能力介绍类简单问答(归一化后精确匹配)
+_SIMPLE_QA_EXACT = frozenset({
+    "你是谁", "你叫什么", "你叫什么名字", "你是什么", "你是干什么的",
+    "你能做什么", "你会做什么", "你有什么能力", "你能帮我做什么",
+    "你可以做什么", "你能干什么", "你有什么功能",
+    "介绍一下你自己", "介绍下你自己", "简单介绍一下你自己", "自我介绍",
+})
+
+# 通用概念解释短句: 如"什么是量子计算"
+_SIMPLE_QA_PATTERN = re.compile(r"^什么是.{1,12}$")
+
+# 上下文依赖消息: 必须结合前序任务/交付物理解,严禁直答
+_CONTEXT_DEPENDENT_KEYWORDS = (
+    "继续", "接着", "然后", "再来", "重新", "重试", "再试",
+    "换个", "换一种", "换种", "按照上面", "按上面", "上面的",
+    "刚才", "上一步", "上一个", "之前", "继续执行", "接着做", "接着干",
+)
+
+# 极短确认/否定回复(归一化后精确匹配): 通常是对上一轮提问的答复
+_CONTEXT_DEPENDENT_EXACT = frozenset({
+    "好", "好的", "好吧", "可以", "行", "嗯", "嗯嗯",
+    "是", "对", "是的", "对的", "不对", "不是", "否",
+    "ok", "okay", "yes", "no", "goon", "continue",
+})
+
+# 执行类动作词: 命中即归 complex(需要工具或多步执行)
+_COMPLEX_KEYWORDS = (
+    "生成", "创建", "导出", "导入", "下载", "上传", "抓取", "爬取", "采集",
+    "搜索", "检索", "查询", "统计", "分析", "报表", "图表", "可视化", "画图", "绘图",
+    "代码", "脚本", "运行", "执行", "安装", "部署", "配置", "编译", "调试",
+    "读取", "写入", "保存", "修改", "编辑", "删除", "重命名", "转换", "翻译",
+    "打开网页", "访问网站", "登录", "点击", "截图", "浏览器", "爬虫",
+    "邮件", "发送",
+    # 实时/专业能力类: 需要联网或工具获取,直答易产生幻觉
+    "天气", "新闻", "股票", "汇率", "实时", "最新", "几点",
+    "帮我做", "帮我写", "帮我生成", "帮我分析", "帮我查", "帮我下载", "帮我整理",
+)
+
+# URL/文件格式硬信号(基于原始文本匹配,归一化会移除 : / . 等字符)
+# 边界用前后断言而非\b: 中文字符在Python re中属\w, "report.xlsx文件"/"把excel整理"
+# 这类中英混排下\b永不成立, 快路径漏判退化到LLM层(实测缺陷)
+_URL_PATTERN = re.compile(r"(https?://|www\.)", re.IGNORECASE)
+_FILE_EXT_PATTERN = re.compile(
+    r"\.(xlsx?|docx?|pptx?|pdf|csv|txt|md|json|png|jpe?g|gif|zip|rar|tar|py|js|ts|html?|xml|ya?ml)(?![a-zA-Z0-9])",
+    re.IGNORECASE,
+)
+_OFFICE_WORDS_PATTERN = re.compile(
+    r"(?<![a-zA-Z0-9])(excel|ppt|word|csv|pdf|markdown)(?![a-zA-Z0-9])",
+    re.IGNORECASE,
+)
+
+# LLM 分类仅对短消息启用(超长消息直接判 complex,避免多余调用)
+_LLM_CLASSIFY_MAX_CHARS = 30
+
+# LLM 分类超时(秒),超时降级到 complex
+_LLM_CLASSIFY_TIMEOUT = 5.0
+
+_LLM_CLASSIFY_PROMPT = """将以下用户消息分类,仅输出一个英文单词(不要其他内容):
+- chitchat: 寒暄/问候/道谢/告别/闲聊,不需要任何信息或操作
+- simple_qa: 仅凭通用知识即可直接回答,无需联网、工具、文件、代码或多步操作
+- complex: 需要搜索、浏览器、数据处理、文件读写、代码执行、工具调用或多步完成
+
+用户消息: {message}
+
+分类(仅输出一个英文单词):"""
+
+
+def _normalize(text: str) -> str:
+    """归一化文本: 转小写并去除空白与常见标点"""
+    return _NORMALIZE_PATTERN.sub("", text.strip().lower())
+
+
+def classify_query_type(text: str, has_attachments: bool = False) -> Optional[str]:
+    """关键词快路径分类
+
+    优先级: 上下文依赖/附件/URL格式 > 寒暄 > 简单问答 > 执行类动作 > 无法判定
+
+    Args:
+        text: 用户消息文本
+        has_attachments: 是否携带附件(附件场景一律走标准流程)
+
+    Returns:
+        chitchat/simple_qa/complex; 关键词无法高置信度判定时返回 None(交由 LLM 判定)
+    """
+    if has_attachments:
+        return QUERY_TYPE_COMPLEX
+    if not text or not text.strip():
+        return QUERY_TYPE_COMPLEX
+
+    normalized = _normalize(text)
+    if not normalized:
+        return QUERY_TYPE_COMPLEX
+
+    # 1.上下文依赖消息/确认回复: 必须结合前序任务理解,走标准流程
+    if normalized in _CONTEXT_DEPENDENT_EXACT:
+        return QUERY_TYPE_COMPLEX
+    if any(kw in normalized for kw in _CONTEXT_DEPENDENT_KEYWORDS):
+        return QUERY_TYPE_COMPLEX
+
+    # 2.URL/文件格式硬信号: 需要浏览/文件操作
+    raw_lower = text.strip().lower()
+    if (_URL_PATTERN.search(raw_lower)
+            or _FILE_EXT_PATTERN.search(raw_lower)
+            or _OFFICE_WORDS_PATTERN.search(raw_lower)):
+        return QUERY_TYPE_COMPLEX
+
+    # 3.寒暄
+    if normalized in _CHITCHAT_EXACT or _CHITCHAT_PATTERN.match(normalized):
+        return QUERY_TYPE_CHITCHAT
+
+    # 4.通用概念解释/自我介绍(短句)
+    if normalized in _SIMPLE_QA_EXACT or _SIMPLE_QA_PATTERN.match(normalized):
+        return QUERY_TYPE_SIMPLE_QA
+
+    # 5.执行类动作词
+    if any(kw in normalized for kw in _COMPLEX_KEYWORDS):
+        return QUERY_TYPE_COMPLEX
+
+    return None
+
+
+async def classify_query_with_llm(
+        text: str,
+        llm: Optional["LLM"] = None,
+        has_attachments: bool = False,
+) -> str:
+    """3层降级分类: 关键词 → LLM → complex
+
+    Layer 1: 关键词快路径 — 高置信度命中直接返回(< 1ms)
+    Layer 2: LLM 1-token 分类 — 短消息且关键词未命中时调用(200-500ms)
+    Layer 3: complex 降级 — LLM 未传入/超时/失败/长消息时兜底
+
+    Args:
+        text: 用户消息文本
+        llm: 可选的轻量 LLM 实例(None 时跳过 Layer 2)
+        has_attachments: 是否携带附件
+
+    Returns:
+        查询类型字符串(chitchat/simple_qa/complex)
+    """
+    fast = classify_query_type(text, has_attachments=has_attachments)
+    if fast is not None:
+        return fast
+
+    if llm is None:
+        return QUERY_TYPE_COMPLEX
+
+    # 长消息不走 LLM 分类: 无法确定即按复杂任务处理
+    if len(_normalize(text)) > _LLM_CLASSIFY_MAX_CHARS:
+        return QUERY_TYPE_COMPLEX
+
+    try:
+        response = await asyncio.wait_for(
+            llm.invoke(
+                messages=[{"role": "user", "content": _LLM_CLASSIFY_PROMPT.format(message=text[:500])}],
+                tools=None,
+                response_format=None,
+            ),
+            timeout=_LLM_CLASSIFY_TIMEOUT,
+        )
+        raw = (response.get("content") or "").strip().lower()
+        if "chitchat" in raw:
+            result = QUERY_TYPE_CHITCHAT
+        elif "simple" in raw:
+            result = QUERY_TYPE_SIMPLE_QA
+        else:
+            result = QUERY_TYPE_COMPLEX
+        logger.info(f"查询意图LLM分类: text='{text[:50]}', result={result}")
+        return result
+    except Exception as e:
+        logger.debug(f"查询意图LLM分类失败(降级到complex): {e}")
+        return QUERY_TYPE_COMPLEX

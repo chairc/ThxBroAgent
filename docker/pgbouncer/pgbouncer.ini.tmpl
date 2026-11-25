@@ -1,0 +1,42 @@
+; PgBouncer配置文件模板
+; P4: transaction模式最大化连接利用率
+; 环境变量由entrypoint.sh替换
+
+[databases]
+${DB_NAME} = host=${DB_HOST} port=5432 dbname=${DB_NAME} user=${DB_USER} password=${DB_PASSWORD}
+
+[pgbouncer]
+; 监听地址(所有接口,容器内网络)
+listen_addr = 0.0.0.0
+listen_port = 5432
+
+; 连接池模式: transaction(事务级复用,最大化利用率)
+pool_mode = ${POOL_MODE}
+
+; 客户端最大连接数(前端API实例 × pool_size)
+max_client_conn = ${MAX_CLIENT_CONN}
+
+; 后端每个数据库的连接数
+default_pool_size = ${DEFAULT_POOL_SIZE}
+
+; 预留连接(突发流量时启用)
+reserve_pool_size = ${RESERVE_POOL_SIZE}
+reserve_pool_timeout = ${RESERVE_POOL_TIMEOUT}
+
+; 认证方式: plain(明文密码,配合userlist.txt)
+auth_type = ${AUTH_TYPE}
+auth_file = /etc/pgbouncer/userlist.txt
+
+; 日志配置
+log_connections = 0
+log_disconnections = 0
+log_pooler_errors = 1
+
+; 超时配置
+server_idle_timeout = 240
+query_wait_timeout = 120
+client_idle_timeout = 0
+
+; 性能优化
+server_reset_query = DISCARD ALL
+ignore_startup_parameters = extra_float_digits

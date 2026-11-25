@@ -1,0 +1,43 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""用户领域模型"""
+import uuid
+from datetime import datetime
+from enum import Enum
+from typing import Optional
+
+from pydantic import BaseModel, Field
+
+
+class UserRole(str, Enum):
+    """用户角色枚举(三级权限体系)
+
+    SUPER_ADMIN: 超级管理员(不可前台修改,拥有全部权限)
+    ADMIN: 平台管理员(绑定单个平台MCP,仅可查看该平台授权用户并管理其密钥)
+    USER: 普通用户(仅可使用已授权的MCP/A2A)
+    """
+    SUPER_ADMIN = "super_admin"
+    ADMIN = "admin"
+    USER = "user"
+
+
+class User(BaseModel):
+    """用户领域模型"""
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    username: str = Field(...)
+    phone: str = Field(default="")
+    # SSO用户hashed_password可选(SSO自动注册用户无密码)
+    hashed_password: Optional[str] = Field(default="")
+    role: UserRole = Field(default=UserRole.USER)
+    is_active: bool = Field(default=True)
+    # 平台管理员管理域: 绑定的平台MCP服务名(仅role=admin有效,超管/普通用户为空)
+    managed_mcp_server: Optional[str] = Field(default=None, description="平台管理员绑定的平台MCP服务名")
+    # SSO集成字段: OIDC统一身份认证返回的用户信息
+    sso_user_id: Optional[str] = Field(default=None, description="SSO唯一用户标识(issuer#sub)")
+    display_name: Optional[str] = Field(default=None, description="用户显示名称(OIDC name)")
+    avatar: Optional[str] = Field(default=None, description="用户头像URL(OIDC picture)")
+    email: Optional[str] = Field(default=None, description="用户邮箱(OIDC email)")
+    updated_at: Optional[datetime] = Field(default=None)
+    created_at: Optional[datetime] = Field(default_factory=datetime.now)
+
+    model_config = {"from_attributes": True}

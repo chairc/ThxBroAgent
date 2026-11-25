@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+
+# 测试缓存与临时目录
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+tmp/
+
+# 技能迁移报告(运行时生成)
+data/skill_import_report.json

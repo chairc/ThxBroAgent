@@ -1,0 +1,48 @@
+{
+  "title": "交付质量与治理盘(Phase 1: Q2交付验证/Q1监督/Q4事件触发/MCP健康)",
+  "uid": "agent-governance",
+  "tags": ["web-app", "agent"],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {"from": "now-3h", "to": "now"},
+  "panels": [
+    {"id": 1, "type": "row", "title": "Q2 交付验证环", "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0}},
+    {"id": 2, "type": "gauge", "title": "交付验收通过率(30m,方案目标≥90%)", "gridPos": {"h": 7, "w": 8, "x": 0, "y": 1},
+     "targets": [{"expr": "(sum(rate(agent_delivery_guard_total{stage=~\"summarize|fallback\", result=\"delivered\"}[30m])) or vector(0)) / sum(rate(agent_delivery_guard_total{stage=~\"summarize|fallback\"}[30m])) and (sum(rate(agent_delivery_guard_total{stage=~\"summarize|fallback\"}[30m])) > 0)"}],
+     "description": "口径: 最终交付文本验收(summarize/fallback)中result=delivered占比。分母限定交付验收阶段, 排除criteria_plan/criteria_check/criteria_verify等判据核验事件; 无交付验收样本时显示无数据。",
+     "fieldConfig": {"defaults": {"min": 0, "max": 1, "unit": "percentunit", "noValue": "无数据", "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "yellow", "value": 0.8}, {"color": "green", "value": 0.9}]}}}},
+    {"id": 3, "type": "timeseries", "title": "验收判定速率(按阶段与结果)", "gridPos": {"h": 7, "w": 8, "x": 8, "y": 1},
+     "targets": [{"expr": "sum by (stage, result) (rate(agent_delivery_guard_total[15m]))"}],
+     "description": "stage=summarize/fallback为交付文本验收; criteria_check为判据逐条核验(passed/failed/unverifiable), criteria_verify为整轮判据结论, criteria_plan为计划期剔除的不可解析判据。"},
+    {"id": 4, "type": "timeseries", "title": "交付漂移观测信号(仅计数预警,不拦截)", "gridPos": {"h": 7, "w": 8, "x": 16, "y": 1},
+     "targets": [{"expr": "sum by (signal) (rate(agent_delivery_signal_total[15m]))"}]},
+
+    {"id": 10, "type": "row", "title": "Q1 Watchdog 进展监督", "gridPos": {"h": 1, "w": 24, "x": 0, "y": 8}},
+    {"id": 11, "type": "timeseries", "title": "评估与介入分布(按level/verdict;含未介入评估)", "gridPos": {"h": 7, "w": 12, "x": 0, "y": 9},
+     "targets": [
+       {"expr": "sum by (level, verdict) (rate(watchdog_assessment_total[15m]))", "legendFormat": "评估 {{level}}/{{verdict}}"},
+       {"expr": "sum by (level, verdict) (rate(watchdog_intervention_total[15m]))", "legendFormat": "介入 {{level}}/{{verdict}}"}],
+     "description": "assessment_total为全部评估(含level=none未介入, verdict=rule_miss/error), intervention_total仅规则命中路径; 两者同标签口径可直接对比。"},
+    {"id": 12, "type": "gauge", "title": "监督命中率(15m,介入/评估总量;<10%为健康)", "gridPos": {"h": 7, "w": 12, "x": 12, "y": 9},
+     "targets": [{"expr": "(sum(rate(watchdog_intervention_total{level!=\"none\"}[15m])) or vector(0)) / sum(rate(watchdog_assessment_total[15m])) and (sum(rate(watchdog_assessment_total[15m])) > 0)"}],
+     "description": "命中率=介入数(level!=none)/评估总数。分母为watchdog_assessment_total(含未介入评估); 无评估样本时显示无数据, 不以0%/100%代替。",
+     "fieldConfig": {"defaults": {"min": 0, "max": 1, "unit": "percentunit", "noValue": "无数据", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 0.1}, {"color": "red", "value": 0.25}]}}}},
+
+    {"id": 20, "type": "row", "title": "Q4 事件触发健康度", "gridPos": {"h": 1, "w": 24, "x": 0, "y": 16}},
+    {"id": 21, "type": "timeseries", "title": "webhook触发结果分布(验签/限流/语义过滤)", "gridPos": {"h": 7, "w": 12, "x": 0, "y": 17},
+     "targets": [{"expr": "sum by (result) (rate(automation_webhook_requests_total[15m]))"}]},
+    {"id": 22, "type": "gauge", "title": "语义过滤拦截率(15m,filtered占比;过高需核查误过滤)", "gridPos": {"h": 7, "w": 12, "x": 12, "y": 17},
+     "targets": [{"expr": "sum(rate(automation_webhook_requests_total{result=\"filtered\"}[15m])) / clamp_min(sum(rate(automation_webhook_requests_total[15m])), 1e-9)"}],
+     "fieldConfig": {"defaults": {"min": 0, "max": 1, "unit": "percentunit", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 0.6}, {"color": "red", "value": 0.85}]}}}},
+
+    {"id": 30, "type": "row", "title": "MCP 服务健康(E5可观测)", "gridPos": {"h": 1, "w": 24, "x": 0, "y": 24}},
+    {"id": 31, "type": "timeseries", "title": "调用状态速率(按结果)", "gridPos": {"h": 7, "w": 8, "x": 0, "y": 25},
+     "targets": [{"expr": "sum by (status) (rate(mcp_invoke_total[15m]))"}]},
+    {"id": 32, "type": "timeseries", "title": "熔断状态(0=closed,1=open,2=half_open,按服务取max)", "gridPos": {"h": 7, "w": 8, "x": 8, "y": 25},
+     "targets": [{"expr": "max by (server) (mcp_circuit_state)"}]},
+    {"id": 33, "type": "timeseries", "title": "调用耗时P95(按服务)", "gridPos": {"h": 7, "w": 8, "x": 16, "y": 25},
+     "targets": [{"expr": "histogram_quantile(0.95, sum by (server, le) (rate(mcp_invoke_duration_seconds_bucket[15m])))"}]}
+  ],
+  "schemaVersion": 39,
+  "version": 1
+}

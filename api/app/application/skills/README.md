@@ -1,0 +1,35 @@
+# skills
+
+技能目录、Skill 包管理与提示词注入
+
+> 目录形态：单服务｜规范：[APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md)
+
+## 目录结构
+
+```text
+__init__.py
+service.py
+```
+
+## 模块与入口
+
+| 文件 | 主要类 / 函数 | 说明 |
+| --- | --- | --- |
+| `service.py` | `SkillAccessError`、`SkillForbiddenError`、`SkillCatalogService` | 技能中心应用服务 - 列表/详情/版本/安装/收藏/创建/编辑/归档/上传/对话提炼 |
+
+## 依赖
+
+- 跨业务域：无
+- 领域层：是
+- 基础设施：无
+- 核心配置：是
+
+## 使用方
+
+`app/application/agents/context/tools.py`、`app/application/agents/task/factory.py`、`app/application/memory/extraction/service.py`、`app/bootstrap/wiring/skills.py`、`app/domain/agents/tools/skill_authoring.py`、`app/interfaces/http/admin/admin_skill_routes.py`、`app/interfaces/http/skills/skill_catalog_routes.py`
+
+## 扩展指引
+
+- 新增用例方法加到 `service.py` 的对应类；请求/响应模型放 `models.py`；文件超过 600 行时按读写与外部调用拆分内部文件，不新建平行服务。
+
+- 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md) 为准。

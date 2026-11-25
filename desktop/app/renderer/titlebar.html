@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<!-- 自绘标题条(仅Windows形态): 浅色背景条 = 应用名 + 中文菜单 + 拖拽区;
+     右侧预留150px给系统WCO控制按钮覆盖层(最小化/最大化/关闭为原生绘制)。
+     菜单弹层经titlebar-preload→ipc→主进程Menu.popup原生弹出(见main.js)。
+     ⚠️0.3.26事故红线: 文档高度必须钉死40px(勿用height:100%)——
+     全窗拖拽区会让Electron把整个客户区判为HTCAPTION, 页面点击全部失效 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- 窗口标题: 文档加载后会覆盖BrowserWindow title, 由main.js按app-info注入(任务栏/alt-tab/FindWindow) -->
+<title></title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  /* 高度红线: 40px钉死, 拖拽区仅覆盖标题条本身 */
+  html, body { height: 40px; overflow: hidden; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #FAFAFA; /* 与Web端侧边栏同色(oklch 0.985≈#FAFAFA), 无边线一体衔接 */
+    /* 整条为拖拽区(双击最大化由系统WCO处理) */
+    -webkit-app-region: drag;
+  }
+  #strip {
+    height: 40px;
+    display: flex;
+    align-items: center;
+    padding: 0 152px 0 12px; /* 右侧避让WCO控制按钮区 */
+    gap: 2px;
+  }
+  #brand {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-right: 10px;
+  }
+  #brand img { width: 18px; height: 18px; border-radius: 4px; }
+  #brand span {
+    color: #1F2329;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .menu-btn {
+    -webkit-app-region: no-drag;
+    border: none;
+    background: transparent;
+    color: #3F4654;
+    font-size: 12px;
+    font-family: inherit;
+    padding: 5px 10px;
+    border-radius: 4px;
+    cursor: default;
+  }
+  .menu-btn:hover, .menu-btn.active {
+    background: rgba(15, 23, 42, 0.07);
+    color: #1F2329;
+  }
+</style>
+</head>
+<body>
+<div id="strip">
+  <div id="brand"><img src="../assets/tray.png" alt=""><span id="brand-name"></span></div>
+  <button class="menu-btn" data-menu="file">文件</button>
+  <button class="menu-btn" data-menu="edit">编辑</button>
+  <button class="menu-btn" data-menu="view">视图</button>
+  <button class="menu-btn" data-menu="window">窗口</button>
+  <button class="menu-btn" data-menu="help">帮助</button>
+</div>
+<script>
+  // 菜单点击: 上报按钮左缘x(窗口DIP坐标), 主进程在该位置下方弹出原生菜单;
+  // 点击后短暂保留高亮, 弹层关闭(失焦)即恢复
+  document.querySelectorAll('.menu-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const x = btn.getBoundingClientRect().left;
+      window.titlebar.openMenu(btn.dataset.menu, x);
+      btn.classList.add('active');
+      const clear = () => btn.classList.remove('active');
+      btn.addEventListener('focusout', clear, { once: true });
+      window.addEventListener('blur', clear, { once: true });
+    });
+  });
+</script>
+</body>
+</html>

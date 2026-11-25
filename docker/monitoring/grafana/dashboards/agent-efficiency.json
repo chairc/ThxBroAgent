@@ -1,0 +1,52 @@
+{
+  "title": "智能体执行效率盘(Phase 0: E2并行/E3挂起唤醒/规划质量)",
+  "uid": "agent-efficiency",
+  "tags": ["web-app", "agent"],
+  "timezone": "browser",
+  "refresh": "30s",
+  "time": {"from": "now-3h", "to": "now"},
+  "panels": [
+    {"id": 1, "type": "row", "title": "E2 工具并行深化", "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0}},
+    {"id": 2, "type": "gauge", "title": "并行利用率(15m,方案目标≥40%)", "gridPos": {"h": 7, "w": 8, "x": 0, "y": 1},
+     "targets": [{"expr": "(sum(rate(agent_tool_parallel_calls_total{mode=\"parallel\"}[15m])) or vector(0)) / sum(rate(agent_tool_parallel_calls_total{mode=~\"parallel|serial\"}[15m])) and (sum(rate(agent_tool_parallel_calls_total{mode=~\"parallel|serial\"}[15m])) > 0)"}],
+     "description": "口径: mode=parallel工具调用数 / (parallel+serial)工具调用数。实现在BaseAgent三阶段并行路径按批计数, 分母显式限定两种mode; 无工具调用样本时显示无数据。",
+     "fieldConfig": {"defaults": {"min": 0, "max": 1, "unit": "percentunit", "noValue": "无数据", "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "yellow", "value": 0.2}, {"color": "green", "value": 0.4}]}}}},
+    {"id": 3, "type": "timeseries", "title": "并行/串行执行速率(按模式)", "gridPos": {"h": 7, "w": 16, "x": 8, "y": 1},
+     "targets": [{"expr": "sum by (mode) (rate(agent_tool_parallel_calls_total[15m]))"}]},
+
+    {"id": 10, "type": "row", "title": "E3 异步工具挂起唤醒(async_tool_enabled=true时生效)", "gridPos": {"h": 1, "w": 24, "x": 0, "y": 8}},
+    {"id": 11, "type": "timeseries", "title": "挂起/唤醒链路事件速率(按事件)", "gridPos": {"h": 7, "w": 12, "x": 0, "y": 9},
+     "targets": [{"expr": "sum by (event) (rate(agent_async_tool_total[15m]))"}],
+     "description": "bound=启动绑定 suspend=会话挂起 fastpath=秒回 wake_injected=回流唤醒注入 wake_busy=会话忙重试 wake_dropped=唤醒放弃 claim_miss=无绑定回调"},
+    {"id": 12, "type": "gauge", "title": "挂起唤醒成功率(15m, wake_injected/suspend)", "gridPos": {"h": 7, "w": 12, "x": 12, "y": 9},
+     "targets": [{"expr": "sum(rate(agent_async_tool_total{event=\"wake_injected\"}[15m])) / clamp_min(sum(rate(agent_async_tool_total{event=\"suspend\"}[15m])), 1e-9)"}],
+     "fieldConfig": {"defaults": {"min": 0, "max": 1, "unit": "percentunit", "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "yellow", "value": 0.8}, {"color": "green", "value": 0.95}]}}}},
+    {"id": 13, "type": "timeseries", "title": "唤醒丢弃与忙碌重试(回流链路异常信号)", "gridPos": {"h": 7, "w": 12, "x": 0, "y": 16},
+     "targets": [{"expr": "sum(rate(agent_async_tool_total{event=\"wake_dropped\"}[15m]))"}, {"expr": "sum(rate(agent_async_tool_total{event=\"wake_busy\"}[15m]))"}]},
+    {"id": 14, "type": "timeseries", "title": "秒回快路径占比(fastpath/suspend+fastpath)", "gridPos": {"h": 7, "w": 12, "x": 12, "y": 16},
+     "targets": [{"expr": "sum(rate(agent_async_tool_total{event=\"fastpath\"}[15m])) / clamp_min(sum(rate(agent_async_tool_total{event=~\"fastpath|suspend\"}[15m])), 1e-9)"}]},
+
+    {"id": 20, "type": "row", "title": "规划质量", "gridPos": {"h": 1, "w": 24, "x": 0, "y": 23}},
+    {"id": 21, "type": "timeseries", "title": "计划创建降级速率(JSON解析失败兜底,持续升高需排查planner输出格式)", "gridPos": {"h": 7, "w": 12, "x": 0, "y": 24},
+     "targets": [{"expr": "sum(rate(agent_plan_degraded_total[15m]))"}]},
+    {"id": 22, "type": "timeseries", "title": "执行中Agent任务数(活跃水位)", "gridPos": {"h": 7, "w": 12, "x": 12, "y": 24},
+     "targets": [{"expr": "sum(agent_tasks_active)"}]},
+
+    {"id": 40, "type": "row", "title": "E4 上下文瘦身(单次LLM调用token规模)", "gridPos": {"h": 1, "w": 24, "x": 0, "y": 31}},
+    {"id": 41, "type": "gauge", "title": "上下文token峰值(1h,P99代理;E4目标−20%)", "gridPos": {"h": 7, "w": 8, "x": 0, "y": 32},
+     "targets": [{"expr": "histogram_quantile(0.99, sum by (le) (rate(agent_llm_context_tokens_bucket[1h])))"}],
+     "description": "口径: 单次LLM调用前(上下文组装完成、调用上游之前)按当前记忆估算的token规模直方图。直方图不保留逐点最大值, 峰值以P99为代理; 无采样时显示无数据。优化前后对比同一时段P99下降≥20%即达标。",
+     "fieldConfig": {"defaults": {"min": 0, "unit": "short", "noValue": "无数据", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 48000}, {"color": "red", "value": 96000}]}}}},
+    {"id": 42, "type": "timeseries", "title": "上下文token分位(按agent,P50/P95/P99)", "gridPos": {"h": 7, "w": 8, "x": 8, "y": 32},
+     "targets": [
+       {"expr": "histogram_quantile(0.5, sum by (agent, le) (rate(agent_llm_context_tokens_bucket[15m])))", "legendFormat": "{{agent}} P50"},
+       {"expr": "histogram_quantile(0.95, sum by (agent, le) (rate(agent_llm_context_tokens_bucket[15m])))", "legendFormat": "{{agent}} P95"},
+       {"expr": "histogram_quantile(0.99, sum by (agent, le) (rate(agent_llm_context_tokens_bucket[15m])))", "legendFormat": "{{agent}} P99"}],
+     "description": "agent标签为代码内有限枚举(planner/react/base), 不引入会话维度的基数。分位=histogram_quantile(q, rate(_bucket[窗口])), 跨worker由Prometheus多进程聚合后计算。"},
+    {"id": 43, "type": "timeseries", "title": "上下文token均值(按agent,15m)", "gridPos": {"h": 7, "w": 8, "x": 16, "y": 32},
+     "targets": [{"expr": "sum by (agent) (rate(agent_llm_context_tokens_sum[15m])) / clamp_min(sum by (agent) (rate(agent_llm_context_tokens_count[15m])), 1e-9)", "legendFormat": "{{agent}} 均值"}],
+     "description": "均值=rate(_sum)/rate(_count)。若分位与均值同时下降说明整体瘦身; 仅P99下降说明长尾被压缩。"}
+  ],
+  "schemaVersion": 39,
+  "version": 1
+}

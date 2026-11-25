@@ -1,0 +1,98 @@
+'use client'
+
+import { Monitor, Moon, Sun } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { useTheme } from 'next-themes'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { useHydrated } from '@/hooks/use-hydrated'
+
+/** 主题三态: 跟随系统 / 浅色 / 深色 */
+type ThemeMode = 'system' | 'light' | 'dark'
+
+/** 三态选项(顺序即菜单展示顺序, 跟随系统置首作为默认项) */
+const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: LucideIcon }[] = [
+  { value: 'system', label: '跟随系统', Icon: Monitor },
+  { value: 'light', label: '浅色', Icon: Sun },
+  { value: 'dark', label: '深色', Icon: Moon },
+]
+
+/** 读取当前生效主题(水合前 theme 为 undefined, 固定按 system 解析) */
+function useCurrentThemeMode(): ThemeMode {
+  const { theme } = useTheme()
+  const mounted = useHydrated()
+  return mounted ? ((theme as ThemeMode) ?? 'system') : 'system'
+}
+
+/**
+ * 主题三态选项(radio 列表, 不含外层菜单)
+ *
+ * 供右上角主题按钮的菜单与左侧面板「外观设置」栏目共用,
+ * 避免两处各自维护选项顺序、图标映射与选中态解析逻辑。
+ */
+export function ThemeModeMenuItems() {
+  const { setTheme } = useTheme()
+  const current = useCurrentThemeMode()
+
+  return (
+    <DropdownMenuRadioGroup value={current} onValueChange={setTheme}>
+      {THEME_OPTIONS.map(({ value, label, Icon }) => (
+        <DropdownMenuRadioItem key={value} value={value} className="cursor-pointer">
+          <Icon />
+          {label}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
+}
+
+/**
+ * 主题切换器(三态)
+ *
+ * 触发按钮展示当前生效模式的图标; 菜单用 radio 语义标注选中项。
+ * system 模式下操作系统主题变化时, next-themes 会实时切换并同步按钮图标。
+ * side/align 可按放置位置调整菜单弹出方向(左侧面板用 right, 登录页右上角用 bottom)。
+ * onOpenChange: 菜单开关回调(左侧面板用于锁定/释放悬停浮层)。
+ */
+export function ThemeToggle({
+  side = 'right',
+  align = 'end',
+  onOpenChange,
+}: {
+  side?: 'top' | 'right' | 'bottom' | 'left'
+  align?: 'start' | 'center' | 'end'
+  /** 菜单开关回调(悬停浮层场景用于锁定/释放左侧面板) */
+  onOpenChange?: (open: boolean) => void
+}) {
+  const current = useCurrentThemeMode()
+  const TriggerIcon = THEME_OPTIONS.find((o) => o.value === current)?.Icon ?? Monitor
+
+  return (
+    <DropdownMenu
+      onOpenChange={onOpenChange}
+      // 非模态: 打开菜单时不屏蔽外部指针事件, 避免鼠标下的按钮/浮层面板立刻收到 mouseleave
+      modal={false}
+    >
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="cursor-pointer text-muted-foreground focus-visible:ring-0"
+          aria-label="切换主题"
+          title="切换主题"
+        >
+          <TriggerIcon />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={align} side={side}>
+        <ThemeModeMenuItems />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
