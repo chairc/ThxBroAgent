@@ -1,0 +1,503 @@
+# 后端开发指南 — Python 工程师
+
+> **文档角色**: 专业 Python 工程师
+> **适用读者**: 后端开发工程师
+> **版本**: 2.0.0 | **更新日期**: 2026-11-25
+
+---
+
+## 一、技术栈
+
+| 类别 | 技术 | 说明 |
+|---|---|---|
+| **语言** | Python 3.12 | |
+| **Web 框架** | FastAPI + Uvicorn | `app.main:app` |
+| **ORM / 迁移** | SQLAlchemy 2.x（asyncpg）+ Alembic | async session |
+| **数据校验** | Pydantic v2 | Settings / DTO |
+| **数据库** | PostgreSQL 15（pgvector 镜像） | 业务数据 + 向量列 |
+| **缓存 / 队列** | Redis 7.2.4（redis-py asyncio） | 缓存、锁、Stream 任务队列、Pub/Sub |
+| **对象存储** | MinIO / 腾讯 COS / 阿里 OSS | 工厂选择，默认 MinIO |
+| **沙箱** | Docker SDK | standalone / swarm |
+| **浏览器** | Playwright | 自动化 / 快照 / 视觉点击 |
+| **LLM** | OpenAI 兼容接口 | 主/规划/快档/多模态四通道 |
+| **协议** | MCP / A2A / Bot | |
+| **流式** | sse-starlette | SSE + Last-Event-ID |
+| **调度** | APScheduler | 定时任务 |
+| **指标** | prometheus-client | 多进程模式 |
+
+---
+
+## 二、项目结构
+
+```
+api/
+├── app/
+│   ├── main.py                 # FastAPI 入口：中间件、路由、异常处理、/api/metrics
+│   ├── bootstrap/              # 组合根
+│   │   ├── lifecycle.py        # 启动/关闭编排
+│   │   └── wiring/             # 按业务域装配依赖（sessions/agents/skills/…）
+│   ├── core/                   # config / system_settings / features / security / metrics
+│   ├── interfaces/
+│   │   ├── http/               # 路由（16 个业务域）+ router.py + dependencies.py
+│   │   ├── schemas/            # DTO + 事件→SSE 映射
+│   │   ├── middleware/auth.py  # 全局 JWT 认证
+│   │   └── errors/             # 统一异常响应
+│   ├── application/<业务域>/   # 用例编排
+│   ├── domain/
+│   │   ├── agents/             # Agent 体系
+│   │   ├── sessions/           # 会话领域
+│   │   ├── ports/              # 跨域能力端口
+│   │   └── <业务域>/           # models + repositories
+│   └── infrastructure/
+│       ├── persistence/<域>/   # ORM + 仓储实现 + uow
+│       ├── external/<能力>/    # LLM / sandbox / browser / search / storage / sso ...
+│       ├── storage/            # Redis/Postgres、锁、信号量、缓存
+│       ├── connector/          # 桌面本地节点桥
+│       ├── observability/      # 运行时指标
+│       ├── security/           # 凭证加密
+│       └── logging/
+├── alembic/                    # 迁移脚本
+├── config/                     # experiments.yaml
+├── scripts/                    # 运维脚本
+├── skills/                     # 技能源文件（仅迁移/回退）
+├── tests/                      # 单元测试
+├── config.yaml                 # 运行时配置
+├── pyproject.toml / requirements.txt / uv.lock
+├── Dockerfile / run.sh / dev.sh
+└── .env.dev.example
+```
+
+完整结构见 [06-project-structure.md](./06-project-structure.md)。
+
+---
+
+## 三、分层规范
+
+### 3.1 依赖方向
+
+```
+interfaces → application → domain ← infrastructure
+                ↑
+            bootstrap（组合根）
+```
+
+- `domain` 不得导入 FastAPI / SQLAlchemy / 具体 Redis 客户端。
+- 跨域能力通过 `domain/ports/` 抽象；实现在 `infrastructure/`，装配在 `bootstrap/wiring/`。
+- `application` 不得直接 new 基础设施实现；存量反向依赖由架构测试冻结，只减不增。
+
+### 3.2 文件归属
+
+| 内容 | 位置 |
+|---|---|
+| HTTP/SSE/WS 路由 | `interfaces/http/<域>/` |
+| 请求/响应 DTO、事件→SSE | `interfaces/schemas/<域>/` |
+| 用例编排 | `application/<域>/` |
+| 业务模型/规则/策略 | `domain/<域>/` |
+| 仓储与外部能力抽象 | `domain/<域>/repositories/`、`domain/ports/` |
+| ORM 与仓储实现 | `infrastructure/persistence/<域>/` |
+| Redis/LLM/沙箱/存储等实现 | `infrastructure/external/<能力>/`、`infrastructure/storage/` |
+| 对象构造与依赖装配 | `bootstrap/wiring/` |
+
+### 3.3 请求处理链路
+
+```
+客户端
+  → CORS / AuthMiddleware（JWT，注入 user_id）
+  → 路由函数（interfaces/http/<域>/*_routes.py）
+  → FastAPI Depends（bootstrap/wiring/<域>.py 提供工厂）
+  → 应用服务（application/<域>/）
+  → 领域对象 / 仓储端口（domain/<域>/）
+  → 基础设施实现（infrastructure/...）
+  → Pydantic Schema → 统一响应
+```
+
+### 3.4 Unit of Work
+
+- 接口：`domain/ports/storage/uow.py`
+- 实现：`infrastructure/persistence/uow.py`
+- 每次请求通过 `uow_factory()` 创建独立实例，禁止并发请求共用 session。
+
+---
+
+## 四、Agent 与工具
+
+### 4.1 Agent 体系
+
+| 组件 | 位置 | 说明 |
+|---|---|---|
+| `PlannerAgent` | `domain/agents/orchestration/planner_agent.py` | 规划与计划更新 |
+| `ReActAgent` | `domain/agents/orchestration/react_agent.py` | 工具循环执行 |
+| `PlannerReActFlow` | `domain/agents/orchestration/planner_react_flow.py` | 流程状态机 |
+| `AgentTaskRunner` | `domain/agents/runtime/agent_task_runner.py` | 单任务运行时 |
+| `BaseAgent` | `domain/agents/core/agent_base.py` | 上下文压缩、流式、并行工具 |
+| `DirectReplyRunner` | `application/agents/direct_reply/` | 简单问答直答 |
+
+关键配置（`config.yaml`）：
+
+| 配置 | 默认 | 说明 |
+|---|---|---|
+| `agent_config.max_iterations` | 300 | 单任务最大迭代 |
+| `agent_config.session_timeout_seconds` | 14400 | 会话硬超时（4h） |
+| `agent_config.session_warning_seconds` | 12000 | 超时软警告 |
+| `agent_config.stream_final_answer` | true | 最终答案流式 |
+| `agent_config.tool_filter_enabled` | false | 工具按需装配 |
+| `agent_config.async_tool_enabled` | true | 异步工具事件化 |
+| `agent_config.watchdog_intervention_mode` | enforce | 看门狗模式 |
+| `agent_config.worker_max_concurrency` | 3 | Worker 并发上限（0=关闭） |
+
+### 4.2 工具定义
+
+所有工具继承 `BaseTool`，用 `@tool` 声明 Schema：
+
+```python
+from app.domain.agents.tools.base import BaseTool, tool
+
+class MyTool(BaseTool):
+    name = "my_tool"
+
+    @tool(
+        name="my_action",
+        description="动作说明",
+        parameters={
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+            "required": ["query"],
+        },
+        required=["query"],
+    )
+    async def my_action(self, query: str, **kwargs):
+        """执行动作"""
+        return f"result: {query}"
+```
+
+`BaseTool.invoke()` 自动过滤冗余参数、校验必填项并统一返回 `ToolResult`。
+
+### 4.3 新增工具步骤
+
+1. 在 `domain/agents/tools/` 新建工具类（或扩展现有工具类方法）。
+2. 在 `domain/agents/tools/pack_registry.py` 注册/更新工具包描述符；`classify_tool_effect` 会核定效果等级。
+3. 如需按需注入，设置 `optional=True` 并给出注入条件。
+4. 增加单元测试，确认注册前后 `get_tools()` / `has_tool()` 行为一致。
+5. 同步更新 `domain/agents/tools/README.md` 与管理端工具包展示。
+
+### 4.4 工具治理配置
+
+| 配置 | 说明 |
+|---|---|
+| `tool_execution_config.enabled` | 并行执行开关 |
+| `tool_execution_config.max_concurrency` | 并行上限（默认 5） |
+| `tool_execution_config.stateful_tool_prefixes` | 有状态工具前缀（串行） |
+| `agent_config.tool_approval_mode` | `off` / `observe` / `enforce` |
+| `agent_config.tool_approval_enforce_ratio` | enforce 灰度比例 |
+| `agent_config.tool_approval_enforce_tools` | 进入审批的工具白名单 |
+| `agent_config.tool_effect_overrides` | 工具效果等级覆盖 |
+
+---
+
+## 五、提示词系统
+
+```
+domain/agents/prompts/
+├── system.py                  # 系统提示词
+├── planner.py                 # 规划提示词
+├── react.py                   # 执行提示词
+└── fragments/
+    ├── attachments.py         # 附件处理
+    ├── automation.py          # 自动化场景
+    ├── data_tools.py          # 数据工具使用
+    ├── delivery.py            # 交付与验收
+    ├── execution.py           # 执行期扩展
+    ├── skills.py              # 技能使用
+    └── watchdog.py            # 看门狗干预
+```
+
+约定：
+
+- 品牌名、创建方等公共项从配置读取，不硬编码。
+- 规划器不加载执行期扩展片段，降低 token 消耗。
+- 提示词正文不包含批次号、会话 ID、代码常量名等开发噪声。
+- 修改提示词需补充/更新对应测试。
+
+---
+
+## 六、配置
+
+### 6.1 配置分层
+
+| 优先级 | 来源 | 内容 |
+|---|---|---|
+| 最高 | 环境变量 / `.env` | 数据库、Redis、OSS、SSO、JWT、沙箱、端口、品牌 |
+| 高 | 管理端系统设置（DB） | 品牌/导航等覆盖值 |
+| 中 | `config.yaml` | LLM/Agent/MCP/搜索/记忆/自动化/工具 |
+| 低 | 代码默认值 | `app/core/config.py` |
+
+### 6.2 常用环境变量
+
+```bash
+ENV=development
+LOG_LEVEL=DEBUG
+APP_NAME=ThxBro
+APP_NICKNAME=ThxBro
+APP_CREATOR=ICtrlCV
+APP_CONFIG_FILEPATH=config.yaml
+
+SQLALCHEMY_DATABASE_URI=postgresql+asyncpg://postgres:postgres@localhost:5432/tbdatabase
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+
+RUN_DB_MIGRATION_ON_STARTUP=false      # Compose 部署由 api-migrate 负责
+
+# LLM 密钥（优先于 config.yaml）
+# LLM_API_KEY=
+# PLANNER_LLM_API_KEY=
+# FAST_LLM_API_KEY=
+# MULTIMODAL_LLM_API_KEY=
+
+# 对象存储
+OSS_PROVIDER=minio
+OSS_BUCKET=thxbro
+OSS_ENDPOINT=http://localhost:9000
+OSS_PUBLIC_ENDPOINT=http://localhost:9000
+OSS_ACCESS_KEY=minioadmin
+OSS_SECRET_KEY=minioadmin
+
+# 认证与跨域
+SECRET_KEY=change-me
+CORS_ALLOWED_ORIGINS=*
+OIDC_ISSUER=
+OIDC_CLIENT_ID=
+OIDC_CLIENT_SECRET=
+OIDC_REDIRECT_URI=
+```
+
+生产环境（`ENV=production`）启动时校验默认密钥、CORS 通配、OIDC 完整性与回调协议。
+
+### 6.3 config.yaml 主要段落
+
+| 段落 | 说明 |
+|---|---|
+| `llm_config` | 主 LLM（ReAct 执行） |
+| `planner_llm_config` | 规划 LLM（null 回退主 LLM） |
+| `fast_llm_config` | 快档 LLM（分类/重排） |
+| `multimodal_llm_config` | 多模态 LLM（null 回退主 LLM） |
+| `agent_config` | 迭代、超时、流式、工具过滤、审批、Worker、记忆域、技能脚本白名单 |
+| `mcp_config.mcpServers` | MCP 服务声明 |
+| `a2a_config.a2a_servers` | A2A 服务声明 |
+| `search_config` | 搜索缓存与策略 |
+| `file_presentation_config` | 文件展示与预览 |
+| `tool_cache_config` / `idempotent_tool_dedup_config` | 工具缓存与去重 |
+| `session_prompt_cache_config` | 会话提示词缓存 |
+| `tool_execution_config` | 并行执行 |
+| `automation_config` | 定时任务与 Webhook |
+| `auth_config` | 认证相关 |
+| `memory_config` | 记忆抽取/压缩 |
+| `tool_loading` | 工具加载模式（full/分组） |
+
+---
+
+## 七、API 约定
+
+### 7.1 统一响应体
+
+```json
+{
+  "code": 200,
+  "msg": "操作成功",
+  "data": {}
+}
+```
+
+- 业务失败用 `Response.fail(code, msg, data)`；HTTP 状态码需真实反映失败时（如存活探针 503）直接返回 `JSONResponse`。
+- 新增字段只增不改；可选字段必须有默认值。
+
+### 7.2 认证
+
+- `Authorization: Bearer <access_token>`
+- 下载等浏览器直连场景支持 `?token=<access_token>`
+- 白名单：登录/SSO 回调、`/api/status/live`、沙箱内部回调、Webhook、A2A 入站等（见 `AuthMiddleware`）
+
+### 7.3 路由概览
+
+| 模块 | 前缀 | 能力 |
+|---|---|---|
+| 认证 | `/api/auth` | SSO 配置/回调、登录、刷新、登出、当前用户 |
+| 状态 | `/api/status` | 健康检查；`/api/status/live` 免认证 |
+| 应用配置 | `/api/app-config` | LLM/Agent/MCP/A2A 配置与连通性测试；`/api/app-config/features` 前端开关 |
+| 系统设置 | `/api/app-config` | 公开品牌/导航；超管读写（`/api/admin` 系统管理） |
+| 用户服务 | `/api/user-services` | 用户级 MCP/A2A 配置 |
+| 文件 | `/api/files` | 上传、元信息、直链、下载 |
+| 会话 | `/api/sessions` | CRUD、列表 SSE、聊天 SSE、文件、Shell、VNC、排队 |
+| 任务账本 | `/api/tasks/ledger` | 跨会话只读聚合 |
+| 定时/自动化 | `/api/scheduled-tasks`、`/api/template-tasks`、`/api/task-executions`、`/api/routines`、`/api/automation/webhook` | 调度、模板、历史、例程、Webhook |
+| 项目 | `/api/projects` | 项目 CRUD、会话归属 |
+| 知识库 | `/api/knowledge` | 库、文档导入、检索预览 |
+| 用户记忆 | `/api/memories` | 记忆管理 |
+| 技能中心 | `/api/skills` | 目录、版本、安装、收藏、上传、提炼 |
+| Bot | `/api/bots` | 注册表与入站配置（开关） |
+| A2A | `/api/a2a` | Agent Card、消息接收（开关） |
+| 管理端 | `/api/admin` | 用户/角色/权限、内容治理、技能、MCP/A2A、桌面版本 |
+| 桌面端 | `/api/desktop/latest-release`、`/api/admin/desktop-releases` | 升级检查与发布 |
+| 连接器 | `/api/connector/ws` | 本地节点 WebSocket |
+| 内部回调 | `/api/internal/sandbox` | 沙箱异步任务回调 |
+| 指标 | `/api/metrics` | Prometheus 抓取（建议网关限制内网） |
+
+启动后访问 `/docs` 查看完整 OpenAPI。
+
+### 7.4 SSE 事件
+
+| 事件 | 关键字段 |
+|---|---|
+| `message` | `role`、`message`、`is_streaming`、`is_final`、`is_thinking`、`is_ask`、群聊 Bot 字段 |
+| `title` | `title` |
+| `plan` | `steps[]` |
+| `step` | `id`、`status`、`description`、`progress` |
+| `tool` | `tool_call_id`、`name`、`function`、`status`、`args`、`content`、`success` |
+| `wait` | `async_handles[]` |
+| `done` | — |
+| `error` | `error`、可选 `error_code`/`retryable`/`user_message`/`hint`/`actions` |
+| `file` | `file`、`status` |
+| `skill` / `skill_suggestion` | 技能信息 |
+| `queued` | 排队位次 |
+
+新增事件：`domain/sessions/models/event.py` 定义 → `interfaces/schemas/sessions/event.py` 映射 → `router`/前端消费。
+
+---
+
+## 八、数据库迁移
+
+```bash
+cd api
+
+alembic current                 # 当前版本
+alembic heads                   # 最新版本
+alembic revision --autogenerate -m "描述"
+alembic upgrade head
+alembic downgrade -1
+```
+
+- 容器部署由 `api-migrate` 一次性服务先执行迁移；`run.sh` 不重复迁移。
+- 仅 `RUN_DB_MIGRATION_ON_STARTUP=true` 时 lifespan 才执行 `alembic upgrade head`。
+- 所有写入 PostgreSQL 的数据必须过滤 Unicode NULL（`sanitize_for_postgres` / `db_sanitize`）。
+
+---
+
+## 九、技能中心
+
+### 9.1 事实来源
+
+- 生产环境技能统一存于数据库：
+  - `skills`：稳定 `skill_id`、名称、描述、类型/归属、状态、当前版本指针
+  - `skill_versions`：不可变版本（完整 `SKILL.md` + 正文 + 解析元数据 + 内容摘要）
+  - `skill_assets`：版本资源（`scripts/`、`references/`、`assets/`）
+  - `skill_user_states`：用户安装/启用/收藏
+  - `skill_usages`：按稳定技能 ID 聚合的使用统计
+- `api/skills/` 仅作为迁移/回退源；运行时仓储为 `DatabaseSkillRepository`。
+
+### 9.2 迁移与校验
+
+```bash
+cd api
+
+alembic upgrade head
+
+# 预演
+python scripts/migrate_skills_to_db.py --dry-run
+
+# 正式迁移（可重复，按内容摘要幂等）
+python scripts/migrate_skills_to_db.py --drop-legacy-user-skills
+
+# 一致性校验
+python scripts/migrate_skills_to_db.py --verify
+```
+
+Compose 部署中 `api-migrate` 在迁移后自动执行技能入库；默认失败不阻断启动，CI 可用 `--fail-on-error` 严格校验。
+
+### 9.3 对话 `/` 技能选择
+
+`POST /api/sessions/{id}/chat` 支持可选 `skill_ids`。服务端在任务创建时校验可访问性、状态与版本，将指南注入本轮上下文；选择仅代表本轮使用，不自动安装，也不执行技能脚本。
+
+---
+
+## 十、功能开关
+
+开关集中在 `app/core/features.py`，由环境变量控制，默认关闭（只读投影类默认开启）：
+
+| 开关 | 默认 | 说明 |
+|---|---|---|
+| `BOT_REGISTRY_MODE` | off | Bot 注册表（off/shadow/on） |
+| `BOT_RUNTIME_MODE` | off | Bot 运行时 1v1 闭环 |
+| `A2A_INBOUND_MODE` | off | A2A 入站协议 |
+| `TASK_LEDGER_ENABLED` | on | 任务账本只读聚合 |
+| `DELIVERY_EVIDENCE_ENABLED` | on | 交付凭据摘要 |
+| `TASK_LEDGER_WORKER_VIEW_ENABLED` | on | 账本父子视图 |
+| `SESSION_ORIGIN_LABELS_ENABLED` | on | 线索来源标签 |
+| `QUEUED_EXECUTION_ENABLED` | off | 同会话排队 |
+| `PARALLEL_DISPATCH_ENABLED` | off | 并行派活入口 |
+| `PROJECT_MEMORY_ENABLED` | off | 项目级记忆 |
+| `SESSION_DRAFT_ENABLED` | off | 会话草稿 |
+| `FAILURE_CARD_ENABLED` | off | 统一失败卡片 |
+| `WAIT_REASON_ENABLED` | off | 等待原因可见化 |
+| `COMPLETION_GATE_MODE` | off | 完成核对（off/warn） |
+| `TASK_NOTES_ENABLED` | off | 任务工作笔记 |
+| `QUICK_START_ENABLED` | off | 首页快捷开始 |
+
+**纪律**：关闭态必须与改动前逐项一致，并有断言测试；非法值告警并回落默认。
+
+---
+
+## 十一、测试
+
+```bash
+cd api
+
+pytest                          # 全量单测（testpaths=tests/app）
+pytest -q                       # 静默
+pytest tests/app/domain -q      # 指定目录
+pytest tests/app/domain/test_domain_errors.py -q
+```
+
+测试配置：`pytest.ini`（单测超时 30 秒，`--timeout-method=thread`）。`tests/conftest.py` 的 `TestClient` 不进入 lifespan，避免依赖真实 Postgres/Redis/COS。
+
+测试组织：`tests/app/{application,domain,infrastructure,interfaces,core}/`，架构边界由 `tests/app/test_architecture_boundaries.py` 守护。
+
+**要求**：
+
+- 新增/修改业务逻辑必须有对应单测。
+- 新增开关必须有"关闭态与现状一致"的断言。
+- 契约（响应体/SSE 字段）变更需补充兼容性测试。
+- 禁止伪造测试结果或跳过既有测试。
+
+---
+
+## 十二、代码与注释规范
+
+- Python 注释与 docstring 统一 **Google Style**：模块头说明用途；公共函数/类写摘要，并按需补 `Args` / `Returns` / `Raises`；标题行与描述行末尾不加句号。
+- 注释解释"做什么/为什么"，不复述代码；改代码同步改注释。
+- 所有实现必须落在既有架构内；禁止新增平行目录、旁路实现或第二套同类逻辑。
+- 代码改动后同步更新所在目录 `README.md`；清理因改动失效的方法/类/参数/导入/配置项/注释代码。
+- 收尾回写 `.specs/features/.../spec.md` 偏差记录，未收口项在 `tasks.md` 标 `- [ ] 遗留：...`。
+
+---
+
+## 十三、独立脚本
+
+`scripts/` 下的脚本不经 `app.main` 启动，不会自动完成组合根装配。调用应用层服务前必须先导入 wiring：
+
+```python
+import app.bootstrap.wiring  # noqa: F401  先完成运行期能力注册
+
+from app.application.knowledge.service import KnowledgeService
+```
+
+否则应用层通过 `domain/ports/runtime/providers` 调用 Redis/LLM/缓存失效时会抛 `RuntimeError: 运行期能力提供者未注册`。
+
+---
+
+## 十四、相关文档
+
+- [01-architecture-overview.md](./01-architecture-overview.md) — 架构总览
+- [03-frontend-development.md](./03-frontend-development.md) — 前端开发指南
+- [04-deployment-operations.md](./04-deployment-operations.md) — 部署运维指南
+- [05-local-debugging.md](./05-local-debugging.md) — 本地调试指南
+- [06-project-structure.md](./06-project-structure.md) — 项目结构参考
