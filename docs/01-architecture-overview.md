@@ -249,7 +249,7 @@ SSE 连接保活由 `EventSourceResponse(ping=15)` 的 comment 帧处理；长�
 | `nginx` | Docker | `${API_PORT:-8000}`（本地 `.env` 示例为 8001） | 统一入口 |
 | `api` | Docker，默认 3 副本 × 2 worker | 仅容器网络 | FastAPI |
 | `api-migrate` | Docker 一次性 | — | Alembic 迁移 + 技能入库 |
-| `postgres` | Docker | `127.0.0.1:${POSTGRES_PORT:-5432}`（示例 5434） | pgvector/pgvector:pg15 |
+| `postgres` | Docker | `127.0.0.1:${POSTGRES_PORT:-5432}`（示例 5432） | pgvector/pgvector:pg15 |
 | `pgbouncer` | Docker | 仅容器网络 | transaction 模式连接池 |
 | `redis` | Docker | 仅容器网络 | 缓存/队列/锁 |
 | `minio` | Docker | `127.0.0.1:9000/9001` | 对象存储 |

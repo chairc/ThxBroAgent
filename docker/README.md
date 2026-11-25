@@ -48,7 +48,7 @@ docker/
 | grafana | 3000 | `127.0.0.1:3001` | 可选 | 监控栈独立启动 |
 | prometheus / node-exporter | 9090 / 9100 | 仅容器网络 | 仅容器网络 | 监控栈独立启动 |
 
-> **环境端口对照**：开发 UI `3000` / API `8000` / PostgreSQL `5434`；生产 UI `3000` / API `8000` / PostgreSQL `5432`。
+> **环境端口对照**：开发 UI `3000` / API `8000` / PostgreSQL `5432`；生产 UI `3000` / API `8000` / PostgreSQL `5432`。
 
 ## 前置要求
 

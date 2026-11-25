@@ -26,7 +26,8 @@ wheels/
 .env
 .env.local
 .env.*.local
-
+.env.*
+!.env.*.example
 
 *-deep_build/
 
