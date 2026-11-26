@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import {
   Download,
@@ -23,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { resolveSkillIcon, resolveSkillIconTone } from '@/components/skill-icon'
 import { MarkdownContent } from '@/components/markdown-content'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import {
   skillCenterApi,
   type PackageParseResult,
@@ -94,6 +95,7 @@ const PAGE_SIZE = 12
  * - 上传技能包先解析校验, 用户确认后再保存; 不自动执行脚本
  */
 export function SkillManager() {
+  const { enabled: motionEnabled } = useMotion()
   const [tab, setTab] = useState<TabKey>('all')
   const { user } = useAuth()
   const [q, setQ] = useState('')
@@ -465,16 +467,24 @@ export function SkillManager() {
         {loading && skills.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">加载中…</p>
         ) : skills.length === 0 ? (
-          <div className="py-14 text-center text-sm text-muted-foreground">
+          <div className={`py-14 text-center text-sm text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
             {tab === 'all' ? '暂无匹配技能。' : '该分类暂无技能。'}
           </div>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {skills.map((skill) => {
+            {skills.map((skill, index) => {
               const Icon = resolveSkillIcon(skill.name)
               return (
-                <div key={skill.skill_id} className="flex flex-col rounded-lg border bg-card p-4">
+                <div
+                  key={skill.skill_id}
+                  className={`flex flex-col rounded-lg border bg-card p-4${motionEnabled ? ' motion-list-item' : ''}`}
+                  style={
+                    motionEnabled
+                      ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                      : undefined
+                  }
+                >
                   <div className="flex items-start gap-3">
                     <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${resolveSkillIconTone(skill.name)}`}>
                       <Icon className="h-5 w-5" />

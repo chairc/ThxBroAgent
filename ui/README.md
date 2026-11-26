@@ -17,8 +17,9 @@ ui/
 ├── src/
 │   ├── app/                    # App Router 页面
 │   │   ├── page.tsx            # 会话主页（对话 + 侧栏）
-│   │   ├── layout.tsx          # 根布局（服务端注入 API 地址）
+│   │   ├── layout.tsx          # 根布局（服务端注入 API 地址 + 动效首屏脚本）
 │   │   ├── layout-client.tsx   # 路由守卫（登录态/管理员权限）
+│   │   ├── template.tsx        # 路由切换入场动效容器
 │   │   ├── login/              # SSO 登录页
 │   │   ├── callback/           # SSO 回调（code 换 JWT）
 │   │   ├── sessions/           # 兼容路由，重定向到 /
@@ -33,11 +34,13 @@ ui/
 │   ├── components/             # 按业务域分组：chat / sessions / projects / tasks /
 │   │                           # knowledge / memory / skills / bots / automation /
 │   │                           # services / admin / preview / vnc / ui
+│   │                           # motion-toggle.tsx 为「界面动效」开关（三态菜单项 + Switch）
 │   ├── lib/
 │   │   ├── api/                # API 客户端（fetch 封装、认证、类型）
+│   │   ├── motion.ts           # 动效偏好、生效矩阵与 HTML 状态属性（纯逻辑）
 │   │   └── *.ts                # 会话事件、文件预览、VNC URL、任务状态等纯逻辑
 │   ├── hooks/                  # use-sessions / use-session-detail / use-task-ledger 等
-│   ├── providers/              # 认证、会话、项目、主题、应用设置 Provider
+│   ├── providers/              # 认证、会话、项目、主题、动效、应用设置 Provider
 │   ├── config/app.config.ts    # 推荐问题、SSO 路由等静态配置
 │   └── types/                  # noVNC 声明与 Web API 类型补充
 ├── public/                     # 静态资源
@@ -73,6 +76,15 @@ ui/
 4. 请求时上报当前 `Origin` 作为 `callback_uri`，由后端匹配内外网回调白名单。
 
 聊天与任务事件通过 SSE 订阅（支持 `Last-Event-ID` 断连补发），VNC 通过 WebSocket 代理。
+
+## 动效（Animate）
+
+统一动效由 `src/lib/motion.ts`、`src/providers/motion-provider.tsx`、`src/app/globals.css` 的 `.motion-*` 工具类组成：
+
+- 开关入口：左侧头像菜单「外观设置」里的「界面动效」Switch，以及侧栏顶部/登录页主题下拉菜单中的同名开关。
+- 偏好仅存本机 `localStorage`（`ui-motion-preference`）；未手动设置时默认「跟随系统」，系统开启「减少动态效果」时自动关闭，用户手动打开后覆盖系统。
+- 生效时 `<html data-motion="on">`，关闭时 `data-motion="off"`：组件不追加动效类，且既有装饰动效（标题高光、会话标题跑马灯、折叠过渡）停止；加载转圈、进度条与 Radix 弹层开合属于功能性反馈，不受开关影响。
+- 组件内用 `useMotion().enabled` 决定是否追加动效类；新增动效参数统一走 `globals.css` 的 `--motion-*` token，不写散落魔法值。
 
 ## 本地开发
 

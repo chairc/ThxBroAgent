@@ -54,6 +54,8 @@ const PLUS_SKILL_PAGE_SIZE = 10
 
 type ChatInputProps = Readonly<{
   className?: string
+  /** 透传到根容器的内联样式(入场动效延迟等) */
+  style?: React.CSSProperties
   onInputValueChange?: (value: string) => void
   onSend?: (message: string, files: FileInfo[], localPrefs?: LocalScopePrefs, skillIds?: string[]) => Promise<void>
   disabled?: boolean
@@ -78,7 +80,7 @@ export interface ChatInputRef {
 }
 
 export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
-  ({ className, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, busyHintEnabled = false, onBusyHint }, ref) => {
+  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, busyHintEnabled = false, onBusyHint }, ref) => {
     const [files, setFiles] = useState<FileInfo[]>([])
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
@@ -786,6 +788,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         isDragging && 'border-border ring-2 ring-ring/50',
         className,
       )}
+      style={style}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}

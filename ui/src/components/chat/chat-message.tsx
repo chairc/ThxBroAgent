@@ -14,6 +14,7 @@ import { ThoughtBlock } from '@/components/chat/thought-block'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
 import { toast } from 'sonner'
 import { copyTextToClipboard } from '@/lib/clipboard'
+import { useMotion } from '@/providers/motion-provider'
 import type { ToolEvent, SessionFile } from '@/lib/api/types'
 import { type TimelineItem, type AttachmentFile, eventTsToMs, getToolTimeLabel, resolveAttachmentStatus } from '@/lib/session-events'
 import { sanitizeSandboxPathDisplay } from '@/lib/sandbox-path'
@@ -160,11 +161,14 @@ export function ChatMessage({
   uiFeatures,
   onExtractSkill,
 }: ChatMessageProps) {
+  const { enabled: motionEnabled } = useMotion()
+
   if (item.kind === 'user') {
     return (
       <div
         className={cn(
           'flex w-full flex-col items-end justify-end gap-1 group mt-3',
+          motionEnabled && 'motion-message-user',
           className
         )}
       >
@@ -209,7 +213,11 @@ export function ChatMessage({
     const displayText = botFailed ? (botError || messageText || '成员执行失败（未返回原因）') : messageText
     return (
       <div
-        className={cn('flex flex-col gap-2 w-full group mt-3', className)}
+        className={cn(
+          'flex flex-col gap-2 w-full group mt-3',
+          motionEnabled && 'motion-message-assistant',
+          className
+        )}
       >
         {/* U4 群聊: 仅当事件携带 Bot 身份时渲染成员名称/头像与失败态;
             普通会话的智能体名称与该轮执行时长统一由轮次标题行展示 */}
@@ -312,7 +320,7 @@ export function ChatMessage({
   if (item.kind === 'tool') {
     return (
       <ToolRow
-        className={className}
+        className={cn(className, motionEnabled && 'motion-fade-up')}
         timeLabel={item.timeLabel}
       >
         <ToolUse data={item.data} onClick={onToolClick ? () => onToolClick(item.data) : undefined} />
@@ -447,6 +455,7 @@ function StepBlock({
   onRetry?: () => void
 }) {
   const { data, tools } = stepItem
+  const { enabled: motionEnabled } = useMotion()
   const isFailed = data.status === 'failed'
   const isCompleted = data.status === 'completed' || isFailed
   // 执行过程默认折叠: 运行中也收起, 由用户手动展开; 完成后自动收起
@@ -488,6 +497,7 @@ function StepBlock({
                 : isCompleted
                   ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                   : 'border-primary/25 bg-primary/10 text-primary',
+              isCompleted && motionEnabled && 'motion-pop',
             )}
           >
             {isFailed ? (
@@ -541,7 +551,10 @@ function StepBlock({
                           ))}
                         </div>
                       )}
-                      <ToolRow timeLabel={getToolTimeLabel(tool)}>
+                      <ToolRow
+                        className={motionEnabled ? 'motion-fade-up' : undefined}
+                        timeLabel={getToolTimeLabel(tool)}
+                      >
                         <ToolUse data={tool} onClick={onToolClick ? () => onToolClick(tool) : undefined} />
                       </ToolRow>
                       {/* U1: 工具失败内联卡(受 failure_card 开关; 失败不得渲染成空态) */}

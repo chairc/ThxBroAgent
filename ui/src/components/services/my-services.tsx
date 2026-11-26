@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/defer'
 import { Pencil, Plus, RefreshCw, Search, Trash } from 'lucide-react'
 import { toast } from 'sonner'
@@ -27,6 +27,7 @@ import type {
   UserA2AServer,
   UserMCPServer,
 } from '@/lib/api/types'
+import { useMotion } from '@/providers/motion-provider'
 
 type ServiceTab = 'mcp' | 'a2a'
 
@@ -57,6 +58,7 @@ function formatHeaders(headers: Record<string, string> | undefined): string {
  * 凭证仅显示脱敏值,编辑保存时回传脱敏值可保持原凭证不变。
  */
 export function MyServices() {
+  const { enabled: motionEnabled } = useMotion()
   const [tab, setTab] = useState<ServiceTab>('mcp')
   const [mcpServers, setMcpServers] = useState<UserMCPServer[]>([])
   const [a2aServers, setA2aServers] = useState<UserA2AServer[]>([])
@@ -370,11 +372,19 @@ export function MyServices() {
           <p className="py-10 text-center text-sm text-muted-foreground">加载中...</p>
         ) : tab === 'mcp' ? (
           visibleMcp.length === 0 ? (
-            <EmptyHint text="还没有自建MCP服务,点击右上角新增" />
+            <EmptyHint text="还没有自建MCP服务,点击右上角新增" motion={motionEnabled} />
           ) : (
             <div className="grid gap-3 lg:grid-cols-2">
-              {visibleMcp.map((server) => (
-                <div key={server.server_name} className="rounded-lg border bg-card p-4">
+              {visibleMcp.map((server, index) => (
+                <div
+                  key={server.server_name}
+                  className={`rounded-lg border bg-card p-4${motionEnabled ? ' motion-list-item' : ''}`}
+                  style={
+                    motionEnabled
+                      ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                      : undefined
+                  }
+                >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -418,11 +428,19 @@ export function MyServices() {
             </div>
           )
         ) : visibleA2a.length === 0 ? (
-          <EmptyHint text="还没有自建A2A服务,点击右上角新增(必须配置出站鉴权)" />
+          <EmptyHint text="还没有自建A2A服务,点击右上角新增(必须配置出站鉴权)" motion={motionEnabled} />
         ) : (
           <div className="grid gap-3 lg:grid-cols-2">
-            {visibleA2a.map((server) => (
-              <div key={server.id} className="rounded-lg border bg-card p-4">
+            {visibleA2a.map((server, index) => (
+              <div
+                key={server.id}
+                className={`rounded-lg border bg-card p-4${motionEnabled ? ' motion-list-item' : ''}`}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -655,9 +673,9 @@ export function MyServices() {
   )
 }
 
-function EmptyHint({ text }: { text: string }) {
+function EmptyHint({ text, motion }: { text: string; motion?: boolean }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+    <div className={`flex flex-col items-center justify-center gap-2 py-16 text-sm text-muted-foreground${motion ? ' motion-fade-up' : ''}`}>
       <p>{text}</p>
     </div>
   )

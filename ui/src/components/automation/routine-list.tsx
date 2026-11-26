@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/defer'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -15,6 +15,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { routineApi } from '@/lib/api'
 import type { Routine } from '@/lib/api/types'
+import { useMotion } from '@/providers/motion-provider'
 import { RoutineCreateDialog } from './routine-create-dialog'
 import { formatDateTime } from './schedule-desc'
 
@@ -25,6 +26,7 @@ import { formatDateTime } from './schedule-desc'
  * 操作: 启停(Switch)/删除(有绑定时后端拒绝); 创建=从既有会话蒸馏
  */
 export function RoutineList() {
+  const { enabled: motionEnabled } = useMotion()
   const [routines, setRoutines] = useState<Routine[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -102,7 +104,7 @@ export function RoutineList() {
             </Button>
           </div>
         ) : (
-          <div className="text-center py-16 text-muted-foreground">
+          <div className={`text-center py-16 text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
             <p>暂无例程</p>
             <p className="text-xs mt-1">
               把一次成功的会话固化为参数化任务模板, 在定时任务中绑定即可复用
@@ -111,10 +113,15 @@ export function RoutineList() {
         )
       ) : (
         <div className="space-y-2">
-          {routines.map((routine) => (
+          {routines.map((routine, index) => (
             <div
               key={routine.routine_id}
-              className="flex items-center justify-between gap-3 p-3 rounded-lg border bg-card hover:shadow-sm transition-shadow"
+              className={`flex items-center justify-between gap-3 p-3 rounded-lg border bg-card hover:shadow-sm transition-shadow${motionEnabled ? ' motion-list-item' : ''}`}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
             >
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">

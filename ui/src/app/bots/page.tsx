@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import { Bot, Check, RefreshCw, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,6 +12,7 @@ import { useUiFeatures } from '@/hooks/use-ui-features'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { deferTask } from '@/lib/defer'
 import { botApi, botGroupApi, type AdminBot } from '@/lib/api/bots'
+import { useMotion } from '@/providers/motion-provider'
 
 /** U6 首次使用引导关闭状态（localStorage 记忆，避免每次进入都出现） */
 const GUIDE_DISMISSED_KEY = 'bots-discovery-guide-dismissed'
@@ -30,6 +31,7 @@ function isUsable(bot: AdminBot): boolean {
  */
 export default function BotGroupPage() {
   const router = useRouter()
+  const { enabled: motionEnabled } = useMotion()
   // U6: 开关关闭时保持改动前行为（无页签、无引导）
   const uiFeatures = useUiFeatures()
   const showDiscovery = uiFeatures.discovery_guide
@@ -248,7 +250,7 @@ export default function BotGroupPage() {
         )}
 
         {!disabled && !loading && bots.length === 0 && (
-          <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
+          <div className={`rounded-lg border border-dashed p-6 text-sm text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
             暂无可用的 Bot。请先在 Bot 管理中创建并发布 Bot 版本。
           </div>
         )}
@@ -259,7 +261,7 @@ export default function BotGroupPage() {
               可用 {usableCount} / {bots.length}
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {bots.map((bot) => {
+              {bots.map((bot, index) => {
                 const usable = isUsable(bot)
                 const checked = selected.includes(bot.id)
                 const isCoordinator = coordinator === bot.id && checked
@@ -269,13 +271,18 @@ export default function BotGroupPage() {
                     type="button"
                     disabled={!usable}
                     onClick={() => toggle(bot.id)}
-                    className={[
+                    className={`${[
                       'flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors',
                       usable
                         ? 'cursor-pointer hover:bg-accent/50'
                         : 'cursor-not-allowed opacity-60',
                       checked ? 'border-primary bg-accent/40' : 'bg-card',
-                    ].join(' ')}
+                    ].join(' ')}${motionEnabled ? ' motion-list-item' : ''}`}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">

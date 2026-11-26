@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/defer'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
@@ -14,6 +14,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { templateTaskApi } from '@/lib/api'
 import type { TemplateTask } from '@/lib/api/types'
+import { useMotion } from '@/providers/motion-provider'
 import { TemplateTaskFormDialog } from './template-task-form-dialog'
 import { TemplateTriggerDialog } from './template-trigger-dialog'
 import { formatDateTime } from './schedule-desc'
@@ -24,6 +25,7 @@ import { formatDateTime } from './schedule-desc'
  * 展示模板卡片: 名称/指令摘要/附件数/最近触发时间, 操作: 触发/编辑/删除
  */
 export function TemplateTaskList() {
+  const { enabled: motionEnabled } = useMotion()
   const [tasks, setTasks] = useState<TemplateTask[]>([])
   const [loading, setLoading] = useState(true)
   const [formOpen, setFormOpen] = useState(false)
@@ -99,16 +101,21 @@ export function TemplateTaskList() {
       </div>
 
       {tasks.length === 0 && !loading ? (
-        <div className="text-center py-16 text-muted-foreground">
+        <div className={`text-center py-16 text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
           <p>暂无模板任务</p>
           <p className="text-xs mt-1">将常用指令保存为模板, 改改参数就跑一次</p>
         </div>
       ) : (
         <div className="space-y-2">
-          {tasks.map((task) => (
+          {tasks.map((task, index) => (
             <div
               key={task.task_id}
-              className="flex items-center justify-between gap-3 p-3 rounded-lg border bg-card hover:shadow-sm transition-shadow"
+              className={`flex items-center justify-between gap-3 p-3 rounded-lg border bg-card hover:shadow-sm transition-shadow${motionEnabled ? ' motion-list-item' : ''}`}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
             >
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">

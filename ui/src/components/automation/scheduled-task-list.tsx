@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/defer'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import {
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { scheduledTaskApi } from '@/lib/api'
 import type { ScheduledTask } from '@/lib/api/types'
+import { useMotion } from '@/providers/motion-provider'
 import { ScheduledTaskFormDialog } from './scheduled-task-form-dialog'
 import { scheduleDesc, formatDateTime } from './schedule-desc'
 
@@ -26,6 +27,7 @@ import { scheduleDesc, formatDateTime } from './schedule-desc'
  */
 export function ScheduledTaskList() {
   const router = useRouter()
+  const { enabled: motionEnabled } = useMotion()
   const [tasks, setTasks] = useState<ScheduledTask[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -125,16 +127,21 @@ export function ScheduledTaskList() {
       </div>
 
       {tasks.length === 0 && !loading ? (
-        <div className="text-center py-16 text-muted-foreground">
+        <div className={`text-center py-16 text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
           <p>暂无定时任务</p>
           <p className="text-xs mt-1">点击右上角「新建任务」创建第一个定时任务</p>
         </div>
       ) : (
         <div className="space-y-2">
-          {tasks.map((task) => (
+          {tasks.map((task, index) => (
             <div
               key={task.task_id}
-              className="flex items-center justify-between gap-3 p-3 rounded-lg border bg-card hover:shadow-sm transition-shadow"
+              className={`flex items-center justify-between gap-3 p-3 rounded-lg border bg-card hover:shadow-sm transition-shadow${motionEnabled ? ' motion-list-item' : ''}`}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
             >
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">

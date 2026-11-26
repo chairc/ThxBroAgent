@@ -6,21 +6,23 @@ import {suggestedQuestions} from '@/config/app.config'
 
 type SuggestedQuestionsProps = Readonly<{
   className?: string
+  /** 透传到容器的内联样式(入场动效延迟等) */
+  style?: React.CSSProperties
   onQuestionClick?: (question: string) => void
 }>
 
-export function SuggestedQuestions({className, onQuestionClick}: SuggestedQuestionsProps) {
+export function SuggestedQuestions({className, style, onQuestionClick}: SuggestedQuestionsProps) {
   const handleClick = (question: string) => {
     onQuestionClick?.(question)
   }
 
   return (
-    <div className={cn('flex flex-wrap gap-2 sm:gap-3', className)}>
+    <div className={cn('flex flex-wrap gap-2 sm:gap-3', className)} style={style}>
       {suggestedQuestions.map((question, index) => (
         <Button
           key={index}
           variant="outline"
-          className="cursor-pointer text-xs sm:text-sm whitespace-normal break-words"
+          className="motion-lift cursor-pointer text-xs sm:text-sm whitespace-normal break-words"
           onClick={() => handleClick(question)}
         >
           {question}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 
 /** 折叠/展开过渡时长(ms), 与下方 transition 的 duration 保持一致 */
 export const COLLAPSE_DURATION_MS = 200
@@ -23,6 +24,7 @@ export type CollapsibleBlockProps = Readonly<{
 export function CollapsibleBlock({ expanded, className, children }: CollapsibleBlockProps) {
   // 收起动画期间保留内容; 初始收起时为 false, 因此不会渲染
   const [keepMounted, setKeepMounted] = useState(expanded)
+  const { enabled: motionEnabled } = useMotion()
 
   useEffect(() => {
     // 展开: 下一拍即保持挂载(用于后续收起动画); 收起: 等过渡结束后再卸载。
@@ -39,6 +41,7 @@ export function CollapsibleBlock({ expanded, className, children }: CollapsibleB
       aria-hidden={!expanded}
       className={cn(
         'grid overflow-hidden transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none',
+        motionEnabled && 'motion-collapse',
         expanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
         className
       )}

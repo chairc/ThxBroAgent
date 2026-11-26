@@ -217,7 +217,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .thought-label-sweep {
+    html:not([data-motion="on"]) .thought-label-sweep {
         animation: none;
     }
 }
@@ -286,4 +286,178 @@
 .pptx-preview-container .pptx-preview-wrapper {
     background: transparent !important;
     margin: 0;
+}
+
+/* ===== 动效（Animate）模块 =====
+   统一 token + 工具类; 是否生效由 <html data-motion="on|off"> 门控,
+   开关逻辑见 src/lib/motion.ts 与 src/providers/motion-provider.tsx */
+
+:root {
+    /* 时长: 快=按压/图标, 标准=入场/折叠, 慢=卡片/列表 */
+    --motion-duration-fast: 120ms;
+    --motion-duration-base: 200ms;
+    --motion-duration-slow: 260ms;
+    /* 统一缓动: 起步快、收尾稳, 避免线性动画的机械感 */
+    --motion-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+    /* 列表逐项延迟步长 */
+    --motion-stagger-step: 40ms;
+}
+
+@keyframes motion-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes motion-fade-up {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes motion-route-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.995); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes motion-session-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* 用户消息从右侧轻微滑入, 助手消息从下方浮起, 用方向区分说话方 */
+@keyframes motion-message-user {
+    from { opacity: 0; transform: translateX(8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes motion-message-assistant {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes motion-pop-in {
+    from { opacity: 0; transform: scale(0.9); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes motion-pop {
+    0% { transform: scale(0.8); }
+    60% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+}
+
+@keyframes motion-breathe {
+    0%, 100% { opacity: 0.78; box-shadow: 0 0 0 0 transparent; }
+    50% { opacity: 1; box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 14%, transparent); }
+}
+
+@keyframes motion-icon-swap {
+    from { opacity: 0; transform: rotate(-90deg) scale(0.88); }
+    to { opacity: 1; transform: none; }
+}
+
+/* 页面切换入场: 仅入场, 不做退场(App Router 卸载即时, 退场会留白) */
+.motion-route {
+    animation: motion-route-in var(--motion-duration-base) var(--motion-ease-standard) both;
+}
+
+/* 同一路由下切换会话(详情页按 sessionId 重挂载) */
+.motion-session-enter {
+    animation: motion-session-in var(--motion-duration-base) var(--motion-ease-standard) both;
+}
+
+.motion-fade-up {
+    animation: motion-fade-up var(--motion-duration-slow) var(--motion-ease-standard) both;
+    animation-delay: calc(var(--motion-index, 0) * var(--motion-stagger-step));
+}
+
+/* 列表逐项入场: 30ms 步长, 调用方用 --motion-index 指定序号 */
+.motion-list-item {
+    animation: motion-fade-up 220ms var(--motion-ease-standard) both;
+    animation-delay: calc(var(--motion-index, 0) * 30ms);
+}
+
+.motion-message-user {
+    animation: motion-message-user var(--motion-duration-base) var(--motion-ease-standard) both;
+}
+
+.motion-message-assistant {
+    animation: motion-message-assistant var(--motion-duration-base) var(--motion-ease-standard) both;
+}
+
+.motion-pop-in {
+    animation: motion-pop-in 150ms var(--motion-ease-standard) both;
+}
+
+/* 状态由坏转好时的一次性强调(如工具完成图标) */
+.motion-pop {
+    animation: motion-pop 240ms var(--motion-ease-standard) both;
+}
+
+.motion-breathe {
+    animation: motion-breathe 2.4s ease-in-out infinite;
+}
+
+.motion-icon-swap {
+    animation: motion-icon-swap 180ms var(--motion-ease-standard) both;
+}
+
+/* 按压反馈: 只改 transform, 不改尺寸; 过渡沿用元素既有 transition */
+.motion-press:active {
+    transform: scale(0.97);
+}
+
+/* 悬停/按压反馈: 推荐问题等独立卡片 */
+.motion-lift {
+    transition: transform 160ms var(--motion-ease-standard), box-shadow 160ms var(--motion-ease-standard);
+}
+
+.motion-lift:hover {
+    transform: translateY(-1px);
+}
+
+.motion-lift:active {
+    transform: translateY(0) scale(0.99);
+}
+
+/* 折叠块过渡标记: 仅用于关闭态覆盖, 展开样式仍由 Tailwind 提供 */
+.motion-collapse {
+    transition-property: grid-template-rows, opacity;
+    transition-duration: 200ms;
+    transition-timing-function: ease-out;
+}
+
+/* ===== 关闭态兜底 =====
+   组件本身在 enabled=false 时不追加动效类; 这里的规则覆盖无法条件渲染的
+   静态类与既有装饰动效, 保证"关闭 = 无视觉位移/无循环动画" */
+
+[data-motion="off"] .motion-route,
+[data-motion="off"] .motion-session-enter,
+[data-motion="off"] .motion-fade-up,
+[data-motion="off"] .motion-list-item,
+[data-motion="off"] .motion-message-user,
+[data-motion="off"] .motion-message-assistant,
+[data-motion="off"] .motion-pop-in,
+[data-motion="off"] .motion-pop,
+[data-motion="off"] .motion-breathe,
+[data-motion="off"] .motion-icon-swap {
+    animation: none !important;
+}
+
+[data-motion="off"] .motion-lift,
+[data-motion="off"] .motion-collapse {
+    transition: none !important;
+}
+
+[data-motion="off"] .motion-press:active,
+[data-motion="off"] .motion-lift:hover {
+    transform: none !important;
+}
+
+/* 既有装饰动效: 执行中标题高光扫过 */
+[data-motion="off"] .thought-label-sweep {
+    animation: none !important;
+    background-image: none !important;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+    color: inherit;
 }

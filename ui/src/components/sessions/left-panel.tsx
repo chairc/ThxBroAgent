@@ -42,6 +42,8 @@ import {
 import { SessionList } from '@/components/sessions/session-list'
 import { ProjectList } from '@/components/projects/project-list'
 import { ThemeModeMenuItems, ThemeToggle } from '@/components/theme-toggle'
+import { MotionToggle } from '@/components/motion-toggle'
+import { CollapsibleBlock } from '@/components/chat/collapsible-block'
 import { useAuth } from '@/providers/auth-provider'
 import { useProjects } from '@/providers/projects-provider'
 import { useSessions } from '@/hooks/use-sessions'
@@ -573,12 +575,14 @@ export function LeftPanel() {
               )}
             </div>
           </div>
-          {!tasksCollapsed && (
-            <div className="flex-1 min-h-0 overflow-y-auto">
+          <CollapsibleBlock
+            expanded={!tasksCollapsed}
+            className={tasksCollapsed ? 'shrink-0' : 'flex-1 min-h-0'}
+          >
+            <div className="h-full overflow-y-auto">
               <SessionList />
             </div>
-          )}
-        </div>
+          </CollapsibleBlock>        </div>
       </SidebarContent>
 
       {/* 第四部分: 个人信息(点击左下角弹出菜单) */}
@@ -627,6 +631,8 @@ export function LeftPanel() {
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <ThemeModeMenuItems />
+                <DropdownMenuSeparator />
+                <MotionToggle className="cursor-default" />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuSeparator />

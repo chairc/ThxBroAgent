@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/defer'
 import { toast } from 'sonner'
 
@@ -16,6 +16,7 @@ import {
 } from '@/lib/api/memory'
 import { projectApi } from '@/lib/api/project'
 import type { Project } from '@/lib/api/types'
+import { useMotion } from '@/providers/motion-provider'
 
 /**
  * 我的记忆管理(M1/L2): 跨会话沉淀的用户偏好与事实
@@ -25,6 +26,7 @@ import type { Project } from '@/lib/api/types'
  */
 export function MemoryManager() {
   const features = useUiFeatures()
+  const { enabled: motionEnabled } = useMotion()
   const [memories, setMemories] = useState<UserMemoryItem[]>([])
   const [loading, setLoading] = useState(true)
   // 新增表单
@@ -206,19 +208,24 @@ export function MemoryManager() {
         {loading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">加载中…</p>
         ) : memories.length === 0 ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">
+          <div className={`py-12 text-center text-sm text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
             暂无记忆。可在对话中让智能体记住您的偏好，或使用上方表单手动添加。
           </div>
         ) : visibleMemories.length === 0 ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">
+          <div className={`py-12 text-center text-sm text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
             当前筛选下暂无记忆。
           </div>
         ) : (
           <ul className="flex flex-col gap-2">
-            {visibleMemories.map((m) => (
+            {visibleMemories.map((m, index) => (
               <li
                 key={m.memory_id}
-                className="rounded-lg border bg-card px-4 py-3 flex items-start gap-3"
+                className={`rounded-lg border bg-card px-4 py-3 flex items-start gap-3${motionEnabled ? ' motion-list-item' : ''}`}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
               >
                 <span className="mt-0.5 shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
                   {MEMORY_CATEGORY_META[m.category]?.label ?? m.category}

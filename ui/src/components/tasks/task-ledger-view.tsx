@@ -1,5 +1,6 @@
 'use client'
 
+import type { CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   AlertCircle,
@@ -17,6 +18,7 @@ import { useUiFeatures } from '@/hooks/use-ui-features'
 import type { TaskLedgerItem } from '@/lib/api'
 import { TASK_TYPE_CONFIG } from '@/lib/task-type'
 import { formatRelativeDate } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 
 /** 运行中任务的自动刷新间隔(与账本其他视图共用同一份轮询) */
 const AUTO_REFRESH_MS = 15_000
@@ -115,17 +117,26 @@ function TaskRow({
   onOpen,
   showSignals,
   showOrigin,
+  motionIndex,
 }: {
   item: TaskLedgerItem
   onOpen: (id: string) => void
   showSignals: boolean
   showOrigin: boolean
+  motionIndex?: number
 }) {
   // 原因只在"仍在等待"时展示; 失败摘要由后端保证仅失败轮次存在
   const waitReason = showSignals && item.status === 'waiting' ? item.wait_reason : undefined
   const failureSummary = showSignals ? item.failure_summary : undefined
   return (
-    <li>
+    <li
+      className={motionIndex !== undefined ? 'motion-list-item' : undefined}
+      style={
+        motionIndex !== undefined
+          ? ({ '--motion-index': String(Math.min(motionIndex, 7)) } as CSSProperties)
+          : undefined
+      }
+    >
       <div className="rounded-lg border bg-card">
         {/* 用非 button 容器承载整行点击: 行内还有"回到来源任务"按钮, 嵌套 button 会产生非法 HTML */}
         <div
@@ -196,9 +207,11 @@ function TaskRow({
   )
 }
 
-function SectionEmpty({ text }: { text: string }) {
+function SectionEmpty({ text, motion }: { text: string; motion?: boolean }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-sm text-muted-foreground">
+    <div
+      className={`flex flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-sm text-muted-foreground${motion ? ' motion-fade-up' : ''}`}
+    >
       <Inbox className="h-5 w-5" />
       {text}
     </div>
@@ -215,6 +228,7 @@ function SectionEmpty({ text }: { text: string }) {
  */
 export function TaskLedgerView() {
   const router = useRouter()
+  const { enabled: motionEnabled } = useMotion()
   const uiFeatures = useUiFeatures()
   const { data, loading, refreshing, disabled, refresh } = useTaskLedger({
     recent: 12,
@@ -250,7 +264,7 @@ export function TaskLedgerView() {
         ) : disabled ? (
           <SectionEmpty text="任务总览未启用（TASK_LEDGER_ENABLED=off）" />
         ) : !data ? (
-          <SectionEmpty text="暂无数据" />
+          <SectionEmpty text="暂无数据" motion={motionEnabled} />
         ) : (
           <div className="flex flex-col gap-6">
             {/* 概要 */}
@@ -272,16 +286,17 @@ export function TaskLedgerView() {
             <div className="flex flex-col gap-2">
               <h2 className="text-sm font-medium">进行中</h2>
               {data.running.length === 0 ? (
-                <SectionEmpty text="当前没有运行中的任务" />
+                <SectionEmpty text="当前没有运行中的任务" motion={motionEnabled} />
               ) : (
                 <ul className="flex flex-col gap-2">
-                  {data.running.map((item) => (
+                  {data.running.map((item, index) => (
                     <TaskRow
                       key={item.session_id}
                       item={item}
                       onOpen={openSession}
                       showSignals={uiFeatures.ledger_signals}
                       showOrigin={uiFeatures.session_origin_labels}
+                      motionIndex={motionEnabled ? index : undefined}
                     />
                   ))}
                 </ul>
@@ -292,16 +307,17 @@ export function TaskLedgerView() {
             <div className="flex flex-col gap-2">
               <h2 className="text-sm font-medium">最近完成</h2>
               {data.recent.length === 0 ? (
-                <SectionEmpty text="还没有已完成的任务" />
+                <SectionEmpty text="还没有已完成的任务" motion={motionEnabled} />
               ) : (
                 <ul className="flex flex-col gap-2">
-                  {data.recent.map((item) => (
+                  {data.recent.map((item, index) => (
                     <TaskRow
                       key={item.session_id}
                       item={item}
                       onOpen={openSession}
                       showSignals={uiFeatures.ledger_signals}
                       showOrigin={uiFeatures.session_origin_labels}
+                      motionIndex={motionEnabled ? index : undefined}
                     />
                   ))}
                 </ul>
@@ -312,11 +328,19 @@ export function TaskLedgerView() {
             <div className="flex flex-col gap-2">
               <h2 className="text-sm font-medium">工作产物</h2>
               {data.artifacts.length === 0 ? (
-                <SectionEmpty text="暂无交付产物" />
+                <SectionEmpty text="暂无交付产物" motion={motionEnabled} />
               ) : (
                 <ul className="grid gap-2 sm:grid-cols-2">
-                  {data.artifacts.map((artifact) => (
-                    <li key={`${artifact.session_id}-${artifact.file_id}`}>
+                  {data.artifacts.map((artifact, index) => (
+                    <li
+                      key={`${artifact.session_id}-${artifact.file_id}`}
+                      className={motionEnabled ? 'motion-list-item' : undefined}
+                      style={
+                        motionEnabled
+                          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                          : undefined
+                      }
+                    >
                       <button
                         type="button"
                         onClick={() => openSession(artifact.session_id)}

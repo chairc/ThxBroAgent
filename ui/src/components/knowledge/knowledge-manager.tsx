@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowLeft,
   BookOpen,
@@ -26,6 +26,7 @@ import type {
   KnowledgeDocument,
   ListKnowledgeBaseData,
 } from '@/lib/api/types'
+import { useMotion } from '@/providers/motion-provider'
 import { KnowledgeSettingsForm } from './knowledge-form-dialog'
 import { KnowledgeCreateWizard } from './knowledge-create-wizard'
 import { DocumentImportPanel } from './document-import-dialog'
@@ -86,6 +87,7 @@ function InfoItem({ label, value }: { label: string; value: string }) {
  * 所有setState均位于promise回调或事件处理器中, 请求以序号ref做过期结果守卫。
  */
 export function KnowledgeManager() {
+  const { enabled: motionEnabled } = useMotion()
   const [kbs, setKbs] = useState<KnowledgeBase[]>([])
   const [loading, setLoading] = useState(true)
   const [activeKbId, setActiveKbId] = useState<string | null>(null)
@@ -470,7 +472,7 @@ export function KnowledgeManager() {
           />
         ) : !activeKb ? (
           kbs.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+            <div className={`flex h-full flex-col items-center justify-center gap-3 px-6 text-center${motionEnabled ? ' motion-fade-up' : ''}`}>
               <BookOpen className="h-10 w-10 text-muted-foreground/40" />
               <div>
                 <p className="text-sm font-medium">还没有知识库</p>
@@ -497,13 +499,18 @@ export function KnowledgeManager() {
               {/* 知识库卡片: 仅展示图标/名称/配置, 点击进入详情 */}
               <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
                 <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {kbs.map((kb) => (
+                  {kbs.map((kb, index) => (
                     <button
                       key={kb.kb_id}
                       type="button"
                       onClick={() => selectKnowledgeBase(kb.kb_id)}
                       title={`进入「${kb.name}」管理`}
-                      className="flex cursor-pointer flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className={`flex cursor-pointer flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50${motionEnabled ? ' motion-list-item' : ''}`}
+                      style={
+                        motionEnabled
+                          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                          : undefined
+                      }
                     >
                       <div className="flex items-start gap-3">
                         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg text-primary">

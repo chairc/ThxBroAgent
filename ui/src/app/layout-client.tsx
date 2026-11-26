@@ -7,6 +7,7 @@ import { SessionsProvider } from '@/providers/sessions-provider'
 import { ProjectsProvider } from '@/providers/projects-provider'
 import { AuthProvider, useAuth } from '@/providers/auth-provider'
 import { ThemeProvider } from '@/providers/theme-provider'
+import { MotionProvider } from '@/providers/motion-provider'
 import { AppSettingsProvider } from '@/providers/app-settings-provider'
 import { Toaster } from '@/components/ui/sonner'
 import { LeftPanel } from '@/components/sessions/left-panel'
@@ -96,14 +97,16 @@ export function RootLayoutClient({
 }>) {
   return (
     <ThemeProvider>
-      <AppSettingsProvider>
-        <AuthProvider>
-          <AuthGuard>
-            <LayoutContent>{children}</LayoutContent>
-          </AuthGuard>
-        </AuthProvider>
-      </AppSettingsProvider>
-      <Toaster position="top-center" richColors />
+      <MotionProvider>
+        <AppSettingsProvider>
+          <AuthProvider>
+            <AuthGuard>
+              <LayoutContent>{children}</LayoutContent>
+            </AuthGuard>
+          </AuthProvider>
+        </AppSettingsProvider>
+        <Toaster position="top-center" richColors />
+      </MotionProvider>
     </ThemeProvider>
   )
 }

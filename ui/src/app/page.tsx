@@ -1,6 +1,6 @@
 'use client'
 
-import {useRef, useState} from 'react'
+import {useRef, useState, type CSSProperties} from 'react'
 import {useRouter} from 'next/navigation'
 import {ChatHeader} from '@/components/chat/chat-header'
 import {ChatInput, type ChatInputRef} from '@/components/chat/chat-input'
@@ -10,10 +10,12 @@ import {useSessions} from '@/hooks/use-sessions'
 import type {LocalScopePrefs} from '@/lib/local-scope'
 import type {FileInfo} from '@/lib/api/types'
 import {useAppSettings} from '@/providers/app-settings-provider'
+import {useMotion} from '@/providers/motion-provider'
 import {toast} from 'sonner'
 
 export default function Page() {
   const {app_name: appName} = useAppSettings()
+  const {enabled: motionEnabled} = useMotion()
   const router = useRouter()
   const {refresh, prependSession} = useSessions()
   const chatInputRef = useRef<ChatInputRef>(null)
@@ -78,22 +80,33 @@ export default function Page() {
         <div className="w-full max-w-full sm:max-w-[768px] sm:min-w-[390px] mx-auto">
           {/* 对话提示内容 */}
           <div className="mb-4 space-y-2 text-center sm:mb-6 sm:text-left">
-            <h1 className="text-balance text-[26px] font-semibold tracking-tight text-foreground sm:text-[34px]">
+            <h1
+              className={`text-balance text-[26px] font-semibold tracking-tight text-foreground sm:text-[34px] ${motionEnabled ? 'motion-fade-up' : ''}`}
+              style={{'--motion-index': '0'} as CSSProperties}
+            >
               您好，我是{appName}
             </h1>
-            <p className="mx-auto max-w-[560px] text-pretty text-sm leading-relaxed text-muted-foreground sm:mx-0 sm:text-base">
+            <p
+              className={`mx-auto max-w-[560px] text-pretty text-sm leading-relaxed text-muted-foreground sm:mx-0 sm:text-base ${motionEnabled ? 'motion-fade-up' : ''}`}
+              style={{'--motion-index': '1'} as CSSProperties}
+            >
               我可以帮您完成各种任务，也能自动执行工作流。今天想让我为您做些什么？
             </p>
           </div>
           {/* 对话框 */}
           <ChatInput
             ref={chatInputRef}
-            className="mb-4 sm:mb-6"
+            className={`mb-4 sm:mb-6 ${motionEnabled ? 'motion-fade-up' : ''}`}
+            style={{'--motion-index': '2'} as CSSProperties}
             onSend={handleSend}
             disabled={sending}
           />
           {/* 推荐对话内容 */}
-          <SuggestedQuestions onQuestionClick={handleQuestionClick}/>
+          <SuggestedQuestions
+            className={motionEnabled ? 'motion-fade-up' : undefined}
+            style={{'--motion-index': '3'} as CSSProperties}
+            onQuestionClick={handleQuestionClick}
+          />
         </div>
       </div>
     </div>

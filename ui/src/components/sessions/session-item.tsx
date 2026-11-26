@@ -18,6 +18,7 @@ import {Avatar, AvatarGroupCount} from '@/components/ui/avatar'
 import {usePanelMenu} from '@/hooks/use-panel-menu'
 import {useUiFeatures} from '@/hooks/use-ui-features'
 import {useHydrated} from '@/hooks/use-hydrated'
+import {useMotion} from '@/providers/motion-provider'
 import {cn, formatRelativeDate} from '@/lib/utils'
 import {TASK_TYPE_CONFIG} from '@/lib/task-type'
 import {SESSION_RUN_LABEL, deriveSessionRunState} from '@/lib/session-status'
@@ -46,6 +47,7 @@ const MARQUEE_MIN_DURATION_SEC = 4
 function HoverScrollText({ text, className }: { text: string; className?: string }) {
   const containerRef = useRef<HTMLParagraphElement>(null)
   const trackRef = useRef<HTMLSpanElement>(null)
+  const { enabled: motionEnabled } = useMotion()
   // 首份标题的 ref: 副本仅在溢出时才渲染, 故不能再用「轨道宽度 / 2」推算单份宽度
   const firstCopyRef = useRef<HTMLSpanElement>(null)
   const [overflowing, setOverflowing] = useState(false)
@@ -86,7 +88,7 @@ function HoverScrollText({ text, className }: { text: string; className?: string
       <span
         ref={trackRef}
         className="flex w-max whitespace-nowrap"
-        style={overflowing && hovered
+        style={overflowing && hovered && motionEnabled
           ? { animation: `title-marquee ${durationSec}s linear infinite` }
           : undefined}
       >

@@ -91,6 +91,14 @@ export default function RootLayout({
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <body className="overflow-hidden">
+        {/* 首屏动效状态: 在 React 挂载前按本机偏好与系统设置写入 data-motion,
+            避免用户已关闭动效时仍先播放一次入场动画 */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var p=localStorage.getItem('ui-motion-preference')||'system';var r=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;var e=p==='off'?false:p==='on'?true:!r;document.documentElement.setAttribute('data-motion',e?'on':'off')}catch(e){}})()",
+          }}
+        />
         <RootLayoutClient>{children}</RootLayoutClient>
       </body>
     </html>

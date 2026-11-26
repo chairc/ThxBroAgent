@@ -60,6 +60,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/auth-provider'
 import { useAppSettings } from '@/providers/app-settings-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { cn } from '@/lib/utils'
 
 export type SessionDetailViewProps = Readonly<{
@@ -142,8 +143,14 @@ function findLatestTool(timeline: TimelineItem[]): ToolEvent | null {
  * 无活动信息时回退 fallbackText(默认"正在思考中..."),与 ThoughtBlock 互补。
  */
 function ThinkingIndicator({ activity, fallbackText = '正在思考中...' }: { activity?: string | null; fallbackText?: string }) {
+  const { enabled: motionEnabled } = useMotion()
   return (
-    <div className="self-start inline-flex max-w-full items-center gap-2 rounded-full border border-border/70 bg-muted/50 px-3 py-1.5 text-sm text-muted-foreground">
+    <div
+      className={cn(
+        'self-start inline-flex max-w-full items-center gap-2 rounded-full border border-border/70 bg-muted/50 px-3 py-1.5 text-sm text-muted-foreground',
+        motionEnabled && 'motion-breathe',
+      )}
+    >
       <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
       <span className="truncate">{activity || fallbackText}</span>
     </div>
@@ -153,6 +160,7 @@ function ThinkingIndicator({ activity, fallbackText = '正在思考中...' }: { 
 /** 每轮回复顶部: 智能体昵称(运行时配置) + 状态徽标 + 该轮执行总时长 */
 function RoundHeader({ status, duration }: { status?: SessionStatus | null; duration?: string | null }) {
   const { app_nickname: agentName, app_logo: appLogo, app_logo_dark: appLogoDark } = useAppSettings()
+  const { enabled: motionEnabled } = useMotion()
   const meta = status ? ROUND_STATUS_META[status] : null
   const StatusIcon = meta?.icon
   /** 未配置 LOGO 时的默认图标 */
@@ -203,9 +211,11 @@ function RoundHeader({ status, duration }: { status?: SessionStatus | null; dura
       <span className="text-sm font-medium">{agentName}</span>
       {meta && StatusIcon && (
         <span
+          key={meta.label}
           className={cn(
             'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] leading-none',
             meta.className,
+            motionEnabled && 'motion-icon-swap',
           )}
         >
           <StatusIcon size={11} className={cn('shrink-0', meta.spinning && 'animate-spin')} />
@@ -328,6 +338,8 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   // 移动端(<768px)文件预览改用全屏弹窗: 侧栏固定最小宽度360px会溢出手机屏宽,
   // 导致关闭按钮被挤出视口、内容无法横向拖动查看
   const isMobile = useIsMobile()
+  // 动效总开关: 关闭时滚动直接到位, 且不追加任何入场类
+  const { enabled: motionEnabled } = useMotion()
   // 重新登录: 清本地登录态后由 AuthGuard 放行到 /login(仅跳转不清态会被弹回首页)
   const { logout } = useAuth()
   // 全局会话列表(由SessionsProvider通过SSE实时推送), 用于跨浏览器/跨标签页同步:
@@ -403,11 +415,13 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   // 思考/等待指示器: U2 开启时渲染三段式状态条(含停止入口), 关闭时维持现状
   const renderThinking = (fallbackText?: string) =>
     waitStatus ? (
-      <WaitStatusBar
-        status={waitStatus}
-        fallbackText={fallbackText}
-        onStop={readOnly ? undefined : () => void stopSession()}
-      />
+      <div className={motionEnabled ? 'motion-fade-up' : undefined}>
+        <WaitStatusBar
+          status={waitStatus}
+          fallbackText={fallbackText}
+          onStop={readOnly ? undefined : () => void stopSession()}
+        />
+      </div>
     ) : (
       <ThinkingIndicator activity={activityText} fallbackText={fallbackText} />
     )
@@ -596,9 +610,9 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     const container = scrollContainerRef.current
     if (!container) return
     userLeftBottomRef.current = false
-    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' })
+    container.scrollTo({ top: container.scrollHeight, behavior: motionEnabled ? 'smooth' : 'auto' })
     setShowScrollToBottom(false)
-  }, [])
+  }, [motionEnabled])
 
   /** 监听对话区滚动: 记录是否停留在底部, 并控制"一键到底"按钮显隐 */
   const handleChatScroll = useCallback(() => {
@@ -911,8 +925,8 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
       // 跳转实时: 恢复auto模式,VNC粘性显示
       setPreviewSource('auto')
     }
-    scrollContainerRef.current?.scrollTo({ top: scrollContainerRef.current.scrollHeight, behavior: 'smooth' })
-  }, [timeline])
+    scrollContainerRef.current?.scrollTo({ top: scrollContainerRef.current.scrollHeight, behavior: motionEnabled ? 'smooth' : 'auto' })
+  }, [timeline, motionEnabled])
 
   const handleOpenVNC = useCallback(() => {
     setVncOpen(true)
@@ -927,10 +941,10 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
       setPreviewFile(null)
       setPreviewSource('auto')
       setTimeout(() => {
-        scrollContainerRef.current?.scrollTo({ top: scrollContainerRef.current.scrollHeight, behavior: 'smooth' })
+        scrollContainerRef.current?.scrollTo({ top: scrollContainerRef.current.scrollHeight, behavior: motionEnabled ? 'smooth' : 'auto' })
       }, 100)
     }
-  }, [timeline, isSessionActive])
+  }, [timeline, isSessionActive, motionEnabled])
 
   const handleStop = useCallback(async () => {
     if (!session) return
@@ -1104,7 +1118,12 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
 
   return (
     <>
-      <div className="flex flex-row h-full w-full overflow-hidden">
+      <div
+        className={cn(
+          'flex flex-row h-full w-full overflow-hidden',
+          motionEnabled && 'motion-session-enter',
+        )}
+      >
         {/* 主内容区 */}
         <div className="flex flex-col flex-1 min-w-0 h-full overflow-hidden">
           {/* 标题头通栏: 不受下方对话区的 max-width/padding 约束, 占满顶部 */}
@@ -1166,19 +1185,23 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
 
                 {/* 助理层P0 交付摘要: 完成后的可核对事实, 默认折叠(开关关闭时恒不渲染) */}
                 {deliveryEvidence && (
-                  <DeliveryEvidenceCard
-                    evidence={deliveryEvidence}
-                    pointer={uiFeatures.delivery_evidence_pointer}
-                    onJumpItem={handleDeliveryJump}
-                  />
+                  <div className={motionEnabled ? 'motion-fade-up' : undefined}>
+                    <DeliveryEvidenceCard
+                      evidence={deliveryEvidence}
+                      pointer={uiFeatures.delivery_evidence_pointer}
+                      onJumpItem={handleDeliveryJump}
+                    />
+                  </div>
                 )}
 
                 {/* U3 完成核对条: 最终回答下方, 只提示不阻断(开关关闭时恒不渲染) */}
                 {completionCheck && (
-                  <CompletionCheckBar
-                    blockers={completionCheck.blockers}
-                    onJump={readOnly ? undefined : handleCompletionJump}
-                  />
+                  <div className={motionEnabled ? 'motion-fade-up' : undefined}>
+                    <CompletionCheckBar
+                      blockers={completionCheck.blockers}
+                      onJump={readOnly ? undefined : handleCompletionJump}
+                    />
+                  </div>
                 )}
 
                 {/* pending(running): 会话运行中展示思考指示器。
@@ -1205,7 +1228,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                 onClick={handleScrollToBottom}
                 aria-label="回到底部"
                 title="回到底部"
-                className="absolute bottom-4 right-4 z-20 inline-flex size-9 cursor-pointer items-center justify-center rounded-full border bg-background/95 text-foreground shadow-md backdrop-blur transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:right-6"
+                className="absolute bottom-4 right-4 z-20 inline-flex size-9 cursor-pointer items-center justify-center rounded-full border bg-background/95 text-foreground shadow-md backdrop-blur transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:right-6 motion-pop-in"
               >
                 <ArrowDown className="size-4" />
               </button>

@@ -9,9 +9,12 @@ import {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { MotionToggle } from '@/components/motion-toggle'
 import { useHydrated } from '@/hooks/use-hydrated'
+import { useMotion } from '@/providers/motion-provider'
 
 /** 主题三态: 跟随系统 / 浅色 / 深色 */
 type ThemeMode = 'system' | 'light' | 'dark'
@@ -72,6 +75,7 @@ export function ThemeToggle({
 }) {
   const current = useCurrentThemeMode()
   const TriggerIcon = THEME_OPTIONS.find((o) => o.value === current)?.Icon ?? Monitor
+  const { enabled: motionEnabled } = useMotion()
 
   return (
     <DropdownMenu
@@ -87,11 +91,13 @@ export function ThemeToggle({
           aria-label="切换主题"
           title="切换主题"
         >
-          <TriggerIcon />
+          <TriggerIcon key={current} className={motionEnabled ? 'motion-icon-swap' : undefined} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} side={side}>
         <ThemeModeMenuItems />
+        <DropdownMenuSeparator />
+        <MotionToggle className="cursor-default" />
       </DropdownMenuContent>
     </DropdownMenu>
   )
