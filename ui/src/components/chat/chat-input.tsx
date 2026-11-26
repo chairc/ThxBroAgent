@@ -109,6 +109,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
   const [plusSkillLoadingMore, setPlusSkillLoadingMore] = useState(false)
   const plusSkillRequestRef = useRef(0)
   const plusMenuRef = useRef<HTMLDivElement>(null)
+  /** 技能二级面板: 用于判断焦点是否仍停留在面板内(搜索框输入) */
+  const skillSubRef = useRef<HTMLDivElement>(null)
   const skillSubCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const composingRef = useRef(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -467,12 +469,18 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       setSkillSubOpen(true)
     }
 
-    /** 鼠标移出后延迟收起, 容忍触发项与二级面板之间的间隙 */
+    /**
+     * 鼠标移出后延迟收起, 容忍触发项与二级面板之间的间隙
+     *
+     * 若焦点仍在菜单内(典型场景: 正在搜索框输入, 鼠标已移到别处),
+     * 不能按悬停状态收起, 否则输入过程中面板会被关掉。
+     */
     const closeSkillSubSoon = () => {
       if (skillSubCloseTimer.current) clearTimeout(skillSubCloseTimer.current)
       skillSubCloseTimer.current = setTimeout(() => {
-        setSkillSubOpen(false)
         skillSubCloseTimer.current = null
+        if (skillSubRef.current?.contains(document.activeElement)) return
+        setSkillSubOpen(false)
       }, 150)
     }
 
@@ -987,6 +995,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                     // 桌面端副菜单贴住"技能"项底部向上展开: 输入区位于页面最下方,
                     // 若按 top-0 向下展开会超出视口底部被遮挡
                     <div
+                      ref={skillSubRef}
                       className="mt-1 w-full rounded-md border bg-popover p-1 shadow-lg md:absolute md:bottom-0 md:left-full md:ml-1 md:mt-0 md:w-64"
                       onMouseEnter={openSkillSub}
                       onMouseLeave={closeSkillSubSoon}
