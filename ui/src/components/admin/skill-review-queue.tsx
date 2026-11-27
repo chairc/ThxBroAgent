@@ -18,7 +18,8 @@ import { Input } from '@/components/ui/input'
 import { adminApi } from '@/lib/api'
 import type { AdminSkillReviewItem, AdminSkillReviewListData } from '@/lib/api/types'
 
-const PAGE_SIZE = 20
+/** 技能审核每页数量(4 列 × 4 行) */
+const PAGE_SIZE = 16
 
 type ReviewStatus = 'pending' | 'approved' | 'rejected'
 
@@ -32,6 +33,13 @@ const REVIEW_STATUS_LABELS: Record<string, string> = {
   pending: '待审核',
   approved: '已通过',
   rejected: '已驳回',
+}
+
+/** 审核状态徽标配色: 待审核黄色, 已通过绿色, 已驳回红色 */
+const REVIEW_STATUS_TONES: Record<string, string> = {
+  pending: 'bg-amber-500/10 text-amber-600',
+  approved: 'bg-emerald-500/10 text-emerald-600',
+  rejected: 'bg-destructive/10 text-destructive',
 }
 
 function formatTime(value: string | null): string {
@@ -118,10 +126,11 @@ export function SkillReviewQueue() {
 
   const activeTab = STATUS_TABS.find((tab) => tab.value === status) ?? STATUS_TABS[0]
   const items = data?.skills ?? []
+  const total = data?.total ?? 0
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           {STATUS_TABS.map((tab) => (
@@ -142,92 +151,111 @@ export function SkillReviewQueue() {
 
       <p className="text-xs text-muted-foreground">{activeTab.hint}</p>
 
-      {loading ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">加载中...</p>
-      ) : error ? (
-        <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
-          <p>{error}</p>
-          <Button variant="outline" size="sm" onClick={() => void load(page)}>重试</Button>
-        </div>
-      ) : items.length === 0 ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">
-          {status === 'pending' ? '暂无待审核技能' : `暂无${activeTab.label}记录`}
-        </p>
-      ) : (
-        <div className="space-y-2">
-          {items.map((item) => (
-            <div key={item.skill_id} className="rounded-lg border bg-card p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="truncate font-mono text-sm font-medium">{item.name}</span>
-                    <Badge variant={item.review_status === 'pending' ? 'secondary' : 'outline'}>
-                      {REVIEW_STATUS_LABELS[item.review_status] || item.review_status}
-                    </Badge>
-                  </div>
-                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                    {item.description || '（无描述）'}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    属主 {item.owner_user_id.slice(0, 8)} · 提交于 {formatTime(item.submitted_at)}
-                  </p>
-                  {item.review_reason && (
-                    <p className={`mt-1 text-xs ${item.review_status === 'rejected' ? 'text-destructive' : 'text-muted-foreground'}`}>
-                      审核说明: {item.review_reason}
-                    </p>
-                  )}
-                </div>
-                {item.review_status === 'pending' && (
-                  <div className="flex shrink-0 gap-2">
-                    <Button
-                      size="sm"
-                      className="cursor-pointer"
-                      disabled={busyId === item.skill_id}
-                      onClick={() => void handleApprove(item)}
-                    >
-                      <Check className="mr-1 h-3.5 w-3.5" />
-                      通过
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="cursor-pointer"
-                      disabled={busyId === item.skill_id}
-                      onClick={() => openReject(item)}
-                    >
-                      <X className="mr-1 h-3.5 w-3.5" />
-                      驳回
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {data && data.total > 0 && (
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>共 {data.total} 条 · 第 {data.page}/{totalPages} 页</span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || page <= 1}
-              onClick={() => void load(page - 1)}
-            >
-              上一页
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || page >= totalPages}
-              onClick={() => void load(page + 1)}
-            >
-              下一页
-            </Button>
+      {/* 卡片网格区: 仅此区域滚动, 分页固定在底部 */}
+      <div className="min-h-0 flex-1 overflow-y-auto pb-1 pr-1">
+        {loading ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">加载中...</p>
+        ) : error ? (
+          <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
+            <p>{error}</p>
+            <Button variant="outline" size="sm" onClick={() => void load(page)}>重试</Button>
           </div>
-        </div>
+        ) : items.length === 0 ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">
+            {status === 'pending' ? '暂无待审核技能' : `暂无${activeTab.label}记录`}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {items.map((item) => (
+              <div key={item.skill_id} className="flex flex-col rounded-lg border bg-card p-4">
+                {/* 状态徽标固定在行首, 与技能名同处一行, 超长省略 */}
+                <div className="flex min-w-0 items-center gap-2">
+                  <Badge
+                    variant="outline"
+                    className={`shrink-0 ${REVIEW_STATUS_TONES[item.review_status] ?? ''}`}
+                  >
+                    {REVIEW_STATUS_LABELS[item.review_status] || item.review_status}
+                  </Badge>
+                  <span className="min-w-0 truncate font-mono text-sm font-medium" title={item.name}>
+                    {item.name}
+                  </span>
+                </div>
+                {/* 描述最多两行, 悬停查看全文 */}
+                <p
+                  className="mt-2 line-clamp-2 text-xs text-muted-foreground"
+                  title={item.description || '（无描述）'}
+                >
+                  {item.description || '（无描述）'}
+                </p>
+                {item.review_reason && (
+                  <p
+                    className={`mt-1 line-clamp-2 text-xs ${item.review_status === 'rejected' ? 'text-destructive' : 'text-muted-foreground'}`}
+                    title={item.review_reason}
+                  >
+                    审核说明: {item.review_reason}
+                  </p>
+                )}
+                {/* 属主/提交时间固定在卡片底部, 不受描述长度影响 */}
+                <div className="mt-auto space-y-2 pt-3">
+                  {item.review_status === 'pending' && (
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        size="sm"
+                        className="cursor-pointer"
+                        disabled={busyId === item.skill_id}
+                        onClick={() => void handleApprove(item)}
+                      >
+                        <Check className="mr-1 h-3.5 w-3.5" />
+                        通过
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="cursor-pointer"
+                        disabled={busyId === item.skill_id}
+                        onClick={() => openReject(item)}
+                      >
+                        <X className="mr-1 h-3.5 w-3.5" />
+                        驳回
+                      </Button>
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    属主ID: {item.owner_user_id ? item.owner_user_id.slice(0, 8) : '暂无'} · 提交于:{' '}
+                    {item.submitted_at ? formatTime(item.submitted_at) : '暂无'}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {totalPages > 1 && (
+        <nav
+          aria-label="技能审核分页"
+          className="flex shrink-0 items-center justify-center gap-3 border-t pt-3"
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loading || page <= 1}
+            onClick={() => void load(Math.max(1, page - 1))}
+          >
+            上一页
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            第 {page} / {totalPages} 页 (共 {total} 个)
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loading || page >= totalPages}
+            onClick={() => void load(Math.min(totalPages, page + 1))}
+          >
+            下一页
+          </Button>
+        </nav>
       )}
 
       <Dialog open={rejectTarget !== null} onOpenChange={(open) => !open && setRejectTarget(null)}>

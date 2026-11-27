@@ -9,6 +9,8 @@ import {
   CalendarClock,
   ChevronRight,
   ChevronUp,
+  CircleHelp,
+  Github,
   ListChecks,
   LogIn,
   LogOut,
@@ -633,6 +635,26 @@ export function LeftPanel() {
                 <ThemeModeMenuItems />
                 <DropdownMenuSeparator />
                 <MotionToggle className="cursor-default" />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
+            {/* 帮助与更多: 鼠标移入右侧弹出子菜单(项目 GitHub 地址) */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="cursor-pointer">
+                <CircleHelp />
+                帮助与更多
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem asChild className="cursor-pointer">
+                  <a
+                    href="https://github.com/chairc/ThxBro"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Github />
+                    官方仓库
+                  </a>
+                </DropdownMenuItem>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuSeparator />

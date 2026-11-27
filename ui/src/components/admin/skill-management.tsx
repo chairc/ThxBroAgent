@@ -17,17 +17,13 @@ import { adminApi } from '@/lib/api'
 import { skillCenterApi, type SkillAssetItem, type SkillItem } from '@/lib/api/skill-center'
 import { withMinDuration } from '@/lib/utils'
 import type { SkillUsageStatItem } from '@/lib/api/types'
+import { AdminSectionLayout, type AdminSectionTab } from './admin-section-layout'
 
 /** 技能作用域(与管理端四个纵向选项卡一致) */
 type SkillScope = 'personal' | 'system' | 'public' | 'workspace'
 
 /** 纵向选项卡配置 */
-const SCOPE_TABS: {
-  value: SkillScope
-  label: string
-  hint: string
-  icon: typeof UserRound
-}[] = [
+const SCOPE_TABS: AdminSectionTab<SkillScope>[] = [
   { value: 'personal', label: '个人技能', hint: '用户自建与对话沉淀，按属主隔离', icon: UserRound },
   { value: 'system', label: '系统技能', hint: '内置能力，全局生效，可启停与调整正文', icon: Server },
   { value: 'public', label: '公共技能', hint: '面向所有用户共享的技能', icon: Globe2 },
@@ -338,41 +334,14 @@ export function SkillManagement() {
   }, [page])
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 md:flex-row">
-      {/* 纵向作用域选项卡 */}
-      <nav
-        aria-label="技能作用域"
-        className="flex shrink-0 gap-1 overflow-x-auto md:w-40 md:flex-col md:overflow-visible"
-      >
-        {SCOPE_TABS.map((tab) => {
-          const Icon = tab.icon
-          const active = tab.value === scope
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              onClick={() => handleScopeChange(tab.value)}
-              aria-current={active ? 'page' : undefined}
-              className={`flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
-                active
-                  ? 'bg-primary/10 font-medium text-primary'
-                  : 'text-muted-foreground hover:bg-muted'
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {tab.label}
-            </button>
-          )
-        })}
-      </nav>
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-medium">{activeTab.label}</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">{activeTab.hint}</p>
-          </div>
-          <div className="flex items-center gap-2">
+    <>
+      <AdminSectionLayout
+        ariaLabel="技能作用域"
+        tabs={SCOPE_TABS}
+        value={scope}
+        onChange={handleScopeChange}
+        actions={
+          <>
             <Button size="sm" variant="outline" onClick={() => void handleOpenReport()} disabled={reportLoading}>
               导入报告
             </Button>
@@ -380,9 +349,9 @@ export function SkillManagement() {
               <RefreshCw className={`mr-1 h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
               刷新
             </Button>
-          </div>
-        </div>
-
+          </>
+        }
+      >
         <div className="relative max-w-sm">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -539,7 +508,7 @@ export function SkillManagement() {
             </Button>
           </nav>
         )}
-      </div>
+      </AdminSectionLayout>
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] flex-col p-4 sm:max-w-none sm:p-6 lg:w-1/2">
@@ -795,6 +764,6 @@ export function SkillManagement() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }

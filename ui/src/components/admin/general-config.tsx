@@ -28,6 +28,7 @@ import type {
   NavVisibility,
   UiSettings,
 } from '@/lib/api'
+import { AdminSectionLayout } from './admin-section-layout'
 
 /** LOGO/Banner 体积上限(与后端校验保持一致): 512KB */
 const MAX_LOGO_BYTES = 512 * 1024
@@ -115,11 +116,31 @@ const NAV_GROUPS: {
 /** 通用配置左侧标签页 */
 type ConfigTabKey = 'brand' | 'nav' | 'auth' | 'agent'
 
-const CONFIG_TABS: { key: ConfigTabKey; label: string; icon: LucideIcon }[] = [
-  { key: 'brand', label: '平台品牌', icon: Palette },
-  { key: 'nav', label: '侧边栏显示', icon: PanelLeft },
-  { key: 'auth', label: '登录方式', icon: ShieldCheck },
-  { key: 'agent', label: 'Agent 通用配置', icon: Bot },
+const CONFIG_TABS: { key: ConfigTabKey; label: string; hint: string; icon: LucideIcon }[] = [
+  {
+    key: 'brand',
+    label: '平台品牌',
+    hint: '平台名称、智能体昵称与 LOGO 同步用于登录页、侧边栏、首页与智能体身份提示词',
+    icon: Palette,
+  },
+  {
+    key: 'nav',
+    label: '侧边栏显示',
+    hint: '控制左侧功能入口的显示与隐藏(对所有用户生效), 分组与侧边栏实际结构保持一致',
+    icon: PanelLeft,
+  },
+  {
+    key: 'auth',
+    label: '登录方式',
+    hint: '控制登录页可用的登录方式,关闭后前端隐藏入口且后端拒绝该方式的登录请求',
+    icon: ShieldCheck,
+  },
+  {
+    key: 'agent',
+    label: 'Agent 通用配置',
+    hint: '配置智能体的运行参数,影响所有会话的任务执行行为',
+    icon: Bot,
+  },
 ]
 
 /**
@@ -364,45 +385,21 @@ export function GeneralConfig() {
   }
 
   return (
-    <div className="flex items-start gap-4 md:gap-6">
-      {/* 左侧竖向标签: 点击切换右侧内容 */}
-      <nav
-        aria-label="通用配置分类"
-        className="flex w-40 shrink-0 flex-col gap-1 md:sticky md:top-4 md:w-52"
-      >
-        {visibleTabs.map((tab) => {
-          const Icon = tab.icon
-          const active = currentTab === tab.key
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              aria-current={active ? 'page' : undefined}
-              className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer ${
-                active
-                  ? 'bg-muted font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-              }`}
-            >
-              <Icon className="h-4 w-4 shrink-0" />
-              {tab.label}
-            </button>
-          )
-        })}
-      </nav>
-
-      {/* 右侧内容: 仅渲染当前标签页 */}
-      <div className="min-w-0 flex-1 space-y-8">
+    <AdminSectionLayout
+      ariaLabel="通用配置分类"
+      tabs={visibleTabs.map((tab) => ({
+        value: tab.key,
+        label: tab.label,
+        hint: tab.hint,
+        icon: tab.icon,
+      }))}
+      value={currentTab}
+      onChange={setActiveTab}
+    >
+      {/* 分类内容区内滚动: 与左侧标签、右侧标题的位置保持固定 */}
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
       {currentTab === 'brand' && isSuperAdmin && brand && (
         <div className="space-y-4">
-          <div>
-            <h3 className="text-lg font-medium">平台品牌</h3>
-            <p className="text-sm text-muted-foreground mt-1">
-              平台名称、智能体昵称与 LOGO 同步用于登录页、侧边栏、首页与智能体身份提示词(数据库配置优先于 config.yaml 与代码默认值)
-            </p>
-          </div>
-
           <div className="space-y-4 rounded-lg border p-6">
             <div className="space-y-1.5">
               <Label htmlFor="platform-name">平台名称</Label>
@@ -562,13 +559,6 @@ export function GeneralConfig() {
 
       {currentTab === 'nav' && isSuperAdmin && brand && (
         <div className="space-y-4">
-          <div>
-            <h3 className="text-lg font-medium">侧边栏显示</h3>
-            <p className="text-sm text-muted-foreground mt-1">
-              控制左侧功能入口的显示与隐藏(对所有用户生效), 分组与侧边栏实际结构保持一致
-            </p>
-          </div>
-
           <div className="space-y-6 rounded-lg border p-6">
             {NAV_GROUPS.map((group) => (
               <div key={group.title} className="space-y-4">
@@ -618,13 +608,6 @@ export function GeneralConfig() {
 
       {currentTab === 'auth' && isSuperAdmin && (
         <div className="space-y-4">
-          <div>
-            <h3 className="text-lg font-medium">登录方式</h3>
-            <p className="text-sm text-muted-foreground mt-1">
-              控制登录页可用的登录方式,关闭后前端隐藏入口且后端拒绝该方式的登录请求
-            </p>
-          </div>
-
           <div className="space-y-4 rounded-lg border p-6">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
@@ -668,13 +651,6 @@ export function GeneralConfig() {
           </div>
         </div>
       )}
-
-      <div className={currentTab === 'agent' ? '' : 'hidden'}>
-        <h3 className="text-lg font-medium">Agent 通用配置</h3>
-        <p className="text-sm text-muted-foreground mt-1">
-          配置智能体的运行参数,影响所有会话的任务执行行为
-        </p>
-      </div>
 
       <div className={currentTab === 'agent' ? 'space-y-4 rounded-lg border p-6' : 'hidden'}>
         <div className="space-y-1.5">
@@ -736,6 +712,6 @@ export function GeneralConfig() {
         </Button>
       </div>
       </div>
-    </div>
+    </AdminSectionLayout>
   )
 }
