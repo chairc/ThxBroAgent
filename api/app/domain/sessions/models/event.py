@@ -11,6 +11,7 @@ from typing import Literal, List, Union, Optional, Any, Dict, Annotated
 
 from pydantic import BaseModel, Field
 
+from app.core.timeutil import utc_now
 from app.domain.files.models.file import File
 from app.domain.sessions.models.plan import Plan, Step
 from app.domain.agents.models.research import ResearchSummary
@@ -45,7 +46,9 @@ class BaseEvent(BaseModel):
     """基础事件类型"""
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))  # 事件id
     type: Literal[""] = ""  # 事件的类型
-    created_at: datetime = Field(default_factory=datetime.now)  # 事件创建时间
+    # 事件时间统一 naive UTC(见 core.timeutil): 该值会写入 sessions.latest_message_at
+    # 参与会话列表排序, 用本地时钟会在进程时区非UTC时导致排序错位
+    created_at: datetime = Field(default_factory=utc_now)  # 事件创建时间
 
 
 class PlanEvent(BaseEvent):

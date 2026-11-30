@@ -7,7 +7,7 @@
 - 内部支持SSE标准Last-Event-ID header实现断连恢复
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import AsyncGenerator
 
 from fastapi import APIRouter, Depends, Request as FastAPIRequest
@@ -86,7 +86,11 @@ async def chat(
                 message=request.message,
                 attachments=request.attachments,
                 latest_event_id=replay_last_id,
-                timestamp=datetime.fromtimestamp(request.timestamp) if request.timestamp else None,
+                # 客户端时间戳按UTC解释并去掉tzinfo, 与仓库 naive UTC 时间基准一致
+                timestamp=(
+                    datetime.fromtimestamp(request.timestamp, tz=timezone.utc).replace(tzinfo=None)
+                    if request.timestamp else None
+                ),
                 local_approval_mode=request.local_approval_mode,
                 local_workspace_dirs=request.local_workspace_dirs,
                 skill_ids=request.skill_ids,

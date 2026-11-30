@@ -13,7 +13,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import {Item, ItemActions, ItemContent, ItemDescription, ItemMedia} from '@/components/ui/item'
+import {Item, ItemActions, ItemContent, ItemMedia} from '@/components/ui/item'
 import {Avatar, AvatarGroupCount} from '@/components/ui/avatar'
 import {usePanelMenu} from '@/hooks/use-panel-menu'
 import {useUiFeatures} from '@/hooks/use-ui-features'
@@ -165,7 +165,6 @@ export function SessionItem({
     onMoveToProject?.(session.session_id, projectId)
   }, [onMoveToProject, session.session_id])
 
-  const description = session.latest_message || t('sessions.item.noMessages')
   const dateLabel = formatRelativeDate(session.latest_message_at)
   // 三态口径: pending/running=执行中, waiting=等待你, completed=已完成
   const runState = deriveSessionRunState(session.status)
@@ -183,13 +182,13 @@ export function SessionItem({
 
   return (
     <Item
-      className={`p-2 hover:bg-sidebar-accent cursor-pointer gap-2 items-start ${isActive ? 'bg-sidebar-accent' : ''}`}
+      className={`px-2 py-1 hover:bg-sidebar-accent cursor-pointer gap-2 items-center ${isActive ? 'bg-sidebar-accent' : ''}`}
       onClick={handleClick}
     >
-      {/* 左侧图标: 任务条目用对应类型图标, 普通会话用圆形对话气泡 */}
+      {/* 左侧图标: 与中间标题行等高, 任务条目用对应类型图标, 普通会话用圆形对话气泡 */}
       <ItemMedia>
-        <Avatar className="size-8">
-          <AvatarGroupCount>
+        <Avatar className="size-5">
+          <AvatarGroupCount className="size-full [&>svg]:size-3">
             {isRunning
               ? <Loader2 className="animate-spin"/>
               : TaskIcon
@@ -199,7 +198,7 @@ export function SessionItem({
           </AvatarGroupCount>
         </Avatar>
       </ItemMedia>
-      {/* 中间内容 */}
+      {/* 中间内容: 仅展示标题(不再展示回复内容) */}
       <ItemContent className="gap-0 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <HoverScrollText
@@ -236,20 +235,24 @@ export function SessionItem({
             </span>
           )}
         </div>
-        <p className="text-xs text-muted-foreground truncate">
-          {description}
-        </p>
       </ItemContent>
-      {/* 右侧操作区 */}
-      <ItemActions className="flex flex-col pt-0.5 gap-0 self-start">
-        <ItemDescription className="text-xs whitespace-nowrap">{dateLabel}</ItemDescription>
+      {/* 右侧: 日期常显; 悬停(或菜单展开)时日期淡出并显示三点操作按钮 */}
+      <ItemActions className="relative flex shrink-0 items-center gap-1 self-center">
+        <span
+          className={cn(
+            'text-xs whitespace-nowrap text-muted-foreground transition-opacity',
+            menuOpen ? 'opacity-0' : 'group-hover/item:opacity-0',
+          )}
+        >
+          {dateLabel}
+        </span>
         {mounted && (
           <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
                 size="icon-xs"
                 variant="ghost"
-                className="cursor-pointer focus-visible:ring-0"
+                className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 cursor-pointer opacity-0 transition-opacity focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/item:pointer-events-auto group-hover/item:opacity-100 data-[state=open]:pointer-events-auto data-[state=open]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto [@media(pointer:coarse)]:static [@media(pointer:coarse)]:translate-y-0 [@media(pointer:coarse)]:opacity-100"
                 onClick={(e) => e.stopPropagation()}
               >
                 <MoreHorizontal/>

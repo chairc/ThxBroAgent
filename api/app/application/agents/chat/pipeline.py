@@ -6,6 +6,7 @@ import logging
 import time
 from app.application.errors.exceptions import BadRequestError
 from app.core.features import is_queued_execution_enabled
+from app.core.timeutil import utc_now
 from app.domain.agents.classification.query_intent_classifier import DIRECT_REPLY_QUERY_TYPES, classify_query_type
 from app.domain.agents.delivery.failure_guidance import apply_guidance
 from app.domain.agents.language import pick_localized, resolve_session_working_language, status_text
@@ -198,7 +199,9 @@ class ChatPipelineMixin:
                                 local_workspace_dirs, client_origin, skill_ids,
                             )
                             scope_applied = True
-                        msg_timestamp = timestamp or datetime.now()
+                        # 统一 naive UTC 基准(见 core.timeutil): 进程时区非UTC时
+                        # 用本地 datetime.now() 会让列表排序与时间显示整体错位
+                        msg_timestamp = timestamp or utc_now()
                         async with self._uow_factory() as uow:
                             await uow.session.update_latest_message(
                                 session_id=session_id,

@@ -5,11 +5,12 @@
 把领域事件转换为前端消费的 SSE 事件载荷，并维护字段白名单。
 """
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Dict, Any, Self, Type, Literal, List, Union, get_args
 
 from pydantic import BaseModel, Field, ConfigDict, model_serializer
 
+from app.core.timeutil import utc_now
 from app.domain.sessions.models.event import (
     Event, PlanEvent, ToolEventStatus, ToolEvent, StepEvent, StepEventStatus, ErrorEvent,
 )
@@ -32,14 +33,28 @@ _STEP_EVENT_STATUS_MAP: dict[StepEventStatus, ExecutionStatus] = {
 }
 
 
+def _to_epoch_seconds(value: datetime) -> int:
+    """把事件时间序列化为秒级 Unix 时间戳
+
+    仓库时间基准为 naive UTC(见 core.timeutil): naive 值必须按 UTC 解释再转换,
+    否则进程时区非UTC时(如东八区)时间戳会整体偏移, 前端换算后显示错位。
+
+    Args:
+        value: 事件时间(naive UTC 或带时区)
+    """
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return int(value.timestamp())
+
+
 class BaseEventData(BaseModel):
     """基础事件数据"""
     event_id: Optional[str] = None  # 事件id
-    created_at: datetime = Field(default_factory=datetime.now)  # 事件时间
+    created_at: datetime = Field(default_factory=utc_now)  # 事件时间
 
     # pydantic v2写法，序列化时将datetime转换为时间戳
     model_config = ConfigDict(json_encoders={
-        datetime: lambda v: int(v.timestamp())
+        datetime: _to_epoch_seconds
     })
 
     @classmethod
@@ -51,7 +66,7 @@ class BaseEventData(BaseModel):
         """
         return {
             "event_id": event.id,
-            "created_at": int(event.created_at.timestamp()),
+            "created_at": _to_epoch_seconds(event.created_at),
         }
 
     @classmethod
@@ -93,7 +108,7 @@ class CommonEventData(BaseEventData):
     """通用事件数据，让结构允许填充额外的数据"""
     model_config = ConfigDict(
         json_encoders={
-            datetime: lambda v: int(v.timestamp()),
+            datetime: _to_epoch_seconds,
         },
         extra="allow",
     )

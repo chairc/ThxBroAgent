@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 from app.core.config import get_settings
+from app.core.timeutil import utc_now
 from app.domain.sessions.models.event import ErrorEvent, MessageEvent
 from datetime import datetime
 from typing import Optional
@@ -122,8 +123,9 @@ def _seconds_since(dt: datetime) -> float:
 
     Session领域对象的created_at/latest_message_at在DB序列化时可能带/不带时区,
     统一按各自时区取当前时间做差,避免naive/aware相减抛TypeError。
+    naive值按仓库约定的UTC基准(utc_now)取当前时间, 不能跟随进程本地时区。
     """
-    now = datetime.now(dt.tzinfo) if dt.tzinfo else datetime.now()
+    now = datetime.now(dt.tzinfo) if dt.tzinfo else utc_now()
     return (now - dt).total_seconds()
 
 
