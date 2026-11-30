@@ -345,7 +345,7 @@ class A2AInboundService:
                 bot_id, client_id, utc_now(),
             )
         if not revoked:
-            raise NotFoundError("凭证不存在或已吊销")
+            raise NotFoundError("The credential does not exist or has been revoked")
         audit_logger.info(
             "bot_audit actor=%s action=a2a_client_revoke bot=%s client=%s",
             user.id, bot_id, client_id,
@@ -1090,14 +1090,13 @@ class A2AInboundService:
         async with self._uow_factory() as uow:
             bot = await uow.bot.get_any(bot_id)
             if bot is None:
-                raise NotFoundError("Bot 不存在")
+                raise NotFoundError("Bot not found")
             grants = await uow.bot.list_grants(bot_id)
         if not can_manage_bot(
                 bot, user.id, _role_value(user), grants,
         ):
             raise ForbiddenError(
-                "无权管理该 Bot 的入站凭证：仅 Bot 属主或获 manage 授权的成员可操作；"
-                "如需处理，请联系属主授权或联系超级管理员",
+                "You cannot manage the inbound credentials of this Bot: only the owner or members with manage authorization can; contact the owner for authorization or contact a super administrator",
             )
         return bot
 

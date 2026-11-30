@@ -45,6 +45,14 @@
 - [ ] `pnpm exec tsc --noEmit` 无错误
 - [ ] `pnpm lint` 无新增错误
 
+## F2. i18n（涉及文案 / 提示词 / 工具 schema 时）
+
+- [ ] 语言矩阵已填写（中英 / 关闭态），关闭态逐字一致有断言
+- [ ] 中文提示词改动已同步英文，`python -m app.domain.agents.prompts.registry.manifest` 校验通过
+- [ ] 新增用户可见文案同时提供中英；新增工具已登记 `tools/schema_i18n.TOOL_SCHEMA_EN`
+- [ ] 命名符合 `zh` / `_ZH` 约定（无新增 `cn` 目录或 `_CN` 后缀）
+- [ ] 前端新增文案来自 `@/i18n`，`pnpm lint:i18n` 通过
+
 ## G. 真实证据
 
 - [ ] 真实运行路径已执行，结果可复述（命令 / 页面 / 日志关键行）

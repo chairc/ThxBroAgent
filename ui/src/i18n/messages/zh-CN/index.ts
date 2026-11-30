@@ -1,0 +1,60 @@
+/**
+ * 译文字典(zh-CN)
+ *
+ * `satisfies Messages` 保证与 en-US 源字典键集合一致:
+ * 缺键或多键都会在 `tsc --noEmit` 阶段报错。
+ */
+import type { Messages } from '../../types'
+import { auth } from './auth'
+import { adminBots } from './admin-bots'
+import { adminIntegrations } from './admin-integrations'
+import { adminRelease } from './admin-release'
+import { adminSkills } from './admin-skills'
+import { adminSystem } from './admin-system'
+import { adminUsers } from './admin-users'
+import { automation } from './automation'
+import { bots } from './bots'
+import { chat } from './chat'
+import { chatShell } from './chat-shell'
+import { common } from './common'
+import { errors } from './errors'
+import { knowledge } from './knowledge'
+import { libMessages } from './lib'
+import { memory } from './memory'
+import { nav } from './nav'
+import { preview } from './preview'
+import { projects } from './projects'
+import { services } from './services'
+import { sessions } from './sessions'
+import { skills } from './skills'
+import { tasks } from './tasks'
+import { uiMessages } from './ui'
+import { vnc } from './vnc'
+
+export const messages = {
+  ...common,
+  ...errors,
+  ...nav,
+  ...auth,
+  ...sessions,
+  ...projects,
+  ...chat,
+  ...chatShell,
+  ...knowledge,
+  ...automation,
+  ...skills,
+  ...preview,
+  ...services,
+  ...bots,
+  ...tasks,
+  ...memory,
+  ...vnc,
+  ...uiMessages,
+  ...libMessages,
+  ...adminUsers,
+  ...adminBots,
+  ...adminSystem,
+  ...adminIntegrations,
+  ...adminSkills,
+  ...adminRelease,
+} satisfies Messages

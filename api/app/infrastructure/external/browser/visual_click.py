@@ -16,6 +16,9 @@ import logging
 import re
 from typing import Optional, Tuple, Any
 
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
+
 logger = logging.getLogger(__name__)
 
 # 视觉定位请求的截图最大宽度(像素)，超过则缩放以控制token消耗
@@ -91,10 +94,15 @@ async def _visual_locate(
 
     LLM需返回JSON格式: {"x": <number>, "y": <number>}
     """
-    prompt = (
+    prompt = pick_localized(
         f"请在截图中找到目标元素并返回其中心点坐标。目标描述: {target_description}\n"
         f"只返回JSON格式: {{\"x\": <横坐标>, \"y\": <纵坐标>}}，不要返回其他内容。"
-        f"如果找不到目标元素，返回: {{\"x\": null, \"y\": null}}。"
+        f"如果找不到目标元素，返回: {{\"x\": null, \"y\": null}}。",
+        f"Locate the target element in the screenshot and return its center coordinates. "
+        f"Target description: {target_description}\n"
+        f"Return only JSON: {{\"x\": <x coordinate>, \"y\": <y coordinate>}}; nothing else. "
+        f"If the target cannot be found, return {{\"x\": null, \"y\": null}}.",
+        resolve_working_language(target_description) if is_reply_language_enabled() else None,
     )
     try:
         response = await llm.invoke([

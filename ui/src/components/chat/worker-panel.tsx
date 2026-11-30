@@ -14,6 +14,8 @@ import { cn } from '@/lib/utils'
 import { Bot, CheckCircle2, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import { sessionApi } from '@/lib/api/session'
 import type { WorkerSession } from '@/lib/api/types'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 
 /** Worker执行中状态集合(触发轮询刷新) */
 const ACTIVE_STATUSES = new Set(['pending', 'running'])
@@ -27,14 +29,15 @@ export type WorkerPanelProps = Readonly<{
   sessionId: string
 }>
 
-const STATUS_BADGES: Record<string, { label: string; className: string }> = {
-  pending: { label: '准备中', className: 'text-muted-foreground bg-muted' },
-  running: { label: '执行中', className: 'text-blue-600 bg-blue-50' },
-  waiting: { label: '等待输入', className: 'text-amber-600 bg-amber-50' },
-  completed: { label: '已完成', className: 'text-emerald-600 bg-emerald-50' },
+const STATUS_BADGES: Record<string, { labelKey: MessageKey; className: string }> = {
+  pending: { labelKey: 'chat.status.pending', className: 'text-muted-foreground bg-muted' },
+  running: { labelKey: 'chat.status.running', className: 'text-blue-600 bg-blue-50' },
+  waiting: { labelKey: 'chat.status.waiting', className: 'text-amber-600 bg-amber-50' },
+  completed: { labelKey: 'chat.status.completed', className: 'text-emerald-600 bg-emerald-50' },
 }
 
 export function WorkerPanel({ className, sessionId }: WorkerPanelProps) {
+  const { t } = useI18n()
   const [workers, setWorkers] = useState<WorkerSession[]>([])
   const [isExpanded, setIsExpanded] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -128,7 +131,7 @@ export function WorkerPanel({ className, sessionId }: WorkerPanelProps) {
               <Bot size={16} />
             )}
             <span className="truncate text-sm">
-              Worker 并行子任务 {completedCount}/{workers.length} 完成
+              {t('chat.worker.summary', { completed: completedCount, total: workers.length })}
             </span>
           </div>
           <div className="flex flex-shrink-0 items-center gap-2 py-2.5">
@@ -149,9 +152,9 @@ export function WorkerPanel({ className, sessionId }: WorkerPanelProps) {
           >
             <div className="flex items-center gap-2 text-sm font-medium">
               <Bot size={16} />
-              Worker 并行子任务
+              {t('chat.worker.title')}
               <span className="text-xs font-normal text-muted-foreground">
-                {completedCount} / {workers.length} 完成
+                {t('chat.worker.progress', { completed: completedCount, total: workers.length })}
               </span>
             </div>
             <ChevronDown className="text-foreground" size={16} />
@@ -182,7 +185,7 @@ export function WorkerPanel({ className, sessionId }: WorkerPanelProps) {
                           badge.className,
                         )}
                       >
-                        {badge.label}
+                        {t(badge.labelKey)}
                       </span>
                     </div>
                     {w.latest_message && (

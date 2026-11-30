@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n/provider'
 
 /** 续跑消息长度上限(与后端聊天输入的合理上限对齐,防误粘超长文本) */
 const MAX_RESUME_MESSAGE_LENGTH = 2000
@@ -34,6 +35,7 @@ export function ForkSessionDialog({
 }: ForkSessionDialogProps) {
   const [resumeDraft, setResumeDraft] = useState('')
   const [forking, setForking] = useState(false)
+  const { t } = useI18n()
 
   const handleConfirm = async () => {
     if (forking) return
@@ -53,18 +55,17 @@ export function ForkSessionDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle className="text-lg font-semibold">分叉任务</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">{t('sessions.fork.title')}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-            将复制最后一轮用户消息之前的全部对话历史生成新任务（最后一轮将被丢弃），
-            可用于重跑失败的任务或换个思路再试一次；如需立即执行，填写下方续跑指令。
+            {t('sessions.fork.description')}
           </DialogDescription>
         </DialogHeader>
         <textarea
           value={resumeDraft}
           onChange={(e) => setResumeDraft(e.target.value)}
           maxLength={MAX_RESUME_MESSAGE_LENGTH}
-          aria-label="续跑指令(可选)"
-          placeholder="续跑指令（可选）：留空则新任务等待你输入，填写则分叉后立即执行"
+          aria-label={t('sessions.fork.resumeAria')}
+          placeholder={t('sessions.fork.resumePlaceholder')}
           rows={3}
           className="bg-background border-input w-full resize-none rounded-md border px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
         />
@@ -75,10 +76,10 @@ export function ForkSessionDialog({
             onClick={() => onOpenChange(false)}
             disabled={forking}
           >
-            取消
+            {t('common.cancel')}
           </Button>
           <Button className="cursor-pointer" onClick={handleConfirm} disabled={forking}>
-            {forking ? '分叉中...' : '创建分叉任务'}
+            {forking ? t('sessions.fork.creating') : t('sessions.fork.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

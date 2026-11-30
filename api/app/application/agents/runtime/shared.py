@@ -66,9 +66,8 @@ _TASK_POLL_INTERVAL = 0.5
 # 60秒=1分钟,在300秒硬超时前提供4次进度反馈(60s/120s/180s/240s)。
 _TASK_SOFT_WARNING_TIMEOUT = 60
 
-# 环境准备阶段软警告文案: _wait_for_task与SSE重连等待共用。
-# 文案变更需同步前端isHeartbeatMessage兜底前缀(session-events.ts: "正在准备运行环境")。
-_TASK_CREATING_WARNING_TEXT = "正在准备运行环境，请稍候..."
+# 环境准备阶段软警告文案由 app.domain.agents.language.status_text 按工作语言渲染
+# (键: prepare_env / task_running)，前端 isHeartbeatMessage 以结构化 is_heartbeat 为主判据。
 
 
 def _make_heartbeat_warning(message: str) -> MessageEvent:

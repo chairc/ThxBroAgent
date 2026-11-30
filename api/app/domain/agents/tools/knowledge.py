@@ -11,6 +11,7 @@
 import logging
 from typing import TYPE_CHECKING, Dict, List, Optional
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.retrieval import LLMReranker, rerankable_search
 from app.domain.agents.tools.base import BaseTool, tool
@@ -94,14 +95,20 @@ class KnowledgeTool(BaseTool):
         """获取可用知识库列表"""
         # 1.服务缺失时返回引导错误(降级不抛异常)
         if not self._knowledge_service:
-            return ToolResult(success=False, message="知识库服务不可用")
+            return ToolResult(success=False, message=pick_localized(
+                "知识库服务不可用", "The knowledge base service is unavailable", active_language(),
+            ))
 
         try:
             # 2.查询该用户的知识库列表
             kbs = await self._knowledge_service.list_knowledge_bases(self._user_id)
         except Exception as e:
             logger.warning(f"查询知识库列表失败(用户[{self._user_id}]): {e}")
-            return ToolResult(success=False, message=f"查询知识库列表失败: {e}")
+            return ToolResult(success=False, message=pick_localized(
+                f"查询知识库列表失败: {e}",
+                f"Failed to list knowledge bases: {e}",
+                active_language(),
+            ))
 
         # 3.组装响应(白名单过滤, 保持与检索范围一致)
         allowed = set(self._kb_ids) if self._kb_ids is not None else None
@@ -117,7 +124,11 @@ class KnowledgeTool(BaseTool):
         ]
         return ToolResult(
             success=True,
-            message=f"获取知识库列表成功, 共{len(items)}个可用",
+            message=pick_localized(
+                f"获取知识库列表成功, 共{len(items)}个可用",
+                f"Knowledge base list loaded: {len(items)} available",
+                active_language(),
+            ),
             data=items,
         )
 
@@ -151,11 +162,17 @@ class KnowledgeTool(BaseTool):
         """
         # 1.服务缺失时返回引导错误(降级不抛异常)
         if not self._knowledge_service:
-            return ToolResult(success=False, message="知识库服务不可用")
+            return ToolResult(success=False, message=pick_localized(
+                "知识库服务不可用", "The knowledge base service is unavailable", active_language(),
+            ))
 
         # 2.参数护栏: 空查询直接引导
         if not query or not query.strip():
-            return ToolResult(success=False, message="检索查询不能为空, 请提供query")
+            return ToolResult(success=False, message=pick_localized(
+                "检索查询不能为空, 请提供query",
+                "Search query cannot be empty; provide a query",
+                active_language(),
+            ))
 
         try:
             # 3.C3检索管道(L1扩展→L2宽召回→L3重排; 范围恒为该用户属主库,
@@ -181,21 +198,32 @@ class KnowledgeTool(BaseTool):
             )
         except Exception as e:
             logger.warning(f"知识库检索失败(用户[{self._user_id}], query={query[:50]}): {e}")
-            return ToolResult(success=False, message=f"知识库检索失败: {e}")
+            return ToolResult(success=False, message=pick_localized(
+                f"知识库检索失败: {e}",
+                f"Knowledge base search failed: {e}",
+                active_language(),
+            ))
 
         # 4.空结果引导语(对齐项目护栏风格, 供LLM调整策略)
         if not hits:
             return ToolResult(
                 success=True,
-                message=(
+                message=pick_localized(
                     "知识库中未检索到与该查询相关的内容。"
-                    "可尝试更换关键词重查, 或确认对应知识库已导入相关文档。"
+                    "可尝试更换关键词重查, 或确认对应知识库已导入相关文档。",
+                    "No content related to this query was found in the knowledge base. Try different "
+                    "keywords, or confirm that the relevant documents have been imported.",
+                    active_language(),
                 ),
                 data=[],
             )
 
         return ToolResult(
             success=True,
-            message=f"知识库检索成功, 命中{len(hits)}条",
+            message=pick_localized(
+                f"知识库检索成功, 命中{len(hits)}条",
+                f"Knowledge base search succeeded: {len(hits)} hits",
+                active_language(),
+            ),
             data=[hit.model_dump() for hit in hits],
         )

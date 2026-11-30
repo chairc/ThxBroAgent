@@ -2,6 +2,7 @@
 
 import { CircleAlert } from 'lucide-react'
 import type { CompletionCheckBlocker } from '@/lib/completion-check'
+import { useI18n } from '@/i18n/provider'
 
 export type CompletionCheckBarProps = Readonly<{
   blockers: CompletionCheckBlocker[]
@@ -16,6 +17,7 @@ export type CompletionCheckBarProps = Readonly<{
  * 默认折叠，展开后逐条列出；有跳转目标时给"查看"入口。
  */
 export function CompletionCheckBar({ blockers, onJump }: CompletionCheckBarProps) {
+  const { t } = useI18n()
   if (blockers.length === 0) return null
   return (
     <details
@@ -25,9 +27,9 @@ export function CompletionCheckBar({ blockers, onJump }: CompletionCheckBarProps
       <summary className="flex cursor-pointer list-none items-center gap-2 text-amber-900 dark:text-amber-200">
         <CircleAlert className="size-4 shrink-0" />
         <span className="font-medium" data-testid="completion-check-title">
-          完成核对：还有 {blockers.length} 项未收口
+          {t('chat.completionCheck.title', { count: blockers.length })}
         </span>
-        <span className="text-xs font-normal text-amber-700 dark:text-amber-300/80">仅提示，不影响完成状态</span>
+        <span className="text-xs font-normal text-amber-700 dark:text-amber-300/80">{t('chat.completionCheck.hintOnly')}</span>
       </summary>
       <ul className="mt-2 space-y-1">
         {blockers.map((blocker, index) => (
@@ -42,9 +44,9 @@ export function CompletionCheckBar({ blockers, onJump }: CompletionCheckBarProps
                 type="button"
                 onClick={() => onJump(blocker.jump as string)}
                 className="shrink-0 cursor-pointer rounded border border-amber-400/70 px-2 py-0.5 text-xs hover:bg-amber-100 dark:hover:bg-amber-500/20"
-                aria-label={`查看：${blocker.text}`}
+                aria-label={t('chat.completionCheck.viewAria', { text: blocker.text })}
               >
-                查看
+                {t('chat.completionCheck.view')}
               </button>
             )}
           </li>

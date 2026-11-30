@@ -3,6 +3,7 @@
 import { useRef, useState, useCallback } from 'react'
 import { Upload, FileText, X, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n/provider'
 
 /** 二进制文件大小上限(对齐服务端 binary_extractors.MAX_RAW_BYTES) */
 const MAX_BINARY_BYTES = 10 * 1024 * 1024
@@ -56,6 +57,7 @@ export function DocumentImportPanel({
   onSubmit,
   onClose,
 }: DocumentImportPanelProps) {
+  const { t } = useI18n()
   const [files, setFiles] = useState<FileItem[]>([])
   const [dragOver, setDragOver] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -90,7 +92,7 @@ export function DocumentImportPanel({
           encoding: 'text',
           size: file.size,
           status: 'error',
-          error: '不支持的文件格式',
+          error: t('knowledge.import.unsupported'),
         })
         continue
       }
@@ -103,7 +105,9 @@ export function DocumentImportPanel({
           encoding: 'base64',
           size: file.size,
           status: 'error',
-          error: `超过 ${Math.floor(MAX_BINARY_BYTES / 1024 / 1024)}MB 上限`,
+          error: t('knowledge.import.tooLarge', {
+            limit: Math.floor(MAX_BINARY_BYTES / 1024 / 1024),
+          }),
         })
         continue
       }
@@ -138,13 +142,13 @@ export function DocumentImportPanel({
           encoding: 'text',
           size: file.size,
           status: 'error',
-          error: '读取文件失败',
+          error: t('knowledge.import.readFailed'),
         })
       }
     }
 
     setFiles((prev) => [...prev, ...newFiles])
-  }, [])
+  }, [t])
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -166,13 +170,13 @@ export function DocumentImportPanel({
       return {
         ...file,
         status: success ? ('success' as const) : ('error' as const),
-        error: success ? undefined : '导入失败',
+        error: success ? undefined : t('knowledge.import.failed'),
       }
     } catch (e) {
       return {
         ...file,
         status: 'error' as const,
-        error: e instanceof Error ? e.message : '导入失败',
+        error: e instanceof Error ? e.message : t('knowledge.import.failed'),
       }
     }
   }
@@ -209,17 +213,18 @@ export function DocumentImportPanel({
       {/* 头部 */}
       <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium">导入文档</h3>
+          <h3 className="text-sm font-medium">{t('knowledge.common.importDocuments')}</h3>
           <p className="truncate text-xs text-muted-foreground">
-            批量导入到「{kbName}」
-            {successCount > 0 && ` · 已成功 ${successCount}/${totalValid}`}
+            {t('knowledge.import.subtitle', { name: kbName })}
+            {successCount > 0 &&
+              t('knowledge.import.successSuffix', { done: successCount, total: totalValid })}
           </p>
         </div>
         <Button
           size="icon-xs"
           variant="ghost"
           className="cursor-pointer"
-          title="关闭导入"
+          title={t('knowledge.import.close')}
           disabled={submitting}
           onClick={onClose}
         >
@@ -239,9 +244,9 @@ export function DocumentImportPanel({
           onClick={() => fileInputRef.current?.click()}
         >
           <Upload className={`h-7 w-7 ${dragOver ? 'text-primary' : ''}`} />
-          <span>拖拽文件到此处，或点击选择文件</span>
+          <span>{t('knowledge.common.dropHint')}</span>
           <span className="text-xs text-muted-foreground">
-            支持 PDF/Word/Excel/PPT/文本/代码/数据 等格式
+            {t('knowledge.import.supportedFormats')}
           </span>
         </div>
         <input
@@ -311,7 +316,7 @@ export function DocumentImportPanel({
           onClick={onClose}
           disabled={submitting}
         >
-          取消
+          {t('common.cancel')}
         </Button>
         <Button
           size="sm"
@@ -322,10 +327,10 @@ export function DocumentImportPanel({
           {submitting ? (
             <>
               <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-              导入中...
+              {t('knowledge.import.submitting')}
             </>
           ) : (
-            `导入 ${pendingCount} 个文件`
+            t('knowledge.import.submit', { count: pendingCount })
           )}
         </Button>
       </div>

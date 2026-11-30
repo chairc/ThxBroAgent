@@ -15,15 +15,17 @@ import {
 import { MotionToggle } from '@/components/motion-toggle'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { useMotion } from '@/providers/motion-provider'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 
 /** 主题三态: 跟随系统 / 浅色 / 深色 */
 type ThemeMode = 'system' | 'light' | 'dark'
 
 /** 三态选项(顺序即菜单展示顺序, 跟随系统置首作为默认项) */
-const THEME_OPTIONS: { value: ThemeMode; label: string; Icon: LucideIcon }[] = [
-  { value: 'system', label: '跟随系统', Icon: Monitor },
-  { value: 'light', label: '浅色', Icon: Sun },
-  { value: 'dark', label: '深色', Icon: Moon },
+const THEME_OPTIONS: { value: ThemeMode; labelKey: MessageKey; Icon: LucideIcon }[] = [
+  { value: 'system', labelKey: 'nav.theme.followSystem', Icon: Monitor },
+  { value: 'light', labelKey: 'nav.theme.light', Icon: Sun },
+  { value: 'dark', labelKey: 'nav.theme.dark', Icon: Moon },
 ]
 
 /** 读取当前生效主题(水合前 theme 为 undefined, 固定按 system 解析) */
@@ -42,13 +44,14 @@ function useCurrentThemeMode(): ThemeMode {
 export function ThemeModeMenuItems() {
   const { setTheme } = useTheme()
   const current = useCurrentThemeMode()
+  const { t } = useI18n()
 
   return (
     <DropdownMenuRadioGroup value={current} onValueChange={setTheme}>
-      {THEME_OPTIONS.map(({ value, label, Icon }) => (
+      {THEME_OPTIONS.map(({ value, labelKey, Icon }) => (
         <DropdownMenuRadioItem key={value} value={value} className="cursor-pointer">
           <Icon />
-          {label}
+          {t(labelKey)}
         </DropdownMenuRadioItem>
       ))}
     </DropdownMenuRadioGroup>
@@ -76,6 +79,7 @@ export function ThemeToggle({
   const current = useCurrentThemeMode()
   const TriggerIcon = THEME_OPTIONS.find((o) => o.value === current)?.Icon ?? Monitor
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
 
   return (
     <DropdownMenu
@@ -88,8 +92,8 @@ export function ThemeToggle({
           variant="ghost"
           size="icon-sm"
           className="cursor-pointer text-muted-foreground focus-visible:ring-0"
-          aria-label="切换主题"
-          title="切换主题"
+          aria-label={t('nav.theme.switch')}
+          title={t('nav.theme.switch')}
         >
           <TriggerIcon key={current} className={motionEnabled ? 'motion-icon-swap' : undefined} />
         </Button>

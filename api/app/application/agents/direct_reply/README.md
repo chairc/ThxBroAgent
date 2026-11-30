@@ -24,6 +24,14 @@ runner.py
 - 基础设施：无
 - 核心配置：是
 
+## 回复语言
+
+`_generate_reply` 按用户消息判定工作语言：中文走中文提示词，其余语言走英文提示词并注入语言块；兜底文案按语言返回。`REPLY_LANGUAGE_MODE=off` 时固定中文提示词、不注入语言块，与改造前一致。
+
+“正在思考”心跳在读取到本轮用户消息后按同一语言渲染（`status_text("direct_reply_waiting", ...)`），并携带 `is_heartbeat=true` 供前端过滤。
+
+直答失败事件（`AI回复失败: ...`）按会话工作语言经 `pick_localized` 输出中英；`REPLY_LANGUAGE_MODE=off` 时保持中文原文。
+
 ## 使用方
 
 `app/application/agents/chat/pipeline.py`、`app/application/agents/task/factory.py`

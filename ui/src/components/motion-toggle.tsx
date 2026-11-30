@@ -3,6 +3,7 @@
 import { Sparkles } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { useMotion } from '@/providers/motion-provider'
+import { useI18n } from '@/i18n/provider'
 import { cn } from '@/lib/utils'
 
 /**
@@ -13,6 +14,7 @@ import { cn } from '@/lib/utils'
  */
 export function MotionToggle({ className }: { className?: string }) {
   const { preference, setPreference } = useMotion()
+  const { t } = useI18n()
   const checked = preference !== 'off'
 
   return (
@@ -24,12 +26,12 @@ export function MotionToggle({ className }: { className?: string }) {
     >
       <span className="flex items-center gap-2">
         <Sparkles className="size-4 shrink-0" />
-        界面动效
+        {t('nav.motion.toggle')}
       </span>
       <Switch
         checked={checked}
         onCheckedChange={(next) => setPreference(next ? 'on' : 'off')}
-        aria-label="界面动效"
+        aria-label={t('nav.motion.toggle')}
       />
     </div>
   )

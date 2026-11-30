@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ListChecks } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n/provider'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
 
 export type ProcessGroupProps = Readonly<{
@@ -35,6 +36,7 @@ export function ProcessGroup({
 }: ProcessGroupProps) {
   // 默认收起, 由用户手动展开
   const [expanded, setExpanded] = useState(false)
+  const { t } = useI18n()
 
   // 轮次结束(历史轮次或会话完成)后自动收起用户展开的内容
   useEffect(() => {
@@ -45,8 +47,8 @@ export function ProcessGroup({
   }, [defaultCollapsed])
 
   const metaParts: string[] = []
-  if (replyCount > 0) metaParts.push(`${replyCount}条中间回复`)
-  if (stepCount > 0) metaParts.push(`${stepCount}步`)
+  if (replyCount > 0) metaParts.push(t('chat.processGroup.replies', { count: replyCount }))
+  if (stepCount > 0) metaParts.push(t('chat.processGroup.steps', { count: stepCount }))
   const meta = metaParts.join(' · ')
 
   return (
@@ -76,7 +78,7 @@ export function ProcessGroup({
           >
             <ListChecks size={11} />
           </span>
-          <span className={cn('truncate', !expanded && executing && 'thought-label-sweep')}>执行过程</span>
+          <span className={cn('truncate', !expanded && executing && 'thought-label-sweep')}>{t('chat.processGroup.title')}</span>
           {meta && (
             <span className="flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground">
               {meta}

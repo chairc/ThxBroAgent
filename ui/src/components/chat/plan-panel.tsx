@@ -6,6 +6,7 @@ import { Check, ChevronDown, ChevronUp, Clock, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PlanStep } from '@/lib/api/types'
 import { sanitizeSandboxPathDisplay } from '@/lib/sandbox-path'
+import { useI18n } from '@/i18n/provider'
 
 export type PlanPanelProps = Readonly<{
   className?: string
@@ -14,6 +15,7 @@ export type PlanPanelProps = Readonly<{
 }>
 
 export function PlanPanel({ className, steps: stepsProp = [] }: PlanPanelProps) {
+  const { t } = useI18n()
   const [isExpanded, setIsExpanded] = useState(false)
   const togglePanel = () => setIsExpanded(!isExpanded)
   const steps = stepsProp
@@ -43,7 +45,7 @@ export function PlanPanel({ className, steps: stepsProp = [] }: PlanPanelProps) 
               <Clock size={16} />
               <div className="flex flex-col w-full gap-0.5 truncate">
                 <div className="text-sm truncate">
-                  {currentStep?.description ?? '暂无步骤'}
+                  {currentStep?.description ?? t('chat.plan.noSteps')}
                 </div>
               </div>
             </div>
@@ -77,7 +79,7 @@ export function PlanPanel({ className, steps: stepsProp = [] }: PlanPanelProps) 
           <div className="px-4">
             <div className="bg-muted rounded-lg px-2 py-3">
               <div className="flex justify-between w-full px-4">
-                <span className="text-foreground font-bold">任务进度</span>
+                <span className="text-foreground font-bold">{t('chat.plan.progress')}</span>
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-muted-foreground">
                     {completedCount} / {totalCount}

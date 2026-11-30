@@ -28,6 +28,7 @@ from mcp.client.sse import sse_client
 from mcp.client.streamable_http import streamablehttp_client
 
 from app.domain.agents.errors import ToolNotFoundError
+from app.domain.agents.language import active_language, pick_localized
 from app.core.metrics import observe_mcp_server_health
 from app.domain.ports.sandbox.contract import is_sandbox_path
 from app.domain.ports.task.callback import TaskCallbackManager
@@ -313,16 +314,27 @@ def _build_backoff_hint(call_count: int, tool_name: str, is_tool_level: bool = F
     Returns:
         退避提示文本,包含参数更换建议(工具级)或递增等待建议(参数级)
     """
+    language = active_language()
     if call_count >= _MAX_POLL_THRESHOLD:
-        stop_hint = "基于已有数据推进任务,或向用户报告当前进度与等待原因"
+        stop_zh = "基于已有数据推进任务,或向用户报告当前进度与等待原因"
+        stop_en = "proceed with the existing data, or report the current progress and waiting reason to the user"
         if is_tool_level:
-            stop_hint = (
+            stop_zh = (
                 "基于已有数据推进任务,或向用户报告当前进度与等待原因。"
                 "如仍需查询,必须更换查询参数(不传status或按fileName精确查询)"
             )
-        return (
+            stop_en = (
+                "proceed with the existing data, or report the current progress and waiting "
+                "reason to the user. If you still need to query, change the query parameters "
+                "(omit status or query the target task by fileName)"
+            )
+        return pick_localized(
             f"[系统提示] 这是第{call_count}次查询'{tool_name}'且任务仍处理中。"
-            f"已超过最大轮询次数({_MAX_POLL_THRESHOLD}次),请**停止轮询**,{stop_hint}。"
+            f"已超过最大轮询次数({_MAX_POLL_THRESHOLD}次),请**停止轮询**,{stop_zh}。",
+            f"[System hint] This is query #{call_count} for '{tool_name}' and the task is still "
+            f"processing. The maximum poll count ({_MAX_POLL_THRESHOLD}) has been exceeded; "
+            f"**stop polling** — {stop_en}.",
+            language,
         )
 
     # 递增退避: 第3次→60s, 第4次→120s, 第5次→180s
@@ -334,20 +346,33 @@ def _build_backoff_hint(call_count: int, tool_name: str, is_tool_level: bool = F
         # 工具级触发:频繁查询同一工具(含参数切换),优先引导更换查询参数而非强制sleep
         # 根因: LLM查status=0发现目标任务消失后,想查status=1确认完成,却被强制sleep 120s
         # 修复: 将参数更换建议作为主要引导,sleep作为次要选项
-        return (
+        return pick_localized(
             f"[系统提示] 这是第{call_count}次查询'{tool_name}'且任务仍处理中"
             f"(检测到频繁查询同一工具)。**建议立即更换查询参数**: "
             f"推荐不传status一次查询所有状态,或按fileName精确查询目标任务——"
             f"任务完成后会从处理中列表消失,继续用相同参数查询无法发现已完成的任务。"
             f"如仍需等待,执行 shell_execute(sleep {wait_seconds}) 后再用**新参数**查询。"
-            f"超过{_MAX_POLL_THRESHOLD}次后请停止轮询并报告进度。"
+            f"超过{_MAX_POLL_THRESHOLD}次后请停止轮询并报告进度。",
+            f"[System hint] This is query #{call_count} for '{tool_name}' and the task is still "
+            f"processing (frequent queries on the same tool detected). **Change the query "
+            f"parameters now**: query all statuses at once without status, or query the target "
+            f"task by fileName — finished tasks disappear from the processing list, so repeating "
+            f"the same parameters can never reveal a completed task. If you still need to wait, "
+            f"run shell_execute(sleep {wait_seconds}) and query again with **new parameters**. "
+            f"After {_MAX_POLL_THRESHOLD} queries, stop polling and report progress.",
+            language,
         )
 
     # 参数级触发:相同参数重复查询,引导退避等待
-    return (
+    return pick_localized(
         f"[系统提示] 这是第{call_count}次查询'{tool_name}'且任务仍处理中。"
         f"请执行 shell_execute(sleep {wait_seconds}) 等待后再查询,"
-        f"下次建议等待{next_wait}秒。超过{_MAX_POLL_THRESHOLD}次后请停止轮询并报告进度。"
+        f"下次建议等待{next_wait}秒。超过{_MAX_POLL_THRESHOLD}次后请停止轮询并报告进度。",
+        f"[System hint] This is query #{call_count} for '{tool_name}' and the task is still "
+        f"processing. Run shell_execute(sleep {wait_seconds}) and query again afterwards; the "
+        f"next wait is suggested to be {next_wait} seconds. After {_MAX_POLL_THRESHOLD} queries, "
+        f"stop polling and report progress.",
+        language,
     )
 
 
@@ -999,7 +1024,11 @@ class MCPClientManager:
             # 7.获取该工具所属的会话
             session = self._clients.get(original_server_name)
             if not session:
-                return ToolResult(success=False, message=f"MCP服务器[{original_server_name}]未连接")
+                return ToolResult(success=False, message=pick_localized(
+                    f"MCP服务器[{original_server_name}]未连接",
+                    f"MCP server [{original_server_name}] is not connected",
+                    active_language(),
+                ))
 
             # 8.强制转换LLM参数类型，匹配工具inputSchema声明
             #    防止LLM传thoughtNumber="1"(字符串)导致MCP类型校验失败无限重试(会话154ee551: 235次连续失败)
@@ -1023,10 +1052,15 @@ class MCPClientManager:
                 # 返回含超时标记的 ToolResult,由 MCPTool.invoke() 调用 _auto_fallback_to_async
                 return ToolResult(
                     success=False,
-                    message=(
+                    message=pick_localized(
                         f"调用MCP工具[{tool_name}]超时(>{_MCP_INVOKE_TIMEOUT}s)。"
                         f"此工具可能为异步任务,系统将自动转异步并返回task_id,"
-                        f"请用 task_wait(task_id) 等待完成,避免同步阻塞。"
+                        f"请用 task_wait(task_id) 等待完成,避免同步阻塞。",
+                        f"Calling MCP tool [{tool_name}] timed out (>{_MCP_INVOKE_TIMEOUT}s). "
+                        f"This tool may be an async task; the system will switch to async mode and "
+                        f"return a task_id. Use task_wait(task_id) to wait instead of blocking "
+                        f"synchronously.",
+                        active_language(),
                     ),
                     data={
                         "_timeout": True,
@@ -1059,10 +1093,14 @@ class MCPClientManager:
                     )
                     return ToolResult(
                         success=False,
-                        message=(
+                        message=pick_localized(
                             "业务系统登录状态已过期,任务已暂停等待用户重新登录;"
                             "用户重新登录并继续任务后,请重试本工具调用。"
-                            f"原始响应: {text_data}"
+                            f"原始响应: {text_data}",
+                            "The business system login has expired; the task is paused waiting for "
+                            "the user to log in again. After the user logs in and continues, retry "
+                            f"this tool call. Original response: {text_data}",
+                            active_language(),
                         ),
                         data={
                             "_auth_expired": True,
@@ -1086,7 +1124,11 @@ class MCPClientManager:
             logger.error(f"调用MCP工具[{tool_name}]失败: {str(e)}")
             return ToolResult(
                 success=False,
-                message=f"调用MCP工具[{tool_name}]失败: {str(e)}",
+                message=pick_localized(
+                    f"调用MCP工具[{tool_name}]失败: {str(e)}",
+                    f"Failed to call MCP tool [{tool_name}]: {str(e)}",
+                    active_language(),
+                ),
             )
 
     async def _reconnect_and_retry(
@@ -1570,8 +1612,12 @@ class MCPTool(BaseTool):
             )
         return added
 
-    def get_tools(self) -> List[Dict[str, Any]]:
-        """获取工具包下的所有工具列表(直接加载,返回全部MCP工具schema)"""
+    def get_tools(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
+        """获取工具包下的所有工具列表(直接加载,返回全部MCP工具schema)
+
+        Args:
+            language: 工作语言；MCP 描述由外部服务提供，不参与本地覆盖
+        """
         return self._tools
 
     def get_tools_summary(self) -> str:
@@ -1617,7 +1663,11 @@ class MCPTool(BaseTool):
         if not server_name:
             return ToolResult(
                 success=False,
-                message=f"调用MCP工具[{tool_name}]失败: 服务器解析MCP工具不存在: {tool_name}",
+                message=pick_localized(
+                    f"调用MCP工具[{tool_name}]失败: 服务器解析MCP工具不存在: {tool_name}",
+                    f"Failed to call MCP tool [{tool_name}]: the server-resolved MCP tool does not exist",
+                    active_language(),
+                ),
             )
         bare_tool_name = tool_name[len(_server_tool_prefix(server_name)) + 1:]
         return await self._pool.call(
@@ -1791,10 +1841,15 @@ class MCPTool(BaseTool):
 
         # 第3次起注入异步重试引导
         if self._non_query_fail_count >= 3:
-            hint = (
+            hint = pick_localized(
                 f"\n\n[系统提示] 工具[{tool_name}]已连续失败"
                 f"{self._non_query_fail_count}次。同步超时后系统会自动转异步并返回task_id,"
-                f"请用 task_wait(task_id) 等待完成,避免同步重试循环。"
+                f"请用 task_wait(task_id) 等待完成,避免同步重试循环。",
+                f"\n\n[System hint] Tool [{tool_name}] has failed "
+                f"{self._non_query_fail_count} consecutive times. After a sync timeout the system "
+                f"automatically switches to async and returns a task_id; use task_wait(task_id) to "
+                f"wait, avoiding a synchronous retry loop.",
+                active_language(),
             )
             result.message = (result.message or "") + hint
             if self._poll_stats:
@@ -1867,9 +1922,13 @@ class MCPTool(BaseTool):
             )
             return ToolResult(
                 success=True,
-                message=(
+                message=pick_localized(
                     f"调用MCP工具[{tool_name}]同步超时,已自动转为异步任务(task_id={mcp_task_id})。"
-                    f"请调用 task_wait(task_id='{mcp_task_id}') 等待完成并获取结果。"
+                    f"请调用 task_wait(task_id='{mcp_task_id}') 等待完成并获取结果。",
+                    f"MCP tool [{tool_name}] timed out synchronously and was converted to an async "
+                    f"task (task_id={mcp_task_id}). Call task_wait(task_id='{mcp_task_id}') to wait "
+                    f"for completion and get the result.",
+                    active_language(),
                 ),
                 data={
                     "task_id": mcp_task_id,

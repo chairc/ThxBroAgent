@@ -17,6 +17,8 @@ Batch 39 扩展:
 import re
 from typing import Optional, Tuple
 
+from app.domain.agents.language import pick_localized
+
 # 量化目标提取正则: "导出50条" / "生成10个文件" / "共100项" / "export 50 records"
 # Batch 39: 增加英文量词,覆盖 EN 语言步骤的完整性校验
 _QUANTIFIED_PATTERNS = [
@@ -84,8 +86,12 @@ def count_completed_items(step) -> int:
     return count
 
 
-def verify_batch_completeness(step) -> Tuple[bool, str]:
+def verify_batch_completeness(step, language: Optional[str] = None) -> Tuple[bool, str]:
     """校验批量任务完整性
+
+    Args:
+        step: 步骤对象(描述/结果/附件)
+        language: 工作语言;``None`` 保持中文原文
 
     Returns: (is_complete, guidance_message)
     - 无量化目标: (True, "") 不校验
@@ -111,14 +117,23 @@ def verify_batch_completeness(step) -> Tuple[bool, str]:
         return (True, "")
     has_reason = step.result and any(kw in step.result for kw in _PARTIAL_REASON_KEYWORDS)
     if has_reason:
-        return (True, f"⚠️ 批量任务部分完成: 目标{target},实际{completed}")
-    return (False, (
+        return (True, pick_localized(
+            f"⚠️ 批量任务部分完成: 目标{target},实际{completed}",
+            f"⚠️ Batch task partially completed: target {target}, actual {completed}",
+            language,
+        ))
+    return (False, pick_localized(
         f"⚠️ 批量任务完整性校验未通过: 目标{target}项,实际仅完成{completed}项。"
-        f"请继续完成剩余{target - completed}项,或在结果中说明部分完成的原因。"
+        f"请继续完成剩余{target - completed}项,或在结果中说明部分完成的原因。",
+        f"⚠️ Batch completeness check failed: target {target}, only {completed} completed. "
+        f"Complete the remaining {target - completed} items, or explain why the batch is partial.",
+        language,
     ))
 
 
-def get_consolidation_guidance(step_description: str) -> str:
+def get_consolidation_guidance(
+        step_description: str, language: Optional[str] = None,
+) -> str:
     """事前合并引导: 检测到量化目标或数据分析关键词时返回脚本合并建议
 
     双通道触发(批次45 增强):
@@ -141,14 +156,22 @@ def get_consolidation_guidance(step_description: str) -> str:
     # 通道1(原有): 量化目标 N >= 阈值
     target = extract_quantified_target(step_description)
     if target is not None and target >= _CONSOLIDATION_MIN_TARGET:
-        return (
+        return pick_localized(
             f"\n[合并引导] 本步骤量化目标为 {target} 项,建议将批量同类操作合并为单次 "
-            f"shell_execute 调用(在 Python 脚本内用循环完成),减少调用次数节省 token。"
+            f"shell_execute 调用(在 Python 脚本内用循环完成),减少调用次数节省 token。",
+            f"\n[Consolidation hint] This step has a quantified target of {target} items. "
+            f"Merge the batch of similar operations into a single shell_execute call "
+            f"(loop inside a Python script) to reduce call counts and save tokens.",
+            language,
         )
     # 通道2(批次45 新增): 数据分析关键词命中
     if step_description and any(kw in step_description for kw in _DATA_ANALYSIS_KEYWORDS):
-        return (
+        return pick_localized(
             "\n[合并引导] 本步骤为数据分析任务,建议将多次 shell_execute 数据查询/计算"
-            "合并为单次 Python 脚本调用(在脚本内用 pandas 循环处理),减少调用次数节省 token。"
+            "合并为单次 Python 脚本调用(在脚本内用 pandas 循环处理),减少调用次数节省 token。",
+            "\n[Consolidation hint] This step is a data-analysis task. Merge multiple "
+            "shell_execute data queries/computations into a single Python script call "
+            "(loop with pandas inside the script) to reduce call counts and save tokens.",
+            language,
         )
     return ""

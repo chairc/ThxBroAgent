@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { FileDown, FileText } from 'lucide-react'
 import type { SessionFile } from '@/lib/api/types'
 import type { AttachmentFile, UploadedFileRef } from '@/lib/session-events'
+import { useI18n } from '@/i18n/provider'
 
 export type UploadedFilesMessageProps = Readonly<{
   className?: string
@@ -34,6 +35,7 @@ export function UploadedFilesMessage({
   onFileClick,
   onViewAllFiles,
 }: UploadedFilesMessageProps) {
+  const { t } = useI18n()
   if (files.length === 0) return null
 
   const resolveFile = (ref: UploadedFileRef): AttachmentFile | null => {
@@ -71,8 +73,8 @@ export function UploadedFilesMessage({
             key={f.path}
             type="button"
             onClick={() => handleClick(f)}
-            title={`${f.path}\n点击预览/下载会话附件`}
-            aria-label={`下载会话附件 ${f.filename}`}
+            title={t('chat.uploadedFiles.openTitle', { path: f.path })}
+            aria-label={t('chat.uploadedFiles.downloadAria', { name: f.filename })}
             className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 flex-shrink-0 cursor-pointer hover:bg-accent transition-colors text-left"
             style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
           >
@@ -82,7 +84,7 @@ export function UploadedFilesMessage({
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-foreground truncate">{f.filename}</p>
               <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                会话附件 · 点击下载
+                {t('chat.uploadedFiles.cardHint')}
               </p>
             </div>
             <FileDown size={16} className="shrink-0 text-muted-foreground" />

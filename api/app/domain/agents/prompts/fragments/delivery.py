@@ -5,10 +5,10 @@
 # ============================================================
 # 交付物完整性自检清单(4 项检查)
 # 被 <delivery_rules> / REACT_SYSTEM_PROMPT / EXECUTION_PROMPT / SUMMARIZE_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 # ============================================================
 
-DELIVERY_SELF_CHECK_CN = """- 文件真实存在且非空(用 shell_execute ls -la 验证;声明的交付物未生成或为0字节时,该步骤不得标记 completed,必须继续执行生成)
+DELIVERY_SELF_CHECK_ZH = """- 文件真实存在且非空(用 shell_execute ls -la 验证;声明的交付物未生成或为0字节时,该步骤不得标记 completed,必须继续执行生成)
   - 格式合规(格式符合用户要求与内容形态;用户指定格式时按指定格式交付,不限制扩展名,docx/pptx/pdf/xlsx/csv/png/jpg/html/md/txt 是合法最终交付物)
   - 格式正确(如 docx 能被 python-docx 读取,xlsx 能被 openpyxl 读取)
   - 内容完整性(关键章节齐全、数据行数与原始数据一致、无截断)
@@ -28,8 +28,8 @@ DELIVERY_SELF_CHECK_EN = """- File actually exists and is non-empty (verify with
 
 # ============================================================
 # 最终交付物格式规范(按用户要求与内容形态选择,不设格式白名单)
-# 被 <delivery_rules>(SYSTEM_PROMPT_CORE) / REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# 被 <delivery_rules>(SYSTEM_PROMPT_CORE) / REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: 交付格式应由用户要求与内容形态决定,而不是固定扩展名白名单。
 # 历史约束(禁止 .md/.txt 交付)用于防止把工作区大纲草稿当成品,但误伤了
@@ -41,7 +41,7 @@ DELIVERY_SELF_CHECK_EN = """- File actually exists and is non-empty (verify with
 # 代码层 FINAL_DELIVERY_EXTENSIONS 与 DELIVERABLE_EXTENSIONS 同步放开文本格式。
 # ============================================================
 
-DELIVERY_FORMAT_SPEC_CN = """- **最终交付物格式规范（重要,按用户要求与内容形态选择,不设格式白名单）**：交付给用户的最终文件格式由用户要求与内容形态决定:
+DELIVERY_FORMAT_SPEC_ZH = """- **最终交付物格式规范（重要,按用户要求与内容形态选择,不设格式白名单）**：交付给用户的最终文件格式由用户要求与内容形态决定:
   - **用户明确指定格式时,严格按用户要求的格式交付**(如 Markdown/.md/纯文本/指定扩展名),不得擅自替换成其他格式
   - 用户未指定时,按内容形态选择最合适的载体: 报告/分析/汇总/展示/核对审计类 → .html(核对/审计/纠错结论必须独立成html报告,与可编辑原件并行互补;html必须单文件自包含——样式/脚本/图片全部内联,图片转base64,严禁相对路径外链) | 需二次编辑的文档 → .docx | 演示文稿 → .pptx | 数据表 → .xlsx/.csv | 图表/图片 → .png/.jpg | 固定版式文档 → .pdf
   - **多文件工程/批量结果打包交付 → .zip**（多文件项目源码、脚本工程、批量报告等场景,打包后于 attachments 声明交付压缩包;压缩包为合法最终交付物,无需转成其他格式）
@@ -94,8 +94,8 @@ DELIVERY_FORMAT_SPEC_EN = """- **Final deliverable format specification (importa
 # ============================================================
 # 交付专业精美规范(格式决策方法论 + 设计系统硬约束 + 红线)
 # 被 system.py <delivery_craft_rules>(EXECUTION_EXTRA) / react.py
-# REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(对标业界标杆 workbuddy 交付方法论,调研样例 wk1/wk2):
 # - 现有DELIVERY_FORMAT_SPEC解决"交付什么格式"(静态任务类型映射),
@@ -115,7 +115,7 @@ DELIVERY_FORMAT_SPEC_EN = """- **Final deliverable format specification (importa
 # 常用格式/读者类型偏好,免每次试探——见 docs/memory-and-skills-design.md)
 # ============================================================
 
-DELIVERY_CRAFT_SPEC_CN = """- **默认交付格式:HTML优先（重要,用户未指定格式时的默认决策）**: 用户未明确指定交付格式时,**报告/分析/汇总/展示类交付物一律默认 .html**——HTML是视觉表现力最强的通用载体(排版/配色/图表/交互能力远超Office文档),配合下方设计系统约束可交付专业级成品;单文件自包含、双击离线打开、跨平台渲染一致。HTML不适用时按场景改选: 需用户二次编辑/计算 → xlsx(数据表)/docx(文档);正式盖章/投稿/打印归档 → pdf/docx;标准演示放映 → pptx;用户点名格式 → 严格遵从用户,严禁擅自更换
+DELIVERY_CRAFT_SPEC_ZH = """- **默认交付格式:HTML优先（重要,用户未指定格式时的默认决策）**: 用户未明确指定交付格式时,**报告/分析/汇总/展示类交付物一律默认 .html**——HTML是视觉表现力最强的通用载体(排版/配色/图表/交互能力远超Office文档),配合下方设计系统约束可交付专业级成品;单文件自包含、双击离线打开、跨平台渲染一致。HTML不适用时按场景改选: 需用户二次编辑/计算 → xlsx(数据表)/docx(文档);正式盖章/投稿/打印归档 → pdf/docx;标准演示放映 → pptx;用户点名格式 → 严格遵从用户,严禁擅自更换
 - **例外不是豁免（重要,防例外吞掉HTML结论报告）**: 上述改选场景仅决定**成品原件**的载体,不得反噬默认值——任务产出核对/审计/对比/纠错/分析类结论时,该结论报告**必须独立以 .html 交付**,与可编辑原件(pptx/docx/pdf等)并行互补(结论报告与原件属不同成果,不算格式副本堆叠,也计入交付清单),严禁把结论只留在 workspace 中间文件(如 xxx_audit.md)或仅用对话文字带过(生产91c9c70a实锤: 交付了可编辑图pdf表,核对报告却止步于中间md,整场零html交付)
 - **交付格式决策三问（重要,从读者动作倒推格式,而非按任务类型套模板）**：确定交付格式前先回答三个问题,答案基本唯一地决定载体,多数返工来自选错载体:
   - **给谁看**: 读者决定形态——给领导/业务方看 → 结论前置+一页速览;给审稿/合规场合看 → 严格遵循目标场合规范(规范优先于好看);给团队后续加工 → 结构化可编辑格式
@@ -157,14 +157,14 @@ DELIVERY_CRAFT_SPEC_EN = """- **Default delivery format: HTML first (important: 
 
 # 用户预期对齐原则(在 REACT_SYSTEM_PROMPT 与 EXECUTION_PROMPT 中重复,
 # 提取为常量保证一致性)
-USER_EXPECTATION_ALIGNMENT_CN = """- **用户预期对齐**：执行过程中如发现交付物可能不符合用户预期(如数据量不足、格式不匹配、内容偏离用户需求),必须通过 `message_ask_user` 主动向用户确认,而非交付半成品或偏离需求的产物。"""
+USER_EXPECTATION_ALIGNMENT_ZH = """- **用户预期对齐**：执行过程中如发现交付物可能不符合用户预期(如数据量不足、格式不匹配、内容偏离用户需求),必须通过 `message_ask_user` 主动向用户确认,而非交付半成品或偏离需求的产物。"""
 
 USER_EXPECTATION_ALIGNMENT_EN = """- **User expectation alignment**: If during execution you find that the deliverable may not meet user expectations (e.g., insufficient data volume, format mismatch, content deviating from user needs), you must proactively confirm with the user via `message_ask_user` rather than delivering a semi-finished or off-demand product."""
 
 # ============================================================
 # 交付待确认事项(假设透明化,顾问式交付的收尾环节)
 # 被 SUMMARIZE_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(对标 WorkBuddy 会话实证): 其交付的物流方案附带5项"遗留
 # 事项"(货物属性/贸易条款/时间要求/派送地址/运价复核)——把执行中
@@ -174,7 +174,7 @@ USER_EXPECTATION_ALIGNMENT_EN = """- **User expectation alignment**: If during e
 # 假设补位而不告知用户,等于让用户基于未知前提做决策。
 # ============================================================
 
-DELIVERY_OPEN_ITEMS_CN = """- **待确认事项（重要,假设透明,顾问式交付收尾）**：任务执行中存在由假设补位的关键前提时（用户未提供的货物属性/业务参数/口径选择等）,总结必须在"## 文件交付"之前增加"## 待确认事项"章节:
+DELIVERY_OPEN_ITEMS_ZH = """- **待确认事项（重要,假设透明,顾问式交付收尾）**：任务执行中存在由假设补位的关键前提时（用户未提供的货物属性/业务参数/口径选择等）,总结必须在"## 文件交付"之前增加"## 待确认事项"章节:
   - 逐条列出: 关键假设（本次按什么前提执行）→ 对结论的影响（假设不成立时结论如何变化）→ 建议动作（如"正式下单前让供应商按XX重新核价"）
   - 前提均已确认的任务无需本章节;假设条数不超过5条,只列影响交付结论的关键项
   - 与"后续建议"区分: 后续建议是增值方向,待确认事项是结论的前提风险,严禁混写"""
@@ -187,7 +187,7 @@ DELIVERY_OPEN_ITEMS_EN = """- **Open items (important, assumption transparency, 
 # ============================================================
 # 交付验收判据(Q2交付验证环: 步骤级可核验判据,交付前自动核验)
 # 被 CREATE_PLAN_PROMPT / UPDATE_PLAN_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(吸收DeepSeek Super-Agent投机执行"验证可行才交付"精神,
 # 泛化批次45附件门禁: 从"0文件回退"升级为"判据级核验"):
@@ -195,7 +195,7 @@ DELIVERY_OPEN_ITEMS_EN = """- **Open items (important, assumption transparency, 
 # 未达回退修复(上限2次防死循环),超限降级交付并明示未达项。
 # ============================================================
 
-ACCEPTANCE_CRITERIA_SPEC_CN = """- **交付验收判据（重要,交付前自动核验）**：产出交付文件的action步骤必须输出 acceptance_criteria(1-3条机器可核验判据):
+ACCEPTANCE_CRITERIA_SPEC_ZH = """- **交付验收判据（重要,交付前自动核验）**：产出交付文件的action步骤必须输出 acceptance_criteria(1-3条机器可核验判据):
   - 格式严格约定: 文件存在判据写 `文件存在: <相对路径>`;关键内容判据写 `内容包含: <相对路径> 关键词"<关键词>"`
   - 路径必须与步骤描述一致(相对路径,如 output/报告.xlsx);每条判据只含一个路径与至多一个关键词
   - 仅在步骤明确产出交付文件时输出判据;纯查询/呈现类步骤返回空数组;判据总数不超过5条
@@ -212,7 +212,7 @@ ACCEPTANCE_CRITERIA_SPEC_EN = """- **Acceptance criteria (important, auto-verifi
 # ============================================================
 # 需求贴合按需供给判定(媒体与附加文件的非默认供给纪律)
 # 被 SYSTEM_PROMPT_CORE(delivery_rules) / CREATE_PLAN_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(对标 WorkBuddy 两份标杆交付实证, 2026-11-05/06):
 # - 物流方案HTML: 流程用节点箭头、时序用时间轴、对比用表格、指标用
@@ -224,7 +224,7 @@ ACCEPTANCE_CRITERIA_SPEC_EN = """- **Acceptance criteria (important, auto-verifi
 # 增值的是信息与结构(结论/风险/建议),媒体形式按三问判定供给。
 # ============================================================
 
-DELIVERY_FIT_CN = """- **媒体按需供给判定（重要,贴合真实需要而非默认堆叠媒体）**：图表/图片/附加文件供给前必须过三问——①它是回答用户问题所必需的吗②表格/文字/HTML原生结构能否等价表达③用户单独打开它会直接受益吗——任一问为"否"即不供给:
+DELIVERY_FIT_ZH = """- **媒体按需供给判定（重要,贴合真实需要而非默认堆叠媒体）**：图表/图片/附加文件供给前必须过三问——①它是回答用户问题所必需的吗②表格/文字/HTML原生结构能否等价表达③用户单独打开它会直接受益吗——任一问为"否"即不供给:
   - **HTML原生视觉表达优先**: 流程/链路→节点+箭头流程条,时序→时间轴,对比→表格,关键指标→KPI卡片,示意图/机制图→内嵌SVG;这些属于文档结构本身,表达力足够时严禁再生成图片文件
   - **可编辑载体供给**: 交付物预期需用户二次修改(机制图/示意图/流程图/结构图)时,交付单文件自包含HTML(内嵌SVG,文字可编辑),而非静态图片
   - **图表仅限视觉模式识别场景**: 数据需呈现趋势/分布/占比等视觉模式且样本量足以支撑时,才生成matplotlib图表并嵌入文档;纯结论/清单/方案/机制图类交付默认零图表

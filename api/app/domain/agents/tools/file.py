@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from app.domain.files.media.image_types import is_supported_image
 from app.domain.ports.sandbox.sandbox import Sandbox
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.base import BaseTool, tool
 
@@ -235,19 +236,27 @@ class FileTool(BaseTool):
 
         # 缺失必填参数时返回失败结果而非抛异常,避免会话中断
         if not normalized_filepath:
-            error_msg = (
+            error_msg = pick_localized(
                 "write_file 缺少必填参数 filepath。"
                 "请使用扁平参数结构调用: write_file(filepath=\"/path/to/file\", content=\"内容\"),"
-                "严禁使用 {\"items\":[...]} 数组格式包裹参数。"
+                "严禁使用 {\"items\":[...]} 数组格式包裹参数。",
+                "write_file is missing the required parameter filepath. "
+                "Call it with flat arguments: write_file(filepath=\"/path/to/file\", content=\"...\"); "
+                "do not wrap the arguments in an {\"items\":[...]} array.",
+                active_language(),
             )
             logger.warning(f"write_file调用失败: 缺少filepath (items={'有' if items else '无'})")
             return ToolResult(success=False, message=error_msg, data=None)
 
         if normalized_content is None:
-            error_msg = (
+            error_msg = pick_localized(
                 "write_file 缺少必填参数 content。"
                 "请使用扁平参数结构调用: write_file(filepath=\"/path/to/file\", content=\"内容\"),"
-                "严禁使用 {\"items\":[...]} 数组格式包裹参数。"
+                "严禁使用 {\"items\":[...]} 数组格式包裹参数。",
+                "write_file is missing the required parameter content. "
+                "Call it with flat arguments: write_file(filepath=\"/path/to/file\", content=\"...\"); "
+                "do not wrap the arguments in an {\"items\":[...]} array.",
+                active_language(),
             )
             logger.warning(f"write_file调用失败: 缺少content (filepath={normalized_filepath})")
             return ToolResult(success=False, message=error_msg, data=None)
@@ -265,11 +274,17 @@ class FileTool(BaseTool):
             )
             return ToolResult(
                 success=True,
-                message=(
+                message=pick_localized(
                     f"[系统提示] 文件[{normalized_filepath}]内容与上次写入完全相同,"
                     f"已跳过重复写入,文件已是目标状态。"
                     f"严禁再次以相同内容调用write_file(重复写入浪费轮次且无新结果),"
-                    f"请直接推进下一步骤(执行脚本/验证/交付/返回步骤结果)。"
+                    f"请直接推进下一步骤(执行脚本/验证/交付/返回步骤结果)。",
+                    f"[System hint] The content of file [{normalized_filepath}] is identical to the "
+                    f"previous write, so the duplicate write was skipped and the file is already in "
+                    f"the target state. Never call write_file again with the same content (duplicate "
+                    f"writes waste rounds and produce nothing new); proceed to the next step "
+                    f"(run scripts / verify / deliver / return the step result).",
+                    active_language(),
                 ),
                 data={"skipped_duplicate": True, "filepath": normalized_filepath},
             )
@@ -469,17 +484,23 @@ class FileTool(BaseTool):
             ToolResult: 压缩后的图片数据
         """
         if not filepath or not filepath.strip():
-            return ToolResult(success=False, message="filepath 不能为空", data=None)
+            return ToolResult(success=False, message=pick_localized(
+                "filepath 不能为空", "filepath cannot be empty", active_language(),
+            ), data=None)
         filepath = filepath.strip()
 
         # 栅格图片守卫(领域纯函数): SVG等矢量/文本类直发LLM会400
         if not is_supported_image(filepath, ""):
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"[{filepath}]不是支持的图片文件(仅png/jpg/jpeg/gif/bmp/webp)。"
                     f"文本内容用read_file读取;PDF/文档先用shell_execute转图片"
-                    f"(pdftoppm/LibreOffice)后再查看"
+                    f"(pdftoppm/LibreOffice)后再查看",
+                    f"[{filepath}] is not a supported image file (only png/jpg/jpeg/gif/bmp/webp). "
+                    f"Use read_file for text; convert PDFs/documents to images first with "
+                    f"shell_execute (pdftoppm/LibreOffice).",
+                    active_language(),
                 ),
                 data=None,
             )
@@ -488,7 +509,11 @@ class FileTool(BaseTool):
         compressor = self._image_compressor
         if compressor is None:
             return ToolResult(
-                success=False, message="图片压缩能力未启用,无法查看图片", data=None,
+                success=False, message=pick_localized(
+                    "图片压缩能力未启用,无法查看图片",
+                    "Image compression is disabled; cannot view the image",
+                    active_language(),
+                ), data=None,
             )
 
         # 大小防御: 超大位图全量解码浪费内存与上下文,引导压缩后再看
@@ -499,9 +524,13 @@ class FileTool(BaseTool):
         if size_bytes > _VIEW_IMAGE_MAX_BYTES:
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"图片[{filepath}]过大({size_bytes}字节>上限{_VIEW_IMAGE_MAX_BYTES}),"
-                    f"请先用Pillow(shell_execute)等比缩放或转JPEG压缩后再查看"
+                    f"请先用Pillow(shell_execute)等比缩放或转JPEG压缩后再查看",
+                    f"Image [{filepath}] is too large ({size_bytes} bytes > limit "
+                    f"{_VIEW_IMAGE_MAX_BYTES}); scale it down or convert to JPEG with Pillow "
+                    f"(shell_execute) before viewing.",
+                    active_language(),
                 ),
                 data=None,
             )
@@ -512,7 +541,11 @@ class FileTool(BaseTool):
             image_bytes = file_obj.read()
         except Exception as e:
             return ToolResult(
-                success=False, message=f"读取图片[{filepath}]失败: {e}", data=None,
+                success=False, message=pick_localized(
+                    f"读取图片[{filepath}]失败: {e}",
+                    f"Failed to read image [{filepath}]: {e}",
+                    active_language(),
+                ), data=None,
             )
 
         # 压缩为data URL(PIL缩放转JPEG;失败降级魔数透传;均失败返回None)
@@ -520,7 +553,11 @@ class FileTool(BaseTool):
         if not data_url:
             return ToolResult(
                 success=False,
-                message=f"图片[{filepath}]无法解析(损坏或非栅格格式)",
+                message=pick_localized(
+                    f"图片[{filepath}]无法解析(损坏或非栅格格式)",
+                    f"Image [{filepath}] cannot be parsed (corrupted or not a raster format)",
+                    active_language(),
+                ),
                 data=None,
             )
 
@@ -530,7 +567,12 @@ class FileTool(BaseTool):
         mime = header[5:header.index(";")]
         return ToolResult(
             success=True,
-            message=f"已读取图片[{filepath}]({size_bytes or len(image_bytes)}字节),图片已附在本条结果中",
+            message=pick_localized(
+                f"已读取图片[{filepath}]({size_bytes or len(image_bytes)}字节),图片已附在本条结果中",
+                f"Image [{filepath}] read ({size_bytes or len(image_bytes)} bytes); "
+                f"the image is attached to this result",
+                active_language(),
+            ),
             data={
                 "filepath": filepath,
                 "images": [{"data": b64, "mime_type": mime}],

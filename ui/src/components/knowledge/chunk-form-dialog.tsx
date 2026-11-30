@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n } from '@/i18n/provider'
 import type { KnowledgeChunk } from '@/lib/api/types'
 
 /** 单分块内容上限(与服务端 MAX_CHUNK_CHARS 约束一致) */
@@ -39,6 +40,7 @@ export function ChunkFormDialog({
   editing,
   onSubmit,
 }: ChunkFormDialogProps) {
+  const { t } = useI18n()
   const [content, setContent] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -71,17 +73,17 @@ export function ChunkFormDialog({
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[560px]">
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold">
-            {isEditing ? '编辑分块内容' : '新增分块'}
+            {isEditing ? t('knowledge.chunk.editTitle') : t('knowledge.chunk.createTitle')}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
             {isEditing
-              ? '保存后该分块的检索向量将按新正文重新生成。'
-              : '新增分块会追加到文档末尾, 并自动建立检索向量。'}
+              ? t('knowledge.chunk.editDescription')
+              : t('knowledge.chunk.createDescription')}
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-w-0 flex-col gap-1.5">
           <div className="flex items-center justify-between">
-            <Label htmlFor="chunk-content">分块正文</Label>
+            <Label htmlFor="chunk-content">{t('knowledge.chunk.label')}</Label>
             <span
               className={`text-xs ${overLimit ? 'text-destructive' : 'text-muted-foreground'}`}
             >
@@ -93,7 +95,7 @@ export function ChunkFormDialog({
             value={content}
             rows={10}
             autoFocus
-            placeholder="输入分块内容..."
+            placeholder={t('knowledge.chunk.placeholder')}
             onChange={(e) => setContent(e.target.value)}
             className="max-h-72 min-h-32 overflow-y-auto field-sizing-fixed font-mono text-xs"
           />
@@ -105,14 +107,18 @@ export function ChunkFormDialog({
             onClick={() => onOpenChange(false)}
             disabled={submitting}
           >
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             className="cursor-pointer"
             onClick={() => void handleSubmit()}
             disabled={submitting || !content.trim() || overLimit}
           >
-            {submitting ? '保存中...' : isEditing ? '保存' : '新增'}
+            {submitting
+              ? t('knowledge.common.saving')
+              : isEditing
+                ? t('common.save')
+                : t('knowledge.chunk.createAction')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -9,6 +9,7 @@ from app.domain.ports.runtime.providers import invalidate_user_tool_config
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 from app.application.admin.base import AdminSubService, logger
+from app.core.i18n import localized
 
 
 class UsageAdminService(AdminSubService):
@@ -39,7 +40,7 @@ class UsageAdminService(AdminSubService):
             owner_scope_mcp: 仅所有者范围的 MCP
         """
         if kind not in ("mcp", "a2a"):
-            raise BadRequestError("不支持的查询类型,仅支持mcp/a2a")
+            raise BadRequestError("Unsupported query type, only mcp/a2a are supported")
         page = max(1, page)
         page_size = max(1, min(page_size, 100))
         offset = (page - 1) * page_size
@@ -153,10 +154,10 @@ class UsageAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             config = await uow.mcp_server.get_by_name(server_name)
             if not config:
-                raise NotFoundError(f"MCP服务[{server_name}]不存在")
+                raise NotFoundError(localized("MCP service [{server_name}] not found", server_name=server_name))
             owner_user_id = config.owner_user_id
             if not owner_user_id:
-                raise BadRequestError("平台服务请使用原管理接口")
+                raise BadRequestError("Use the original admin endpoints for platform services")
             config.enabled = enabled
             await uow.mcp_server.save(config, server_name)
         # 仅影响该用户工具快照(与用户自建配置启停口径一致)
@@ -188,10 +189,10 @@ class UsageAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             config = await uow.a2a_server.get_by_id(server_id)
             if not config:
-                raise NotFoundError(f"A2A服务[{server_id}]不存在")
+                raise NotFoundError(localized("A2A service [{server_id}] not found", server_id=server_id))
             owner_user_id = config.owner_user_id
             if not owner_user_id:
-                raise BadRequestError("平台服务请使用原管理接口")
+                raise BadRequestError("Use the original admin endpoints for platform services")
             config.enabled = enabled
             await uow.a2a_server.save(config)
         await invalidate_user_tool_config(owner_user_id)

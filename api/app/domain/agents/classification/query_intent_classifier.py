@@ -7,6 +7,9 @@
 - simple_qa: 仅凭通用知识即可回答,无需联网/工具/文件/代码
 - complex: 需要工具/多步执行/文件操作(默认,保守分类)
 
+关键词规则按中英双语维护: 中文词表沿用子串匹配,英文词表按词边界匹配,
+两套规则并列生效,任一命中即按对应类型处理;URL/文件硬信号与语言无关。
+
 3层降级(与 task_type_classifier 同构):
 - Layer 1: 关键词快路径(< 1ms) — 高置信度直接返回
 - Layer 2: LLM 1-token 分类(200-500ms) — 仅短消息且关键词无法判定时调用
@@ -22,6 +25,9 @@ import asyncio
 import logging
 import re
 from typing import Optional, TYPE_CHECKING
+
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
 
 if TYPE_CHECKING:
     from app.domain.ports.llm.llm import LLM
@@ -50,12 +56,28 @@ _CHITCHAT_EXACT = frozenset({
 # 寒暄前缀变体: 覆盖"你好呀/您好啊/hello"等
 _CHITCHAT_PATTERN = re.compile(r"^(你好|您好|hello|hi|hey)[呀啊哦哈呢]*$")
 
+# 英文寒暄补充(归一化后精确匹配): 与中文表并列,按需扩展
+_CHITCHAT_EXACT_EN = frozenset({
+    "howareyou", "howareyoudoing", "nicetomeetyou", "goodnight", "goodday",
+    "seeyou", "takecare", "thankyouverymuch", "thanksalot",
+})
+
+# 英文寒暄前缀变体(raw 文本,小写): hi there / hello there
+_CHITCHAT_PATTERN_EN = re.compile(r"^(hi|hello|hey)\s+there[!,.? ]*$")
+
 # 自身/能力介绍类简单问答(归一化后精确匹配)
 _SIMPLE_QA_EXACT = frozenset({
     "你是谁", "你叫什么", "你叫什么名字", "你是什么", "你是干什么的",
     "你能做什么", "你会做什么", "你有什么能力", "你能帮我做什么",
     "你可以做什么", "你能干什么", "你有什么功能",
     "介绍一下你自己", "介绍下你自己", "简单介绍一下你自己", "自我介绍",
+})
+
+# 英文自我介绍/能力类简单问答(归一化后精确匹配)
+_SIMPLE_QA_EXACT_EN = frozenset({
+    "whoareyou", "whatareyou", "whatisyourname", "whatsyourname",
+    "whatcanyoudo", "whatdoyoudo", "whatareyourcapabilities",
+    "introduceyourself", "tellmeaboutyourself",
 })
 
 # 通用概念解释短句: 如"什么是量子计算"
@@ -75,6 +97,14 @@ _CONTEXT_DEPENDENT_EXACT = frozenset({
     "ok", "okay", "yes", "no", "goon", "continue",
 })
 
+# 英文续接/重试短句(归一化后精确匹配): 与中文表并列,归一化会去掉空格
+_CONTEXT_DEPENDENT_EXACT_EN = frozenset({
+    "goahead", "next", "proceed", "continueplease", "retry", "tryagain", "again",
+    "regenerate", "regenerateit", "redo", "startover", "keepgoing",
+    "asabove", "asbefore", "sameasbefore", "previousstep", "laststep",
+    "previousone", "lastone", "doit", "soundsgood",
+})
+
 # 执行类动作词: 命中即归 complex(需要工具或多步执行)
 _COMPLEX_KEYWORDS = (
     "生成", "创建", "导出", "导入", "下载", "上传", "抓取", "爬取", "采集",
@@ -86,6 +116,22 @@ _COMPLEX_KEYWORDS = (
     # 实时/专业能力类: 需要联网或工具获取,直答易产生幻觉
     "天气", "新闻", "股票", "汇率", "实时", "最新", "几点",
     "帮我做", "帮我写", "帮我生成", "帮我分析", "帮我查", "帮我下载", "帮我整理",
+)
+
+# 英文执行类动作词: 按词边界匹配(raw 文本),避免 "reading" 命中 "read"
+_EN_COMPLEX_KEYWORDS = (
+    "generate", "create", "export", "import", "download", "upload", "scrape", "crawl",
+    "search", "retrieve", "analyze", "analyse", "report", "chart", "graph", "visualize",
+    "plot", "code", "script", "run", "execute", "install", "deploy", "configure",
+    "compile", "debug", "read", "write", "save", "modify", "edit", "delete", "rename",
+    "convert", "translate", "browse", "visit", "login", "log in", "click", "screenshot",
+    "browser", "email", "send", "weather", "news", "stock", "exchange rate",
+    "real-time", "latest", "what time", "summarize", "summarise", "schedule",
+)
+_EN_COMPLEX_PATTERN = re.compile(
+    r"(?<![a-z0-9])(?:"
+    + "|".join(sorted((re.escape(word) for word in _EN_COMPLEX_KEYWORDS), key=len, reverse=True))
+    + r")(?![a-z0-9])"
 )
 
 # URL/文件格式硬信号(基于原始文本匹配,归一化会移除 : / . 等字符)
@@ -107,7 +153,7 @@ _LLM_CLASSIFY_MAX_CHARS = 30
 # LLM 分类超时(秒),超时降级到 complex
 _LLM_CLASSIFY_TIMEOUT = 5.0
 
-_LLM_CLASSIFY_PROMPT = """将以下用户消息分类,仅输出一个英文单词(不要其他内容):
+_LLM_CLASSIFY_PROMPT_ZH = """将以下用户消息分类,仅输出一个英文单词(不要其他内容):
 - chitchat: 寒暄/问候/道谢/告别/闲聊,不需要任何信息或操作
 - simple_qa: 仅凭通用知识即可直接回答,无需联网、工具、文件、代码或多步操作
 - complex: 需要搜索、浏览器、数据处理、文件读写、代码执行、工具调用或多步完成
@@ -116,6 +162,15 @@ _LLM_CLASSIFY_PROMPT = """将以下用户消息分类,仅输出一个英文单�
 
 分类(仅输出一个英文单词):"""
 
+_LLM_CLASSIFY_PROMPT_EN = """Classify the following user message. Output exactly one English word (nothing else):
+- chitchat: greetings, thanks, farewells, or small talk; no information or action needed
+- simple_qa: answerable directly from general knowledge; no web access, tools, files, code, or multi-step work
+- complex: requires search, browser, data processing, file read/write, code execution, tool calls, or multiple steps
+
+User message: {message}
+
+Classification (one English word only):"""
+
 
 def _normalize(text: str) -> str:
     """归一化文本: 转小写并去除空白与常见标点"""
@@ -123,7 +178,7 @@ def _normalize(text: str) -> str:
 
 
 def classify_query_type(text: str, has_attachments: bool = False) -> Optional[str]:
-    """关键词快路径分类
+    """关键词快路径分类(中英词表并列)
 
     优先级: 上下文依赖/附件/URL格式 > 寒暄 > 简单问答 > 执行类动作 > 无法判定
 
@@ -143,8 +198,8 @@ def classify_query_type(text: str, has_attachments: bool = False) -> Optional[st
     if not normalized:
         return QUERY_TYPE_COMPLEX
 
-    # 1.上下文依赖消息/确认回复: 必须结合前序任务理解,走标准流程
-    if normalized in _CONTEXT_DEPENDENT_EXACT:
+    # 1.上下文依赖消息/确认回复: 必须结合前序任务理解,走标准流程(中英词表并列)
+    if normalized in _CONTEXT_DEPENDENT_EXACT or normalized in _CONTEXT_DEPENDENT_EXACT_EN:
         return QUERY_TYPE_COMPLEX
     if any(kw in normalized for kw in _CONTEXT_DEPENDENT_KEYWORDS):
         return QUERY_TYPE_COMPLEX
@@ -157,15 +212,17 @@ def classify_query_type(text: str, has_attachments: bool = False) -> Optional[st
         return QUERY_TYPE_COMPLEX
 
     # 3.寒暄
-    if normalized in _CHITCHAT_EXACT or _CHITCHAT_PATTERN.match(normalized):
+    if (normalized in _CHITCHAT_EXACT or normalized in _CHITCHAT_EXACT_EN
+            or _CHITCHAT_PATTERN.match(normalized) or _CHITCHAT_PATTERN_EN.match(raw_lower)):
         return QUERY_TYPE_CHITCHAT
 
     # 4.通用概念解释/自我介绍(短句)
-    if normalized in _SIMPLE_QA_EXACT or _SIMPLE_QA_PATTERN.match(normalized):
+    if (normalized in _SIMPLE_QA_EXACT or normalized in _SIMPLE_QA_EXACT_EN
+            or _SIMPLE_QA_PATTERN.match(normalized)):
         return QUERY_TYPE_SIMPLE_QA
 
-    # 5.执行类动作词
-    if any(kw in normalized for kw in _COMPLEX_KEYWORDS):
+    # 5.执行类动作词(中文子串 + 英文词边界)
+    if any(kw in normalized for kw in _COMPLEX_KEYWORDS) or _EN_COMPLEX_PATTERN.search(raw_lower):
         return QUERY_TYPE_COMPLEX
 
     return None
@@ -202,9 +259,12 @@ async def classify_query_with_llm(
         return QUERY_TYPE_COMPLEX
 
     try:
+        # 判定提示词按消息语言选择；开关关闭或中文消息沿用中文母版
+        language = resolve_working_language(text) if is_reply_language_enabled() else None
+        template = pick_localized(_LLM_CLASSIFY_PROMPT_ZH, _LLM_CLASSIFY_PROMPT_EN, language)
         response = await asyncio.wait_for(
             llm.invoke(
-                messages=[{"role": "user", "content": _LLM_CLASSIFY_PROMPT.format(message=text[:500])}],
+                messages=[{"role": "user", "content": template.format(message=text[:500])}],
                 tools=None,
                 response_format=None,
             ),

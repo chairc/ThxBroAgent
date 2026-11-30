@@ -37,6 +37,7 @@ from app.application.user_services.models import (
     UserMCPServerItem,
 )
 from app.core.config import get_settings
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +148,7 @@ def _parse_enum(enum_cls, value: str, field_label: str):
         return enum_cls(value)
     except ValueError:
         allowed = "/".join(item.value for item in enum_cls)
-        raise BadRequestError(f"不支持的{field_label}[{value}],可选值: {allowed}")
+        raise BadRequestError(localized("Unsupported {field_label} [{value}], allowed values: {allowed}", field_label=field_label, value=value, allowed=allowed))
 
 
 # 出站SSRF拦截: 私网/保留/组播/云元数据地址段(用户自建MCP与A2A共用)
@@ -222,16 +223,16 @@ async def _validate_resolved_host(host: str, port: int) -> None:
             timeout=_DNS_RESOLVE_TIMEOUT_SECONDS,
         )
     except asyncio.TimeoutError:
-        raise BadRequestError("域名解析超时，无法确认出站安全性，请稍后重试")
+        raise BadRequestError("Domain resolution timed out and outbound safety cannot be verified, please try again later")
     except (OSError, UnicodeError):
         # socket.gaierror为OSError子类, 统一按解析失败处理
-        raise BadRequestError(f"域名无法解析，无法确认出站安全性: {host}")
+        raise BadRequestError(localized("The domain cannot be resolved, so outbound safety cannot be verified: {host}", host=host))
     if not addresses:
-        raise BadRequestError(f"域名无法解析，无法确认出站安全性: {host}")
+        raise BadRequestError(localized("The domain cannot be resolved, so outbound safety cannot be verified: {host}", host=host))
     for address in addresses:
         if _is_blocked_ip(address):
             raise BadRequestError(
-                f"域名[{host}]解析到内网地址[{address}]，不允许配置为出站服务"
+                localized("The domain [{host}] resolves to an internal address [{address}] and cannot be configured as an outbound service", host=host, address=address)
             )
 
 
@@ -244,11 +245,11 @@ async def _validate_outbound_url(url: str) -> None:
     """
     parsed = urlparse((url or "").strip())
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
-        raise BadRequestError("服务URL必须为合法的http/https地址")
+        raise BadRequestError("The service URL must be a valid http/https address")
     try:
         port = parsed.port or (443 if parsed.scheme == "https" else 80)
     except ValueError:
-        raise BadRequestError("服务URL必须为合法的http/https地址")
+        raise BadRequestError("The service URL must be a valid http/https address")
     host = parsed.hostname.lower()
     # 保留原有回环/链路本地拦截与文案, 避免破坏既有调用方与测试断言
     blocked = (
@@ -258,11 +259,11 @@ async def _validate_outbound_url(url: str) -> None:
         host in {"::1", "[::1]"},
     )
     if any(blocked):
-        raise BadRequestError("服务URL不允许指向本机回环或链路本地地址")
+        raise BadRequestError("The service URL must not point to loopback or link-local addresses")
     literal_ip = _parse_ip_literal(host)
     if literal_ip is not None:
         if _is_blocked_ip(literal_ip):
-            raise BadRequestError(f"服务URL不允许指向内网或保留地址[{literal_ip}]")
+            raise BadRequestError(localized("The service URL must not point to an internal or reserved address [{literal_ip}]", literal_ip=literal_ip))
         return
     # 域名场景: 解析全部A/AAAA记录后逐个校验(任一命中内网即拒绝)
     await _validate_resolved_host(host, port)
@@ -298,8 +299,7 @@ class UserServiceConfigService:
         name = (request.server_name or "").strip()
         if not _SERVER_NAME_PATTERN.fullmatch(name):
             raise BadRequestError(
-                "MCP服务名仅允许英文字母/数字/中划线/下划线(如 qqmap、a-b_c123),"
-                "中文名请填写到描述字段"
+                "MCP service names may only contain English letters, digits, hyphens and underscores (e.g. qqmap, a-b_c123); put the Chinese name in the description field"
             )
         auth_scheme = self._user_mcp_auth_scheme(request.auth_scheme)
         config = MCPServerConfig(
@@ -326,12 +326,11 @@ class UserServiceConfigService:
         settings = get_settings()
         async with self._uow_factory() as uow:
             if await uow.mcp_server.get_by_name(name):
-                raise BadRequestError(f"MCP服务名[{name}]已被占用,请更换服务名")
+                raise BadRequestError(localized("MCP service name [{name}] is already taken, please choose another name", name=name))
             count = await uow.mcp_server.count_by_owner(user_id)
             if count >= settings.user_service_max_mcp_servers:
                 raise BadRequestError(
-                    f"自建MCP服务数量已达上限({settings.user_service_max_mcp_servers}个)，"
-                    "请先删除不再使用的服务；如需更高配额，请联系超级管理员调整"
+                    localized("The number of self-hosted MCP services has reached the limit ({user_service_max_mcp_servers}), delete unused services first; contact a super administrator for a higher quota", user_service_max_mcp_servers=settings.user_service_max_mcp_servers)
                 )
             await uow.mcp_server.save(config, name)
         await invalidate_user_tool_config(user_id)
@@ -461,8 +460,7 @@ class UserServiceConfigService:
             count = await uow.a2a_server.count_by_owner(user_id)
             if count >= settings.user_service_max_a2a_servers:
                 raise BadRequestError(
-                    f"自建A2A服务数量已达上限({settings.user_service_max_a2a_servers}个)，"
-                    "请先删除不再使用的服务；如需更高配额，请联系超级管理员调整"
+                    localized("The number of self-hosted A2A services has reached the limit ({user_service_max_a2a_servers}), delete unused services first; contact a super administrator for a higher quota", user_service_max_a2a_servers=settings.user_service_max_a2a_servers)
                 )
             await uow.a2a_server.save(config)
         await invalidate_user_tool_config(user_id)
@@ -552,10 +550,10 @@ class UserServiceConfigService:
         """加载并校验MCP归属: 不存在404, 非本人(含全局配置)403"""
         config = await uow.mcp_server.get_by_name(name)
         if not config:
-            raise NotFoundError(f"MCP服务[{name}]不存在")
+            raise NotFoundError(localized("MCP service [{name}] not found", name=name))
         if config.owner_user_id != user_id:
             raise ForbiddenError(
-                f"无权访问MCP服务[{name}]：仅服务属主可配置；如需代为启停或转移所有权，请联系超级管理员"
+                localized("You cannot access MCP service [{name}]: only the service owner can configure it; to enable or disable it on their behalf or transfer ownership, contact a super administrator", name=name)
             )
         return config
 
@@ -564,10 +562,10 @@ class UserServiceConfigService:
         """加载并校验A2A归属: 不存在404, 非本人(含全局配置)403"""
         config = await uow.a2a_server.get_by_id(server_id)
         if not config:
-            raise NotFoundError(f"A2A服务[{server_id}]不存在")
+            raise NotFoundError(localized("A2A service [{server_id}] not found", server_id=server_id))
         if config.owner_user_id != user_id:
             raise ForbiddenError(
-                f"无权访问A2A服务[{server_id}]：仅服务属主可配置；如需代为启停或转移所有权，请联系超级管理员"
+                localized("You cannot access A2A service [{server_id}]: only the service owner can configure it; to enable or disable it on their behalf or transfer ownership, contact a super administrator", server_id=server_id)
             )
         return config
 
@@ -575,7 +573,7 @@ class UserServiceConfigService:
     def _user_mcp_transport(value: str) -> MCPTransport:
         transport = _parse_enum(MCPTransport, value or MCPTransport.STREAMABLE_HTTP.value, "MCP传输方式")
         if transport not in _USER_MCP_TRANSPORTS:
-            raise BadRequestError("用户自建MCP仅支持streamable_http/sse传输,禁止stdio(命令执行)")
+            raise BadRequestError("User-created MCP services only support streamable_http/sse transport, stdio (command execution) is not allowed")
         return transport
 
     @staticmethod
@@ -583,8 +581,7 @@ class UserServiceConfigService:
         scheme = _parse_enum(MCPServerAuthScheme, value or MCPServerAuthScheme.NONE.value, "MCP鉴权策略")
         if scheme not in _USER_MCP_AUTH_SCHEMES:
             raise BadRequestError(
-                "用户自建MCP仅支持none/static_headers鉴权;"
-                "user_api_key与service_account涉及平台凭证,请联系管理员配置"
+                "User-created MCP services only support none/static_headers auth; user_api_key and service_account involve platform credentials, please contact an administrator"
             )
         return scheme
 
@@ -593,7 +590,7 @@ class UserServiceConfigService:
         scheme = _parse_enum(A2AAuthScheme, value or A2AAuthScheme.NONE.value, "A2A鉴权策略")
         if scheme not in _USER_A2A_AUTH_SCHEMES:
             raise BadRequestError(
-                "用户自建A2A必须配置出站鉴权,可选值: static_headers/bearer_token/api_key"
+                "A user-created A2A service must configure outbound auth, allowed values: static_headers/bearer_token/api_key"
             )
         return scheme
 
@@ -602,25 +599,25 @@ class UserServiceConfigService:
         """用户自建MCP校验: URL/凭证/配额护栏"""
         await _validate_outbound_url(str(config.url or ""))
         if config.auth_scheme == MCPServerAuthScheme.STATIC_HEADERS and not config.headers:
-            raise BadRequestError("static_headers鉴权必须提供headers凭证")
+            raise BadRequestError("static_headers auth requires the headers credential")
         settings = get_settings()
         max_timeout = min(
             settings.user_service_max_invoke_timeout_seconds, settings.mcp_invoke_timeout_seconds,
         )
         if config.invoke_timeout is not None and config.invoke_timeout > max_timeout:
-            raise BadRequestError(f"单次调用超时不得超过{max_timeout}秒")
+            raise BadRequestError(localized("The per-call timeout cannot exceed {max_timeout} seconds", max_timeout=max_timeout))
         max_concurrency = min(
             settings.user_service_max_concurrency, settings.mcp_max_concurrency,
         )
         if config.max_concurrency is not None and config.max_concurrency > max_concurrency:
-            raise BadRequestError(f"单服务并发上限不得超过{max_concurrency}")
+            raise BadRequestError(localized("The per-service concurrency limit cannot exceed {max_concurrency}", max_concurrency=max_concurrency))
 
     @staticmethod
     async def _validate_user_a2a_config(config: A2AServerConfig) -> None:
         """用户自建A2A校验: URL + 非none鉴权硬前置 + 凭证完整性"""
         await _validate_outbound_url(str(config.base_url or ""))
         if config.auth_scheme == A2AAuthScheme.NONE:
-            raise BadRequestError("用户自建A2A必须配置出站鉴权,禁止匿名委派")
+            raise BadRequestError("A user-created A2A service must configure outbound auth, anonymous delegation is not allowed")
         reason = a2a_auth_block_reason(config)
         if reason:
             raise BadRequestError(reason)

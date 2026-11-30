@@ -69,7 +69,7 @@ def require_bot_registry_enabled() -> None:
     if not is_bot_registry_enabled():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Bot 注册表未启用",
+            detail="The Bot registry is not enabled",
         )
 
 
@@ -79,12 +79,12 @@ def require_bot_registry_writable() -> None:
     if mode.value == "off":
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Bot 注册表未启用",
+            detail="The Bot registry is not enabled",
         )
     if mode.value != "on":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bot 注册表处于影子模式，禁止写操作",
+            detail="The Bot registry is in shadow mode, write operations are not allowed",
         )
 
 
@@ -93,7 +93,7 @@ def require_bot_runtime_enabled() -> None:
     if not is_bot_runtime_enabled():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Bot 运行时未启用",
+            detail="The Bot runtime is not enabled",
         )
 
 

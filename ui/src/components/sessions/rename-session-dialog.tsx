@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {Button} from '@/components/ui/button'
+import {useI18n} from '@/i18n/provider'
 
 /** 标题长度上限(与会话详情页行内编辑框的 maxLength 保持一致) */
 export const MAX_SESSION_TITLE_LENGTH = 100
@@ -40,6 +41,7 @@ export function RenameSessionDialog({
   canSubmit,
   onConfirm,
 }: RenameSessionDialogProps) {
+  const {t} = useI18n()
   const [saving, setSaving] = useState(false)
 
   const handleConfirm = async () => {
@@ -57,10 +59,10 @@ export function RenameSessionDialog({
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold">
-            重命名任务
+            {t('sessions.rename.title')}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-            仅修改列表与标题栏的展示名称，不影响任务内容。
+            {t('sessions.rename.description')}
           </DialogDescription>
         </DialogHeader>
         <input
@@ -74,8 +76,8 @@ export function RenameSessionDialog({
             }
           }}
           maxLength={MAX_SESSION_TITLE_LENGTH}
-          aria-label="任务名称"
-          placeholder="请输入任务名称"
+          aria-label={t('sessions.rename.inputAria')}
+          placeholder={t('sessions.rename.placeholder')}
           className="bg-background border-input w-full rounded-md border px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50"
         />
         <DialogFooter>
@@ -85,14 +87,14 @@ export function RenameSessionDialog({
             onClick={() => onOpenChange(false)}
             disabled={saving}
           >
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             className="cursor-pointer"
             onClick={handleConfirm}
             disabled={!canSubmit || saving}
           >
-            {saving ? '保存中...' : '确认'}
+            {saving ? t('sessions.rename.saving') : t('common.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

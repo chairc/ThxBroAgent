@@ -4,10 +4,38 @@
 
 定义工具 schema、参数校验、调用协议与 @tool 注册方式。
 """
+import copy
 import inspect
-from typing import Dict, Any, List, Callable
+from typing import Dict, Any, List, Callable, Optional
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
+from app.domain.agents.tools.schema_i18n import TOOL_SCHEMA_EN
+
+
+def _schema_with_english(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """按英文目录覆盖工具 schema 描述（未登记项回退中文）
+
+    Args:
+        schema: 中文工具 schema
+
+    Returns:
+        覆盖英文描述后的 schema 副本
+    """
+    function = schema.get("function", {})
+    override = TOOL_SCHEMA_EN.get(function.get("name", ""))
+    if not override:
+        return schema
+    localized = copy.deepcopy(schema)
+    target = localized["function"]
+    if override.get("description"):
+        target["description"] = override["description"]
+    properties = target.get("parameters", {}).get("properties", {})
+    for key, desc in (override.get("parameters") or {}).items():
+        prop = properties.get(key)
+        if isinstance(prop, dict) and desc:
+            prop["description"] = desc
+    return localized
 
 """
 工具设计思路:
@@ -81,6 +109,7 @@ class BaseTool:
     def __init__(self) -> None:
         """构造函数，完成缓存初始化"""
         self._tools_cache = None
+        self._tools_cache_en = None
 
     @classmethod
     def _unwrap_envelope(cls, kwargs: Dict[str, Any]) -> Dict[str, Any]:
@@ -141,23 +170,31 @@ class BaseTool:
                 missing.append(name)
         return missing
 
-    def get_tools(self) -> List[Dict[str, Any]]:
-        """获取所有已注册的工具列表schema信息，用于LLM绑定工具"""
-        # 1.判断缓存是否存在
-        if self._tools_cache is not None:
-            return self._tools_cache
+    def get_tools(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
+        """获取所有已注册的工具列表schema信息，用于LLM绑定工具
 
-        # 2.定义工具列表用于存储对应的数据
-        tools = []
+        Args:
+            language: 工作语言；``None``/``zh`` 返回中文母版，其余返回英文覆盖版本
+                （未登记英文描述的工具/参数回退中文）
 
-        # 3.循环遍历类下的所有方法
-        for _, method in inspect.getmembers(self, inspect.ismethod):
-            if hasattr(method, "_tool_schema"):
-                tools.append(getattr(method, "_tool_schema"))
+        Returns:
+            工具 schema 列表
+        """
+        if language in (None, "zh"):
+            if self._tools_cache is not None:
+                return self._tools_cache
+            tools = []
+            for _, method in inspect.getmembers(self, inspect.ismethod):
+                if hasattr(method, "_tool_schema"):
+                    tools.append(getattr(method, "_tool_schema"))
+            self._tools_cache = tools
+            return tools
 
-        # 4.创建缓存后返回
-        self._tools_cache = tools
-        return tools
+        if self._tools_cache_en is None:
+            self._tools_cache_en = [
+                _schema_with_english(schema) for schema in self.get_tools()
+            ]
+        return self._tools_cache_en
 
     def has_tool(self, tool_name: str) -> bool:
         """判断工具集中是否存在指定工具
@@ -199,9 +236,12 @@ class BaseTool:
                     missing_str = "、".join(missing)
                     return ToolResult(
                         success=False,
-                        message=(
+                        message=pick_localized(
                             f"工具[{tool_name}]缺少必需参数: {missing_str}。"
-                            f"请补充这些参数后重新调用。"
+                            f"请补充这些参数后重新调用。",
+                            f"Tool [{tool_name}] is missing required parameters: "
+                            f"{', '.join(missing)}. Provide them and call again.",
+                            active_language(),
                         ),
                     )
 
@@ -209,4 +249,8 @@ class BaseTool:
                 return await method(**filtered_kwargs)
 
         # 6.如果循环结束还没有找到工具并调用则返回失败结果
-        return ToolResult(success=False, message=f"工具[{tool_name}]未找到")
+        return ToolResult(success=False, message=pick_localized(
+            f"工具[{tool_name}]未找到",
+            f"Tool [{tool_name}] not found",
+            active_language(),
+        ))

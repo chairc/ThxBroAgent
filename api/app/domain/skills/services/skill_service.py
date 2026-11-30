@@ -488,40 +488,68 @@ class SkillService:
 
     # ── 提示词生成 ────────────────────────────────────────
 
-    async def generate_skills_prompt(self, session_id: Optional[str] = None) -> str:
+    async def generate_skills_prompt(
+            self, session_id: Optional[str] = None, language: Optional[str] = None,
+    ) -> str:
         """生成skills_index提示词块，供Agent系统提示使用
 
         Args:
             session_id: 会话 ID
+            language: 工作语言；``None``（开关关闭）保持中文原文
         """
         skills = await self._get_visible_skills()
         if not skills:
             return ""
 
-        parts = ["<skills_index>\n## 可用专业技能\n"]
+        english = language not in (None, "zh")
+        parts = [
+            "<skills_index>\n## Available Skills\n" if english
+            else "<skills_index>\n## 可用专业技能\n"
+        ]
         for skill in skills:
             info = skill.to_dict_for_prompt(lightweight=True)
             parts.append(f"- `{info['name']}`: {info['description']}\n")
 
-        parts.append("\n## Skills使用原则\n")
-        parts.append("1. **任务前置匹配（⚠️强制）**: 每个任务(含同会话的每次追问)开始时，必须先对照上方技能列表判断是否有匹配技能——有匹配则优先加载其指南并按指南执行，**仅当无匹配技能时才允许自主规划流程**(自建脚本/搜索/工具组合)。禁止以\"任务很简单\"为由跳过技能\n")
-        parts.append("2. **工具与技能并存时技能优先**: 当通用工具(搜索/MCP/shell)与技能都能完成任务时，**必须优先使用技能**；仅当技能路径执行失败(依赖缺失/接口报错)时才降级到工具方案，并在结果中说明降级原因\n")
-        parts.append("3. **同会话追问必须复用技能**: 同一会话中追问同类问题时(即使表述变化，如\"XX呢?\"\"那XX如何?\")，**必须再次走技能路径执行**，严禁因\"上一轮已回答过\"而跳过技能自主规划\n")
-        parts.append("4. **模板输出纪律（⚠️强制）**: 技能指南含输出模板时，严格按模板结构与格式输出——严禁输出模板后再\"二次思考\"改写覆盖模板内容，严禁同一回复重复输出两遍模板，只按占位符填入本次实际数据\n")
-        parts.append("5. **附件驱动**: 用户上传文件时，系统自动检测相关技能并注入指南，**必须按指南操作**，无需再调用get_skill_guide\n")
-        parts.append("6. **优先使用技能脚本**: 技能提供的脚本已在沙箱中可用，直接执行即可，**禁止自行安装替代工具**(如pip install/apt-get install)\n")
-        parts.append("7. **直接使用**: 任务明确涉及某Skill时，按其指南直接操作\n")
-        parts.append("8. **智能匹配**: 不确定用哪个Skill时，调用match_skills\n")
-        parts.append("9. **获取指南**: 仅当系统未自动注入指南时，才调用get_skill_guide\n")
-        parts.append("10. **避免冗余**: 不要每次任务开始都调用list_skills\n")
+        if english:
+            parts.append("\n## Skill usage principles\n")
+            parts.append("1. **Match skills before planning (⚠️ mandatory)**: at the start of every task (including each follow-up in the same session), first compare it against the skill list above. If a skill matches, load its guide first and follow it; only plan freely (custom scripts/search/tool composition) when no skill matches. Never skip a skill because \"the task is simple\"\n")
+            parts.append("2. **Skills before generic tools**: when generic tools (search/MCP/shell) and a skill can both do the job, **prefer the skill**; fall back to tools only when the skill path fails (missing dependency/API error) and explain the fallback in the result\n")
+            parts.append("3. **Reuse skills for follow-ups**: for follow-up questions of the same kind in the same session (even rephrased, e.g. \"What about XX?\" \"And how about YY?\"), **go through the skill path again**; never skip it because \"the previous turn already answered\".\n")
+            parts.append("4. **Template output discipline (⚠️ mandatory)**: when the skill guide includes an output template, follow its structure and format strictly. Do not rewrite or overwrite the template after outputting it, and do not output the same reply twice; only fill placeholders with this run's actual data\n")
+            parts.append("5. **Attachment-driven**: when the user uploads files, the system auto-detects related skills and injects their guides; **follow the guide** without calling get_skill_guide\n")
+            parts.append("6. **Prefer skill scripts**: scripts provided by the skill are already available in the sandbox; run them directly. **Do not install alternative tools** (e.g. pip install/apt-get install)\n")
+            parts.append("7. **Direct use**: when the task clearly involves a skill, follow its guide directly\n")
+            parts.append("8. **Smart matching**: when unsure which skill to use, call match_skills\n")
+            parts.append("9. **Get the guide**: call get_skill_guide only when the system has not auto-injected the guide\n")
+            parts.append("10. **Avoid redundancy**: do not call list_skills at the start of every task\n")
+        else:
+            parts.append("\n## Skills使用原则\n")
+            parts.append("1. **任务前置匹配（⚠️强制）**: 每个任务(含同会话的每次追问)开始时，必须先对照上方技能列表判断是否有匹配技能——有匹配则优先加载其指南并按指南执行，**仅当无匹配技能时才允许自主规划流程**(自建脚本/搜索/工具组合)。禁止以\"任务很简单\"为由跳过技能\n")
+            parts.append("2. **工具与技能并存时技能优先**: 当通用工具(搜索/MCP/shell)与技能都能完成任务时，**必须优先使用技能**；仅当技能路径执行失败(依赖缺失/接口报错)时才降级到工具方案，并在结果中说明降级原因\n")
+            parts.append("3. **同会话追问必须复用技能**: 同一会话中追问同类问题时(即使表述变化，如\"XX呢?\"\"那XX如何?\")，**必须再次走技能路径执行**，严禁因\"上一轮已回答过\"而跳过技能自主规划\n")
+            parts.append("4. **模板输出纪律（⚠️强制）**: 技能指南含输出模板时，严格按模板结构与格式输出——严禁输出模板后再\"二次思考\"改写覆盖模板内容，严禁同一回复重复输出两遍模板，只按占位符填入本次实际数据\n")
+            parts.append("5. **附件驱动**: 用户上传文件时，系统自动检测相关技能并注入指南，**必须按指南操作**，无需再调用get_skill_guide\n")
+            parts.append("6. **优先使用技能脚本**: 技能提供的脚本已在沙箱中可用，直接执行即可，**禁止自行安装替代工具**(如pip install/apt-get install)\n")
+            parts.append("7. **直接使用**: 任务明确涉及某Skill时，按其指南直接操作\n")
+            parts.append("8. **智能匹配**: 不确定用哪个Skill时，调用match_skills\n")
+            parts.append("9. **获取指南**: 仅当系统未自动注入指南时，才调用get_skill_guide\n")
+            parts.append("10. **避免冗余**: 不要每次任务开始都调用list_skills\n")
 
         if session_id:
             recent = self._tracker.get_recent_skills(session_id)
             if recent:
-                parts.append(
-                    f"\n## 最近使用的Skills\n本对话最近使用: {', '.join(f'`{s}`' for s in recent)}\n"
-                    f"追问同类问题时必须复用对应技能，严禁跳过技能自主规划\n"
-                )
+                if english:
+                    parts.append(
+                        f"\n## Recently used Skills\nUsed in this conversation: "
+                        f"{', '.join(f'`{s}`' for s in recent)}\n"
+                        f"Reuse the matching skill for follow-up questions; never skip skills and "
+                        f"plan on your own.\n"
+                    )
+                else:
+                    parts.append(
+                        f"\n## 最近使用的Skills\n本对话最近使用: {', '.join(f'`{s}`' for s in recent)}\n"
+                        f"追问同类问题时必须复用对应技能，严禁跳过技能自主规划\n"
+                    )
 
         parts.append("</skills_index>")
         return "".join(parts)

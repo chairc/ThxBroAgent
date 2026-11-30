@@ -23,6 +23,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { adminApi } from '@/lib/api'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { MCPServerHealthPanel } from '@/components/admin/mcp-health-panel'
 import { useAuth } from '@/providers/auth-provider'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -42,6 +44,7 @@ import type { AdminMCPServer, McpToolInfo, MCPTransport } from '@/lib/api/types'
  */
 export function McpManagement({ servers, loading, onRefresh }: { servers: AdminMCPServer[]; loading: boolean; onRefresh: () => Promise<void> }) {
   const { user } = useAuth()
+  const { t } = useI18n()
   const isSuperAdmin = user?.role === 'super_admin'
   const [searchQuery, setSearchQuery] = useState('')
   const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminMCPServer | null }>({
@@ -97,12 +100,20 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
           setEditTools({ tools: data.tools, loading: false, notice: null })
         } else {
           // 不可达/超时/鉴权缺失等统一如实提示(E5:优先透传后端结构化原因),不提供手动添加
-          setEditTools({ tools: null, loading: false, notice: data.error || '服务未返回可用工具,仅展示已配置项' })
+          setEditTools({
+            tools: null,
+            loading: false,
+            notice: data.error || t('admin.integrations.mcp.toolsNoticeFallback'),
+          })
         }
       })
       .catch(() => {
         if (editTargetRef.current !== server.server_name) return
-        setEditTools({ tools: null, loading: false, notice: '服务未返回可用工具,仅展示已配置项' })
+        setEditTools({
+          tools: null,
+          loading: false,
+          notice: t('admin.integrations.mcp.toolsNoticeFallback'),
+        })
       })
   }
 
@@ -116,7 +127,7 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
         [serverName]: {tools: data.tools || [], status: data.status || 'ok', error: data.error},
       }))
     } catch {
-      toast.error('获取工具列表失败')
+      toast.error(t('admin.integrations.mcp.toastToolsFailed'))
     } finally {
       setToolsLoading((prev) => {
         const next = new Set(prev)
@@ -131,10 +142,14 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
     setToggling((prev) => new Set(prev).add(server.server_name))
     try {
       await adminApi.setMCPServerEnabled(server.server_name, !server.enabled)
-      toast.success(`已${server.enabled ? '禁用' : '启用'}「${server.server_name}」`)
+      toast.success(
+        server.enabled
+          ? t('admin.integrations.common.toastDisabled', { name: server.server_name })
+          : t('admin.integrations.common.toastEnabled', { name: server.server_name }),
+      )
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     } finally {
       setToggling((prev) => {
         const next = new Set(prev)
@@ -148,10 +163,17 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
     if (server.category === category) return
     try {
       await adminApi.updateMCPServer(server.server_name, { category })
-      toast.success(`已将「${server.server_name}」设置为${category === 'system' ? '系统' : '平台'}MCP`)
+      toast.success(
+        t(
+          category === 'system'
+            ? 'admin.integrations.mcp.toastCategorySystem'
+            : 'admin.integrations.mcp.toastCategoryPlatform',
+          { name: server.server_name },
+        ),
+      )
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     }
   }
 
@@ -166,10 +188,10 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
     setDeleting(true)
     try {
       await adminApi.deleteMCPServer(deleteTarget.server_name)
-      toast.success('删除成功')
+      toast.success(t('admin.integrations.common.deleteSuccess'))
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '删除失败')
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.deleteFailed'))
     } finally {
       setDeleting(false)
       setDeleteTarget(null)
@@ -181,14 +203,14 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
       return (
         <Badge variant="secondary" className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
           <Lock className="h-3 w-3 mr-1" />
-          平台
+          {t('admin.integrations.common.platformBadge')}
         </Badge>
       )
     }
     return (
       <Badge variant="outline" className="bg-green-50 dark:bg-green-950/40 text-green-600 dark:text-green-400 border-green-200 dark:border-green-800">
         <Globe className="h-3 w-3 mr-1" />
-        系统
+        {t('admin.integrations.common.systemBadge')}
       </Badge>
     )
   }
@@ -212,7 +234,7 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="搜索服务名/平台名/工具..."
+            placeholder={t('admin.integrations.mcp.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-8 h-9"
@@ -221,7 +243,7 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
         {isSuperAdmin && (
           <Button size="sm" onClick={() => setEditDialog({ open: true, server: null })}>
             <Plus className="h-4 w-4" />
-            新增服务
+            {t('admin.integrations.common.addService')}
           </Button>
         )}
       </div>
@@ -232,14 +254,23 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
       {/* 统计信息 */}
       <p className="text-sm text-muted-foreground">
         {loading
-          ? '加载中...'
-          : `共 ${filteredServers.length} 个MCP服务${searchQuery ? ` (从 ${servers.length} 个中过滤)` : ''}`}
+          ? t('common.loading')
+          : searchQuery
+            ? t('admin.integrations.mcp.countFiltered', {
+                count: filteredServers.length,
+                total: servers.length,
+              })
+            : t('admin.integrations.mcp.count', { count: filteredServers.length })}
       </p>
 
       {/* MCP列表 */}
       {filteredServers.length === 0 && !loading ? (
         <div className="text-center py-16 text-muted-foreground">
-          <p>{searchQuery ? '未找到匹配的MCP服务' : '暂无MCP服务'}</p>
+          <p>
+            {searchQuery
+              ? t('admin.integrations.mcp.emptySearch')
+              : t('admin.integrations.mcp.empty')}
+          </p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -256,12 +287,12 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
                     {renderCategoryBadge(server.category)}
                     {server.platform_name && (
                       <span className="text-xs text-muted-foreground">
-                        平台: {server.platform_name}
+                        {t('admin.integrations.common.platformLabel', { name: server.platform_name })}
                       </span>
                     )}
                     {!server.enabled && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                        已停用
+                        {t('admin.integrations.common.disabledBadge')}
                       </span>
                     )}
                   </div>
@@ -302,7 +333,10 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
                       }
                       return (
                         <p className="text-xs text-muted-foreground mt-2">
-                          {cached.error || MCP_TOOLS_STATUS_MESSAGES[cached.status] || '无可用工具'}
+                          {cached.error ||
+                            (MCP_TOOLS_STATUS_MESSAGES[cached.status]
+                              ? t(MCP_TOOLS_STATUS_MESSAGES[cached.status])
+                              : t('admin.integrations.mcp.noTools'))}
                         </p>
                       )
                     })()
@@ -313,7 +347,9 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
                       className="flex items-center gap-1 text-xs text-primary hover:underline cursor-pointer mt-2 disabled:opacity-50"
                     >
                       <Wrench className="h-3 w-3" />
-                      {toolsLoading.has(server.server_name) ? '加载中...' : '查看工具'}
+                      {toolsLoading.has(server.server_name)
+                        ? t('common.loading')
+                        : t('admin.integrations.mcp.viewTools')}
                     </button>
                   )}
                 </div>
@@ -338,21 +374,21 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
                             onClick={() => openEditDialog(server)}
                             className="cursor-pointer"
                           >
-                            编辑配置
+                            {t('admin.integrations.mcp.menuEdit')}
                           </DropdownMenuItem>
                           {server.category === 'system' ? (
                             <DropdownMenuItem
                               onClick={() => handleSetCategory(server, 'platform')}
                               className="cursor-pointer"
                             >
-                              设为平台MCP
+                              {t('admin.integrations.mcp.menuSetPlatform')}
                             </DropdownMenuItem>
                           ) : (
                             <DropdownMenuItem
                               onClick={() => handleSetCategory(server, 'system')}
                               className="cursor-pointer"
                             >
-                              设为系统MCP
+                              {t('admin.integrations.mcp.menuSetSystem')}
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuItem
@@ -360,7 +396,7 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
                             className="cursor-pointer text-destructive"
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
-                            删除
+                            {t('common.delete')}
                           </DropdownMenuItem>
                         </>
                       )}
@@ -402,9 +438,11 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
       <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
-            <DialogTitle className="text-lg font-semibold">确认删除</DialogTitle>
+            <DialogTitle className="text-lg font-semibold">{t('common.confirmDelete')}</DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-              确定删除MCP服务「{deleteTarget?.server_name}」吗? 此操作不可撤销。
+              {t('admin.integrations.mcp.deleteConfirm', {
+                name: deleteTarget?.server_name ?? '',
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -414,14 +452,14 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
               onClick={() => setDeleteTarget(null)}
               disabled={deleting}
             >
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               className="cursor-pointer"
               onClick={confirmDelete}
               disabled={deleting}
             >
-              {deleting ? '删除中...' : '确认删除'}
+              {deleting ? t('admin.integrations.common.deleting') : t('common.confirmDelete')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -492,15 +530,15 @@ export function getWhitelistRecommendation(
   return null
 }
 
-/** 工具列表获取状态提示(与后端get_mcp_server_tools返回status对齐) */
-const MCP_TOOLS_STATUS_MESSAGES: Record<string, string> = {
-  ok: '服务未返回可用工具',
-  timeout: '连接超时,请稍后重试',
-  error: '连接失败,请检查服务状态',
-  auth_required: '需要配置个人MCP密钥后才能获取工具列表',
-  unreachable: '服务不可达,请检查网络或服务状态',
-  handshake_failed: 'MCP握手失败(服务可达但协议交互异常),请联系服务提供方',
-  zero_tools: '服务已连通但未注册任何工具,请联系服务提供方确认工具注册',
+/** 工具列表获取状态提示键(与后端get_mcp_server_tools返回status对齐) */
+const MCP_TOOLS_STATUS_MESSAGES: Record<string, MessageKey> = {
+  ok: 'admin.integrations.mcp.status.ok',
+  timeout: 'admin.integrations.mcp.status.timeout',
+  error: 'admin.integrations.mcp.status.error',
+  auth_required: 'admin.integrations.mcp.status.authRequired',
+  unreachable: 'admin.integrations.mcp.status.unreachable',
+  handshake_failed: 'admin.integrations.mcp.status.handshakeFailed',
+  zero_tools: 'admin.integrations.mcp.status.zeroTools',
 }
 
 type McpEditDialogProps = Readonly<{
@@ -562,6 +600,7 @@ function ToolWhitelistField({
   kind,
   loading,
 }: ToolWhitelistFieldProps) {
+  const { t } = useI18n()
   /** 详情展开的工具名集合(info按钮点击切换) */
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
@@ -588,19 +627,24 @@ function ToolWhitelistField({
         <Label>{label}</Label>
         {tools ? (
           <span className="text-xs text-muted-foreground">
-            已选 {selectedCount} / {items.length}
+            {t('admin.integrations.mcp.whitelist.selected', {
+              selected: selectedCount,
+              total: items.length,
+            })}
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground">已配置 {value.length}</span>
+          <span className="text-xs text-muted-foreground">
+            {t('admin.integrations.mcp.whitelist.configured', { count: value.length })}
+          </span>
         )}
       </div>
       {loading ? (
         <div className="h-28 flex items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
-          工具列表加载中...
+          {t('admin.integrations.mcp.whitelist.loading')}
         </div>
       ) : items.length === 0 ? (
         <div className="h-20 flex items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
-          暂无工具
+          {t('admin.integrations.mcp.whitelist.empty')}
         </div>
       ) : (
         <div className="max-h-56 space-y-1 overflow-y-auto">
@@ -623,7 +667,7 @@ function ToolWhitelistField({
                         variant="outline"
                         className="bg-sky-100/80 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800 px-1 py-0 text-[10px] flex-shrink-0"
                       >
-                        推荐
+                        {t('admin.integrations.mcp.whitelist.recommended')}
                       </Badge>
                     )}
                     {isPolling && (
@@ -631,7 +675,7 @@ function ToolWhitelistField({
                         variant="outline"
                         className="bg-amber-100/80 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 px-1 py-0 text-[10px] flex-shrink-0"
                       >
-                        轮询·勿缓存
+                        {t('admin.integrations.mcp.whitelist.polling')}
                       </Badge>
                     )}
                   </div>
@@ -653,7 +697,7 @@ function ToolWhitelistField({
                           return next
                         })
                       }}
-                      aria-label={`查看${name}详情`}
+                      aria-label={t('admin.integrations.mcp.whitelist.detailAria', { name })}
                     >
                       <Info className="size-3.5" />
                     </Button>
@@ -686,6 +730,7 @@ function ToolWhitelistField({
  * 避免effect内同步setState(react-hooks/set-state-in-effect)。
  */
 function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverTools, toolsLoading, toolsNotice }: McpEditDialogProps) {
+  const { t } = useI18n()
   const [serverName, setServerName] = useState(editingServer?.server_name || '')
   const [url, setUrl] = useState(editingServer?.url || '')
   /** 传输协议: streamable_http(默认,如/mcp端点) | sse(/sse端点,如腾讯地图) */
@@ -712,21 +757,21 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
 
   const handleSubmit = async () => {
     if (!serverName.trim()) {
-      toast.error('请填写服务名称')
+      toast.error(t('admin.integrations.mcp.form.nameRequired'))
       return
     }
     // 服务名拼入LLM工具名(mcp_{name}_{tool}),仅允许ASCII标识字符,
     // 中文等非法字符会被LLM API拒绝(Invalid function name)导致会话异常
     if (!/^[a-zA-Z0-9_-]+$/.test(serverName.trim())) {
-      toast.error('服务名称仅允许英文字母/数字/中划线/下划线(如 qqmap),中文名请填写到描述')
+      toast.error(t('admin.integrations.mcp.form.nameInvalid'))
       return
     }
     if (!url.trim()) {
-      toast.error('请填写服务URL')
+      toast.error(t('admin.integrations.mcp.form.urlRequired'))
       return
     }
     if (category === 'platform' && !platformName.trim()) {
-      toast.error('平台MCP必须填写平台名称')
+      toast.error(t('admin.integrations.mcp.form.platformNameRequired'))
       return
     }
 
@@ -739,11 +784,11 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
       const parsedTimeout = invokeTimeout.trim() === '' ? null : Number(invokeTimeout)
       const parsedConcurrency = maxConcurrency.trim() === '' ? null : Number(maxConcurrency)
       if (parsedTimeout !== null && (!Number.isInteger(parsedTimeout) || parsedTimeout < 1 || parsedTimeout > 3600)) {
-        toast.error('调用超时须为1~3600的整数秒数')
+        toast.error(t('admin.integrations.mcp.form.timeoutInvalid'))
         return
       }
       if (parsedConcurrency !== null && (!Number.isInteger(parsedConcurrency) || parsedConcurrency < 1 || parsedConcurrency > 64)) {
-        toast.error('并发上限须为1~64的整数')
+        toast.error(t('admin.integrations.mcp.form.concurrencyInvalid'))
         return
       }
       // B模式标准: 鉴权字段不在表单暴露,后端按分类派生(platform→user_api_key,system→none)
@@ -760,7 +805,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
           invoke_timeout: parsedTimeout,
           max_concurrency: parsedConcurrency,
         })
-        toast.success('更新成功')
+        toast.success(t('admin.integrations.common.updateSuccess'))
       } else {
         await adminApi.createMCPServer({
           server_name: serverName,
@@ -775,12 +820,12 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
           invoke_timeout: parsedTimeout,
           max_concurrency: parsedConcurrency,
         })
-        toast.success('新增成功')
+        toast.success(t('admin.integrations.common.createSuccess'))
       }
       onSuccess(serverName.trim())
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -790,24 +835,28 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{editingServer ? '编辑MCP服务' : '新增MCP服务'}</DialogTitle>
+          <DialogTitle>
+            {editingServer
+              ? t('admin.integrations.mcp.editTitle')
+              : t('admin.integrations.mcp.createTitle')}
+          </DialogTitle>
           <DialogDescription>
-            配置MCP服务连接信息和权限分类
+            {t('admin.integrations.mcp.dialogDescription')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label>服务名称</Label>
+            <Label>{t('admin.integrations.mcp.form.nameLabel')}</Label>
             <Input
               value={serverName}
               onChange={(e) => setServerName(e.target.value)}
-              placeholder="如: my-server"
+              placeholder={t('admin.integrations.mcp.form.namePlaceholder')}
               disabled={!!editingServer}
             />
           </div>
           <div className="space-y-1.5">
-            <Label>服务URL</Label>
+            <Label>{t('admin.integrations.mcp.form.urlLabel')}</Label>
             <Input
               value={url}
               onChange={(e) => {
@@ -819,11 +868,11 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
                   setTransport('sse')
                 }
               }}
-              placeholder="https://example.com/mcp 或 https://example.com/sse?key=xxx"
+              placeholder={t('admin.integrations.mcp.form.urlPlaceholder')}
             />
           </div>
           <div className="flex items-center gap-4">
-            <Label>传输协议</Label>
+            <Label>{t('admin.integrations.mcp.form.transportLabel')}</Label>
             <div className="flex gap-2">
               <Button
                 variant={transport === 'streamable_http' ? 'default' : 'outline'}
@@ -843,19 +892,21 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              {url.includes('/sse') ? '/sse 端点请使用 SSE 协议' : '/mcp 端点通常使用 Streamable HTTP 协议'}
+              {url.includes('/sse')
+                ? t('admin.integrations.mcp.form.transportSseHint')
+                : t('admin.integrations.mcp.form.transportHttpHint')}
             </p>
           </div>
           <div className="space-y-1.5">
-            <Label>描述</Label>
+            <Label>{t('admin.integrations.mcp.form.descriptionLabel')}</Label>
             <Input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="服务用途说明"
+              placeholder={t('admin.integrations.mcp.form.descriptionPlaceholder')}
             />
           </div>
           <div className="flex items-center gap-4">
-            <Label>类型</Label>
+            <Label>{t('admin.integrations.common.categoryLabel')}</Label>
             <div className="flex gap-2">
               <Button
                 variant={category === 'system' ? 'default' : 'outline'}
@@ -863,7 +914,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
                 onClick={() => setCategory('system')}
                 className="cursor-pointer"
               >
-                系统(公共)
+                {t('admin.integrations.common.categorySystemOption')}
               </Button>
               <Button
                 variant={category === 'platform' ? 'default' : 'outline'}
@@ -871,17 +922,17 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
                 onClick={() => setCategory('platform')}
                 className="cursor-pointer"
               >
-                平台(权限控制)
+                {t('admin.integrations.common.categoryPlatformOption')}
               </Button>
             </div>
           </div>
           {category === 'platform' && (
             <div className="space-y-1.5">
-              <Label>平台名称</Label>
+              <Label>{t('admin.integrations.common.platformNameLabel')}</Label>
               <Input
                 value={platformName}
                 onChange={(e) => setPlatformName(e.target.value)}
-                placeholder="请填写平台名称"
+                placeholder={t('admin.integrations.common.platformNamePlaceholder')}
               />
             </div>
           )}
@@ -890,8 +941,8 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
           )}
           <div className="grid gap-4 sm:grid-cols-2 items-start">
             <ToolWhitelistField
-              label="可缓存工具白名单"
-              description="幂等查询类工具(列表/详情/搜索)的结果缓存白名单,默认不缓存"
+              label={t('admin.integrations.mcp.whitelist.cacheableLabel')}
+              description={t('admin.integrations.mcp.whitelist.cacheableDescription')}
               value={cacheableTools}
               onChange={setCacheableTools}
               tools={serverTools}
@@ -899,8 +950,8 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
               loading={toolsLoading}
             />
             <ToolWhitelistField
-              label="幂等去重工具白名单"
-              description="会话内相同参数调用的去重白名单(如导出/提交类任务发起工具)"
+              label={t('admin.integrations.mcp.whitelist.idempotentLabel')}
+              description={t('admin.integrations.mcp.whitelist.idempotentDescription')}
               value={idempotentTools}
               onChange={setIdempotentTools}
               tools={serverTools}
@@ -910,45 +961,44 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
           </div>
           {/* B模式标准: 鉴权由分类派生(platform→用户API Key,system→无鉴权),表单不再配置 */}
           <div className="flex items-center gap-4">
-            <Label>启用</Label>
+            <Label>{t('admin.integrations.common.enabledLabel')}</Label>
             <Switch checked={enabled} onCheckedChange={setEnabled} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label>调用超时(秒)</Label>
+              <Label>{t('admin.integrations.mcp.form.timeoutLabel')}</Label>
               <Input
                 type="number"
                 min={1}
                 max={3600}
-                placeholder="留空=平台默认(120)"
+                placeholder={t('admin.integrations.mcp.form.timeoutPlaceholder')}
                 value={invokeTimeout}
                 onChange={(e) => setInvokeTimeout(e.target.value)}
               />
             </div>
             <div className="space-y-1.5">
-              <Label>并发上限</Label>
+              <Label>{t('admin.integrations.mcp.form.concurrencyLabel')}</Label>
               <Input
                 type="number"
                 min={1}
                 max={64}
-                placeholder="留空=平台默认(4)"
+                placeholder={t('admin.integrations.mcp.form.concurrencyPlaceholder')}
                 value={maxConcurrency}
                 onChange={(e) => setMaxConcurrency(e.target.value)}
               />
             </div>
             <p className="text-xs text-muted-foreground col-span-2">
-              调用稳定性配置: 超时控制单次工具调用上限(超时自动转异步任务),
-              并发上限为单服务背压信号量;留空使用平台默认值。
+              {t('admin.integrations.mcp.form.stabilityHint')}
             </p>
           </div>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '保存中...' : '保存'}
+            {submitting ? t('admin.integrations.common.saving') : t('common.save')}
           </Button>
         </DialogFooter>
       </DialogContent>

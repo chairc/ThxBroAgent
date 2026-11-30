@@ -17,6 +17,8 @@ service.py
 | --- | --- | --- |
 | `service.py` | `RoutineService` | Q5例程应用服务: 会话轨迹蒸馏→例程库管理(CRUD/启停)→触发绑定渲染 |
 
+> 语言：`REPLY_LANGUAGE_MODE` 开启时，轨迹蒸馏提示词按轨迹语言选择 `ROUTINE_EXTRACTION_PROMPT_EN`（中文轨迹用 `_ZH`）并追加 `<working_language>` 块，例程标题/描述跟随用户语言；关闭时固定中文模板、原样不变。
+
 ## 依赖
 
 - 跨业务域：`errors`

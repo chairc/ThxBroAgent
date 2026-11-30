@@ -1,0 +1,185 @@
+/**
+ * 管理端：通用配置、系统面板与资产总览
+ */
+export const adminSystem = {
+  'admin.system.saving': 'Saving...',
+  'admin.system.loadFailed': 'Failed to load general config',
+
+  'admin.system.tabs.ariaLabel': 'General config categories',
+  'admin.system.tabs.brandLabel': 'Platform branding',
+  'admin.system.tabs.brandHint':
+    'Platform name, agent nickname, and LOGO are shared by the login page, sidebar, home page, and the agent identity prompt',
+  'admin.system.tabs.navLabel': 'Sidebar visibility',
+  'admin.system.tabs.navHint':
+    'Controls visibility of left-side entries (applies to all users); groups match the actual sidebar structure',
+  'admin.system.tabs.authLabel': 'Sign-in methods',
+  'admin.system.tabs.authHint':
+    'Controls sign-in methods available on the login page; when disabled, the client hides the entry and the server rejects that method',
+  'admin.system.tabs.agentLabel': 'Agent general config',
+  'admin.system.tabs.agentHint':
+    'Configures agent runtime parameters that affect task execution in all sessions',
+
+  'admin.system.brand.name': 'Platform name',
+  'admin.system.brand.namePlaceholder': 'e.g. Project name',
+  'admin.system.brand.nameHint':
+    'Leave empty when saving to fall back to the config.yaml / APP_NAME default',
+  'admin.system.brand.nickname': 'Agent nickname',
+  'admin.system.brand.nicknamePlaceholder': 'e.g. Project initials',
+  'admin.system.brand.nicknameHint':
+    'Agent name shown in the reply header; leave empty to fall back to the config.yaml / APP_NICKNAME default',
+  'admin.system.brand.creator': 'Creator name',
+  'admin.system.brand.creatorPlaceholder': 'e.g. ICtrlCV',
+  'admin.system.brand.creatorHint': 'Used as the identity source in system prompts',
+  'admin.system.brand.logoLight': 'Light-mode LOGO',
+  'admin.system.brand.logoLightHint':
+    'Supports PNG/JPG/SVG/WebP; square recommended, max 512KB',
+  'admin.system.brand.logoDark': 'Dark-mode LOGO (optional)',
+  'admin.system.brand.logoDarkHint':
+    'Used automatically in dark mode; falls back to the light LOGO when not uploaded',
+  'admin.system.brand.bannerLight': 'Light-mode Banner',
+  'admin.system.brand.bannerLightHint':
+    'Landscape image recommended (e.g. 4:1); falls back to icon + text when not uploaded, max 512KB',
+  'admin.system.brand.bannerDark': 'Dark-mode Banner (optional)',
+  'admin.system.brand.bannerDarkHint':
+    'Used automatically in dark mode; falls back to the light Banner when not uploaded',
+  'admin.system.brand.imagePreview': '{label} preview',
+  'admin.system.brand.notUploaded': 'Not uploaded',
+  'admin.system.brand.clear': 'Clear',
+  'admin.system.brand.invalidImage': 'Please choose an image file',
+  'admin.system.brand.imageTooLarge': '{label} image must be 512KB or smaller',
+  'admin.system.brand.imageReadFailed': 'Failed to read {label} image',
+  'admin.system.brand.loginLines': 'Login page taglines',
+  'admin.system.brand.loginLinesHint':
+    'Shown below the platform name on the login page, one line each; choose Default/Subtle/Accent style, up to {max} lines',
+  'admin.system.brand.loginLinePlaceholder': 'Enter tagline text',
+  'admin.system.brand.lineStyleDefault': 'Default',
+  'admin.system.brand.lineStyleSubtle': 'Subtle',
+  'admin.system.brand.lineStyleAccent': 'Accent',
+  'admin.system.brand.lineStylePlaceholder': 'Style',
+  'admin.system.brand.addLine': 'Add line',
+  'admin.system.brand.headerMode': 'Sidebar title style',
+  'admin.system.brand.headerModeIcon': 'Icon + text',
+  'admin.system.brand.headerModeBanner': 'Banner image',
+  'admin.system.brand.headerModeIconHint': 'Shows the platform LOGO and platform name',
+  'admin.system.brand.headerModeBannerHint':
+    'Shows a single Banner image, scaled to the header by its original aspect ratio',
+  'admin.system.brand.save': 'Save platform settings',
+  'admin.system.brand.saved': 'Platform settings saved',
+  'admin.system.brand.saveFailed': 'Failed to save platform settings',
+
+  'admin.system.nav.group.workspace': 'Workspace',
+  'admin.system.nav.group.collaboration': 'Collaboration',
+  'admin.system.nav.group.more': 'More',
+  'admin.system.nav.newTask': 'New task',
+  'admin.system.nav.newTaskDesc': 'Go back to the home page to start a new task',
+  'admin.system.nav.automation': 'Automated tasks',
+  'admin.system.nav.automationDesc': 'Routines, task templates, and execution history',
+  'admin.system.nav.knowledge': 'Knowledge base',
+  'admin.system.nav.knowledgeDesc': 'Knowledge base management and search entry',
+  'admin.system.nav.skills': 'Skills',
+  'admin.system.nav.skillsDesc': 'Skill center entry',
+  'admin.system.nav.botGroups': 'Bot group chats',
+  'admin.system.nav.botGroupsDesc': 'Bot group chats and inbound protocols',
+  'admin.system.nav.myServices': 'My services',
+  'admin.system.nav.myServicesDesc': 'My services (MCP/A2A integrations)',
+  'admin.system.nav.memory': 'My memory',
+  'admin.system.nav.memoryDesc': 'Memory entry (under the More menu in the legacy layout)',
+  'admin.system.nav.moreEntry': 'More entry',
+  'admin.system.nav.moreEntryDesc': 'Controls the visibility of the whole More menu',
+  'admin.system.nav.plugins': 'Plugins',
+  'admin.system.nav.pluginsDesc': 'Plugins entry (page not available yet)',
+  'admin.system.nav.alwaysVisible': 'Always shown',
+  'admin.system.nav.save': 'Save sidebar settings',
+
+  'admin.system.auth.sso': 'Unified identity',
+  'admin.system.auth.ssoHint': 'Unified identity (OIDC) SSO sign-in',
+  'admin.system.auth.password': 'Phone and password',
+  'admin.system.auth.passwordHint':
+    'Sign in with phone number + password (admin must set the password in advance)',
+  'admin.system.auth.keepOne':
+    'Keep at least one sign-in method; make sure another entry is available before disabling one',
+  'admin.system.auth.save': 'Save sign-in methods',
+  'admin.system.auth.saved': 'Sign-in methods saved',
+  'admin.system.auth.saveFailed': 'Failed to save sign-in methods',
+
+  'admin.system.agent.maxIterations': 'Max iterations (max_iterations)',
+  'admin.system.agent.maxIterationsHint':
+    'Maximum think-act cycles for a single agent task',
+  'admin.system.agent.maxIterationsPlaceholder': 'e.g. 10',
+  'admin.system.agent.maxRetries': 'Max retries (max_retries)',
+  'admin.system.agent.maxRetriesHint':
+    'Upper bound of retries after a failed tool call',
+  'admin.system.agent.maxRetriesPlaceholder': 'e.g. 3',
+  'admin.system.agent.maxSearchResults': 'Max search results (max_search_results)',
+  'admin.system.agent.maxSearchResultsHint':
+    'Upper bound of results returned by a search tool per call',
+  'admin.system.agent.maxSearchResultsPlaceholder': 'e.g. 5',
+  'admin.system.agent.skillExtraction':
+    'Extract skills from conversations (skill_extraction_mode)',
+  'admin.system.agent.skillExtractionAria': 'Skill extraction mode',
+  'admin.system.agent.skillExtractionOff': 'Off',
+  'admin.system.agent.skillExtractionAuto': 'Auto',
+  'admin.system.agent.skillExtractionManual': 'Manual',
+  'admin.system.agent.skillExtractionOffHint':
+    'No automatic detection, and no manual extraction entry below answers',
+  'admin.system.agent.skillExtractionAutoHint':
+    'The model decides whether an answer is worth saving; prompts extraction when it is and keeps the manual entry',
+  'admin.system.agent.skillExtractionManualHint':
+    'No automatic detection; only keeps the "save as skill" entry below answers for users to trigger',
+  'admin.system.agent.save': 'Save config',
+  'admin.system.agent.saved': 'Config saved',
+  'admin.system.agent.saveFailed': 'Save failed',
+
+  'admin.system.panel.title': 'System management',
+  'admin.system.panel.description':
+    'Manage user permissions, service integrations and usage, system parameters, and content governance',
+  'admin.system.panel.viewAria': 'System management views',
+  'admin.system.panel.view.users': 'User management',
+  'admin.system.panel.view.assets': 'Asset overview',
+  'admin.system.panel.view.services': 'Service management',
+  'admin.system.panel.view.skills': 'Skill management',
+  'admin.system.panel.view.bots': 'Bot management',
+  'admin.system.panel.view.model': 'Model providers',
+  'admin.system.panel.view.toolpacks': 'Tool packs',
+  'admin.system.panel.view.content': 'Content governance',
+  'admin.system.panel.view.reviews': 'Content review',
+  'admin.system.panel.view.releases': 'Release management',
+  'admin.system.panel.view.orphans': 'Orphan assets',
+  'admin.system.panel.view.config': 'General config',
+  'admin.system.panel.mcpLoadFailed': 'Failed to load MCP services',
+  'admin.system.panel.a2aLoadFailed': 'Failed to load A2A services',
+
+  'admin.system.role.superAdmin': 'Super admin',
+  'admin.system.role.admin': 'Platform admin',
+  'admin.system.role.user': 'Regular user',
+  'admin.system.role.all': 'All roles',
+
+  'admin.system.assets.title': 'Asset overview',
+  'admin.system.assets.description':
+    'Summarized by asset type and owner; counts only, no asset URLs or credentials.',
+  'admin.system.assets.searchPlaceholder': 'Search username / display name / phone',
+  'admin.system.assets.refresh': 'Refresh',
+  'admin.system.assets.loadFailed': 'Failed to load asset overview',
+  'admin.system.assets.summary.bots': 'Bot',
+  'admin.system.assets.summary.botsHint': 'Private + team + public',
+  'admin.system.assets.summary.mcp': 'Self-hosted MCP',
+  'admin.system.assets.summary.a2a': 'Self-hosted A2A',
+  'admin.system.assets.summary.personalSkills': 'Personal skills',
+  'admin.system.assets.summary.personalSkillsHint': 'Excludes archived',
+  'admin.system.assets.inbound': 'Inbound credentials',
+  'admin.system.assets.inboundHint': 'Not revoked',
+  'admin.system.assets.col.privateBots': 'Private bots',
+  'admin.system.assets.col.teamBots': 'Team bots',
+  'admin.system.assets.col.publicBots': 'Public bots',
+  'admin.system.assets.col.mcp': 'MCP',
+  'admin.system.assets.col.a2a': 'A2A',
+  'admin.system.assets.col.skills': 'Skills',
+  'admin.system.assets.table.user': 'User',
+  'admin.system.assets.table.role': 'Role',
+  'admin.system.assets.table.total': 'Total',
+  'admin.system.assets.empty': 'No matching users',
+  'admin.system.assets.disabled': 'Disabled',
+  'admin.system.assets.pagination': 'Total {total} users, page {page} / {pages}',
+  'admin.system.assets.prevPage': 'Previous',
+  'admin.system.assets.nextPage': 'Next',
+} as const

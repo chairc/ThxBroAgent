@@ -59,7 +59,7 @@ class UserService:
         """
         user = await self._upsert_user_from_sso(claims)
         if not user.is_active:
-            raise BadRequestError("用户已被禁用,请联系管理员")
+            raise BadRequestError("The user has been disabled, please contact an administrator")
 
         access_token, refresh_token = create_token_pair(user.id)
         logger.info(f"SSO登录成功: {user.username}(role={user.role.value})")
@@ -90,9 +90,9 @@ class UserService:
             or not user.hashed_password
             or not verify_password(password, user.hashed_password)
         ):
-            raise BadRequestError("手机号或密码错误")
+            raise BadRequestError("Incorrect phone number or password")
         if not user.is_active:
-            raise BadRequestError("用户已被禁用,请联系管理员")
+            raise BadRequestError("The user has been disabled, please contact an administrator")
 
         access_token, refresh_token = create_token_pair(user.id)
         logger.info(f"手机号密码登录成功: {user.username}(role={user.role.value})")
@@ -137,7 +137,7 @@ class UserService:
                     existing_sso_id = candidate.sso_user_id or ""
                     # 非空且已是 issuer#sub 形式,说明绑定了其他统一身份账号,拒绝覆盖
                     if existing_sso_id and existing_sso_id != sso_user_id and "#" in existing_sso_id:
-                        raise BadRequestError("该手机号已绑定其他统一身份账号,请联系管理员")
+                        raise BadRequestError("This phone number is already bound to another unified identity account, please contact an administrator")
                     candidate.sso_user_id = sso_user_id
                     user = candidate
 
@@ -190,19 +190,19 @@ class UserService:
             refresh_token: 刷新令牌
         """
         if await self._token_blacklist.is_blacklisted(refresh_token):
-            raise BadRequestError("刷新令牌已失效, 请重新登录")
+            raise BadRequestError("The refresh token is no longer valid, please sign in again")
 
         payload = decode_token(refresh_token)
         user_id = payload.get("sub")
         if not user_id:
-            raise BadRequestError("刷新令牌无效")
+            raise BadRequestError("Invalid refresh token")
 
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
         if not user:
-            raise NotFoundError("用户不存在")
+            raise NotFoundError("User not found")
         if not user.is_active:
-            raise BadRequestError("用户已被禁用")
+            raise BadRequestError("The user has been disabled")
 
         remaining = TokenBlacklist.get_remaining_seconds(payload)
         await self._token_blacklist.add(refresh_token, remaining)

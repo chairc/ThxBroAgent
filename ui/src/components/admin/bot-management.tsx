@@ -7,6 +7,8 @@ import { ArrowRightLeft, Bot, RefreshCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { botApi, adminApi } from '@/lib/api'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 import type {
@@ -35,23 +37,23 @@ import type {
   RuntimeDefaults,
 } from '@/lib/bot-config-form'
 
-const STATUS_META: Record<AdminBot['status'], { label: string; tone: string }> = {
-  draft: { label: '草稿', tone: 'bg-muted text-muted-foreground' },
-  active: { label: '已启用', tone: 'bg-emerald-500/10 text-emerald-600' },
-  disabled: { label: '已停用', tone: 'bg-amber-500/10 text-amber-600' },
-  archived: { label: '已归档', tone: 'bg-red-500/10 text-red-600' },
+const STATUS_META: Record<AdminBot['status'], { labelKey: MessageKey; tone: string }> = {
+  draft: { labelKey: 'admin.bots.status.draft', tone: 'bg-muted text-muted-foreground' },
+  active: { labelKey: 'admin.bots.status.active', tone: 'bg-emerald-500/10 text-emerald-600' },
+  disabled: { labelKey: 'admin.bots.status.disabled', tone: 'bg-amber-500/10 text-amber-600' },
+  archived: { labelKey: 'admin.bots.status.archived', tone: 'bg-red-500/10 text-red-600' },
 }
 
-const VISIBILITY_META: Record<AdminBot['visibility'], string> = {
-  private: '私有',
-  team: '按角色共享',
-  public: '公开',
+const VISIBILITY_META: Record<AdminBot['visibility'], MessageKey> = {
+  private: 'admin.bots.visibility.private',
+  team: 'admin.bots.visibility.team',
+  public: 'admin.bots.visibility.public',
 }
 
-const PERMISSION_META: Record<AdminBotAclGrant['permission'], string> = {
-  view: '可见',
-  use: '运行',
-  manage: '管理',
+const PERMISSION_META: Record<AdminBotAclGrant['permission'], MessageKey> = {
+  view: 'admin.bots.permission.view',
+  use: 'admin.bots.permission.use',
+  manage: 'admin.bots.permission.manage',
 }
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -61,21 +63,23 @@ function errorMessage(error: unknown, fallback: string): string {
 
 /** 统一错误态：错误文案 + 重试按钮（不显示为空列表） */
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-col items-center gap-2 py-6 text-sm text-destructive">
       <p className="text-center">{message}</p>
       <Button variant="outline" size="sm" className="cursor-pointer" onClick={onRetry}>
-        重试
+        {t('common.retry')}
       </Button>
     </div>
   )
 }
 
 function StatusBadge({ bot }: { bot: AdminBot }) {
+  const { t } = useI18n()
   const meta = STATUS_META[bot.status]
   return (
     <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${meta.tone}`}>
-      {meta.label}
+      {t(meta.labelKey)}
     </span>
   )
 }
@@ -91,6 +95,7 @@ function StatusBadge({ bot }: { bot: AdminBot }) {
  * - ACL 的 manage 不包含 use：有管理权不等于能运行会话。
  */
 export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }) {
+  const { t } = useI18n()
   const [bots, setBots] = useState<AdminBot[]>([])
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
@@ -146,13 +151,13 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
       const data = await botApi.listBots({ scope: 'all', include_archived: true })
       setBots(data.bots || [])
     } catch (error) {
-      const message = errorMessage(error, '加载 Bot 列表失败')
+      const message = errorMessage(error, t('admin.bots.toast.loadListFailed'))
       setListError(message)
       toast.error(message)
     } finally {
       setListLoading(false)
     }
-  }, [])
+  }, [t])
 
   const loadDetail = useCallback(async (botId: string): Promise<AdminBot | null> => {
     try {
@@ -162,13 +167,13 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
       setDetail(data)
       return data
     } catch (error) {
-      const message = errorMessage(error, '加载 Bot 详情失败')
+      const message = errorMessage(error, t('admin.bots.toast.loadDetailFailed'))
       setDetailError(message)
       return null
     } finally {
       setDetailLoading(false)
     }
-  }, [])
+  }, [t])
 
   const loadVersions = useCallback(async (botId: string) => {
     try {
@@ -177,13 +182,13 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
       const data = await botApi.listVersions(botId)
       setVersions(data.versions || [])
     } catch (error) {
-      const message = errorMessage(error, '加载版本列表失败')
+      const message = errorMessage(error, t('admin.bots.toast.loadVersionsFailed'))
       setVersionsError(message)
       toast.error(message)
     } finally {
       setVersionsLoading(false)
     }
-  }, [])
+  }, [t])
 
   const loadAcl = useCallback(async (botId: string) => {
     try {
@@ -192,13 +197,13 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
       const data = await botApi.listAcl(botId)
       setGrants(data.grants || [])
     } catch (error) {
-      const message = errorMessage(error, '加载授权列表失败')
+      const message = errorMessage(error, t('admin.bots.toast.loadGrantsFailed'))
       setAclError(message)
       toast.error(message)
     } finally {
       setAclLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 首次挂载拉取 Bot 列表
@@ -243,7 +248,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
 
   const handleCreate = useCallback(async () => {
     if (!createForm.slug.trim() || !createForm.name.trim()) {
-      toast.error('slug 与名称不能为空')
+      toast.error(t('admin.bots.toast.createMissingFields'))
       return
     }
     try {
@@ -255,7 +260,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
         visibility: createForm.visibility,
         config: { system_prompt: createForm.system_prompt },
       })
-      toast.success('创建 Bot 成功（已生成 v1 草稿版本）')
+      toast.success(t('admin.bots.toast.created'))
       setCreateForm({
         slug: '',
         name: '',
@@ -266,24 +271,29 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
       await loadBots()
       selectBot(created.id)
     } catch (error) {
-      toast.error(errorMessage(error, '创建 Bot 失败'))
+      toast.error(errorMessage(error, t('admin.bots.toast.createFailed')))
     } finally {
       setCreating(false)
     }
-  }, [createForm, loadBots, selectBot])
+  }, [createForm, loadBots, selectBot, t])
 
   const handleStatus = useCallback(async (status: 'active' | 'disabled' | 'archived') => {
     if (!selectedId) return
     try {
       await botApi.setStatus(selectedId, status)
-      const label = status === 'active' ? '已启用' : status === 'archived' ? '已归档' : '已停用'
-      toast.success(`Bot ${label}`)
+      const labelKey: MessageKey =
+        status === 'active'
+          ? 'admin.bots.status.active'
+          : status === 'archived'
+            ? 'admin.bots.status.archived'
+            : 'admin.bots.status.disabled'
+      toast.success(t('admin.bots.toast.statusChanged', { status: t(labelKey) }))
       await loadBots()
       await loadDetail(selectedId)
     } catch (error) {
-      toast.error(errorMessage(error, '更新 Bot 状态失败'))
+      toast.error(errorMessage(error, t('admin.bots.toast.statusFailed')))
     }
-  }, [selectedId, loadBots, loadDetail])
+  }, [selectedId, loadBots, loadDetail, t])
 
   /** 转移 Bot 属主(仅超管): 配置/版本/ACL/入站凭证不变 */
   const handleTransfer = useCallback(async (toUserId: string) => {
@@ -322,44 +332,44 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
     try {
       setSavingVersion(true)
       await botApi.updateVersion(selectedId, versionDraft.versionId, nextConfig)
-      toast.success('草稿版本已保存')
+      toast.success(t('admin.bots.toast.draftSaved'))
       setVersionDraft(null)
       await loadVersions(selectedId)
     } catch (error) {
-      toast.error(errorMessage(error, '保存草稿版本失败'))
+      toast.error(errorMessage(error, t('admin.bots.toast.draftSaveFailed')))
     } finally {
       setSavingVersion(false)
     }
-  }, [selectedId, versionDraft, versions, loadVersions, budgetForm, approvalForm])
+  }, [selectedId, versionDraft, versions, loadVersions, budgetForm, approvalForm, t])
 
   const handlePublish = useCallback(async (versionId: string) => {
     if (!selectedId) return
     try {
       await botApi.publishVersion(selectedId, versionId)
-      toast.success('版本已发布（内容不可再修改）')
+      toast.success(t('admin.bots.toast.published'))
       await refreshDetail()
       await loadBots()
     } catch (error) {
-      toast.error(errorMessage(error, '发布版本失败'))
+      toast.error(errorMessage(error, t('admin.bots.toast.publishFailed')))
     }
-  }, [selectedId, refreshDetail, loadBots])
+  }, [selectedId, refreshDetail, loadBots, t])
 
   const handleSwitchActive = useCallback(async (versionId: string) => {
     if (!selectedId) return
     try {
       await botApi.switchActiveVersion(selectedId, versionId)
-      toast.success('已切换 active 版本')
+      toast.success(t('admin.bots.toast.activeSwitched'))
       await refreshDetail()
       await loadBots()
     } catch (error) {
-      toast.error(errorMessage(error, '切换 active 版本失败'))
+      toast.error(errorMessage(error, t('admin.bots.toast.switchFailed')))
     }
-  }, [selectedId, refreshDetail, loadBots])
+  }, [selectedId, refreshDetail, loadBots, t])
 
   const handleGrant = useCallback(async () => {
     if (!selectedId) return
     if (!grantForm.subject_id.trim()) {
-      toast.error('授权对象 ID 不能为空')
+      toast.error(t('admin.bots.toast.grantSubjectRequired'))
       return
     }
     try {
@@ -368,25 +378,25 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
         ...grantForm,
         subject_id: grantForm.subject_id.trim(),
       })
-      toast.success('授权成功')
+      toast.success(t('admin.bots.toast.granted'))
       await loadAcl(selectedId)
     } catch (error) {
-      toast.error(errorMessage(error, '授权失败'))
+      toast.error(errorMessage(error, t('admin.bots.toast.grantFailed')))
     } finally {
       setGranting(false)
     }
-  }, [selectedId, grantForm, loadAcl])
+  }, [selectedId, grantForm, loadAcl, t])
 
   const handleRevoke = useCallback(async (grant: AdminBotAclGrant) => {
     if (!selectedId) return
     try {
       await botApi.revokeAcl(selectedId, grant)
-      toast.success('已撤销授权')
+      toast.success(t('admin.bots.toast.revoked'))
       await loadAcl(selectedId)
     } catch (error) {
-      toast.error(errorMessage(error, '撤销授权失败'))
+      toast.error(errorMessage(error, t('admin.bots.toast.revokeFailed')))
     }
-  }, [selectedId, loadAcl])
+  }, [selectedId, loadAcl, t])
 
   // 入口能力完全依据后端返回：管理员对他人 Bot 只能停用/归档
   const canManageSelected = Boolean(detail?.can_manage)
@@ -407,7 +417,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          Bot 管理：创建 / 发布版本 / 启停 / ACL 授权（manage 不包含 use；管理员对他人 Bot 仅可停用/归档）
+          {t('admin.bots.header.description')}
         </p>
         <Button
           variant="outline"
@@ -417,34 +427,34 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
           disabled={listLoading}
         >
           <RefreshCw className={`size-3.5 ${listLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-          刷新
+          {t('admin.bots.action.refresh')}
         </Button>
       </div>
 
       {/* 创建 Bot */}
       <section className="rounded-lg border bg-card p-4 space-y-3">
-        <h3 className="text-sm font-medium">创建 Bot</h3>
+        <h3 className="text-sm font-medium">{t('admin.bots.create.title')}</h3>
         <div className="grid gap-3 md:grid-cols-2">
           <label className="text-xs text-muted-foreground space-y-1">
-            <span>slug（小写字母/数字/中划线）</span>
+            <span>{t('admin.bots.form.slugLabel')}</span>
             <input
               className="w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground"
               value={createForm.slug}
               onChange={(e) => setCreateForm({ ...createForm, slug: e.target.value })}
-              placeholder="analyst"
+              placeholder={t('admin.bots.form.slugPlaceholder')}
             />
           </label>
           <label className="text-xs text-muted-foreground space-y-1">
-            <span>名称</span>
+            <span>{t('admin.bots.form.name')}</span>
             <input
               className="w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground"
               value={createForm.name}
               onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-              placeholder="数据分析助手"
+              placeholder={t('admin.bots.form.namePlaceholder')}
             />
           </label>
           <label className="text-xs text-muted-foreground space-y-1 md:col-span-2">
-            <span>简介</span>
+            <span>{t('admin.bots.form.description')}</span>
             <input
               className="w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground"
               value={createForm.description}
@@ -452,29 +462,29 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
             />
           </label>
           <label className="text-xs text-muted-foreground space-y-1">
-            <span>可见性</span>
+            <span>{t('admin.bots.form.visibility')}</span>
             <select
               className="w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground"
               value={createForm.visibility}
               onChange={(e) => setCreateForm({ ...createForm, visibility: e.target.value })}
             >
-              <option value="private">私有</option>
-              <option value="team">按角色共享（需配置 role 授权）</option>
-              <option value="public">公开</option>
+              <option value="private">{t('admin.bots.visibility.private')}</option>
+              <option value="team">{t('admin.bots.form.visibilityTeamOption')}</option>
+              <option value="public">{t('admin.bots.visibility.public')}</option>
             </select>
           </label>
           <label className="text-xs text-muted-foreground space-y-1 md:col-span-2">
-            <span>v1 人设 / 系统提示词</span>
+            <span>{t('admin.bots.form.systemPrompt')}</span>
             <textarea
               className="w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground min-h-20"
               value={createForm.system_prompt}
               onChange={(e) => setCreateForm({ ...createForm, system_prompt: e.target.value })}
-              placeholder="你是一名严谨的数据分析助手……"
+              placeholder={t('admin.bots.form.systemPromptPlaceholder')}
             />
           </label>
         </div>
         <Button className="cursor-pointer" onClick={() => void handleCreate()} disabled={creating}>
-          {creating ? '创建中…' : '创建 Bot'}
+          {creating ? t('admin.bots.create.submitting') : t('admin.bots.create.submit')}
         </Button>
       </section>
 
@@ -482,17 +492,21 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
         {/* Bot 列表 */}
         <section className="rounded-lg border bg-card p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-medium">Bot 列表</h3>
-            <span className="text-xs text-muted-foreground">{bots.length} 个</span>
+            <h3 className="text-sm font-medium">{t('admin.bots.list.title')}</h3>
+            <span className="text-xs text-muted-foreground">
+              {t('admin.bots.list.count', { count: bots.length })}
+            </span>
           </div>
           <RefreshableContent refreshing={listLoading && bots.length > 0}>
             {listLoading && bots.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">加载中…</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                {t('admin.bots.loading')}
+              </p>
             ) : listError ? (
               <ErrorState message={listError} onRetry={() => void loadBots()} />
             ) : bots.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
-                暂无 Bot，请在上方创建
+                {t('admin.bots.list.empty')}
               </p>
             ) : (
               <ul className="space-y-1.5 max-h-[560px] overflow-y-auto">
@@ -513,7 +527,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                       <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                         <span>{bot.slug}</span>
                         <span>·</span>
-                        <span>{VISIBILITY_META[bot.visibility]}</span>
+                        <span>{t(VISIBILITY_META[bot.visibility])}</span>
                         {bot.version_no != null && <span>· v{bot.version_no}</span>}
                       </div>
                     </button>
@@ -528,11 +542,11 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
         <section className="space-y-4 min-w-0">
           {!selectedId ? (
             <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-              选择左侧 Bot 查看详情、版本与授权
+              {t('admin.bots.detail.selectPrompt')}
             </div>
           ) : detailLoading && !detail ? (
             <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
-              加载中…
+              {t('admin.bots.loading')}
             </div>
           ) : detailError ? (
             <div className="rounded-lg border bg-card p-4">
@@ -549,14 +563,16 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                       <Badge variant="outline" className="text-xs">{detail.slug}</Badge>
                       <StatusBadge bot={detail} />
                       <span className="text-xs text-muted-foreground">
-                        {VISIBILITY_META[detail.visibility]}
+                        {t(VISIBILITY_META[detail.visibility])}
                       </span>
                     </div>
                     <p className="text-sm text-muted-foreground mt-1">
-                      {detail.description || '（无简介）'}
+                      {detail.description || t('admin.bots.detail.noDescription')}
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      active 版本：{detail.active_version_id || '未设置'}
+                      {t('admin.bots.detail.activeVersion', {
+                        value: detail.active_version_id || t('admin.bots.detail.notSet'),
+                      })}
                     </p>
                   </div>
                   <div className="flex gap-2 shrink-0">
@@ -570,7 +586,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                             disabled={detail.status === 'active'}
                             onClick={() => void handleStatus('active')}
                           >
-                            启用
+                            {t('admin.bots.action.enable')}
                           </Button>
                         )}
                         <Button
@@ -580,7 +596,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                           disabled={detail.status === 'disabled' || detail.status === 'archived'}
                           onClick={() => void handleStatus('disabled')}
                         >
-                          停用
+                          {t('admin.bots.action.disable')}
                         </Button>
                         <Button
                           variant="outline"
@@ -589,7 +605,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                           disabled={detail.status === 'archived'}
                           onClick={() => void handleStatus('archived')}
                         >
-                          归档
+                          {t('admin.bots.action.archive')}
                         </Button>
                       </>
                     )}
@@ -601,7 +617,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                         onClick={() => setTransferOpen(true)}
                       >
                         <ArrowRightLeft className="mr-1 h-3.5 w-3.5" />
-                        转移
+                        {t('admin.bots.action.transfer')}
                       </Button>
                     )}
                   </div>
@@ -611,7 +627,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
               {/* 版本 */}
               <div className="rounded-lg border bg-card p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-medium">版本管理</h3>
+                  <h3 className="text-sm font-medium">{t('admin.bots.versions.title')}</h3>
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
@@ -619,7 +635,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                       className="cursor-pointer"
                       onClick={() => void loadVersions(selectedId)}
                     >
-                      刷新
+                      {t('admin.bots.action.refresh')}
                     </Button>
                     {canManageSelected && (
                       <Button
@@ -628,25 +644,29 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                         onClick={() => void (async () => {
                           try {
                             await botApi.createVersion(selectedId, {})
-                            toast.success('已创建新草稿版本')
+                            toast.success(t('admin.bots.toast.versionCreated'))
                             await loadVersions(selectedId)
                           } catch (error) {
-                            toast.error(errorMessage(error, '创建版本失败'))
+                            toast.error(errorMessage(error, t('admin.bots.toast.versionCreateFailed')))
                           }
                         })()}
                       >
-                        新建草稿版本
+                        {t('admin.bots.versions.createDraft')}
                       </Button>
                     )}
                   </div>
                 </div>
 
                 {versionsLoading && versions.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">加载中…</p>
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    {t('admin.bots.loading')}
+                  </p>
                 ) : versionsError ? (
                   <ErrorState message={versionsError} onRetry={() => void loadVersions(selectedId)} />
                 ) : versions.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">暂无版本</p>
+                  <p className="py-6 text-center text-sm text-muted-foreground">
+                    {t('admin.bots.versions.empty')}
+                  </p>
                 ) : (
                   <ul className="space-y-2">
                     {versions.map((version) => (
@@ -658,19 +678,23 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                               ? 'bg-emerald-500/10 text-emerald-600'
                               : 'bg-muted text-muted-foreground'
                           }`}>
-                            {version.status === 'published' ? '已发布' : '草稿'}
+                            {version.status === 'published'
+                              ? t('admin.bots.version.published')
+                              : t('admin.bots.status.draft')}
                           </span>
                           {version.id === detail.active_version_id && (
                             <span className="text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">
-                              active
+                              {t('admin.bots.version.activeBadge')}
                             </span>
                           )}
                           <span className="text-xs text-muted-foreground truncate">
-                            model: {version.config.model?.name || '部署默认'}
+                            {t('admin.bots.version.model', {
+                              name: version.config.model?.name || t('admin.bots.version.defaultModel'),
+                            })}
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground line-clamp-2">
-                          {version.config.system_prompt || '（未设置系统提示词）'}
+                          {version.config.system_prompt || t('admin.bots.version.noSystemPrompt')}
                         </p>
                         {canManageSelected && (
                           <div className="flex gap-2">
@@ -682,14 +706,14 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                                   className="cursor-pointer"
                                   onClick={() => startEditDraft(version)}
                                 >
-                                  编辑草稿
+                                  {t('admin.bots.versions.editDraft')}
                                 </Button>
                                 <Button
                                   size="sm"
                                   className="cursor-pointer"
                                   onClick={() => void handlePublish(version.id)}
                                 >
-                                  发布
+                                  {t('admin.bots.versions.publish')}
                                 </Button>
                               </>
                             ) : (
@@ -700,7 +724,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                                 disabled={version.id === detail.active_version_id}
                                 onClick={() => void handleSwitchActive(version.id)}
                               >
-                                设为 active
+                                {t('admin.bots.versions.setActive')}
                               </Button>
                             )}
                           </div>
@@ -709,7 +733,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                         {canManageSelected && versionDraft?.versionId === version.id && (
                           <div className="space-y-2 rounded bg-muted/40 p-3">
                             <label className="block text-xs text-muted-foreground space-y-1">
-                              <span>模型名（留空沿用部署模型）</span>
+                              <span>{t('admin.bots.form.modelName')}</span>
                               <input
                                 className="w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground"
                                 value={versionDraft.modelName}
@@ -719,7 +743,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                               />
                             </label>
                             <label className="block text-xs text-muted-foreground space-y-1">
-                              <span>系统提示词</span>
+                              <span>{t('admin.bots.form.systemPromptField')}</span>
                               <textarea
                                 className="w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground min-h-24"
                                 value={versionDraft.systemPrompt}
@@ -747,7 +771,9 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                                 disabled={savingVersion}
                                 onClick={() => void handleSaveDraft()}
                               >
-                                {savingVersion ? '保存中…' : '保存草稿'}
+                                {savingVersion
+                                  ? t('admin.bots.versions.savingDraft')
+                                  : t('admin.bots.versions.saveDraft')}
                               </Button>
                               <Button
                                 variant="outline"
@@ -755,7 +781,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                                 className="cursor-pointer"
                                 onClick={() => setVersionDraft(null)}
                               >
-                                取消
+                                {t('common.cancel')}
                               </Button>
                             </div>
                           </div>
@@ -769,7 +795,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
               {/* ACL：仅配置管理者可见，管理员查看他人 Bot 时不展示 */}
               {canManageSelected && (
               <div className="rounded-lg border bg-card p-4 space-y-3">
-                <h3 className="text-sm font-medium">ACL 授权</h3>
+                <h3 className="text-sm font-medium">{t('admin.bots.acl.title')}</h3>
                 <div className="grid gap-2 md:grid-cols-4">
                   <select
                     className="rounded-md border bg-background px-3 py-2 text-sm text-foreground"
@@ -779,12 +805,16 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                       subject_type: e.target.value as AdminBotAclGrant['subject_type'],
                     })}
                   >
-                    <option value="user">用户</option>
-                    <option value="role">角色</option>
+                    <option value="user">{t('admin.bots.acl.subjectUser')}</option>
+                    <option value="role">{t('admin.bots.acl.subjectRole')}</option>
                   </select>
                   <input
                     className="rounded-md border bg-background px-3 py-2 text-sm text-foreground"
-                    placeholder={grantForm.subject_type === 'user' ? '用户 ID' : '角色名'}
+                    placeholder={
+                      grantForm.subject_type === 'user'
+                        ? t('admin.bots.acl.userIdPlaceholder')
+                        : t('admin.bots.acl.roleNamePlaceholder')
+                    }
                     value={grantForm.subject_id}
                     onChange={(e) => setGrantForm({ ...grantForm, subject_id: e.target.value })}
                   />
@@ -796,25 +826,27 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                       permission: e.target.value as AdminBotAclGrant['permission'],
                     })}
                   >
-                    <option value="view">可见（view）</option>
-                    <option value="use">运行（use）</option>
-                    <option value="manage">管理（manage）</option>
+                    <option value="view">{t('admin.bots.acl.permissionView')}</option>
+                    <option value="use">{t('admin.bots.acl.permissionUse')}</option>
+                    <option value="manage">{t('admin.bots.acl.permissionManage')}</option>
                   </select>
                   <Button className="cursor-pointer" disabled={granting} onClick={() => void handleGrant()}>
-                    {granting ? '授权中…' : '新增授权'}
+                    {granting ? t('admin.bots.acl.granting') : t('admin.bots.acl.grant')}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  manage 只包含配置管理，不包含 use（需单独授予运行权限）。
+                  {t('admin.bots.acl.hint')}
                 </p>
 
                 {aclLoading && grants.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-muted-foreground">加载中…</p>
+                  <p className="py-4 text-center text-sm text-muted-foreground">
+                    {t('admin.bots.loading')}
+                  </p>
                 ) : aclError ? (
                   <ErrorState message={aclError} onRetry={() => void loadAcl(selectedId)} />
                 ) : grants.length === 0 ? (
                   <p className="py-4 text-center text-sm text-muted-foreground">
-                    暂无显式授权（owner 与 ACL manage 可管理配置）
+                    {t('admin.bots.acl.empty')}
                   </p>
                 ) : (
                   <ul className="space-y-1.5">
@@ -824,11 +856,13 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                         className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
                       >
                         <span className="text-sm truncate">
-                          {grant.subject_type === 'user' ? '用户' : '角色'}
+                          {grant.subject_type === 'user'
+                            ? t('admin.bots.acl.subjectUser')
+                            : t('admin.bots.acl.subjectRole')}
                           <code className="mx-1 text-xs bg-muted px-1 py-0.5 rounded">
                             {grant.subject_id}
                           </code>
-                          · {PERMISSION_META[grant.permission]}
+                          · {t(PERMISSION_META[grant.permission])}
                         </span>
                         <Button
                           variant="outline"
@@ -836,7 +870,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                           className="cursor-pointer"
                           onClick={() => void handleRevoke(grant)}
                         >
-                          撤销
+                          {t('admin.bots.acl.revoke')}
                         </Button>
                       </li>
                     ))}
@@ -852,7 +886,9 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
       <TransferOwnershipDialog
         open={transferOpen}
         onOpenChange={setTransferOpen}
-        assetLabel={`Bot「${detail?.name || detail?.slug || ''}」`}
+        assetLabel={t('admin.bots.transfer.assetLabel', {
+          name: detail?.name || detail?.slug || '',
+        })}
         onTransfer={handleTransfer}
       />
     </div>
@@ -885,128 +921,144 @@ function PolicyFields({
   onBudgetChange: (patch: Partial<BudgetForm>) => void
   onApprovalChange: (patch: Partial<ApprovalForm>) => void
 }) {
+  const { t } = useI18n()
   const softPercent = Math.round(defaults.budget.soft_ratio * 100)
   return (
     <div className="space-y-3 rounded-md border border-dashed p-3">
       <h4 className="text-xs font-medium text-foreground">
-        预算与审批策略
+        {t('admin.bots.policy.title')}
         <span className="ml-1 font-normal text-muted-foreground">
-          （留空表示继承全局默认）
+          {t('admin.bots.policy.inheritHint')}
         </span>
       </h4>
 
       <div className="grid gap-2 md:grid-cols-2">
         <PolicyInput
-          label="单次 token 上限"
-          ariaLabel="单次token上限"
+          label={t('admin.bots.policy.perTurnTokens')}
+          ariaLabel={t('admin.bots.policy.perTurnTokensAria')}
           value={budget.perTurnTokens}
           inherited={defaults.budget.per_turn.tokens}
           onChange={(value) => onBudgetChange({ perTurnTokens: value })}
         />
         <PolicyInput
-          label="单次成本上限（元）"
-          ariaLabel="单次成本上限"
+          label={t('admin.bots.policy.perTurnCost')}
+          ariaLabel={t('admin.bots.policy.perTurnCostAria')}
           value={budget.perTurnCost}
           inherited={defaults.budget.per_turn.cost}
           onChange={(value) => onBudgetChange({ perTurnCost: value })}
         />
         <PolicyInput
-          label="会话 token 上限"
-          ariaLabel="会话token上限"
+          label={t('admin.bots.policy.sessionTokens')}
+          ariaLabel={t('admin.bots.policy.sessionTokensAria')}
           value={budget.sessionTokens}
           inherited={defaults.budget.session.tokens}
           onChange={(value) => onBudgetChange({ sessionTokens: value })}
         />
         <PolicyInput
-          label="会话成本上限（元）"
-          ariaLabel="会话成本上限"
+          label={t('admin.bots.policy.sessionCost')}
+          ariaLabel={t('admin.bots.policy.sessionCostAria')}
           value={budget.sessionCost}
           inherited={defaults.budget.session.cost}
           onChange={(value) => onBudgetChange({ sessionCost: value })}
         />
         <PolicyInput
-          label="输入单价（元 / 1K token）"
-          ariaLabel="输入单价"
+          label={t('admin.bots.policy.inputPrice')}
+          ariaLabel={t('admin.bots.policy.inputPriceAria')}
           value={budget.inputPrice}
           inherited={defaults.budget.input_price_per_1k}
           onChange={(value) => onBudgetChange({ inputPrice: value })}
         />
         <PolicyInput
-          label="输出单价（元 / 1K token）"
-          ariaLabel="输出单价"
+          label={t('admin.bots.policy.outputPrice')}
+          ariaLabel={t('admin.bots.policy.outputPriceAria')}
           value={budget.outputPrice}
           inherited={defaults.budget.output_price_per_1k}
           onChange={(value) => onBudgetChange({ outputPrice: value })}
         />
         <label className="block text-xs text-muted-foreground space-y-1">
-          <span>预算执行模式</span>
+          <span>{t('admin.bots.policy.budgetMode')}</span>
           <select
-            aria-label="预算执行模式"
+            aria-label={t('admin.bots.policy.budgetMode')}
             className={INPUT_CLASS}
             value={budget.mode}
             onChange={(e) => onBudgetChange({ mode: e.target.value as BudgetForm['mode'] })}
           >
-            <option value="inherit">继承全局</option>
-            <option value="observe">observe（只告警不中断）</option>
-            <option value="enforce">enforce（达到上限中断）</option>
+            <option value="inherit">{t('admin.bots.policy.inherit')}</option>
+            <option value="observe">{t('admin.bots.policy.modeObserve')}</option>
+            <option value="enforce">{t('admin.bots.policy.modeEnforce')}</option>
           </select>
-          <span>当前生效：{displayWithInheritance(
-            budget.mode === 'inherit' ? '' : budget.mode,
-            defaults.budget.mode,
-          )}</span>
+          <span>
+            {t('admin.bots.policy.current', {
+              value: displayWithInheritance(
+                budget.mode === 'inherit' ? '' : budget.mode,
+                defaults.budget.mode,
+              ),
+            })}
+          </span>
         </label>
         <PolicyInput
-          label="预算灰度比例（0-100）"
-          ariaLabel="预算灰度比例"
+          label={t('admin.bots.policy.canaryPercent')}
+          ariaLabel={t('admin.bots.policy.canaryPercentAria')}
           value={budget.canaryPercent}
           inherited={defaults.budget.canary_percent}
           onChange={(value) => onBudgetChange({ canaryPercent: value })}
         />
       </div>
       <p className="text-[11px] text-muted-foreground">
-        预算总开关：{defaults.budget.enabled ? '已开启' : '未开启'}；会话软阈值（全局 {softPercent}%）
-        只告警，单次硬上限达到后任务停止并向用户说明已消耗/上限/调整方式。
+        {t('admin.bots.policy.budgetSummary', {
+          enabled: defaults.budget.enabled
+            ? t('admin.bots.policy.enabledOn')
+            : t('admin.bots.policy.enabledOff'),
+          softPercent,
+        })}
       </p>
 
       <div className="space-y-2 rounded-md bg-muted/30 p-2">
         <div className="grid gap-2 md:grid-cols-2">
           <label className="block text-xs text-muted-foreground space-y-1">
-            <span>审批模式（Bot 覆盖）</span>
+            <span>{t('admin.bots.policy.approvalMode')}</span>
             <select
-              aria-label="审批模式"
+              aria-label={t('admin.bots.policy.approvalModeAria')}
               className={INPUT_CLASS}
               value={approval.mode}
               onChange={(e) => onApprovalChange({ mode: e.target.value as ApprovalForm['mode'] })}
             >
-              <option value="inherit">继承全局</option>
-              <option value="ask">ask（强制审批）</option>
-              <option value="deny">deny（直接拦截）</option>
-              <option value="allow">allow（回落全局门禁）</option>
+              <option value="inherit">{t('admin.bots.policy.inherit')}</option>
+              <option value="ask">{t('admin.bots.policy.modeAsk')}</option>
+              <option value="deny">{t('admin.bots.policy.modeDeny')}</option>
+              <option value="allow">{t('admin.bots.policy.modeAllow')}</option>
             </select>
-            <span>当前生效：{displayWithInheritance(
-              approval.mode === 'inherit' ? '' : approval.mode,
-              defaults.approval.mode,
-            )}</span>
+            <span>
+              {t('admin.bots.policy.current', {
+                value: displayWithInheritance(
+                  approval.mode === 'inherit' ? '' : approval.mode,
+                  defaults.approval.mode,
+                ),
+              })}
+            </span>
           </label>
           <PolicyInput
-            label="审批灰度比例（0-100）"
-            ariaLabel="审批灰度比例"
+            label={t('admin.bots.policy.approvalCanary')}
+            ariaLabel={t('admin.bots.policy.approvalCanaryAria')}
             value={approval.canaryPercent}
             inherited={defaults.approval.canary_percent}
             onChange={(value) => onApprovalChange({ canaryPercent: value })}
           />
         </div>
         <p className="text-[11px] text-muted-foreground">
-          叠加顺序：Bot deny（不执行）→ Bot ask（强制拦截）→ allow / 未命中回落全局门禁
-          （dangerous 白名单：{defaults.approval.enforce_tools.join(', ') || '未配置'}）。
+          {t('admin.bots.policy.approvalSummary', {
+            tools:
+              defaults.approval.enforce_tools.join(', ') ||
+              t('admin.bots.policy.notConfigured'),
+          })}
         </p>
         <div className="space-y-2">
           {approval.rules.map((rule, index) => (
             <div key={index} className="flex flex-wrap items-center gap-2">
               <input
-                aria-label={`审批规则匹配模式-${index}`}
+                aria-label={t('admin.bots.policy.ruleMatchAria', { index })}
                 className={`${INPUT_CLASS} flex-1 min-w-40`}
-                placeholder="工具匹配模式，如 shell_execute 或 write_*"
+                placeholder={t('admin.bots.policy.ruleMatchPlaceholder')}
                 value={rule.match}
                 onChange={(e) => {
                   const rules = [...approval.rules]
@@ -1015,7 +1067,7 @@ function PolicyFields({
                 }}
               />
               <select
-                aria-label={`审批规则效果-${index}`}
+                aria-label={t('admin.bots.policy.ruleEffectAria', { index })}
                 className={INPUT_CLASS}
                 value={rule.effect}
                 onChange={(e) => {
@@ -1032,12 +1084,12 @@ function PolicyFields({
                 variant="outline"
                 size="sm"
                 className="cursor-pointer"
-                aria-label={`删除审批规则-${index}`}
+                aria-label={t('admin.bots.policy.ruleDeleteAria', { index })}
                 onClick={() => onApprovalChange({
                   rules: approval.rules.filter((_, i) => i !== index),
                 })}
               >
-                删除
+                {t('common.delete')}
               </Button>
             </div>
           ))}
@@ -1049,30 +1101,41 @@ function PolicyFields({
               rules: [...approval.rules, { match: '', effect: 'ask' }],
             })}
           >
-            新增审批规则
+            {t('admin.bots.policy.addRule')}
           </Button>
         </div>
       </div>
 
       {errors.length > 0 && (
-        <ul role="alert" aria-label="配置校验错误" className="space-y-1 text-xs text-destructive">
+        <ul
+          role="alert"
+          aria-label={t('admin.bots.policy.errorsAria')}
+          className="space-y-1 text-xs text-destructive"
+        >
           {errors.map((message) => (
             <li key={message}>· {message}</li>
           ))}
         </ul>
       )}
 
-      <div aria-label="变更预览" className="space-y-1 text-xs text-muted-foreground">
+      <div
+        aria-label={t('admin.bots.policy.changesAria')}
+        className="space-y-1 text-xs text-muted-foreground"
+      >
         <p className="font-medium text-foreground">
           {changes.length > 0
-            ? `本次将修改 ${changes.length} 个配置键`
-            : '配置与已保存内容一致'}
+            ? t('admin.bots.policy.changesCount', { count: changes.length })
+            : t('admin.bots.policy.changesNone')}
         </p>
         {changes.length > 0 && (
           <ul className="space-y-0.5">
             {changes.map((change) => (
               <li key={change.key} className="text-[11px]">
-                {`${change.key}：${change.before} → ${change.after}`}
+                {t('admin.bots.policy.changeItem', {
+                  key: change.key,
+                  before: change.before,
+                  after: change.after,
+                })}
               </li>
             ))}
           </ul>
@@ -1095,6 +1158,7 @@ function PolicyInput({
   inherited: number
   onChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   return (
     <label className="block text-xs text-muted-foreground space-y-1">
       <span>{label}</span>
@@ -1102,7 +1166,7 @@ function PolicyInput({
         aria-label={ariaLabel}
         className={INPUT_CLASS}
         value={value}
-        placeholder={`继承全局：${inherited}`}
+        placeholder={t('admin.bots.policy.inheritValue', { value: inherited })}
         onChange={(e) => onChange(e.target.value)}
       />
       <span>{displayWithInheritance(value, inherited)}</span>

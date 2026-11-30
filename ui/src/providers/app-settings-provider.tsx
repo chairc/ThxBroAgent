@@ -39,6 +39,8 @@ const FALLBACK: UiSettings = {
   app_banner_dark: '',
   login_brand_lines: DEFAULT_LOGIN_BRAND_LINES,
   nav: DEFAULT_NAV,
+  default_locale: 'en-US',
+  i18n_enabled: false,
 }
 
 /** 标语行归一化: 过滤空文案, 非法样式回退常规; 未配置时为空(不展示标语) */
@@ -82,6 +84,9 @@ function normalize(data?: Partial<UiSettings> | null): UiSettings {
       ...(data.nav ?? {}),
       more_items: { ...DEFAULT_NAV.more_items, ...(data.nav?.more_items ?? {}) },
     },
+    // 语言相关字段: 旧后端缺字段时按「关闭 + 出厂英文」降级
+    default_locale: data.default_locale ?? FALLBACK.default_locale,
+    i18n_enabled: data.i18n_enabled === true,
   }
 }
 

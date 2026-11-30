@@ -1,8 +1,10 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Activity, Network, Plug } from 'lucide-react'
 import type { AdminMCPServer, AdminA2AServer } from '@/lib/api/types'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { AdminSectionLayout, type AdminSectionTab } from './admin-section-layout'
 import { McpManagement } from './mcp-management'
 import { A2aManagement } from './a2a-management'
@@ -11,11 +13,31 @@ import { UserServiceUsage } from './user-service-usage'
 /** 服务管理左侧分类 */
 type ServiceTabKey = 'mcp' | 'a2a' | 'usage'
 
-/** 左侧竖向标签页配置 */
-const SERVICE_TABS: AdminSectionTab<ServiceTabKey>[] = [
-  { value: 'mcp', label: 'MCP 管理', hint: '平台级 MCP 服务的接入、启停与健康度', icon: Plug },
-  { value: 'a2a', label: 'A2A 管理', hint: '平台级 A2A 服务卡片与鉴权配置', icon: Network },
-  { value: 'usage', label: '服务使用情况', hint: '用户自建 MCP/A2A 服务的调用与启停情况', icon: Activity },
+/** 左侧竖向标签页配置(文案键, 渲染时按当前语言取译文) */
+const SERVICE_TABS: {
+  value: ServiceTabKey
+  label: MessageKey
+  hint: MessageKey
+  icon: AdminSectionTab<ServiceTabKey>['icon']
+}[] = [
+  {
+    value: 'mcp',
+    label: 'admin.integrations.tabs.mcpLabel',
+    hint: 'admin.integrations.tabs.mcpHint',
+    icon: Plug,
+  },
+  {
+    value: 'a2a',
+    label: 'admin.integrations.tabs.a2aLabel',
+    hint: 'admin.integrations.tabs.a2aHint',
+    icon: Network,
+  },
+  {
+    value: 'usage',
+    label: 'admin.integrations.tabs.usageLabel',
+    hint: 'admin.integrations.tabs.usageHint',
+    icon: Activity,
+  },
 ]
 
 /** 服务管理接收的共享服务数据(由系统管理面板统一加载) */
@@ -45,9 +67,15 @@ export function ServiceManagement({
   refreshA2AServers,
   canTransfer,
 }: ServiceManagementProps) {
+  const { t } = useI18n()
   const [activeTab, setActiveTab] = useState<ServiceTabKey>('mcp')
   /** 已挂载的分类(懒加载: 首次访问才挂载, 之后保持) */
   const [mountedTabs, setMountedTabs] = useState<Set<ServiceTabKey>>(() => new Set())
+
+  const tabs = useMemo<AdminSectionTab<ServiceTabKey>[]>(
+    () => SERVICE_TABS.map((tab) => ({ ...tab, label: t(tab.label), hint: t(tab.hint) })),
+    [t],
+  )
 
   /** 是否挂载该分类: 已访问过(保活) 或 当前分类 */
   const isMounted = (tab: ServiceTabKey) => tab === activeTab || mountedTabs.has(tab)
@@ -60,8 +88,8 @@ export function ServiceManagement({
 
   return (
     <AdminSectionLayout
-      ariaLabel="服务管理分类"
-      tabs={SERVICE_TABS}
+      ariaLabel={t('admin.integrations.tabs.ariaLabel')}
+      tabs={tabs}
       value={activeTab}
       onChange={handleTabChange}
     >

@@ -69,28 +69,27 @@ class BotRuntimeService:
         async with self._uow_factory() as uow:
             bot = await uow.bot.get_any(bot_id)
             if bot is None:
-                raise NotFoundError("Bot 不存在")
+                raise NotFoundError("Bot not found")
             grants = await uow.bot.list_grants(bot_id)
 
         if not self._can_use(bot, user, grants):
             raise ForbiddenError(
-                "无权使用该 Bot：仅 Bot 属主、公开范围或获授权成员可使用；"
-                "如需访问，请联系属主授权或联系超级管理员",
+                "You cannot use this Bot: only the owner, the public scope and authorized members can use it; to get access, contact the owner for authorization or contact a super administrator",
             )
         if bot.transport is not BotTransport.LOCAL:
-            raise BadRequestError("当前仅支持本地 Bot 的 1v1 会话")
+            raise BadRequestError("Only 1:1 sessions with local Bots are supported")
         if bot.status is not BotStatus.ACTIVE:
-            raise BadRequestError("Bot 未启用，无法创建会话")
+            raise BadRequestError("The Bot is not enabled, so a session cannot be created")
         if not bot.active_version_id:
-            raise BadRequestError("Bot 没有已发布的版本，无法创建会话")
+            raise BadRequestError("The Bot has no published version, so a session cannot be created")
 
         # 版本在创建瞬间固定：之后 Bot 再发布新版本也不影响本会话
         async with self._uow_factory() as uow:
             version = await uow.bot.get_version(bot.active_version_id)
         if version is None or version.bot_id != bot.id:
-            raise BadRequestError("Bot 的当前发布版本不存在，无法创建会话")
+            raise BadRequestError("The Bot's current published version does not exist, so a session cannot be created")
         if version.status != _PINNABLE_VERSION_STATUS:
-            raise BadRequestError("Bot 的当前版本未发布，无法创建会话")
+            raise BadRequestError("The Bot's current version is not published, so a session cannot be created")
 
         # 提前校验配置，避免创建出永远无法执行的会话
         try:
@@ -138,21 +137,21 @@ async def load_session_profile(
     bot = await uow.bot.get_any(session.bot_id)
     if bot is None:
         raise BotUnavailableError(
-            "Bot 已被删除，该会话无法继续对话", reason="bot_missing",
+            "The Bot has been deleted, so this session cannot continue", reason="bot_missing",
         )
     if bot.status is not BotStatus.ACTIVE:
         raise BotUnavailableError(
-            "Bot 已停用，该会话无法继续对话", reason="bot_disabled",
+            "The Bot is disabled, so this session cannot continue", reason="bot_disabled",
         )
 
     version = await uow.bot.get_version(session.bot_version_id)
     if version is None or version.bot_id != bot.id:
         raise BotUnavailableError(
-            "Bot 版本已撤回，该会话无法继续对话", reason="version_revoked",
+            "The Bot version has been revoked, so this session cannot continue", reason="version_revoked",
         )
     if version.status != _PINNABLE_VERSION_STATUS:
         raise BotUnavailableError(
-            "Bot 版本已撤回，该会话无法继续对话", reason="version_revoked",
+            "The Bot version has been revoked, so this session cannot continue", reason="version_revoked",
         )
 
     await _ensure_session_permission(uow, session, bot)
@@ -162,7 +161,7 @@ async def load_session_profile(
     except ValueError as exc:
         logger.warning("会话[%s]固定版本配置非法: %s", session.id, exc)
         raise BotUnavailableError(
-            "Bot 版本配置非法，该会话无法继续对话", reason="config_invalid",
+            "The Bot version configuration is invalid, so this session cannot continue", reason="config_invalid",
         ) from exc
 
 
@@ -180,14 +179,14 @@ async def _ensure_session_permission(
     user = await uow.user.get_by_id(session.user_id)
     if user is None:
         raise BotUnavailableError(
-            "当前用户已失效，无权继续使用该 Bot", reason="permission_revoked",
+            "The current user is no longer valid and cannot keep using this Bot", reason="permission_revoked",
         )
     grants = await uow.bot.list_grants(bot.id)
     if not can_use_bot(
             bot, user.id, _role_value(user), grants, is_admin=is_admin(user),
     ):
         raise BotUnavailableError(
-            "无权使用该 Bot（授权可能已被撤销）：请联系属主重新授权或联系超级管理员", reason="permission_revoked",
+            "You cannot use this Bot (the authorization may have been revoked): contact the owner to re-authorize you or contact a super administrator", reason="permission_revoked",
         )
 
 

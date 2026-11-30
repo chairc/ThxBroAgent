@@ -1,5 +1,9 @@
 import type { ApiResponse } from "./types";
 import { SSO_CONFIG } from "@/config/app.config";
+import { resolveClientLocale } from "@/i18n/client";
+import { LEGACY_LOCALE } from "@/i18n/config";
+import { translate } from "@/i18n/translate";
+import type { MessageKey, MessageParams } from "@/i18n/types";
 
 /**
  * API基础地址解析(内外网双域名自适应)
@@ -31,6 +35,27 @@ export const API_CONFIG = {
 
 const TOKEN_KEY = "auth_token";
 const REFRESH_TOKEN_KEY = "auth_refresh_token";
+
+/**
+ * 本地错误文案(网络/超时/解析等前端自产文案)
+ *
+ * 服务端渲染阶段没有 document, 按 legacy 中文输出, 与改动前一致。
+ */
+function localMessage(key: MessageKey, params?: MessageParams): string {
+  const locale = typeof document === "undefined" ? LEGACY_LOCALE : resolveClientLocale();
+  return translate(locale, key, params);
+}
+
+/**
+ * 语言请求头(浏览器侧声明当前语言, SSR 不注入)
+ *
+ * 后端按 `X-Locale` > `Accept-Language` 解析; 关闭态下后端会忽略该头。
+ */
+function localeHeaders(): Record<string, string> {
+  if (typeof document === "undefined") return {};
+  const locale = resolveClientLocale();
+  return { "X-Locale": locale, "Accept-Language": locale };
+}
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -272,7 +297,7 @@ async function handleErrorResponse(response: Response): Promise<never> {
   } catch {
     errorData = {
       code: response.status,
-      msg: response.statusText || "请求失败",
+      msg: response.statusText || localMessage("errors.requestFailed"),
       data: null,
     };
   }
@@ -292,7 +317,7 @@ function fetchWithTimeout(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => {
       controller.abort();
-      reject(new ApiError(408, "请求超时"));
+      reject(new ApiError(408, localMessage("errors.timeout")));
     }, timeout);
 
     fetch(url, {
@@ -306,7 +331,7 @@ function fetchWithTimeout(
       .catch((error) => {
         clearTimeout(timeoutId);
         if (error.name === "AbortError") {
-          reject(new ApiError(408, "请求超时"));
+          reject(new ApiError(408, localMessage("errors.timeout")));
         } else {
           reject(error);
         }
@@ -334,6 +359,7 @@ export async function request<T = unknown>(
 
   const mergedHeaders: HeadersInit = {
     "Content-Type": "application/json",
+    ...localeHeaders(),
     ...headers,
   };
 
@@ -360,7 +386,7 @@ export async function request<T = unknown>(
     if (response.status === 401) {
       const refreshed = await handleAuthExpired();
       if (!refreshed) {
-        throw new ApiError(401, "登录已过期，请重新登录");
+        throw new ApiError(401, localMessage("errors.sessionExpired"));
       }
       // 用新 token 重试原请求
       const newToken = getToken();
@@ -374,7 +400,7 @@ export async function request<T = unknown>(
       // 重试后仍然401: 新token也被拒绝(如用户刚被禁用),强制登出跳转SSO登录页
       if (retryResponse.status === 401) {
         forceAuthExpired();
-        throw new ApiError(401, "登录已过期，请重新登录");
+        throw new ApiError(401, localMessage("errors.sessionExpired"));
       }
       if (!retryResponse.ok) {
         if (skipErrorHandler) return parseResponse<T>(retryResponse) as Promise<T>;
@@ -414,10 +440,10 @@ export async function request<T = unknown>(
 
     // 处理网络错误
     if (error instanceof TypeError && error.message === "Failed to fetch") {
-      throw new ApiError(500, "网络连接失败，请检查网络设置");
+      throw new ApiError(500, localMessage("errors.network"));
     }
 
-    throw new ApiError(500, error instanceof Error ? error.message : "未知错误");
+    throw new ApiError(500, error instanceof Error ? error.message : localMessage("errors.unknown"));
   }
 }
 
@@ -522,6 +548,7 @@ export async function createSSEStream(
   const mergedHeaders: HeadersInit = {
     "Content-Type": "application/json",
     Accept: "text/event-stream",
+    ...localeHeaders(),
     ...headers,
   };
 
@@ -578,7 +605,7 @@ export async function createSSEStream(
     if (response.status === 401) {
       const refreshed = await handleAuthExpired();
       if (!refreshed) {
-        throw new ApiError(401, "登录已过期，请重新登录");
+        throw new ApiError(401, localMessage("errors.sessionExpired"));
       }
       // 用新 token 重试
       const newToken = getToken();
@@ -586,7 +613,7 @@ export async function createSSEStream(
       // 重试后仍401: 新token也被拒绝,强制登出跳转SSO登录页
       if (response.status === 401) {
         forceAuthExpired();
-        throw new ApiError(401, "登录已过期，请重新登录");
+        throw new ApiError(401, localMessage("errors.sessionExpired"));
       }
       if (!response.ok) {
         await handleErrorResponse(response);
@@ -596,7 +623,7 @@ export async function createSSEStream(
     }
 
     if (!response.body) {
-      throw new ApiError(500, "响应体为空");
+      throw new ApiError(500, localMessage("errors.emptyResponse"));
     }
 
     return response.body;
@@ -609,7 +636,7 @@ export async function createSSEStream(
     if (error instanceof ApiError) {
       throw error;
     }
-    throw new ApiError(500, error instanceof Error ? error.message : "未知错误");
+    throw new ApiError(500, error instanceof Error ? error.message : localMessage("errors.unknown"));
   }
 }
 
@@ -663,7 +690,7 @@ export async function parseSSEStream(
       return;
     }
     if (onError) {
-      onError(error instanceof Error ? error : new Error("读取流失败"));
+      onError(error instanceof Error ? error : new Error(localMessage("errors.streamRead")));
     }
   } finally {
     try {
@@ -728,7 +755,7 @@ function processSSEEvent(
         onError(
           error instanceof Error
             ? error
-            : new Error(`解析 SSE 数据失败: ${eventData}`)
+            : new Error(localMessage("errors.sseParse", { detail: eventData }))
         );
       }
     }

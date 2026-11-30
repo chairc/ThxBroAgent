@@ -20,22 +20,24 @@ import { AssetOverview } from './asset-overview'
 import { ContentReview } from './content-review'
 import { OrphanAssets } from './orphan-assets'
 import { useAuth } from '@/providers/auth-provider'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 
 type ViewType = 'users' | 'services' | 'assets' | 'config' | 'model' | 'content' | 'skills' | 'reviews' | 'orphans' | 'releases' | 'toolpacks' | 'bots'
 
-const VIEW_OPTIONS: { value: ViewType; label: string }[] = [
-  { value: 'users', label: '用户管理' },
-  { value: 'assets', label: '资产总览' },
-  { value: 'services', label: '服务管理' },
-  { value: 'skills', label: '技能管理' },
-  { value: 'bots', label: 'Bot 管理' },
-  { value: 'model', label: '模型供应商' },
-  { value: 'toolpacks', label: '工具包' },
-  { value: 'content', label: '内容治理' },
-  { value: 'reviews', label: '内容审核' },
-  { value: 'releases', label: '版本管理' },
-  { value: 'orphans', label: '孤儿资产' },
-  { value: 'config', label: '通用配置' },
+const VIEW_OPTIONS: { value: ViewType; labelKey: MessageKey }[] = [
+  { value: 'users', labelKey: 'admin.system.panel.view.users' },
+  { value: 'assets', labelKey: 'admin.system.panel.view.assets' },
+  { value: 'services', labelKey: 'admin.system.panel.view.services' },
+  { value: 'skills', labelKey: 'admin.system.panel.view.skills' },
+  { value: 'bots', labelKey: 'admin.system.panel.view.bots' },
+  { value: 'model', labelKey: 'admin.system.panel.view.model' },
+  { value: 'toolpacks', labelKey: 'admin.system.panel.view.toolpacks' },
+  { value: 'content', labelKey: 'admin.system.panel.view.content' },
+  { value: 'reviews', labelKey: 'admin.system.panel.view.reviews' },
+  { value: 'releases', labelKey: 'admin.system.panel.view.releases' },
+  { value: 'orphans', labelKey: 'admin.system.panel.view.orphans' },
+  { value: 'config', labelKey: 'admin.system.panel.view.config' },
 ]
 
 /** 默认视图(无 ?tab= 或取值非法时回退) */
@@ -85,6 +87,7 @@ function parseView(tab: string | null, allowSuperOnly: boolean): ViewType {
  * 仅管理员/超管可访问(路由守卫 + 入口可见性双重控制)
  */
 export function SystemManagementPanel() {
+  const { t } = useI18n()
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -111,11 +114,11 @@ export function SystemManagementPanel() {
       const data = await adminApi.listMCPServers()
       setMcpServers(data.mcp_servers || [])
     } catch {
-      toast.error('加载MCP服务列表失败')
+      toast.error(t('admin.system.panel.mcpLoadFailed'))
     } finally {
       setMcpLoading(false)
     }
-  }, [])
+  }, [t])
 
   const refreshA2AServers = useCallback(async () => {
     try {
@@ -123,11 +126,11 @@ export function SystemManagementPanel() {
       const data = await adminApi.listA2AServers()
       setA2aServers(data.a2a_servers || [])
     } catch {
-      toast.error('加载A2A服务列表失败')
+      toast.error(t('admin.system.panel.a2aLoadFailed'))
     } finally {
       setA2aLoading(false)
     }
-  }, [])
+  }, [t])
 
   // 挂载时加载MCP/A2A服务数据(供各子视图共享)
   useEffect(() => {
@@ -152,12 +155,12 @@ export function SystemManagementPanel() {
   return (
     <div className="flex flex-col h-full">
       <PageHeader
-        title="系统管理"
-        description="管理用户权限、服务接入与使用、系统参数与内容治理"
+        title={t('admin.system.panel.title')}
+        description={t('admin.system.panel.description')}
         actions={
           isSuperAdmin ? (
             <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-medium">
-              超级管理员
+              {t('admin.system.role.superAdmin')}
             </span>
           ) : undefined
         }
@@ -166,12 +169,13 @@ export function SystemManagementPanel() {
       {/* 视图切换 */}
       <div className="px-6 py-3 border-b bg-background">
         <SegmentedControl
-          options={isSuperAdmin
+          options={(isSuperAdmin
             ? VIEW_OPTIONS
-            : VIEW_OPTIONS.filter((o) => !SUPER_ADMIN_VIEWS.includes(o.value))}
+            : VIEW_OPTIONS.filter((o) => !SUPER_ADMIN_VIEWS.includes(o.value))
+          ).map((option) => ({ value: option.value, label: t(option.labelKey) }))}
           value={view}
           onChange={handleViewChange}
-          ariaLabel="系统管理视图"
+          ariaLabel={t('admin.system.panel.viewAria')}
         />
       </div>
 

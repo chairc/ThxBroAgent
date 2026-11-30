@@ -11,6 +11,7 @@
 import logging
 from typing import TYPE_CHECKING, Dict, List, Optional
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.retrieval import LLMReranker, rerankable_search
 from app.domain.agents.tools.base import BaseTool, tool
@@ -114,9 +115,15 @@ class UserMemoryTool(BaseTool):
             ToolResult: 写入结果
         """
         if not self._memory_service or not self._user_id:
-            return ToolResult(success=False, message="长期记忆服务未启用,无法保存")
+            return ToolResult(success=False, message=pick_localized(
+                "长期记忆服务未启用,无法保存",
+                "Long-term memory is disabled; cannot save",
+                active_language(),
+            ))
         if not content or not content.strip():
-            return ToolResult(success=False, message="记忆内容不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "记忆内容不能为空", "Memory content cannot be empty", active_language(),
+            ))
 
         try:
             created, message = await self._memory_service.save(
@@ -130,7 +137,11 @@ class UserMemoryTool(BaseTool):
             )
         except Exception as e:
             logger.warning(f"保存用户记忆失败(用户[{self._user_id}]): {e}")
-            return ToolResult(success=False, message=f"保存记忆失败: {e}")
+            return ToolResult(success=False, message=pick_localized(
+                f"保存记忆失败: {e}",
+                f"Failed to save memory: {e}",
+                active_language(),
+            ))
         return ToolResult(success=created, message=message)
 
     @tool(
@@ -163,9 +174,15 @@ class UserMemoryTool(BaseTool):
             ToolResult: 命中的记忆
         """
         if not self._memory_service or not self._user_id:
-            return ToolResult(success=False, message="长期记忆服务未启用,无法检索")
+            return ToolResult(success=False, message=pick_localized(
+                "长期记忆服务未启用,无法检索",
+                "Long-term memory is disabled; cannot search",
+                active_language(),
+            ))
         if not query or not query.strip():
-            return ToolResult(success=False, message="检索关键词不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "检索关键词不能为空", "Search keywords cannot be empty", active_language(),
+            ))
 
         try:
             # C3检索管道(L1扩展→L2宽召回→L3重排; reranker未注入时对齐既有+扩展词)
@@ -187,15 +204,27 @@ class UserMemoryTool(BaseTool):
             )
         except Exception as e:
             logger.warning(f"长期记忆检索失败(用户[{self._user_id}]): {e}")
-            return ToolResult(success=False, message=f"记忆检索失败: {e}")
+            return ToolResult(success=False, message=pick_localized(
+                f"记忆检索失败: {e}",
+                f"Memory search failed: {e}",
+                active_language(),
+            ))
         if not hits:
             return ToolResult(
                 success=True,
-                message="未检索到相关长期记忆",
+                message=pick_localized(
+                    "未检索到相关长期记忆",
+                    "No relevant long-term memories found",
+                    active_language(),
+                ),
                 data={"total": 0, "hits": []},
             )
 
-        lines = [f"共检索到{len(hits)}条长期记忆(按相关度排序):"]
+        lines = [pick_localized(
+            f"共检索到{len(hits)}条长期记忆(按相关度排序):",
+            f"{len(hits)} long-term memories found (sorted by relevance):",
+            active_language(),
+        )]
         for i, hit in enumerate(hits, start=1):
             lines.append(f"{i}. ({hit.category}) {hit.content}")
         return ToolResult(

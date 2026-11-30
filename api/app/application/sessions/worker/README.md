@@ -17,6 +17,12 @@ service.py
 | --- | --- | --- |
 | `service.py` | `WorkerSessionService`；函数：`build_worker_report` | S1 Coordinator-Worker: Worker派生会话服务 |
 
+## 语言
+
+- `build_worker_report(..., language=None)` 的状态行、交付物清单、未完成提示与会话 ID 按工作语言中英渲染。
+- `spawn_worker` 以委派指令经 `resolve_working_language` 解析语言（仅 `REPLY_LANGUAGE_MODE` 开启时），并传递给创建失败/超时摘要、进度心跳与执行错误文案。
+- `language=None`（开关关闭）逐字保持改造前中文。
+
 ## 依赖
 
 - 跨业务域：`bots`

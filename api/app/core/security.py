@@ -18,6 +18,7 @@ from jose import JWTError, jwt
 
 from app.core.config import get_settings
 from app.infrastructure.storage.redis import get_redis
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +146,7 @@ def decode_token(token: str) -> dict:
     settings = get_settings()
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="无法验证凭据",
+        detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
@@ -162,14 +163,14 @@ def _validate_token_type(token: str, expected_type: str) -> str:
     if token_type != expected_type:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"令牌类型错误, 需要{expected_type}令牌",
+            detail=localized("Invalid token type, a {expected_type} token is required", expected_type=expected_type),
             headers={"WWW-Authenticate": "Bearer"},
         )
     user_id: Optional[str] = payload.get("sub")
     if user_id is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="令牌中缺少用户标识",
+            detail="The token is missing the user identifier",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user_id
@@ -195,7 +196,7 @@ async def get_current_user_id(
     if blacklist and await blacklist.is_blacklisted(credentials.credentials):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="令牌已失效, 请重新登录",
+            detail="The token is no longer valid, please sign in again",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user_id

@@ -46,6 +46,10 @@ export interface UiSettings {
   /** 登录页标语行(内容 + 样式) */
   login_brand_lines: LoginBrandLine[];
   nav: NavVisibility;
+  /** 管理端配置的默认语言(缺省 en-US) */
+  default_locale?: string;
+  /** 后端是否开启 i18n(缺省 false, 等价关闭态) */
+  i18n_enabled?: boolean;
 }
 
 /** 管理端系统设置视图 */

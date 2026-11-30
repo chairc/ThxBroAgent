@@ -35,6 +35,7 @@ import re
 from collections import OrderedDict
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.models.tool_audit import (
     DECISION_APPROVED_BY_USER,
@@ -374,42 +375,69 @@ class ToolApprovalGate:
     @staticmethod
     def _denied_result(tool_name: str) -> ToolResult:
         """Bot 策略 deny：不执行、不进入审批，也不允许换工具绕过"""
-        return ToolResult(success=True, message=(
+        return ToolResult(success=True, message=pick_localized(
             f"[Bot 策略拦截] 工具({tool_name})已被该 Bot 的审批策略禁止调用，本次未执行。"
             "该拒绝不可通过审批放行，请勿重试或以其他工具绕过；"
-            "如确需该能力，请向用户说明并建议管理员调整 Bot 版本审批配置。"
+            "如确需该能力，请向用户说明并建议管理员调整 Bot 版本审批配置。",
+            f"[Bot policy block] Tool ({tool_name}) is forbidden by this Bot's approval policy "
+            "and was not executed. This denial cannot be overridden by approval; do not retry or "
+            "bypass it with other tools. If the capability is genuinely needed, explain this to the "
+            "user and suggest that an administrator adjust the Bot version's approval settings.",
+            active_language(),
         ))
 
     @staticmethod
     def _intercept_result(tool_name: str) -> ToolResult:
-        return ToolResult(success=True, message=(
+        return ToolResult(success=True, message=pick_localized(
             f"[审批拦截] 该操作属高危工具({tool_name}),已被安全策略拦截,本次未执行。"
             "请立即使用 message_ask_user 向用户说明:①将执行的具体操作与关键参数 ②可能的影响,"
             "并明确请求批准。用户明确批准(回复包含\"同意/批准/允许\")后,"
             "以完全相同的参数重新发起本工具调用,系统将自动放行;"
-            "用户拒绝或未答复时严禁重试,应按用户意愿调整方案。"
+            "用户拒绝或未答复时严禁重试,应按用户意愿调整方案。",
+            f"[Approval blocked] This is a high-risk tool ({tool_name}) and was blocked by the "
+            "security policy; it was not executed. Immediately use message_ask_user to explain "
+            "(1) the exact operation and key parameters and (2) the possible impact, and explicitly "
+            "request approval. After the user explicitly approves (reply contains "
+            "\"agree/approve/allow\"), call this tool again with exactly the same arguments and the "
+            "system will let it through. If the user refuses or does not answer, do not retry; "
+            "adjust the plan to the user's wishes.",
+            active_language(),
         ))
 
     @staticmethod
     def _refused_result(tool_name: str) -> ToolResult:
-        return ToolResult(success=True, message=(
+        return ToolResult(success=True, message=pick_localized(
             f"[审批拦截] 用户已明确拒绝该高危操作({tool_name}),本次未执行。"
-            "严禁再次以相同或变体参数发起本调用;请向用户确认替代方案或调整任务计划。"
+            "严禁再次以相同或变体参数发起本调用;请向用户确认替代方案或调整任务计划。",
+            f"[Approval blocked] The user explicitly refused this high-risk operation ({tool_name}); "
+            "it was not executed. Do not call it again with the same or variant arguments; confirm an "
+            "alternative with the user or adjust the task plan.",
+            active_language(),
         ))
 
     @staticmethod
     def _ambiguous_result(tool_name: str) -> ToolResult:
-        return ToolResult(success=True, message=(
+        return ToolResult(success=True, message=pick_localized(
             f"[审批拦截] 未在用户最新回复中检测到对本次高危操作({tool_name})的明确批准"
             "(需包含\"同意/批准/允许\")。请再次使用 message_ask_user 明确请求用户批准本操作;"
-            "用户明确同意后以完全相同的参数重试。"
+            "用户明确同意后以完全相同的参数重试。",
+            f"[Approval blocked] No explicit approval for this high-risk operation ({tool_name}) was "
+            "found in the user's latest reply (it must contain \"agree/approve/allow\"). Use "
+            "message_ask_user again to explicitly request approval; after the user agrees, retry with "
+            "exactly the same arguments.",
+            active_language(),
         ))
 
     @staticmethod
     def _unavailable_result(tool_name: str) -> ToolResult:
         """审批服务不可用: fail-closed明确拦截,禁止重试(不静默放行)"""
-        return ToolResult(success=True, message=(
+        return ToolResult(success=True, message=pick_localized(
             f"[审批拦截] 工具({tool_name})的审批服务暂时不可用,本次操作未执行。"
             "严禁重试或改用其他工具绕过审批;请使用 message_ask_user 告知用户"
-            "系统审批服务异常、本次操作已安全拦截,待服务恢复后再继续。"
+            "系统审批服务异常、本次操作已安全拦截,待服务恢复后再继续。",
+            f"[Approval blocked] The approval service for tool ({tool_name}) is temporarily "
+            "unavailable; this operation was not executed. Do not retry or bypass approval with other "
+            "tools. Use message_ask_user to tell the user that the approval service is failing, this "
+            "operation was safely blocked, and work can continue once the service recovers.",
+            active_language(),
         ))

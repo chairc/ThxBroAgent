@@ -234,7 +234,7 @@ class BotRegistryService:
             list: Bot 列表
         """
         if scope == "all" and not is_admin(user):
-            raise ForbiddenError("仅管理员可查看全部 Bot")
+            raise ForbiddenError("Only administrators can view all Bots")
         async with self._uow_factory() as uow:
             bots = await uow.bot.list_visible(
                 user_id=user.id,
@@ -258,14 +258,13 @@ class BotRegistryService:
         async with self._uow_factory() as uow:
             bot = await uow.bot.get_any(bot_id)
             if bot is None:
-                raise NotFoundError("Bot 不存在")
+                raise NotFoundError("Bot not found")
             grants = await uow.bot.list_grants(bot_id)
         if not is_admin(user) and not can_view_bot(
                 bot, user.id, _role_value(user), grants,
         ):
             raise ForbiddenError(
-                "无权访问该 Bot：需要 Bot 所有者授予你查看权限（按角色/团队共享或单独授权）；"
-                "如需转移所有权，请联系超级管理员"
+                "You cannot access this Bot: the owner needs to grant you view permission (role/team sharing or an individual grant); to transfer ownership, contact a super administrator"
             )
         return self._decorate(bot, user, grants)
 

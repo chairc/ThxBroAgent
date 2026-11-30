@@ -30,6 +30,8 @@ import {
 } from 'lucide-react'
 import { EmbeddedVNC } from '@/components/vnc/embedded-vnc'
 import { useAppSettings } from '@/providers/app-settings-provider'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -57,20 +59,20 @@ type SearchResultItem = { url: string; title: string; snippet: string }
 /*  Content extractors                                                 */
 /* ------------------------------------------------------------------ */
 
-function getToolDescription(kind: ToolKind): string {
-  const map: Record<ToolKind, string> = {
-    bash: '终端',
-    browser: '浏览器',
-    search: '搜索',
-    file: '文件',
-    mcp: 'MCP 服务',
-    a2a: 'A2A 智能体',
-    knowledge: '知识库',
-    message: '消息',
-    deep_research: '深度研究',
-    default: '工具',
+function getToolDescription(kind: ToolKind, t: (key: MessageKey) => string): string {
+  const map: Record<ToolKind, MessageKey> = {
+    bash: 'preview.tool.kind.bash',
+    browser: 'preview.tool.kind.browser',
+    search: 'preview.tool.kind.search',
+    file: 'preview.tool.kind.file',
+    mcp: 'preview.tool.kind.mcp',
+    a2a: 'preview.tool.kind.a2a',
+    knowledge: 'preview.tool.kind.knowledge',
+    message: 'preview.tool.kind.message',
+    deep_research: 'preview.tool.kind.deepResearch',
+    default: 'preview.tool.kind.default',
   }
-  return map[kind]
+  return t(map[kind])
 }
 
 /* ------------------------------------------------------------------ */
@@ -78,6 +80,7 @@ function getToolDescription(kind: ToolKind): string {
 /* ------------------------------------------------------------------ */
 
 function JumpToLatestButton({ onClick }: { onClick: () => void }) {
+  const { t } = useI18n()
   return (
     <button
       type="button"
@@ -85,7 +88,7 @@ function JumpToLatestButton({ onClick }: { onClick: () => void }) {
       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card/90 backdrop-blur text-sm text-foreground hover:bg-card shadow-md border border-border transition-colors cursor-pointer"
     >
       <Play size={12} className="fill-current" />
-      <span>跳转实时</span>
+      <span>{t('preview.jumpToLatest')}</span>
     </button>
   )
 }
@@ -95,6 +98,7 @@ function JumpToLatestButton({ onClick }: { onClick: () => void }) {
 /* ------------------------------------------------------------------ */
 
 function ShellPreview({ tool }: { tool: ToolEvent }) {
+  const { t } = useI18n()
   const content = getToolContent(tool)
   const consoleData = content?.console
   const sessionId = getArg(tool.args, 'session_id')
@@ -130,7 +134,7 @@ function ShellPreview({ tool }: { tool: ToolEvent }) {
                   </div>
                 )
               }) : (
-                <span className="text-gray-500">等待命令输出...</span>
+                <span className="text-gray-500">{t('preview.shell.waiting')}</span>
               )}
             </div>
           </ScrollArea>
@@ -153,6 +157,7 @@ function BrowserPreview({
   isLive?: boolean
   previewSource?: 'auto' | 'user'
 }) {
+  const { t } = useI18n()
   const content = getToolContent(tool)
   const screenshot = typeof content?.screenshot === 'string' ? content.screenshot : null
   // 操作结果摘要: 后端在 screenshot=null 时填充(CALLED=操作结果, CALLING=执行中提示)
@@ -184,7 +189,7 @@ function BrowserPreview({
             {/* eslint-disable-next-line @next/next/no-img-element -- 回放截图为运行时数据, 无法走 next/image 静态优化 */}
             <img
               src={screenshot}
-              alt="浏览器截图"
+              alt={t('preview.browser.screenshotAlt')}
               className="w-full h-auto"
             />
           </ScrollArea>
@@ -192,7 +197,7 @@ function BrowserPreview({
           // 兜底: 无截图且非实时 (工具调用中但VNC未就绪,或等待截图)
           <div className="flex flex-col items-center justify-center gap-2 h-full text-sm text-muted-foreground bg-card">
             {isCalling && <Monitor size={20} className="text-muted-foreground animate-pulse" />}
-            <span>{message || (isCalling ? '正在执行浏览器操作...' : '等待页面截图...')}</span>
+            <span>{message || (isCalling ? t('preview.browser.running') : t('preview.browser.waitingScreenshot'))}</span>
           </div>
         )}
         {/* 全屏展开按钮: 仅 VNC 模式下显示 */}
@@ -201,7 +206,7 @@ function BrowserPreview({
             type="button"
             onClick={onOpenVNC}
             className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-gray-800/80 text-white flex items-center justify-center shadow-lg hover:bg-gray-700 transition-colors cursor-pointer z-10"
-            aria-label="全屏查看远程桌面"
+            aria-label={t('preview.browser.fullscreen')}
           >
             <Expand size={16} />
           </button>
@@ -212,6 +217,7 @@ function BrowserPreview({
 }
 
 function SearchPreview({ tool }: { tool: ToolEvent }) {
+  const { t } = useI18n()
   const content = getToolContent(tool)
   const rawResults = content?.results
 
@@ -227,7 +233,7 @@ function SearchPreview({ tool }: { tool: ToolEvent }) {
       <div className="flex flex-col gap-1 p-4">
         {query && (
           <div className="text-sm text-muted-foreground mb-3">
-            搜索&ldquo;{query}&rdquo;的结果 · 共 {results.length} 条
+            {t('preview.search.summary', { query, count: results.length })}
           </div>
         )}
         {results.length > 0 ? results.map((item, i) => (
@@ -247,7 +253,7 @@ function SearchPreview({ tool }: { tool: ToolEvent }) {
             )}
           </a>
         )) : (
-          <div className="text-sm text-muted-foreground text-center py-8">暂无搜索结果</div>
+          <div className="text-sm text-muted-foreground text-center py-8">{t('preview.search.empty')}</div>
         )}
       </div>
     </ScrollArea>
@@ -255,6 +261,7 @@ function SearchPreview({ tool }: { tool: ToolEvent }) {
 }
 
 function FileToolPreview({ tool }: { tool: ToolEvent }) {
+  const { t } = useI18n()
   const content = getToolContent(tool)
   const fileContent = typeof content?.content === 'string' ? content.content : null
   const filepath = getArg(tool.args, 'filepath', 'path', 'pathname')
@@ -271,7 +278,7 @@ function FileToolPreview({ tool }: { tool: ToolEvent }) {
         <div className="flex-1 min-h-0 overflow-hidden">
           <ScrollArea className="h-full">
             <pre className="p-4 font-mono text-sm text-gray-300 whitespace-pre-wrap break-words leading-relaxed">
-              {fileContent ?? '等待文件内容...'}
+              {fileContent ?? t('preview.file.waiting')}
             </pre>
           </ScrollArea>
         </div>
@@ -281,6 +288,7 @@ function FileToolPreview({ tool }: { tool: ToolEvent }) {
 }
 
 function MCPPreview({ tool }: { tool: ToolEvent }) {
+  const { t } = useI18n()
   const content = getToolContent(tool)
   const result = content?.result
   // MCP多模态: 后端剥离images base64后填充的图片URL列表
@@ -293,13 +301,13 @@ function MCPPreview({ tool }: { tool: ToolEvent }) {
     <ScrollArea className="h-full">
       <div className="flex flex-col gap-4 p-4">
         <div className="flex flex-col gap-1">
-          <div className="text-xs text-muted-foreground uppercase tracking-wide">工具信息</div>
+          <div className="text-xs text-muted-foreground uppercase tracking-wide">{t('preview.mcp.info')}</div>
           <div className="rounded-lg border bg-muted p-3 text-sm">
-            <div><span className="text-muted-foreground">名称：</span><span className="text-foreground">{tool.name}</span></div>
-            <div><span className="text-muted-foreground">函数：</span><span className="text-foreground">{tool.function}</span></div>
+            <div><span className="text-muted-foreground">{t('preview.tool.name')}</span><span className="text-foreground">{tool.name}</span></div>
+            <div><span className="text-muted-foreground">{t('preview.tool.function')}</span><span className="text-foreground">{tool.function}</span></div>
             {Object.keys(tool.args).length > 0 && (
               <div className="mt-1">
-                <span className="text-muted-foreground">参数：</span>
+                <span className="text-muted-foreground">{t('preview.tool.args')}</span>
                 <pre className="text-xs text-foreground mt-1 whitespace-pre-wrap break-words">
                   {JSON.stringify(tool.args, null, 2)}
                 </pre>
@@ -308,23 +316,23 @@ function MCPPreview({ tool }: { tool: ToolEvent }) {
           </div>
         </div>
         <div className="flex flex-col gap-1">
-          <div className="text-xs text-muted-foreground uppercase tracking-wide">执行结果</div>
+          <div className="text-xs text-muted-foreground uppercase tracking-wide">{t('preview.tool.result')}</div>
           <div className="rounded-lg border border-gray-700 bg-[#1e1e1e] p-4">
             <pre className="font-mono text-sm text-gray-300 whitespace-pre-wrap break-words">
               {result != null
                 ? (typeof result === 'string' ? result : JSON.stringify(result, null, 2))
-                : '等待执行结果...'}
+                : t('preview.tool.waitingResult')}
             </pre>
           </div>
         </div>
         {images.length > 0 && (
           <div className="flex flex-col gap-2">
-            <div className="text-xs text-muted-foreground uppercase tracking-wide">返回图片({images.length})</div>
+            <div className="text-xs text-muted-foreground uppercase tracking-wide">{t('preview.mcp.images', { count: images.length })}</div>
             <div className="grid grid-cols-1 gap-2">
               {images.map((src, i) => (
                 <a key={i} href={src} target="_blank" rel="noopener noreferrer" className="block rounded-lg overflow-hidden border hover:opacity-90 transition-opacity">
                   {/* eslint-disable-next-line @next/next/no-img-element -- MCP 返回图片为运行时地址, 无法走 next/image 静态优化 */}
-                  <img src={src} alt={`MCP返回图片${i + 1}`} className="w-full h-auto" />
+                  <img src={src} alt={t('preview.mcp.imageAlt', { index: i + 1 })} className="w-full h-auto" />
                 </a>
               ))}
             </div>
@@ -336,6 +344,7 @@ function MCPPreview({ tool }: { tool: ToolEvent }) {
 }
 
 function A2APreview({ tool }: { tool: ToolEvent }) {
+  const { t } = useI18n()
   const content = getToolContent(tool)
   const result = content?.a2a_result
 
@@ -345,20 +354,20 @@ function A2APreview({ tool }: { tool: ToolEvent }) {
     <ScrollArea className="h-full">
       <div className="flex flex-col gap-4 p-4">
         <div className="flex flex-col gap-1">
-          <div className="text-xs text-muted-foreground uppercase tracking-wide">Agent 调用信息</div>
+          <div className="text-xs text-muted-foreground uppercase tracking-wide">{t('preview.a2a.info')}</div>
           <div className="rounded-lg border bg-muted p-3 text-sm">
-            <div><span className="text-muted-foreground">工具：</span><span className="text-foreground">{tool.name}</span></div>
-            <div><span className="text-muted-foreground">函数：</span><span className="text-foreground">{tool.function}</span></div>
-            {query && <div><span className="text-muted-foreground">指令：</span><span className="text-foreground">{query}</span></div>}
+            <div><span className="text-muted-foreground">{t('preview.a2a.tool')}</span><span className="text-foreground">{tool.name}</span></div>
+            <div><span className="text-muted-foreground">{t('preview.tool.function')}</span><span className="text-foreground">{tool.function}</span></div>
+            {query && <div><span className="text-muted-foreground">{t('preview.a2a.instruction')}</span><span className="text-foreground">{query}</span></div>}
           </div>
         </div>
         <div className="flex flex-col gap-1">
-          <div className="text-xs text-muted-foreground uppercase tracking-wide">执行结果</div>
+          <div className="text-xs text-muted-foreground uppercase tracking-wide">{t('preview.tool.result')}</div>
           <div className="rounded-lg border border-gray-700 bg-[#1e1e1e] p-4">
             <pre className="font-mono text-sm text-gray-300 whitespace-pre-wrap break-words">
               {result != null
                 ? (typeof result === 'string' ? result : JSON.stringify(result, null, 2))
-                : '等待执行结果...'}
+                : t('preview.tool.waitingResult')}
             </pre>
           </div>
         </div>
@@ -368,12 +377,13 @@ function A2APreview({ tool }: { tool: ToolEvent }) {
 }
 
 function DefaultPreview({ tool }: { tool: ToolEvent }) {
+  const { t } = useI18n()
   return (
     <ScrollArea className="h-full">
       <div className="flex flex-col gap-4 p-4">
         <div className="rounded-lg border bg-muted p-3 text-sm">
-          <div><span className="text-muted-foreground">名称：</span><span className="text-foreground">{tool.name}</span></div>
-          <div><span className="text-muted-foreground">函数：</span><span className="text-foreground">{tool.function}</span></div>
+          <div><span className="text-muted-foreground">{t('preview.tool.name')}</span><span className="text-foreground">{tool.name}</span></div>
+          <div><span className="text-muted-foreground">{t('preview.tool.function')}</span><span className="text-foreground">{tool.function}</span></div>
         </div>
         {tool.content != null && (
           <div className="rounded-lg border border-gray-700 bg-[#1e1e1e] p-4">
@@ -393,8 +403,9 @@ function DefaultPreview({ tool }: { tool: ToolEvent }) {
 
 /** 单条洞察展示 */
 function InsightItem({ insight }: { insight: ResearchInsight }) {
+  const { t } = useI18n()
   const score = typeof insight.relevance_score === 'number' ? insight.relevance_score : 0
-  const title = insight.source_title || insight.source_url || '未知来源'
+  const title = insight.source_title || insight.source_url || t('preview.research.unknownSource')
   const url = insight.source_url
   return (
     <div className="rounded-lg border border-border bg-card p-3 hover:border-ring transition-colors">
@@ -439,6 +450,7 @@ function FindingsSection({
   insights: ResearchInsight[]
   accentClass: string
 }) {
+  const { t } = useI18n()
   if (insights.length === 0) return null
   return (
     <div className="flex flex-col gap-2">
@@ -447,7 +459,9 @@ function FindingsSection({
           {icon}
         </span>
         <span className="text-sm font-medium text-foreground">{title}</span>
-        <span className="text-xs text-muted-foreground">{insights.length} 条</span>
+        <span className="text-xs text-muted-foreground">
+          {t('preview.research.count', { count: insights.length })}
+        </span>
       </div>
       <div className="flex flex-col gap-2">
         {insights.map((insight, i) => (
@@ -459,16 +473,17 @@ function FindingsSection({
 }
 
 function DeepResearchPreview({ tool }: { tool: ToolEvent }) {
+  const { t } = useI18n()
   const summary = useMemo(() => extractResearchSummary(tool), [tool])
 
   // 异常数据兜底：从工具参数中提取 query 作为最小信息
   const queryFromArgs = getArg(tool.args, 'query', 'q')
-  const displayQuery = summary?.query ?? queryFromArgs ?? '深度研究'
+  const displayQuery = summary?.query ?? queryFromArgs ?? t('preview.research.title')
 
   if (!summary) {
     return (
       <div className="flex items-center justify-center h-full p-4">
-        <div className="text-sm text-muted-foreground">等待深度研究结果...</div>
+        <div className="text-sm text-muted-foreground">{t('preview.research.waiting')}</div>
       </div>
     )
   }
@@ -485,33 +500,37 @@ function DeepResearchPreview({ tool }: { tool: ToolEvent }) {
       <div className="flex flex-col gap-4 p-4">
         {/* 顶部信息卡：研究主题 + 统计数据 */}
         <div className="rounded-lg border bg-muted p-3">
-          <div className="text-xs text-muted-foreground uppercase tracking-wide mb-1">研究主题</div>
+          <div className="text-xs text-muted-foreground uppercase tracking-wide mb-1">
+            {t('preview.research.topic')}
+          </div>
           <div className="text-sm font-medium text-foreground break-words">{displayQuery}</div>
           <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-            <span>来源：{totalSources} 个</span>
-            <span>洞察：{totalInsights} 条</span>
+            <span>{t('preview.research.sources', { count: totalSources })}</span>
+            <span>{t('preview.research.insights', { count: totalInsights })}</span>
           </div>
         </div>
 
         {/* 分档洞察展示 */}
         {totalInsights === 0 ? (
-          <div className="text-sm text-muted-foreground text-center py-8">未获取到有效研究洞察</div>
+          <div className="text-sm text-muted-foreground text-center py-8">
+            {t('preview.research.empty')}
+          </div>
         ) : (
           <>
             <FindingsSection
-              title="核心发现"
+              title={t('preview.research.keyFindings')}
               icon={<Sparkles size={12} className="text-emerald-700 dark:text-emerald-300" />}
               insights={keyFindings}
               accentClass="bg-emerald-100 dark:bg-emerald-950/40"
             />
             <FindingsSection
-              title="补充发现"
+              title={t('preview.research.additionalFindings')}
               icon={<Sparkles size={12} className="text-amber-700 dark:text-amber-300" />}
               insights={additionalFindings}
               accentClass="bg-amber-100 dark:bg-amber-950/40"
             />
             <FindingsSection
-              title="参考信息"
+              title={t('preview.research.supplementary')}
               icon={<Sparkles size={12} className="text-muted-foreground" />}
               insights={supplementary}
               accentClass="bg-muted"
@@ -522,7 +541,9 @@ function DeepResearchPreview({ tool }: { tool: ToolEvent }) {
         {/* 未探索的后续查询 */}
         {followUps.length > 0 && (
           <div className="flex flex-col gap-2">
-            <div className="text-xs text-muted-foreground uppercase tracking-wide">未探索的后续查询</div>
+            <div className="text-xs text-muted-foreground uppercase tracking-wide">
+              {t('preview.research.followUps')}
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {followUps.map((q, i) => (
                 <span
@@ -585,17 +606,20 @@ export function ToolPreviewPanel({
   isLive,
   previewSource = 'auto',
 }: ToolPreviewPanelProps) {
+  const { t } = useI18n()
   const { app_name: appName } = useAppSettings()
   const kind = getToolKind(tool)
   const label = getFriendlyToolLabel(tool)
-  const toolDesc = getToolDescription(kind)
+  const toolDesc = getToolDescription(kind, t)
 
   return (
     <div className="flex flex-col h-full rounded-xl bg-card shadow-xl overflow-hidden">
       {/* Header */}
       <div className="flex flex-col gap-2 px-4 py-3 border-b border-border bg-muted flex-shrink-0">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-foreground">{appName} 的电脑</h2>
+          <h2 className="text-base font-semibold text-foreground">
+            {t('preview.header.machine', { app: appName })}
+          </h2>
           <div className="flex items-center gap-1">
             {/* VNC全屏按钮: 会话运行时始终可用(不限于浏览器工具),便于用户随时查看远程桌面 */}
             {onOpenVNC && (
@@ -603,8 +627,8 @@ export function ToolPreviewPanel({
                 variant="ghost"
                 size="icon-sm"
                 onClick={onOpenVNC}
-                aria-label="打开远程桌面"
-                title="打开远程桌面"
+                aria-label={t('preview.header.openVnc')}
+                title={t('preview.header.openVnc')}
                 className="cursor-pointer"
               >
                 <Expand size={16} />
@@ -614,7 +638,7 @@ export function ToolPreviewPanel({
               variant="ghost"
               size="icon-sm"
               onClick={onClose}
-              aria-label="关闭预览"
+              aria-label={t('preview.header.closePreview')}
               className="cursor-pointer"
             >
               <X size={16} />
@@ -623,7 +647,7 @@ export function ToolPreviewPanel({
         </div>
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Monitor size={14} className="text-muted-foreground flex-shrink-0" />
-          <span>{appName} 正在使用</span>
+          <span>{t('preview.header.using', { app: appName })}</span>
           <span className="font-medium text-foreground">{toolDesc}</span>
         </div>
         <div className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 border border-border bg-muted text-foreground text-xs w-fit max-w-full">

@@ -12,6 +12,7 @@
 import logging
 from typing import Awaitable, Callable, Optional
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.skills.services.skill_service import SkillService
 from app.domain.agents.tools.base import BaseTool, tool
@@ -55,12 +56,18 @@ class SkillTool(BaseTool):
         try:
             skills = await self._skill_service.list_skills()
             if not skills:
-                return ToolResult(success=True, message="当前无可用技能", data=[])
+                return ToolResult(success=True, message=pick_localized(
+                    "当前无可用技能", "No skills are available", active_language(),
+                ), data=[])
             skill_list = [s.to_dict_for_prompt(lightweight=True) for s in skills]
             return ToolResult(success=True, data=skill_list)
         except Exception as e:
             logger.error(f"列出技能失败: {str(e)}")
-            return ToolResult(success=False, message=f"列出技能失败: {str(e)}")
+            return ToolResult(success=False, message=pick_localized(
+                f"列出技能失败: {str(e)}",
+                f"Failed to list skills: {str(e)}",
+                active_language(),
+            ))
 
     @tool(
         name="match_skills",
@@ -90,7 +97,9 @@ class SkillTool(BaseTool):
             effective_query = f"{query} {' '.join(extra_words)}".strip() if extra_words else query
             matches = await self._skill_service.match_skills(effective_query, top_n)
             if not matches:
-                return ToolResult(success=True, message="未匹配到相关技能", data=[])
+                return ToolResult(success=True, message=pick_localized(
+                    "未匹配到相关技能", "No matching skills found", active_language(),
+                ), data=[])
             result = [{
                 "name": m.skill.name,
                 "description": m.skill.description,
@@ -102,7 +111,11 @@ class SkillTool(BaseTool):
             return ToolResult(success=True, data=result)
         except Exception as e:
             logger.error(f"匹配技能失败: {str(e)}")
-            return ToolResult(success=False, message=f"匹配技能失败: {str(e)}")
+            return ToolResult(success=False, message=pick_localized(
+                f"匹配技能失败: {str(e)}",
+                f"Failed to match skills: {str(e)}",
+                active_language(),
+            ))
 
     @tool(
         name="get_skill_guide",
@@ -133,11 +146,19 @@ class SkillTool(BaseTool):
                     return ToolResult(success=True, data={"skill_name": skill_name, "guide": user_guide})
             content = await self._skill_service.get_skill_guide(skill_name)
             if content is None:
-                return ToolResult(success=False, message=f"技能[{skill_name}]不存在")
+                return ToolResult(success=False, message=pick_localized(
+                    f"技能[{skill_name}]不存在",
+                    f"Skill [{skill_name}] does not exist",
+                    active_language(),
+                ))
             return ToolResult(success=True, data={"skill_name": skill_name, "guide": content})
         except Exception as e:
             logger.error(f"获取技能指南失败[{skill_name}]: {str(e)}")
-            return ToolResult(success=False, message=f"获取技能指南失败: {str(e)}")
+            return ToolResult(success=False, message=pick_localized(
+                f"获取技能指南失败: {str(e)}",
+                f"Failed to get the skill guide: {str(e)}",
+                active_language(),
+            ))
 
     def record_skill_usage(self, session_id: str, skill_name: str, task_context: str = "", success: bool = True) -> None:
         """记录技能使用历史

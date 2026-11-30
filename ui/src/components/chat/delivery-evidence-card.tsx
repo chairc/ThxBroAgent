@@ -2,6 +2,8 @@
 
 import { ClipboardCheck } from 'lucide-react'
 
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import type { DeliveryEvidence, DeliveryEvidenceItem, DeliveryItemKind } from '@/lib/delivery-evidence'
 import { DELIVERY_ITEMS_LIMIT, summarizeDeliveryEvidence } from '@/lib/delivery-evidence'
 
@@ -13,11 +15,11 @@ export type DeliveryEvidenceCardProps = Readonly<{
   onJumpItem?: (kind: DeliveryItemKind, id: string) => void
 }>
 
-const KIND_LABEL: Record<DeliveryItemKind, string> = {
-  step: '步骤',
-  tool: '工具',
-  file: '文件',
-  blocker: '未收口',
+const KIND_LABEL_KEY: Record<DeliveryItemKind, MessageKey> = {
+  step: 'chat.evidence.kind.step',
+  tool: 'chat.evidence.kind.tool',
+  file: 'chat.evidence.kind.file',
+  blocker: 'chat.evidence.kind.blocker',
 }
 
 const KIND_ORDER: DeliveryItemKind[] = ['step', 'tool', 'file', 'blocker']
@@ -31,6 +33,7 @@ const KIND_ORDER: DeliveryItemKind[] = ['step', 'tool', 'file', 'blocker']
  * P1-1 起在开关开启时把每类计数展开为可点击的证据条目（关闭态只渲染计数）。
  */
 export function DeliveryEvidenceCard({ evidence, pointer = false, onJumpItem }: DeliveryEvidenceCardProps) {
+  const { t } = useI18n()
   const { steps, tools, files, blockers } = evidence
 
   const groupTotal = (kind: DeliveryItemKind) => {
@@ -52,30 +55,38 @@ export function DeliveryEvidenceCard({ evidence, pointer = false, onJumpItem }: 
       <summary className="flex cursor-pointer list-none items-center gap-2">
         <ClipboardCheck className="size-4 shrink-0 text-muted-foreground" />
         <span className="font-medium">
-          交付摘要：{summarizeDeliveryEvidence(evidence)}
+          {t('chat.evidence.summary', { summary: summarizeDeliveryEvidence(evidence) })}
         </span>
-        <span className="text-xs text-muted-foreground">可核对后再决定是否收工</span>
+        <span className="text-xs text-muted-foreground">{t('chat.evidence.hint')}</span>
       </summary>
       <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
         {steps.total > 0 && (
           <li data-testid="delivery-steps">
-            计划步骤：完成 {steps.completed} / 共 {steps.total}
+            {t('chat.evidence.steps', { completed: steps.completed, total: steps.total })}
           </li>
         )}
         {files.total > 0 && (
           <li data-testid="delivery-files">
-            交付文件：{files.total} 个（已就绪 {files.synced}
-            {files.pending > 0 ? `，同步中 ${files.pending}` : ''}）
+            {files.pending > 0
+              ? t('chat.evidence.filesPending', {
+                  total: files.total,
+                  synced: files.synced,
+                  pending: files.pending,
+                })
+              : t('chat.evidence.files', { total: files.total, synced: files.synced })}
           </li>
         )}
         {tools.total > 0 && (
           <li data-testid="delivery-tools">
-            工具调用：{tools.total} 次
-            {tools.failed > 0 ? `，其中失败 ${tools.failed} 次` : '，无失败'}
+            {tools.failed > 0
+              ? t('chat.evidence.toolsFailed', { total: tools.total, failed: tools.failed })
+              : t('chat.evidence.tools', { total: tools.total })}
           </li>
         )}
         {blockers > 0 && (
-          <li data-testid="delivery-blockers">未收口项：{blockers} 项（见下方完成核对）</li>
+          <li data-testid="delivery-blockers">
+            {t('chat.evidence.blockers', { count: blockers })}
+          </li>
         )}
       </ul>
       {pointer && groups.length > 0 && (
@@ -83,7 +94,11 @@ export function DeliveryEvidenceCard({ evidence, pointer = false, onJumpItem }: 
           {groups.map((group) => (
             <div key={group.kind}>
               <p className="text-[11px] font-medium text-muted-foreground">
-                {KIND_LABEL[group.kind]}：{group.items.length} / {groupTotal(group.kind)}
+                {t('chat.evidence.groupCount', {
+                  label: t(KIND_LABEL_KEY[group.kind]),
+                  count: group.items.length,
+                  total: groupTotal(group.kind),
+                })}
               </p>
               <ul className="mt-1 space-y-0.5">
                 {group.items.map((item: DeliveryEvidenceItem) => (
@@ -105,7 +120,7 @@ export function DeliveryEvidenceCard({ evidence, pointer = false, onJumpItem }: 
           ))}
           {truncated && (
             <p className="text-[11px] text-muted-foreground">
-              单类最多展开 {DELIVERY_ITEMS_LIMIT} 条，其余请在时间线中查看
+              {t('chat.evidence.truncated', { limit: DELIVERY_ITEMS_LIMIT })}
             </p>
           )}
         </div>

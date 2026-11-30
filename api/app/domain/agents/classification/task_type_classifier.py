@@ -32,6 +32,9 @@ import hashlib
 import logging
 from typing import Optional, TYPE_CHECKING
 
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
+
 if TYPE_CHECKING:
     from app.domain.ports.llm.llm import LLM
 
@@ -64,8 +67,8 @@ _BROWSER_KEYWORDS = (
     "web scraping", "page screenshot", "browser automation",
 )
 
-# Batch 40 / 方向4: LLM 分类 prompt(极简,1-token 输出)
-_LLM_CLASSIFY_PROMPT = """将以下用户消息分类为任务类型,仅输出一个英文单词(不要其他内容):
+# Batch 40 / 方向4: LLM 分类 prompt(极简,1-token 输出,中英成对)
+_LLM_CLASSIFY_PROMPT_ZH = """将以下用户消息分类为任务类型,仅输出一个英文单词(不要其他内容):
 - research: 深度搜索/研究/调研/趋势分析/搜索最新信息
 - data_analysis: 数据分析/统计/报表/出入库/经营分析/库存分析
 - browser: 网页操作/抓取/截图/网站交互
@@ -74,6 +77,16 @@ _LLM_CLASSIFY_PROMPT = """将以下用户消息分类为任务类型,仅输出�
 用户消息: {message}
 
 分类(仅输出一个英文单词):"""
+
+_LLM_CLASSIFY_PROMPT_EN = """Classify the following user message into a task type. Output exactly one English word (nothing else):
+- research: deep search/research/investigation/trend analysis/latest information search
+- data_analysis: data analysis/statistics/reports/inventory/business analysis/stock analysis
+- browser: web operations/scraping/screenshots/website interaction
+- general: none of the above
+
+User message: {message}
+
+Classification (one English word only):"""
 
 # LLM 分类超时(秒),超时降级到 general
 _LLM_CLASSIFY_TIMEOUT = 5.0
@@ -147,7 +160,10 @@ async def classify_with_llm(
         return cached
 
     try:
-        prompt = _LLM_CLASSIFY_PROMPT.format(message=text[:500])
+        # 判定提示词按消息语言选择；开关关闭或中文消息沿用中文母版
+        language = resolve_working_language(text) if is_reply_language_enabled() else None
+        template = pick_localized(_LLM_CLASSIFY_PROMPT_ZH, _LLM_CLASSIFY_PROMPT_EN, language)
+        prompt = template.format(message=text[:500])
         # 修复: LLM Protocol 无 chat 方法,改用 invoke(tools=None 纯文本,无JSON格式化)
         # planner_llm 为 thinking=disabled 轻量LLM,单次调用预期 < 2s
         # asyncio.wait_for 超时降级,防止网络抖动阻塞主流程

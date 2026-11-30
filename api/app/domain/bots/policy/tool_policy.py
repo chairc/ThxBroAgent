@@ -8,7 +8,7 @@ LLM 的 schema，并在 `invoke()` 处做二次拒绝，避免模型绕过 schem
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.domain.bots.models.bot_runtime import BotToolPolicy
 from app.domain.agents.models.tool_result import ToolResult
@@ -35,16 +35,27 @@ class PolicyBoundTool(BaseTool):
         """
         return getattr(self._inner, "name", "")
 
-    def get_tools(self) -> List[Dict[str, Any]]:
-        """只暴露策略允许的工具 schema（内层工具集增长时重建缓存）"""
-        inner_tools = self._inner.get_tools()
-        if self._tools_cache is None or len(inner_tools) != self._inner_count:
-            self._inner_count = len(inner_tools)
-            self._tools_cache = [
+    def get_tools(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
+        """只暴露策略允许的工具 schema（内层工具集增长时重建缓存）
+
+        Args:
+            language: 工作语言；中英 schema 分别缓存
+        """
+        english = language not in (None, "zh")
+        inner_tools = self._inner.get_tools(language)
+        if english:
+            cache_attr, count_attr = "_tools_cache_en", "_inner_count_en"
+        else:
+            cache_attr, count_attr = "_tools_cache", "_inner_count"
+        cached = getattr(self, cache_attr, None)
+        if cached is None or len(inner_tools) != getattr(self, count_attr, None):
+            setattr(self, count_attr, len(inner_tools))
+            cached = [
                 schema for schema in inner_tools
                 if self._schema_allowed(schema)
             ]
-        return self._tools_cache
+            setattr(self, cache_attr, cached)
+        return cached
 
     def has_tool(self, tool_name: str) -> bool:
         """判断策略是否允许指定工具

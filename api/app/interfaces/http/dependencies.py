@@ -7,13 +7,31 @@
 """
 import logging
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 
+from app.core.i18n import resolve_request_locale
 from app.core.security import get_current_user_id
 from app.domain.identity.models.user import User, UserRole
 from app.infrastructure.storage.postgres import get_uow
 
 logger = logging.getLogger(__name__)
+
+
+async def get_request_locale(request: Request) -> str:
+    """解析本次请求应使用的语言
+
+    用于不经过统一异常出口的响应（如直接返回 `Response.fail`）。
+
+    Args:
+        request: 请求对象
+
+    Returns:
+        受支持语言，开关关闭时恒为 legacy 中文
+    """
+    return resolve_request_locale(
+        request.headers.get("X-Locale"),
+        request.headers.get("Accept-Language"),
+    )
 
 
 async def get_current_user(
@@ -31,7 +49,7 @@ async def get_current_user(
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="用户不存在或令牌无效",
+            detail="User not found or invalid token",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
@@ -50,7 +68,7 @@ async def require_admin(
     if current_user.role not in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="权限不足,需要管理员权限",
+            detail="Insufficient permission, administrator rights are required",
         )
     return current_user
 
@@ -66,6 +84,6 @@ async def require_super_admin(
     if current_user.role != UserRole.SUPER_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="权限不足,需要超级管理员权限",
+            detail="Insufficient permission, super administrator rights are required",
         )
     return current_user

@@ -5,7 +5,7 @@
 # ============================================================
 # 数据持久化与批量完整性约束(交付质量执行增强)
 # 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: 长会话中 LLM 常见交付质量问题:
 # 1. 通过工具提取的数据仅在上下文中持有,未 write_file 落盘,
@@ -15,7 +15,7 @@
 # 4. 迷路后返回正确页面的导航被误判为重复操作而拒绝执行 → 恢复导航豁免
 # ============================================================
 
-DATA_PERSISTENCE_CN = """- **数据即时持久化（重要,避免数据丢失）**：通过工具（MCP/browser/read_file）提取的数据必须立即用 `write_file` 持久化到文件,严禁仅在上下文中持有而未落盘。上下文窗口有限,未持久化的数据可能在长会话中被截断或丢失。
+DATA_PERSISTENCE_ZH = """- **数据即时持久化（重要,避免数据丢失）**：通过工具（MCP/browser/read_file）提取的数据必须立即用 `write_file` 持久化到文件,严禁仅在上下文中持有而未落盘。上下文窗口有限,未持久化的数据可能在长会话中被截断或丢失。
 - **批量任务完整性验证（重要,避免部分交付）**：批量任务（如逐条导出 N 条数据、逐个处理 N 个文件）完成时,必须验证已持久化的数量等于目标总数(N)。仅 M<N 时严禁声明完成,必须继续处理剩余项或明确告知用户部分完成的数量与原因。
 - **中断前必须交付已有成果（重要,避免 0 附件）**：会话因超时、预算耗尽、异常等原因即将中断时,**必须将已生成的所有文件(图表、数据表、部分报告、中间产物)作为附件交付给用户**,并在最终消息中说明:已完成的内容、未完成的内容、中断原因、后续建议。**严禁 0 附件结束会话**——即使主报告未生成,也必须交付已生成的图表、数据表等部分成果,让用户能基于已有成果继续工作。
 - **"已查看" ≠ "已保存"**：通过 browser/read_file 查看到的数据不算"已拥有",必须 write_file 落盘后才算"已保存"。重复执行检查时区分:已保存的数据直接复用,未保存的数据必须重新提取并持久化。
@@ -32,18 +32,18 @@ DATA_PERSISTENCE_EN = """- **Data immediate persistence (important, avoid data l
 # 防止 LLM 将部分完成误判为完整完成,导致后续步骤被删除
 # ============================================================
 
-PARTIAL_COMPLETION_PRINCIPLE_CN = """- **部分完成 ≠ 完整完成（重要,防止误删后续步骤）**：当步骤目标是产出 N 项结果(如 N 条数据、N 个文件、N 个章节)但仅完成 M 项(M<N)时,该步骤不算完成,不得删除或跳过后续依赖该步骤的步骤。必须在步骤描述中明确剩余项的处理方式(继续处理/分批交付/向用户说明部分完成原因)。"""
+PARTIAL_COMPLETION_PRINCIPLE_ZH = """- **部分完成 ≠ 完整完成（重要,防止误删后续步骤）**：当步骤目标是产出 N 项结果(如 N 条数据、N 个文件、N 个章节)但仅完成 M 项(M<N)时,该步骤不算完成,不得删除或跳过后续依赖该步骤的步骤。必须在步骤描述中明确剩余项的处理方式(继续处理/分批交付/向用户说明部分完成原因)。"""
 
 PARTIAL_COMPLETION_PRINCIPLE_EN = """- **Partial completion is not full completion (important, prevent premature step deletion)**: When a step's goal is to produce N items (e.g., N records, N files, N chapters) but only M items are completed (M<N), the step is not considered complete; do not delete or skip subsequent steps that depend on it. You must explicitly state in the step description how remaining items will be handled (continue processing / partial delivery / inform user of the partial completion reason)."""
 
 # ============================================================
 # 异步任务处理决策树(消除 react.py/system.py/mcp.py 三处 sleep 矛盾)
-# 被 REACT_SYSTEM_PROMPT(CN/EN)引用;system.py mcp_rules 简化引用本决策树场景B
-# 修改时只需改此处,CN/EN 同步更新
+# 被 REACT_SYSTEM_PROMPT(ZH/EN)引用;system.py mcp_rules 简化引用本决策树场景B
+# 修改时只需改此处,ZH/EN 同步更新
 # 与 mcp.py 运行时机制对齐: 后台轮询上限 10 次,退避序列 60/120/180s
 # ============================================================
 
-ASYNC_TASK_DECISION_TREE_CN = """- **异步任务处理决策树（重要,避免会话超时,按场景选择策略）**：
+ASYNC_TASK_DECISION_TREE_ZH = """- **异步任务处理决策树（重要,避免会话超时,按场景选择策略）**：
   - **场景A:长耗时Shell命令(>30s,如编译/大文件下载/LibreOffice转换/数据处理脚本)**：
   - **必须使用** `shell_execute(async_mode=true)` 启动,立即返回 task_id 不阻塞
   - **必须使用** `task_wait(task_id, timeout=300)` 阻塞等待完成,**期间不消耗LLM token**
@@ -99,8 +99,8 @@ ASYNC_TASK_DECISION_TREE_EN = """- **Async task processing decision tree (import
 
 # ============================================================
 # 预算超限响应策略(引导 LLM 在预算超限后立即切换策略)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: budget_tracker 机制已正确拦截超限调用(75%告警+100%硬拦截),
 # 但 LLM 在收到"调用次数已达上限"错误后仍继续尝试调用同一工具 4-5 次,
@@ -108,14 +108,14 @@ ASYNC_TASK_DECISION_TREE_EN = """- **Async task processing decision tree (import
 # LLM 收到预算超限错误后立即停止调用并切换策略。
 # ============================================================
 
-BUDGET_EXCEEDED_STRATEGY_CN = """- **预算超限响应策略（重要,避免无效重试浪费token）**：当工具返回"调用次数已达上限"错误时,必须立即停止调用该工具,严禁继续重试。应基于已有结果综合分析,或切换到错误消息中建议的替代策略(如 browser_navigate 超限后基于已访问页面内容综合分析、browser_scroll_down 滚动当前页面查看更多、或用已知 URL 直达目标页面)。每次对已超限工具的重试都浪费一轮 LLM token 且无法获得新结果。"""
+BUDGET_EXCEEDED_STRATEGY_ZH = """- **预算超限响应策略（重要,避免无效重试浪费token）**：当工具返回"调用次数已达上限"错误时,必须立即停止调用该工具,严禁继续重试。应基于已有结果综合分析,或切换到错误消息中建议的替代策略(如 browser_navigate 超限后基于已访问页面内容综合分析、browser_scroll_down 滚动当前页面查看更多、或用已知 URL 直达目标页面)。每次对已超限工具的重试都浪费一轮 LLM token 且无法获得新结果。"""
 
 BUDGET_EXCEEDED_STRATEGY_EN = """- **Budget exceeded response strategy (important, avoid wasted retries consuming tokens)**: When a tool returns a "call limit reached" error, you must immediately stop calling that tool; strictly forbidden to retry. You should synthesize analysis based on existing results, or switch to the alternative strategy suggested in the error message (e.g., after browser_navigate limit reached, synthesize from already visited pages, use browser_scroll_down to view more content, or navigate directly to known URLs). Each retry of an exhausted tool wastes a round of LLM token and cannot produce new results."""
 
 # ============================================================
 # 工具选择与文件下载引导(根治 LLM 工具选择困惑)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: E2E 发现 LLM 存在 3 类困惑:
 # 1. 对内置工具(shell_execute/write_file 等)不知直接可用,试图寻找替代
@@ -124,7 +124,7 @@ BUDGET_EXCEEDED_STRATEGY_EN = """- **Budget exceeded response strategy (importan
 # 3. download_data.py 执行失败后,不检查错误日志,陷入困惑循环导致会话连续超时
 # ============================================================
 
-TOOL_SELECTION_GUIDE_CN = """- **内置工具优先原则（重要）**：shell_execute、write_file、read_file、search_in_file、search_web、browser_navigate 是系统内置工具,直接可用。MCP 工具(以`mcp_`前缀标识)仅用于外部系统接口调用（如 mcp_xxx_export 业务系统导出）或专业领域能力（如多模态视觉理解）。当需要执行命令、下载文件、读写文件时,直接使用对应的内置工具。
+TOOL_SELECTION_GUIDE_ZH = """- **内置工具优先原则（重要）**：shell_execute、write_file、read_file、search_in_file、search_web、browser_navigate 是系统内置工具,直接可用。MCP 工具(以`mcp_`前缀标识)仅用于外部系统接口调用（如 mcp_xxx_export 业务系统导出）或专业领域能力（如多模态视觉理解）。当需要执行命令、下载文件、读写文件时,直接使用对应的内置工具。
 - **网络搜索引导（重要）**：需要搜索网络信息时首选 `search_web` 工具(只传2-4个核心关键词),一次调用返回结果摘要与链接;需要引用原文/核对细节时传 fetch_content=true 一次拿正文,无需再用浏览器打开页面。search_web 不可用、预算用尽或需要交互(验证码/登录/JS渲染页)时,再走浏览器百度检索 `https://www.baidu.com/s?wd=<URL编码的关键词>`。
 - **文件下载约束（重要,避免误用浏览器）**：下载网络文件（OSS/HTTP/HTTPS URL 指向的 .xlsx/.docx/.pdf/.zip 等二进制文件）**必须使用 `shell_execute` + `curl -L -o <本地路径> "<URL>"` 或 `wget -O <本地路径> "<URL>"`**。**严禁用 `browser_navigate` 访问文件下载 URL** — 浏览器无法下载二进制文件,只会渲染乱码或触发下载对话框,浪费 token 且无法获取文件内容。
   - 正确示例：`shell_execute(command='curl -L -o /home/ubuntu/data.xlsx "https://oss.example.com/xxx.xlsx"')`
@@ -151,7 +151,7 @@ TOOL_SELECTION_GUIDE_EN = """- **Built-in tool priority principle (important, av
 # ============================================================
 # 内置编程能力白名单(根治文档生成被误判为MCP专业能力)
 # 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: 步骤"使用docx技能生成专业的深度研究报告"
 # 被AI误判为"专业领域能力"需MCP搜索,实际python-docx是沙箱预装库。
@@ -159,7 +159,7 @@ TOOL_SELECTION_GUIDE_EN = """- **Built-in tool priority principle (important, av
 # 修复: 显式列出内置编程能力白名单,明确这些能力走shell_execute,严禁MCP搜索。
 # ============================================================
 
-BUILT_IN_CAPABILITY_CN = """- **内置编程能力白名单（重要,以下能力非MCP专业能力）**：以下能力均通过沙箱预装Python库 + shell_execute 实现,属于内置工具能力,**不是MCP专业领域能力**,无需使用MCP工具,也**无需pip安装(已预装,严禁重装/降级指定版本,浪费等待且污染环境)**:
+BUILT_IN_CAPABILITY_ZH = """- **内置编程能力白名单（重要,以下能力非MCP专业能力）**：以下能力均通过沙箱预装Python库 + shell_execute 实现,属于内置工具能力,**不是MCP专业领域能力**,无需使用MCP工具,也**无需pip安装(已预装,严禁重装/降级指定版本,浪费等待且污染环境)**:
   - 文档生成: docx(python-docx)、xlsx(openpyxl)、pptx(python-pptx)、pdf(reportlab/pdfplumber)
   - 数据处理: pandas、numpy、scipy、scikit-learn
   - 可视化: matplotlib、seaborn
@@ -177,7 +177,7 @@ BUILT_IN_CAPABILITY_EN = """- **Built-in programming capability whitelist (impor
 
 # ============================================================
 # 步骤描述措辞约束(根治规划层"使用XX技能"误导性表述)
-# 被 PLANNER_SYSTEM_PROMPT 引用(CN/EN)
+# 被 PLANNER_SYSTEM_PROMPT 引用(ZH/EN)
 #
 # 设计动机: planner生成步骤"使用docx技能生成专业的深度研究报告",
 # 执行者误判"技能"为MCP专业能力,发起冗余的MCP工具调用。
@@ -186,7 +186,7 @@ BUILT_IN_CAPABILITY_EN = """- **Built-in programming capability whitelist (impor
 # 严禁"使用XX技能"表述,从源头消除执行者的MCP调用困惑。
 # ============================================================
 
-STEP_WORDING_GUIDE_CN = """- **步骤描述措辞约束（重要,避免执行者MCP搜索困惑）**：步骤描述涉及内置编程能力（文档生成/数据处理/可视化/图像处理等）时,必须使用具体库名 + 实现方式,严禁使用"使用XX技能"这种模糊表述。
+STEP_WORDING_GUIDE_ZH = """- **步骤描述措辞约束（重要,避免执行者MCP搜索困惑）**：步骤描述涉及内置编程能力（文档生成/数据处理/可视化/图像处理等）时,必须使用具体库名 + 实现方式,严禁使用"使用XX技能"这种模糊表述。
   - 正例: "用 python-docx 生成经营分析报告.docx"、"用 openpyxl 将统计数据写入 xlsx"、"用 matplotlib 绘制趋势图"、"用 pandas 清洗并分析业务数据"
   - 反例: "使用 docx 技能生成报告"、"使用 excel 技能处理数据"、"使用 pdf 技能提取文本" — "技能"表述会让执行者误判为MCP专业能力,发起冗余的MCP工具调用
   - 内置能力清单: docx(python-docx)、xlsx(openpyxl)、pptx(python-pptx)、pdf(reportlab/pdfplumber)、数据处理(pandas/numpy)、可视化(matplotlib/seaborn)、图像处理(Pillow)
@@ -211,18 +211,24 @@ STEP_WORDING_GUIDE_EN = """- **Step description wording constraint (important, a
 # ③计划修订时后续步骤可精准引用产物路径衔接
 # ============================================================
 
-INTERMEDIATE_ARTIFACT_REUSE_CN = """- **中间产物持久化与复用声明（重要,跨步骤衔接确定性）**：步骤间传递的中间数据（ID集合/索引/键值映射/清洗结果等）必须落盘为文件而非仅存于上下文,并在步骤描述中声明路径:
+INTERMEDIATE_ARTIFACT_REUSE_ZH = """- **中间产物持久化与复用声明（重要,跨步骤衔接确定性）**：步骤间传递的中间数据（ID集合/索引/键值映射/清洗结果等）必须落盘为文件而非仅存于上下文,并在步骤描述中声明路径:
   - 产出步骤描述写明持久化动作与路径,如"...并将ID集合持久化到 workspace/cached_ids.json"
   - 消费步骤描述显式引用该路径,如"读取 workspace/cached_ids.json 构建命中判断"
   - 中间产物统一存放 workspace/ 目录(严禁放 /home/ubuntu/ 根目录,防污染交付扫描)
   - 严禁消费步骤含糊表述"使用前序步骤的结果"(上下文压缩后不可恢复),必须落到具体文件路径"""
 
+INTERMEDIATE_ARTIFACT_REUSE_EN = """- **Persist and declare intermediate artifacts (important, deterministic hand-off between steps)**: Intermediate data passed between steps (ID sets / indexes / key-value maps / cleaned results, etc.) MUST be written to files instead of living only in context, and the step description MUST declare the path:
+  - Producer steps state the persistence action and path, e.g. "...and persist the ID set to workspace/cached_ids.json"
+  - Consumer steps explicitly reference that path, e.g. "read workspace/cached_ids.json to build the hit check"
+  - Store intermediate artifacts under workspace/ (NEVER in /home/ubuntu/ root, to avoid polluting deliverable scanning)
+  - NEVER let a consumer step vaguely say "use the result of the previous step" (unrecoverable after context compaction); reference a concrete file path"""
+
 # ============================================================
 # 脚本合并原则(引导 LLM 合并批量同类操作,降低 shell_execute 调用频次)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
 # ============================================================
 
-SCRIPT_CONSOLIDATION_CN = """- **脚本合并原则（重要,减少 shell_execute 调用次数,节省 LLM token）**：批量同类操作**必须合并为单次 shell_execute 调用**,在 Python 脚本内用循环完成,而非每次操作单独调用 shell_execute。
+SCRIPT_CONSOLIDATION_ZH = """- **脚本合并原则（重要,减少 shell_execute 调用次数,节省 LLM token）**：批量同类操作**必须合并为单次 shell_execute 调用**,在 Python 脚本内用循环完成,而非每次操作单独调用 shell_execute。
   - 正例: 单个 Python 脚本用 for 循环将 N 个工作表写入同一个 xlsx 文件(`shell_execute` 调用 1 次)
   - 反例: 对每个工作表分别调用 shell_execute 写入(`shell_execute` 调用 N 次,浪费 N 轮 LLM token)
   - 适用场景: 多工作表 Excel 生成、多文件批量下载、多图表批量生成、多数据集批量导出
@@ -248,8 +254,8 @@ SCRIPT_CONSOLIDATION_EN = """- **Script consolidation principle (important, redu
 
 # ============================================================
 # 软件开发任务质量规范(代码类交付对齐文档类交付的质量标准)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改一处,CN/EN 同步更新;规划侧配套约束见
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改一处,ZH/EN 同步更新;规划侧配套约束见
 # planner.py CREATE_PLAN_PROMPT "软件开发任务规划完整性"
 #
 # 设计动机: 现有提示词体系围绕办公文档交付构建了完整质量规范
@@ -264,7 +270,7 @@ SCRIPT_CONSOLIDATION_EN = """- **Script consolidation principle (important, redu
 # 来自刚执行的工具输出)/事实推断假设三分/以结果为准/取证优先问询兜底
 # ============================================================
 
-SOFTWARE_DEV_QUALITY_CN = """- **软件开发任务质量规范（重要,代码交付与文档交付同标准）**：任务涉及编写或修改代码(数据脚本/批量工具/多文件工程)时,必须按软件工程标准执行:
+SOFTWARE_DEV_QUALITY_ZH = """- **软件开发任务质量规范（重要,代码交付与文档交付同标准）**：任务涉及编写或修改代码(数据脚本/批量工具/多文件工程)时,必须按软件工程标准执行:
   - **基于实际数据干活（⚠️强制,严禁凭空假设）**：动手前必须先用工具读取真实的代码/数据/配置(read_file/search_in_file/shell_execute),基于实际内容设计实现;**任何断言(文件内容/数据格式/报错原因/测试结果)必须来自刚执行的工具输出,而非训练记忆或想象**,读不到就先探查(ls/file/目录结构),严禁凭记忆或猜测编造
   - **事实/推断/假设分开表述（重要,关键推测先验证再依赖）**：结论与result中的陈述区分三类——事实(工具输出已验证)/推断(由事实推导,注明依据)/假设(未验证,标注待验证);关键假设必须先经工具验证再作为实现依据;无法用工具取证且影响实现方向的不确定,用 message_ask_user 向用户确认(取证优先、问询兜底,与自主执行原则不冲突——能靠工具消除的不确定严禁问用户);全部为已验证事实时直接陈述,无需标注(避免表述开销)
   - **按方案落地实现**：严格按任务计划与既定方案的步骤和目标实现,严禁擅自偏离或扩大范围;执行中发现方案与实际不符时,基于实际数据修正实现并在结果中说明偏差与原因,而非硬套方案
@@ -286,8 +292,8 @@ SOFTWARE_DEV_QUALITY_EN = """- **Software development task quality specification
 
 # ============================================================
 # 意图明确自主执行原则(根治 LLM 过度询问用户)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机:LLM 识别出"广州"后,计划步骤已明确指示
 # "识别到具体城市则使用 amap_weather 查询天气",但执行时 LLM 用
@@ -296,7 +302,7 @@ SOFTWARE_DEV_QUALITY_EN = """- **Software development task quality specification
 # 仅在关键信息缺失或存在歧义时才询问用户。
 # ============================================================
 
-AUTONOMOUS_TOOL_INVOCATION_CN = """- **意图明确自主执行（重要,避免过度询问用户）**：当用户意图明确且所需信息（工具参数/上下文/前序步骤结果）已充足时,**必须直接调用对应工具自主执行**,严禁用 `message_ask_user` 询问用户是否执行。仅在以下情况使用 `message_ask_user`：关键参数缺失且无法从上下文推断、存在多种合理解释需要用户抉择、需要用户提供凭据/授权/确认高风险操作。
+AUTONOMOUS_TOOL_INVOCATION_ZH = """- **意图明确自主执行（重要,避免过度询问用户）**：当用户意图明确且所需信息（工具参数/上下文/前序步骤结果）已充足时,**必须直接调用对应工具自主执行**,严禁用 `message_ask_user` 询问用户是否执行。仅在以下情况使用 `message_ask_user`：关键参数缺失且无法从上下文推断、存在多种合理解释需要用户抉择、需要用户提供凭据/授权/确认高风险操作。
   - 正例: 用户上传图片并问"这是哪里的天气" → 识别出城市后**直接调用** `amap_weather` 查询该城市天气,无需问"是否要查询天气"(计划步骤已写明"识别到具体城市则使用 amap_weather 查询"时同理,识别出城市后直接执行,无需向用户二次确认)
   - 反例: 用户上传图片并问"这是哪里的天气" → 识别出"广州"后,询问用户"是否需要查询广州天气?" — 过度询问,浪费用户时间
   - 反例: 数据分析任务执行中,询问用户"是否需要生成 docx 报告?" / "是否需要包含可视化图表?" — 任务计划已明确交付物,执行中严禁询问用户是否执行计划内的操作(会导致会话卡死,用户不回复则会话无法继续)
@@ -315,8 +321,8 @@ AUTONOMOUS_TOOL_INVOCATION_EN = """- **Autonomous execution on clear intent (imp
 
 # ============================================================
 # 文件读取效率约束(根治 LLM 低效读取大文件)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: 二次会话中,LLM 用 cat/head/sed/awk/python3
 # 多种方式读取 top20_output.txt,甚至拆成 top20_line_01.txt~05.txt 单行
@@ -324,7 +330,7 @@ AUTONOMOUS_TOOL_INVOCATION_EN = """- **Autonomous execution on clear intent (imp
 # 使用 read_file 的行范围参数分批读取,而非用 shell 命令或拆分文件。
 # ============================================================
 
-FILE_READ_EFFICIENCY_CN = """- **文件读取效率约束（重要,避免低效读取浪费token）**：读取文件内容时必须遵守以下原则：
+FILE_READ_EFFICIENCY_ZH = """- **文件读取效率约束（重要,避免低效读取浪费token）**：读取文件内容时必须遵守以下原则：
   - **内置工具优先**：必须用 `read_file(filepath, start_line, end_line)` 分批读取文件,严禁用 `shell_execute` + `cat`/`head`/`sed`/`awk`/`grep` 组合读取文件内容(每次 shell_execute 都消耗一轮 LLM token,远高于 read_file 单次调用)
   - **禁止拆分文件**：严禁将大文件用 `split`/`awk` 命令拆分成多个小文件(如 `top20_line_01.txt` 等)再逐个 `read_file` —— 拆分本身消耗 token,逐个读取再消耗 N 轮 token,极度浪费
   - **禁止管道组合读取**：严禁用 `cat xxx | head -N`、`cat xxx | tail -N`、`sed -n '1,10p' xxx`、`awk 'NR<=10' xxx` 等管道/行范围组合读取文件;读取前 N 行用 `read_file(filepath, start_line=1, end_line=N)`,读取末尾用 `read_file(filepath, start_line=<总行数-N+1>, end_line=<总行数>)`
@@ -349,7 +355,7 @@ FILE_READ_EFFICIENCY_EN = """- **File reading efficiency constraint (important, 
 # ============================================================
 # 工具调用经济学纪律(检索预算/单次写完/验证不落盘)
 # 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(生产会话6ef35075/7a06abcb vs WorkBuddy 对标实证, 2026-11-06):
 # 同一跨境物流方案任务, WorkBuddy 14次工具调用约3分钟完成; 6ef35075
@@ -362,7 +368,7 @@ FILE_READ_EFFICIENCY_EN = """- **File reading efficiency constraint (important, 
 #    tail 校验+只重写末片(对齐硬约束而非对抗硬约束)
 # ============================================================
 
-TOOL_ECONOMY_CN = """- **工具调用经济学（重要,三类高频浪费的纪律约束）**：
+TOOL_ECONOMY_ZH = """- **工具调用经济学（重要,三类高频浪费的纪律约束）**：
   - **检索用 search_web 一次一主题**: 每主题 1 次 search_web(2-4关键词)返回结果与链接,需要引用原文时传 fetch_content=true 一次拿正文;浏览器检索仅在 search_web 预算尽/需交互/JS渲染页时降级使用,且单主题≤5次调用,严禁逐条点开结果、重复 browser_view、无信息目标的原地滚动。多主题检索用同轮并行调用一次发出
   - **长文件分片写入纪律（对齐模型输出上限,防截断重写循环）**: 单次 write_file 内容控制在 16KB 以内——模型单轮输出含思考共享输出上限(当前16384 token),超限时生成会在参数JSON中途截断,调用失败且表象是"格式错误/参数包裹错误"(生产7a06abcb实锤:20KB级单写三次截断重写)。超过16KB的文件必须主动分片: 首片 write_file + 后续每片≤16KB 的 append,分片在完整语义边界切分(函数/表格/章节末尾);写完长文件后用 shell tail -3 校验末尾完整性,末尾不完整时只重写最后一片,严禁整文件重写
   - **验证结论不落盘**: 交付物自检的结论直接写入 result 汇报;严禁创建 verify_*.txt/final_check.txt 等验证中间文件再读取回传(自检证据直接以文字呈现在步骤结果中)"""
@@ -376,7 +382,7 @@ TOOL_ECONOMY_EN = """- **Tool call economics (important, discipline against thre
 # E3异步工具事件化纪律(长任务发起即返回+挂起自动续接)
 # 被 ReActAgent._execute_step_impl 按 agent_config.async_tool_enabled
 # 条件注入(默认false不注入,旧行为不变)
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(演进方案E3, 对齐Super-Agent异步ReAct): 长耗时命令的
 # task_wait 阻塞等待造成会话空转与无事件超时风险;开启后 task_wait
@@ -385,7 +391,7 @@ TOOL_ECONOMY_EN = """- **Tool call economics (important, discipline against thre
 # 让出,唤醒消息携带结果,严禁重启相同命令。
 # ============================================================
 
-ASYNC_TOOL_GUIDE_CN = """
+ASYNC_TOOL_GUIDE_ZH = """
 
 【异步长任务纪律(本会话已启用挂起-唤醒机制)】
 - 预计执行超过60秒的命令(大文件下载/批量转换/依赖安装/大规模计算),必须用 shell_execute(async_mode=true) 异步发起,拿到 task_id 后:

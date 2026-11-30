@@ -11,7 +11,9 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
 from app.application.status.service import StatusService
+from app.core.i18n import localize_message
 from app.domain.status.models.health_status import HealthStatus
+from app.interfaces.http.dependencies import get_request_locale
 from app.interfaces.schemas import Response
 from app.bootstrap.wiring.status import get_status_service
 
@@ -27,16 +29,18 @@ router = APIRouter(prefix="/status", tags=["状态模块"])
 )
 async def get_status(
         status_service: StatusService = Depends(get_status_service),
+        locale: str = Depends(get_request_locale),
 ) -> Response:
     """系统健康检查，检查postgres/redis/fastapi/cos等服务
 
     Args:
         status_service: 状态服务
+        locale: 请求语言
     """
     statues = await status_service.check_all()
 
     if any(item.status == "error" for item in statues):
-        return Response.fail(503, "系统存在服务异常", statues)
+        return Response.fail(503, localize_message("System service error", locale), statues)
 
     return Response.success(msg="系统健康检查成功", data=statues)
 

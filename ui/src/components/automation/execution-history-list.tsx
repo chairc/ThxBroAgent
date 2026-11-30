@@ -8,30 +8,32 @@ import {ConfirmDialog} from '@/components/ui/confirm-dialog'
 import {taskExecutionApi, ApiError} from '@/lib/api'
 import type {TaskExecution, TaskExecutionStatus, ExecutionPaginationMeta} from '@/lib/api/types'
 import { deferTask } from '@/lib/defer'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import {formatDateTime, durationText, groupByDate, dispatchExecutionChanged, TASK_EXECUTION_CHANGED_EVENT} from './schedule-desc'
 
 const STATUS_CONFIG: Record<
   TaskExecutionStatus,
-  {icon: typeof CheckCircle2; color: string; label: string}
+  {icon: typeof CheckCircle2; color: string; key: MessageKey}
 > = {
-  success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', label: '成功'},
-  failed: {icon: XCircle, color: 'text-destructive', label: '失败'},
-  running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', label: '执行中'},
+  success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', key: 'automation.status.success'},
+  failed: {icon: XCircle, color: 'text-destructive', key: 'automation.status.failed'},
+  running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', key: 'automation.status.running'},
 }
 
 /** 状态筛选选项 */
-const STATUS_FILTERS: {value: string; label: string}[] = [
-  {value: '', label: '全部状态'},
-  {value: 'success', label: '成功'},
-  {value: 'failed', label: '失败'},
-  {value: 'running', label: '执行中'},
+const STATUS_FILTERS: {value: string; key: MessageKey}[] = [
+  {value: '', key: 'automation.filter.statusAll'},
+  {value: 'success', key: 'automation.status.success'},
+  {value: 'failed', key: 'automation.status.failed'},
+  {value: 'running', key: 'automation.status.running'},
 ]
 
 /** 触发方式筛选选项 */
-const TRIGGER_FILTERS: {value: string; label: string}[] = [
-  {value: '', label: '全部'},
-  {value: 'manual', label: '手动'},
-  {value: 'schedule', label: '自动'},
+const TRIGGER_FILTERS: {value: string; key: MessageKey}[] = [
+  {value: '', key: 'automation.filter.all'},
+  {value: 'manual', key: 'automation.trigger.manual'},
+  {value: 'schedule', key: 'automation.trigger.auto'},
 ]
 
 const PAGE_SIZE = 20
@@ -45,6 +47,7 @@ const PAGE_SIZE = 20
  */
 export function ExecutionHistoryList() {
   const router = useRouter()
+  const { t } = useI18n()
   const [executions, setExecutions] = useState<TaskExecution[]>([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
@@ -83,11 +86,11 @@ export function ExecutionHistoryList() {
       setExecutions(data.executions || [])
       setPagination(data.pagination || null)
     } catch {
-      toast.error('加载执行历史失败')
+      toast.error(t('automation.history.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   // 搜索输入防抖(300ms)
   useEffect(() => {
@@ -143,7 +146,7 @@ export function ExecutionHistoryList() {
     setDeleting(true)
     try {
       await taskExecutionApi.delete(deleteTarget.execution_id)
-      toast.success('删除成功')
+      toast.success(t('automation.common.deleteSuccess'))
       const f = filtersRef.current
       if (executions.length === 1 && f.page > 1) {
         const newPage = f.page - 1
@@ -155,7 +158,7 @@ export function ExecutionHistoryList() {
       dispatchExecutionChanged()
     } catch (err) {
       if (err instanceof ApiError && err.code === 404) {
-        toast.success('记录已删除')
+        toast.success(t('automation.history.alreadyDeleted'))
         const f = filtersRef.current
         if (executions.length === 1 && f.page > 1) {
           const newPage = f.page - 1
@@ -166,7 +169,7 @@ export function ExecutionHistoryList() {
         }
         dispatchExecutionChanged()
       } else {
-        toast.error(err instanceof Error ? err.message : '删除失败')
+        toast.error(err instanceof Error ? err.message : t('automation.common.deleteFailed'))
       }
     } finally {
       setDeleting(false)
@@ -194,7 +197,7 @@ export function ExecutionHistoryList() {
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <input
           type="text"
-          placeholder="搜索任务名称..."
+          placeholder={t('automation.history.searchPlaceholder')}
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           className="w-full pl-8 pr-3 py-1.5 text-sm rounded-md border bg-background outline-none focus:ring-1 focus:ring-ring"
@@ -212,7 +215,7 @@ export function ExecutionHistoryList() {
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            {opt.label}
+            {t(opt.key)}
           </button>
         ))}
       </div>
@@ -228,12 +231,12 @@ export function ExecutionHistoryList() {
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            {opt.label}
+            {t(opt.key)}
           </button>
         ))}
       </div>
       <span className="text-xs text-muted-foreground ml-auto">
-        {loading ? '加载中...' : `共 ${total} 条`}
+        {loading ? t('common.loading') : t('automation.history.total', { count: total })}
       </span>
     </div>
   )
@@ -251,7 +254,7 @@ export function ExecutionHistoryList() {
           <ChevronLeft className="h-4 w-4" />
         </button>
         <span className="text-xs text-muted-foreground">
-          第 {page} / {totalPages} 页 (共 {total} 条)
+          {t('automation.history.page', { page, totalPages, total })}
         </span>
         <button
           onClick={() => handlePageChange(page + 1)}
@@ -268,7 +271,7 @@ export function ExecutionHistoryList() {
     return (
       <div className="space-y-4">
         {renderFilters()}
-        <div className="text-center py-16 text-muted-foreground">加载中...</div>
+        <div className="text-center py-16 text-muted-foreground">{t('common.loading')}</div>
       </div>
     )
   }
@@ -278,8 +281,8 @@ export function ExecutionHistoryList() {
       <div className="space-y-4">
         {renderFilters()}
         <div className="text-center py-16 text-muted-foreground">
-          <p>暂无执行历史</p>
-          <p className="text-xs mt-1">触发定时任务或模板任务后, 执行记录将在此展示</p>
+          <p>{t('automation.history.empty')}</p>
+          <p className="text-xs mt-1">{t('automation.history.emptyHint')}</p>
         </div>
       </div>
     )
@@ -312,19 +315,19 @@ export function ExecutionHistoryList() {
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium truncate">{exec.task_name || '未知任务'}</span>
+                      <span className="text-sm font-medium truncate">{exec.task_name || t('automation.history.unknownTask')}</span>
                       <span
                         className={`text-xs px-1.5 py-0.5 rounded ${config.color} bg-muted`}
                       >
-                        {config.label}
+                        {t(config.key)}
                       </span>
                       <span className="text-xs text-muted-foreground">
-                        {exec.trigger_type === 'manual' ? '手动' : '自动'}
+                        {exec.trigger_type === 'manual' ? t('automation.trigger.manual') : t('automation.trigger.auto')}
                       </span>
                     </div>
                     <div className="text-xs text-muted-foreground mt-0.5">
                       {formatDateTime(exec.started_at)}
-                      {exec.finished_at && ` · 耗时 ${durationText(exec.started_at, exec.finished_at)}`}
+                      {exec.finished_at && ` · ${t('automation.history.durationLabel', { duration: durationText(exec.started_at, exec.finished_at) })}`}
                       {exec.error && (
                         <span className="text-destructive ml-1">· {exec.error.slice(0, 50)}</span>
                       )}
@@ -335,7 +338,7 @@ export function ExecutionHistoryList() {
                   <button
                     onClick={(e) => handleDeleteClick(exec, e)}
                     className="p-1.5 rounded cursor-pointer opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
-                    title="删除"
+                    title={t('common.delete')}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -352,7 +355,9 @@ export function ExecutionHistoryList() {
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        description={<>确定删除执行记录「{deleteTarget?.task_name || '未知任务'}」吗? 此操作不可撤销。</>}
+        description={t('automation.history.deleteConfirm', {
+          name: deleteTarget?.task_name || t('automation.history.unknownTask'),
+        })}
         loading={deleting}
         onConfirm={confirmDelete}
       />

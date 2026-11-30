@@ -12,6 +12,7 @@ from app.domain.ports.runtime.providers import bump_mcp_runtime_version
 from app.domain.ports.runtime.providers import invalidate_user_tool_config
 from typing import Any, Dict, List
 from app.application.admin.base import AdminSubService, logger
+from app.core.i18n import localized
 
 
 # 管理端展示Agent Card名称/描述的拉取超时(秒): 仅用于列表可读性,
@@ -102,7 +103,7 @@ class A2AAdminService(AdminSubService):
             config: 配置对象
         """
         if config.category == "platform" and not config.platform_name:
-            raise BadRequestError("平台A2A必须填写平台名称")
+            raise BadRequestError("A platform A2A service must specify a platform name")
         async with self._uow_factory() as uow:
             await uow.a2a_server.save(config)
         await self._invalidate_a2a_cards()  # 新增服务立即可被会话发现
@@ -121,11 +122,11 @@ class A2AAdminService(AdminSubService):
         """
         config.id = server_id
         if config.category == "platform" and not config.platform_name:
-            raise BadRequestError("平台A2A必须填写平台名称")
+            raise BadRequestError("A platform A2A service must specify a platform name")
         async with self._uow_factory() as uow:
             existing = await uow.a2a_server.get_by_id(server_id)
             if not existing:
-                raise NotFoundError(f"A2A服务[{server_id}]不存在")
+                raise NotFoundError(localized("A2A service [{server_id}] not found", server_id=server_id))
             if not auth_provided:
                 config.auth_scheme = existing.auth_scheme
                 config.auth_token_header = existing.auth_token_header
@@ -145,7 +146,7 @@ class A2AAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             existing = await uow.a2a_server.get_by_id(server_id)
             if not existing:
-                raise NotFoundError(f"A2A服务[{server_id}]不存在")
+                raise NotFoundError(localized("A2A service [{server_id}] not found", server_id=server_id))
             await uow.a2a_server.delete_by_id(server_id)
         await self._invalidate_a2a_cards()  # 删除后立即从会话侧卡片列表移除
         await invalidate_user_tool_config()  # 服务级变更影响所有用户的工具快照
@@ -161,7 +162,7 @@ class A2AAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             config = await uow.a2a_server.get_by_id(server_id)
             if not config:
-                raise NotFoundError(f"A2A服务[{server_id}]不存在")
+                raise NotFoundError(localized("A2A service [{server_id}] not found", server_id=server_id))
             config.enabled = enabled
             await uow.a2a_server.save(config)
         await self._invalidate_a2a_cards()  # 启停状态回写到卡片,需同步刷新

@@ -1,5 +1,7 @@
 import type { SSEEventData, ChatMessage, ToolEvent } from '@/lib/api/types'
 import type { BotGroupMember } from '@/lib/api/bots'
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
 
 /** 单个群成员在本轮的状态 */
 export type GroupMemberRunStatus =
@@ -141,6 +143,7 @@ export function buildGroupCollaboration(
     results.set(msg.bot_id, { status, error: msg.bot_error ?? undefined })
   }
 
+  const locale = resolveClientLocale()
   const rows: GroupMemberRun[] = members.map((member) => {
     const result = results.get(member.bot_id)
     const isDispatched = dispatched.has(member.bot_id)
@@ -153,10 +156,10 @@ export function buildGroupCollaboration(
         role: member.role,
         status: result.status,
         reason: isMentioned
-          ? '你 @ 了它，本轮由它处理'
+          ? translate(locale, 'lib.group.reason.mentioned')
           : isDispatched
-            ? '由协调者分派任务'
-            : '本轮参与了回复',
+            ? translate(locale, 'lib.group.reason.dispatched')
+            : translate(locale, 'lib.group.reason.replied'),
         error: result.error,
       }
     }
@@ -167,8 +170,8 @@ export function buildGroupCollaboration(
         slug: member.slug,
         role: member.role,
         status: running ? 'running' : 'unfinished',
-        reason: '由协调者分派任务，等待返回',
-        error: running ? undefined : '会话已结束，但没有收到该 Bot 的结果',
+        reason: translate(locale, 'lib.group.reason.dispatchedPending'),
+        error: running ? undefined : translate(locale, 'lib.group.error.unfinished'),
       }
     }
     return {
@@ -177,7 +180,9 @@ export function buildGroupCollaboration(
       slug: member.slug,
       role: member.role,
       status: 'idle',
-      reason: isMentioned ? '你 @ 了它，但本轮没有返回结果' : '本轮未参与',
+      reason: isMentioned
+        ? translate(locale, 'lib.group.reason.mentionedNoResult')
+        : translate(locale, 'lib.group.reason.idle'),
     }
   })
 
@@ -185,15 +190,15 @@ export function buildGroupCollaboration(
   const failed = rows.filter((row) => row.status === 'failed')
   const unfinished = rows.filter((row) => row.status === 'unfinished')
 
-  let summary = '本轮协作已完成'
+  let summary = translate(locale, 'lib.group.summary.done')
   if (running && pending.length > 0) {
-    summary = `还有 ${pending.length} 个 Bot 未返回，仍在执行`
+    summary = translate(locale, 'lib.group.summary.pending', { count: pending.length })
   } else if (failed.length > 0) {
-    summary = `${failed.length} 个 Bot 执行失败`
+    summary = translate(locale, 'lib.group.summary.failed', { count: failed.length })
   } else if (unfinished.length > 0) {
-    summary = `${unfinished.length} 个 Bot 未返回结果`
+    summary = translate(locale, 'lib.group.summary.unfinished', { count: unfinished.length })
   } else if (running && rows.every((row) => row.status === 'idle')) {
-    summary = '本轮尚未分派给具体 Bot'
+    summary = translate(locale, 'lib.group.summary.noDispatch')
   }
 
   return {

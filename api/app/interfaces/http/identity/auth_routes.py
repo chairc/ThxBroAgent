@@ -10,8 +10,10 @@ from fastapi.responses import JSONResponse
 from app.application.app_config.service import AppConfigService
 from app.application.identity.oidc.service import OidcLoginService
 from app.application.identity.user.service import UserService
+from app.core.i18n import localize_message
 from app.core.security import get_current_user_id
 from app.domain.app_config.models.app_config import AuthConfig
+from app.interfaces.http.dependencies import get_request_locale
 from app.interfaces.schemas import Response
 from app.interfaces.schemas.identity.auth import (
     SSOCallbackRequest, SSOLoginResponse,
@@ -94,6 +96,7 @@ async def sso_callback(
     request: SSOCallbackRequest,
     oidc_login_service: OidcLoginService = Depends(get_oidc_login_service),
     app_config_service: AppConfigService = Depends(get_app_config_service),
+    locale: str = Depends(get_request_locale),
 ) -> Response[SSOLoginResponse]:
     # 超级管理员可关闭统一身份认证登录: 关闭后拒绝回调,防止绕过登录页直接回调登录
     """单点登录回调
@@ -102,12 +105,17 @@ async def sso_callback(
         request: 请求对象
         oidc_login_service: OIDC 登录编排服务
         app_config_service: app 配置服务
+        locale: 请求语言
     """
     auth_config = await app_config_service.get_auth_config()
     if not auth_config.sso_enabled:
         return JSONResponse(
             status_code=403,
-            content={"code": 403, "msg": "统一身份认证登录已关闭,请联系管理员", "data": None},
+            content={
+                "code": 403,
+                "msg": localize_message("Unified identity sign-in is disabled, please contact an administrator", locale),
+                "data": None,
+            },
         )
     user, access_token, refresh_token = await oidc_login_service.complete_login(
         request.code, request.state,
@@ -132,6 +140,7 @@ async def password_login(
     request: PasswordLoginRequest,
     user_service: UserService = Depends(get_user_service),
     app_config_service: AppConfigService = Depends(get_app_config_service),
+    locale: str = Depends(get_request_locale),
 ) -> Response[SSOLoginResponse]:
     # 超级管理员可关闭手机号密码登录: 关闭后拒绝该方式的登录请求
     """密码登录
@@ -140,12 +149,17 @@ async def password_login(
         request: 请求对象
         user_service: 用户服务
         app_config_service: app 配置服务
+        locale: 请求语言
     """
     auth_config = await app_config_service.get_auth_config()
     if not auth_config.password_enabled:
         return JSONResponse(
             status_code=403,
-            content={"code": 403, "msg": "手机号密码登录已关闭,请联系管理员", "data": None},
+            content={
+                "code": 403,
+                "msg": localize_message("Phone and password sign-in is disabled, please contact an administrator", locale),
+                "data": None,
+            },
         )
     user, access_token, refresh_token = await user_service.password_login(
         request.phone, request.password,
@@ -218,19 +232,21 @@ async def refresh_token(
 async def get_current_user_info(
     current_user_id: str = Depends(get_current_user_id),
     user_service: UserService = Depends(get_user_service),
+    locale: str = Depends(get_request_locale),
 ) -> Response[UserResponse]:
     """获取当前用户信息
 
     Args:
         current_user_id: 当前用户 ID
         user_service: 用户服务
+        locale: 请求语言
     """
     user = await user_service.get_user_by_id(current_user_id)
     if not user:
-        return Response.fail(code=404, msg="用户不存在")
+        return Response.fail(code=404, msg=localize_message("User not found", locale))
     # 用户已被禁用: 返回401触发前端令牌刷新→刷新失败→强制登出流程
     if not user.is_active:
-        raise HTTPException(status_code=401, detail="用户已被禁用,请联系管理员")
+        raise HTTPException(status_code=401, detail="The user has been disabled, please contact an administrator")
     return Response.success(
         msg="获取用户信息成功",
         data=UserResponse(

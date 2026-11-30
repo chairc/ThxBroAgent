@@ -6,7 +6,7 @@ import re
 
 logger = logging.getLogger(__name__)
 
-_CN_STOPWORDS = frozenset({
+_ZH_STOPWORDS = frozenset({
     "的", "了", "和", "与", "在", "是", "有", "为", "中", "等",
     "个", "上", "下", "不", "也", "都", "而", "及", "或", "被",
     "从", "到", "对", "把", "让", "用", "以", "这", "那", "之",
@@ -75,7 +75,7 @@ class QueryRefiner:
         return [t for t in re.split(r"[\s]+", text.strip()) if t]
 
     def _remove_stopwords(self, tokens: list) -> list:
-        return [t for t in tokens if t.lower() not in _CN_STOPWORDS and t.lower() not in _EN_STOPWORDS]
+        return [t for t in tokens if t.lower() not in _ZH_STOPWORDS and t.lower() not in _EN_STOPWORDS]
 
     def _deduplicate(self, tokens: list) -> list:
         seen = set()

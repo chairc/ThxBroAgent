@@ -8,16 +8,18 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { configApi } from '@/lib/api'
 import type { DerivedLLMKind, LLMConfig } from '@/lib/api/types'
 
 /** 配置分区页签(单选,复用OptionGroup按钮组渲染) */
 const CONFIG_TABS = [
-  { value: 'main', label: '主LLM(执行)' },
-  { value: 'planner', label: '规划LLM' },
-  { value: 'multimodal', label: '视觉LLM' },
-  { value: 'fast', label: '轻量LLM' },
-] as const
+  { value: 'main', labelKey: 'admin.bots.model.tab.main' },
+  { value: 'planner', labelKey: 'admin.bots.model.tab.planner' },
+  { value: 'multimodal', labelKey: 'admin.bots.model.tab.multimodal' },
+  { value: 'fast', labelKey: 'admin.bots.model.tab.fast' },
+] as const satisfies readonly { value: string; labelKey: MessageKey }[]
 
 type ConfigTab = (typeof CONFIG_TABS)[number]['value']
 
@@ -34,26 +36,26 @@ type ConfigTab = (typeof CONFIG_TABS)[number]['value']
 
 /** 思考模式选项(与后端ThinkingMode枚举对齐) */
 const THINKING_MODE_OPTIONS = [
-  { value: 'enabled', label: '开启思考' },
-  { value: 'disabled', label: '关闭思考' },
-  { value: 'off', label: '不注入参数' },
-] as const
+  { value: 'enabled', labelKey: 'admin.bots.model.thinking.enabled' },
+  { value: 'disabled', labelKey: 'admin.bots.model.thinking.disabled' },
+  { value: 'off', labelKey: 'admin.bots.model.thinking.off' },
+] as const satisfies readonly { value: string; labelKey: MessageKey }[]
 
 /** 思考强度选项(与后端reasoning_effort校验规则对齐) */
 const REASONING_EFFORT_OPTIONS = [
-  { value: 'low', label: 'low 低' },
-  { value: 'medium', label: 'medium 中' },
-  { value: 'high', label: 'high 高' },
-  { value: 'max', label: 'max 最大' },
-  { value: 'xhigh', label: 'xhigh 超高' },
-] as const
+  { value: 'low', labelKey: 'admin.bots.model.effort.low' },
+  { value: 'medium', labelKey: 'admin.bots.model.effort.medium' },
+  { value: 'high', labelKey: 'admin.bots.model.effort.high' },
+  { value: 'max', labelKey: 'admin.bots.model.effort.max' },
+  { value: 'xhigh', labelKey: 'admin.bots.model.effort.xhigh' },
+] as const satisfies readonly { value: string; labelKey: MessageKey }[]
 
 /** 多模态能力选项(与后端三态supports_image_input对齐) */
 const IMAGE_SUPPORT_OPTIONS = [
-  { value: 'auto', label: '自动推断' },
-  { value: 'true', label: '支持图像' },
-  { value: 'false', label: '不支持图像' },
-] as const
+  { value: 'auto', labelKey: 'admin.bots.model.image.auto' },
+  { value: 'true', labelKey: 'admin.bots.model.image.true' },
+  { value: 'false', labelKey: 'admin.bots.model.image.false' },
+] as const satisfies readonly { value: string; labelKey: MessageKey }[]
 
 /** 选项组按钮(单选,选中高亮),用于离散枚举配置项 */
 function OptionGroup({
@@ -61,10 +63,11 @@ function OptionGroup({
   value,
   onChange,
 }: {
-  options: ReadonlyArray<{ value: string; label: string }>
+  options: ReadonlyArray<{ value: string; labelKey: MessageKey }>
   value: string
   onChange: (value: string) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="flex flex-wrap gap-2">
       {options.map((opt) => (
@@ -75,7 +78,7 @@ function OptionGroup({
           variant={value === opt.value ? 'default' : 'outline'}
           onClick={() => onChange(opt.value)}
         >
-          {opt.label}
+          {t(opt.labelKey)}
         </Button>
       ))}
     </div>
@@ -86,44 +89,45 @@ type FieldChange = (key: keyof LLMConfig, value: string | number | boolean) => v
 
 /** 单份LLM配置的完整字段组(主LLM与派生LLM卡片共用) */
 function LLMConfigFields({ value, onChange }: { value: LLMConfig; onChange: FieldChange }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-4">
       <div className="space-y-1.5">
-        <Label>Base URL</Label>
+        <Label>{t('admin.bots.model.baseUrl')}</Label>
         <Input
           value={value.base_url ?? ''}
           onChange={(e) => onChange('base_url', e.target.value)}
           placeholder="https://api.openai.com/v1"
         />
-        <p className="text-xs text-muted-foreground">LLM服务的API基础地址</p>
+        <p className="text-xs text-muted-foreground">{t('admin.bots.model.baseUrlHint')}</p>
       </div>
 
       <div className="space-y-1.5">
-        <Label>API Key</Label>
+        <Label>{t('admin.bots.model.apiKey')}</Label>
         <Input
           type="password"
           value={value.api_key ?? ''}
           onChange={(e) => onChange('api_key', e.target.value)}
-          placeholder="留空表示沿用既有密钥"
+          placeholder={t('admin.bots.model.apiKeyPlaceholder')}
         />
         <p className="text-xs text-muted-foreground">
-          已保存的密钥不会回显;留空保存时派生配置沿用自身密钥,无则继承主LLM密钥
+          {t('admin.bots.model.apiKeyHint')}
         </p>
       </div>
 
       <div className="space-y-1.5">
-        <Label>模型名称 (model_name)</Label>
+        <Label>{t('admin.bots.model.modelName')}</Label>
         <Input
           value={value.model_name ?? ''}
           onChange={(e) => onChange('model_name', e.target.value)}
-          placeholder="如: gpt-4o"
+          placeholder={t('admin.bots.model.modelNamePlaceholder')}
         />
-        <p className="text-xs text-muted-foreground">调用的模型标识符</p>
+        <p className="text-xs text-muted-foreground">{t('admin.bots.model.modelNameHint')}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1.5">
-          <Label>温度 (temperature)</Label>
+          <Label>{t('admin.bots.model.temperature')}</Label>
           <Input
             type="number"
             step="0.1"
@@ -131,57 +135,57 @@ function LLMConfigFields({ value, onChange }: { value: LLMConfig; onChange: Fiel
             max="2"
             value={value.temperature ?? ''}
             onChange={(e) => onChange('temperature', Number(e.target.value))}
-            placeholder="如: 0.7"
+            placeholder={t('admin.bots.model.temperaturePlaceholder')}
           />
-          <p className="text-xs text-muted-foreground">采样温度,值越高输出越随机</p>
+          <p className="text-xs text-muted-foreground">{t('admin.bots.model.temperatureHint')}</p>
         </div>
 
         <div className="space-y-1.5">
-          <Label>最大Token数 (max_tokens)</Label>
+          <Label>{t('admin.bots.model.maxTokens')}</Label>
           <Input
             type="number"
             value={value.max_tokens ?? ''}
             onChange={(e) => onChange('max_tokens', Number(e.target.value))}
-            placeholder="如: 4096"
+            placeholder={t('admin.bots.model.maxTokensPlaceholder')}
           />
-          <p className="text-xs text-muted-foreground">单次响应的最大Token数量</p>
+          <p className="text-xs text-muted-foreground">{t('admin.bots.model.maxTokensHint')}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div className="space-y-1.5">
-          <Label>思考模式 (thinking_mode)</Label>
+          <Label>{t('admin.bots.model.thinkingMode')}</Label>
           <OptionGroup
             options={THINKING_MODE_OPTIONS}
             value={(value.thinking_mode as string) ?? ''}
             onChange={(v) => onChange('thinking_mode', v)}
           />
           <p className="text-xs text-muted-foreground">
-            开启时模型先推理后回答;关闭思考仍可能被&ldquo;始终思考&rdquo;类模型忽略;不注入参数用于第三方网关兼容
+            {t('admin.bots.model.thinkingModeHint')}
           </p>
         </div>
 
         <div className="space-y-1.5">
-          <Label>思考强度 (reasoning_effort)</Label>
+          <Label>{t('admin.bots.model.reasoningEffort')}</Label>
           <OptionGroup
             options={REASONING_EFFORT_OPTIONS}
             value={(value.reasoning_effort as string) ?? ''}
             onChange={(v) => onChange('reasoning_effort', v)}
           />
           <p className="text-xs text-muted-foreground">
-            仅开启思考时生效;GLM-5.3-Flash仅支持low/high/max,不支持的取值由后端运行时自动降级
+            {t('admin.bots.model.reasoningEffortHint')}
           </p>
         </div>
 
         <div className="space-y-1.5">
-          <Label>多模态能力 (supports_image_input)</Label>
+          <Label>{t('admin.bots.model.imageSupport')}</Label>
           <OptionGroup
             options={IMAGE_SUPPORT_OPTIONS}
             value={value.supports_image_input === undefined ? '' : String(value.supports_image_input)}
             onChange={(v) => onChange('supports_image_input', v === 'auto' ? 'auto' : v === 'true')}
           />
           <p className="text-xs text-muted-foreground">
-            自动推断=按内置视觉模型注册表判定(推荐);显式指定用于注册表未收录的新模型,冲突时以显式为准并记录告警
+            {t('admin.bots.model.imageSupportHint')}
           </p>
         </div>
       </div>
@@ -215,6 +219,7 @@ function DerivedLLMCard({
   onSave: () => void
   onTest: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-4 rounded-lg border p-6">
       <div className="flex items-start justify-between gap-4">
@@ -223,7 +228,7 @@ function DerivedLLMCard({
           <p className="text-sm text-muted-foreground mt-1">{description}</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <span className="text-sm text-muted-foreground">独立配置</span>
+          <span className="text-sm text-muted-foreground">{t('admin.bots.model.derived.independent')}</span>
           <Switch checked={enabled} onCheckedChange={onEnabledChange} />
         </div>
       </div>
@@ -239,11 +244,15 @@ function DerivedLLMCard({
       <div className="flex justify-end gap-3">
         {enabled && (
           <Button variant="outline" onClick={onTest} disabled={testing || saving}>
-            {testing ? '测试中...' : '测试连接'}
+            {testing ? t('admin.bots.model.testing') : t('admin.bots.model.testConnection')}
           </Button>
         )}
         <Button onClick={onSave} disabled={saving || testing}>
-          {saving ? '保存中...' : enabled ? '保存配置' : '保存并清除独立配置'}
+          {saving
+            ? t('admin.bots.model.saving')
+            : enabled
+              ? t('admin.bots.model.save')
+              : t('admin.bots.model.saveAndClear')}
         </Button>
       </div>
     </div>
@@ -251,6 +260,7 @@ function DerivedLLMCard({
 }
 
 export function ModelProvider() {
+  const { t } = useI18n()
   const [tab, setTab] = useState<ConfigTab>('main')
   const [config, setConfig] = useState<LLMConfig>({})
   const [plannerEnabled, setPlannerEnabled] = useState(false)
@@ -284,11 +294,11 @@ export function ModelProvider() {
       setFastEnabled(!!derived.fast)
       setFastConfig(derived.fast ? { ...derived.fast, api_key: '' } : {})
     } catch {
-      toast.error('加载模型配置失败')
+      toast.error(t('admin.bots.model.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     deferTask(fetchConfig)
@@ -337,11 +347,11 @@ export function ModelProvider() {
         delete payload.api_key
       }
       await configApi.updateLLMConfig(payload)
-      toast.success('配置已保存')
+      toast.success(t('admin.bots.model.toast.saved'))
       // 保存后清空前端api_key输入框
       setConfig((prev) => ({ ...prev, api_key: '' }))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '保存失败')
+      toast.error(err instanceof Error ? err.message : t('admin.bots.model.toast.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -362,7 +372,7 @@ export function ModelProvider() {
         toast.error(result.message)
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '测试请求失败')
+      toast.error(err instanceof Error ? err.message : t('admin.bots.model.toast.testFailed'))
     } finally {
       setTesting(false)
     }
@@ -384,12 +394,16 @@ export function ModelProvider() {
       // 关闭独立配置时保存=清除该派生配置(回退主LLM/自动派生)
       const payload = enabled ? buildDerivedPayload(cfg) : null
       await configApi.updateDerivedLLMConfig(kind, payload)
-      toast.success(enabled ? '配置已保存' : '已清除独立配置,回退主LLM')
+      toast.success(
+        enabled
+          ? t('admin.bots.model.toast.saved')
+          : t('admin.bots.model.toast.cleared'),
+      )
       if (enabled) {
         setDerivedConfig((prev) => ({ ...prev, api_key: '' }))
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '保存失败')
+      toast.error(err instanceof Error ? err.message : t('admin.bots.model.toast.saveFailed'))
     } finally {
       setCardBusy((prev) => ({ ...prev, [kind]: { ...prev[kind], saving: false } }))
     }
@@ -407,22 +421,22 @@ export function ModelProvider() {
         toast.error(result.message)
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '测试请求失败')
+      toast.error(err instanceof Error ? err.message : t('admin.bots.model.toast.testFailed'))
     } finally {
       setCardBusy((prev) => ({ ...prev, [kind]: { ...prev[kind], testing: false } }))
     }
   }
 
   if (loading) {
-    return <div className="text-center py-16 text-muted-foreground">加载中...</div>
+    return <div className="text-center py-16 text-muted-foreground">{t('common.loading')}</div>
   }
 
   return (
     <div className="space-y-6">
       <div>
-        <h3 className="text-lg font-medium">模型供应商配置</h3>
+        <h3 className="text-lg font-medium">{t('admin.bots.model.title')}</h3>
         <p className="text-sm text-muted-foreground mt-1">
-          配置主LLM与派生LLM(规划/视觉兜底)连接参数,影响所有会话的模型调用
+          {t('admin.bots.model.description')}
         </p>
       </div>
 
@@ -431,9 +445,9 @@ export function ModelProvider() {
       {tab === 'main' && (
         <div className="space-y-4 rounded-lg border p-6">
           <div>
-            <h4 className="text-base font-medium">主LLM(执行Agent)</h4>
+            <h4 className="text-base font-medium">{t('admin.bots.model.main.title')}</h4>
             <p className="text-sm text-muted-foreground mt-1">
-              会话任务执行主力:工具调用与内容生成,规划/视觉未独立配置时也作为回退
+              {t('admin.bots.model.main.description')}
             </p>
           </div>
 
@@ -445,10 +459,12 @@ export function ModelProvider() {
               onClick={handleTestConnection}
               disabled={testing || saving}
             >
-              {testing ? '测试中...' : '测试连接'}
+              {testing
+                ? t('admin.bots.model.testing')
+                : t('admin.bots.model.testConnection')}
             </Button>
             <Button onClick={handleSave} disabled={saving || testing}>
-              {saving ? '保存中...' : '保存配置'}
+              {saving ? t('admin.bots.model.saving') : t('admin.bots.model.save')}
             </Button>
           </div>
         </div>
@@ -456,9 +472,9 @@ export function ModelProvider() {
 
       {tab === 'planner' && (
         <DerivedLLMCard
-          title="规划LLM(planner)"
-          description="任务计划制定专用,建议轻量化配置(关闭思考/低温度)降低规划成本与时延"
-          fallbackHint="未启用独立配置:规划阶段直接使用主LLM。如需规划降本提速(如换轻量模型、关闭思考),请打开独立配置开关"
+          title={t('admin.bots.model.planner.title')}
+          description={t('admin.bots.model.planner.description')}
+          fallbackHint={t('admin.bots.model.planner.fallbackHint')}
           enabled={plannerEnabled}
           config={plannerConfig}
           saving={cardBusy.planner.saving}
@@ -472,9 +488,9 @@ export function ModelProvider() {
 
       {tab === 'multimodal' && (
         <DerivedLLMCard
-          title="视觉LLM(multimodal)"
-          description="浏览器视觉点击(visual_click)截图理解兜底专用,需具备图像输入能力的视觉模型"
-          fallbackHint="未启用独立配置:主LLM支持图像输入时自动派生轻量化视觉兜底(复用主模型凭据);主LLM为纯文本时视觉点击降级为不可用。如需主LLM之外独立指定视觉模型(如主LLM为DeepSeek时),请打开独立配置开关"
+          title={t('admin.bots.model.multimodal.title')}
+          description={t('admin.bots.model.multimodal.description')}
+          fallbackHint={t('admin.bots.model.multimodal.fallbackHint')}
           enabled={multimodalEnabled}
           config={multimodalConfig}
           saving={cardBusy.multimodal.saving}
@@ -488,9 +504,9 @@ export function ModelProvider() {
 
       {tab === 'fast' && (
         <DerivedLLMCard
-          title="轻量LLM(fast)"
-          description="意图分类/任务分类/检索重排等小输出高频调用专用,建议关闭思考并压低推理强度与输出上限"
-          fallbackHint="未启用独立配置:轻量任务回退规划档→主LLM,分级路由退化为单模型(无降本提速收益,后端启动期会告警)。如需让分级路由真正生效,请打开独立配置开关"
+          title={t('admin.bots.model.fast.title')}
+          description={t('admin.bots.model.fast.description')}
+          fallbackHint={t('admin.bots.model.fast.fallbackHint')}
           enabled={fastEnabled}
           config={fastConfig}
           saving={cardBusy.fast.saving}

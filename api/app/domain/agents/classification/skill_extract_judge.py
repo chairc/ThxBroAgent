@@ -16,6 +16,9 @@ import json
 import logging
 from typing import Optional, TYPE_CHECKING
 
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
+
 if TYPE_CHECKING:
     from app.domain.ports.llm.llm import LLM
 
@@ -27,7 +30,7 @@ _JUDGE_TIMEOUT = 4.0
 _MIN_QUESTION_LEN = 4
 _MIN_ANSWER_LEN = 120
 
-_JUDGE_PROMPT = """判断下面这轮问答是否值得沉淀为可复用的「技能」。
+_JUDGE_PROMPT_ZH = """判断下面这轮问答是否值得沉淀为可复用的「技能」。
 
 满足条件(需全部满足):
 1. 用户提出的是具体的、可复现的任务或操作(如文档处理、数据处理、格式转换、流程化操作);
@@ -42,6 +45,22 @@ _JUDGE_PROMPT = """判断下面这轮问答是否值得沉淀为可复用的「�
 {answer}
 
 仅输出 JSON: {{"extractable": true}} 或 {{"extractable": false}}"""
+
+_JUDGE_PROMPT_EN = """Decide whether the following question-answer turn is worth distilling into a reusable "skill".
+
+It qualifies only if ALL conditions hold:
+1. The user asked for a concrete, reproducible task or operation (e.g. document processing, data processing, format conversion, workflow operations);
+2. The answer provides a reusable method, steps, or tool usage rather than a one-off fact, chit-chat, or general-knowledge Q&A.
+
+Typical non-qualifying cases: greetings, chit-chat, general knowledge Q&A, single-fact lookup, pure opinion discussion, simple arithmetic.
+
+User question:
+{question}
+
+Assistant answer:
+{answer}
+
+Output JSON only: {{"extractable": true}} or {{"extractable": false}}"""
 
 
 async def should_suggest_skill_extraction(
@@ -65,11 +84,16 @@ async def should_suggest_skill_extraction(
         return False
 
     try:
+        # 判定提示词按问答素材语言选择；开关关闭或中文素材沿用中文母版
+        language = (
+            resolve_working_language(f"{q}\n{a}") if is_reply_language_enabled() else None
+        )
+        template = pick_localized(_JUDGE_PROMPT_ZH, _JUDGE_PROMPT_EN, language)
         response = await asyncio.wait_for(
             llm.invoke(
                 messages=[{
                     "role": "user",
-                    "content": _JUDGE_PROMPT.format(question=q[:1000], answer=a[:3000]),
+                    "content": template.format(question=q[:1000], answer=a[:3000]),
                 }],
                 tools=None,
                 response_format=None,

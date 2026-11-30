@@ -8,6 +8,8 @@ import { MarkdownContent } from '@/components/markdown-content'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { copyTextToClipboard } from '@/lib/clipboard'
 import { useAuth } from '@/providers/auth-provider'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { toast } from 'sonner'
 import type { ErrorAction, ErrorActionName } from '@/lib/session-events'
 
@@ -17,39 +19,45 @@ function formatClockTime(ms: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-/** 动作默认文案（后端可下发 label 覆盖；非管理员场景在前端改写） */
-const ACTION_LABELS: Record<ErrorActionName, string> = {
-  retry_turn: '重试本轮',
-  resume_from_here: '从这里继续',
-  adjust_budget: '调整预算',
-  change_approach: '换个方式',
-  copy_diagnostics: '复制诊断',
-  open_bot_list: '返回可用 Bot 列表',
-  new_session: '新建会话',
+/** 动作默认文案键（后端可下发 label 覆盖；非管理员场景在前端改写） */
+const ACTION_LABEL_KEYS: Record<ErrorActionName, MessageKey> = {
+  retry_turn: 'chat.error.action.retryTurn',
+  resume_from_here: 'chat.error.action.resumeFromHere',
+  adjust_budget: 'chat.error.action.adjustBudget',
+  change_approach: 'chat.error.action.changeApproach',
+  copy_diagnostics: 'chat.error.action.copyDiagnostics',
+  open_bot_list: 'chat.error.action.openBotList',
+  new_session: 'chat.error.action.newSession',
 }
 
 /** P1-3 结构化"换路子"分支 */
 export type ApproachPreset = 'readonly' | 'narrow' | 'retool'
 
-const APPROACH_PRESETS: { key: ApproachPreset; label: string; hint: string; suffix: string; approvalMode?: string }[] = [
+const APPROACH_PRESET_KEYS: {
+  key: ApproachPreset
+  labelKey: MessageKey
+  hintKey: MessageKey
+  suffixKey: MessageKey
+  approvalMode?: string
+}[] = [
   {
     key: 'readonly',
-    label: '只读模式重试',
-    hint: '以只读权限重试：只读取与核对，不改文件、不执行变更命令。',
-    suffix: '\n\n（请用只读方式重试：只读取与核对现有内容，不做任何写入或破坏性命令）',
+    labelKey: 'chat.error.preset.readonly.label',
+    hintKey: 'chat.error.preset.readonly.hint',
+    suffixKey: 'chat.error.preset.readonly.suffix',
     approvalMode: 'readonly',
   },
   {
     key: 'narrow',
-    label: '缩小范围重试',
-    hint: '先做最小可验证的一步，跑通后再扩展，避免一次铺得太大。',
-    suffix: '\n\n（请缩小范围重试：只做最小可验证的一步，先给出最小结果，再按需扩展）',
+    labelKey: 'chat.error.preset.narrow.label',
+    hintKey: 'chat.error.preset.narrow.hint',
+    suffixKey: 'chat.error.preset.narrow.suffix',
   },
   {
     key: 'retool',
-    label: '换个工具链重试',
-    hint: '避开上一轮失败的工具或路径，换一种更简单、可验证的实现方式。',
-    suffix: '\n\n（请换个工具链重试：不要沿用上一轮失败的工具或路径，改用更简单、可验证的方式）',
+    labelKey: 'chat.error.preset.retool.label',
+    hintKey: 'chat.error.preset.retool.hint',
+    suffixKey: 'chat.error.preset.retool.suffix',
   },
 ]
 
@@ -106,6 +114,7 @@ export function ErrorCard({
 }: ErrorCardProps) {
   const router = useRouter()
   const { isAdmin } = useAuth()
+  const { t } = useI18n()
   const [copied, setCopied] = useState(false)
   const [approachOpen, setApproachOpen] = useState(false)
   const [approachText, setApproachText] = useState('')
@@ -129,7 +138,7 @@ export function ErrorCard({
     return filtered
   }, [actions, onRetry, onResume, onChangeApproach])
 
-  const handleCopyDiagnostics = async (successText = '诊断信息已复制') => {
+  const handleCopyDiagnostics = async (successText?: string) => {
     const page = typeof window !== 'undefined' ? window.location.href : ''
     const at = (() => {
       const raw = typeof timestamp === 'number' ? timestamp : null
@@ -137,20 +146,20 @@ export function ErrorCard({
       return new Date(raw < 1e12 ? raw * 1000 : raw).toISOString()
     })()
     const text = [
-      `错误码: ${errorCode || 'INTERNAL'}`,
-      `事件ID: ${eventId}`,
-      `时间: ${at}`,
-      `页面: ${page}`,
-      `错误详情: ${error}`,
+      t('chat.error.diag.errorCode', { code: errorCode || 'INTERNAL' }),
+      t('chat.error.diag.eventId', { id: eventId }),
+      t('chat.error.diag.time', { time: at }),
+      t('chat.error.diag.page', { page }),
+      t('chat.error.diag.detail', { error }),
     ].join('\n')
     const ok = await copyTextToClipboard(text)
     if (!ok) {
-      toast.error('复制失败,请手动选择文本复制')
+      toast.error(t('chat.message.copyFailed'))
       return
     }
     setCopied(true)
     window.setTimeout(() => setCopied(false), 1500)
-    toast.success(successText)
+    toast.success(successText ?? t('chat.error.diagnosticsCopied'))
   }
 
   const openApproachDialog = () => {
@@ -160,10 +169,10 @@ export function ErrorCard({
   }
 
   /** P1-3: 点击结构化分支 → 以原目标为底稿预填文案与审批模式 */
-  const applyPreset = (preset: (typeof APPROACH_PRESETS)[number]) => {
+  const applyPreset = (preset: (typeof APPROACH_PRESET_KEYS)[number]) => {
     const base = lastUserMessage || approachText.replace(/\n\n（.*）$/, '')
     setApproachPreset(preset.key)
-    setApproachText(`${base}${preset.suffix}`.slice(0, APPROACH_TEXT_LIMIT))
+    setApproachText(`${base}${t(preset.suffixKey)}`.slice(0, APPROACH_TEXT_LIMIT))
   }
 
   const handleAction = (name: ErrorActionName) => {
@@ -180,7 +189,7 @@ export function ErrorCard({
         if (isAdmin) {
           router.push('/admin')
         } else {
-          void handleCopyDiagnostics('已复制诊断信息，请把它发给管理员调整额度')
+          void handleCopyDiagnostics(t('chat.error.copiedForAdmin'))
         }
         return
       case 'change_approach':
@@ -202,15 +211,16 @@ export function ErrorCard({
 
   const actionLabel = (item: ErrorAction): string => {
     if (item.label) return item.label
-    if (item.action === 'adjust_budget' && !isAdmin) return '复制诊断信息'
-    return ACTION_LABELS[item.action] ?? ''
+    if (item.action === 'adjust_budget' && !isAdmin) return t('chat.error.copyDiagnosticsFallback')
+    const labelKey = ACTION_LABEL_KEYS[item.action]
+    return labelKey ? t(labelKey) : ''
   }
 
   const submitApproach = () => {
     const text = approachText.trim()
     if (!text) return
     setApproachOpen(false)
-    const approvalMode = APPROACH_PRESETS.find((item) => item.key === approachPreset)?.approvalMode
+    const approvalMode = APPROACH_PRESET_KEYS.find((item) => item.key === approachPreset)?.approvalMode
     // 关闭态/未选分支保持与改动前相同的单参调用
     if (approvalMode) onChangeApproach?.(text, approvalMode)
     else onChangeApproach?.(text)
@@ -222,11 +232,13 @@ export function ErrorCard({
     return formatClockTime(ms)
   })()
 
+  const activePreset = APPROACH_PRESET_KEYS.find((item) => item.key === approachPreset)
+
   return (
     <div className={cn('flex flex-col gap-2 w-full group mt-3', className)}>
       <div className="flex items-center gap-1 text-destructive">
         <CircleAlert size={16} />
-        <span className="text-xs font-medium">本轮未完成</span>
+        <span className="text-xs font-medium">{t('chat.error.turnIncomplete')}</span>
       </div>
       <div
         role="alert"
@@ -238,7 +250,7 @@ export function ErrorCard({
         </div>
         {hint && (
           <p className="mt-1.5 text-xs text-destructive/80" data-testid="error-hint">
-            为什么：{hint}
+            {t('chat.error.why', { hint })}
           </p>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -272,8 +284,8 @@ export function ErrorCard({
             size={12}
             className={cn('transition-transform', showTechnical && 'rotate-180')}
           />
-          技术详情
-          {errorCode ? `（${errorCode}）` : ''}
+          {t('chat.error.technicalDetails')}
+          {errorCode ? t('chat.error.codeSuffix', { code: errorCode }) : ''}
         </button>
         {showTechnical && (
           <div className="mt-1 space-y-1 whitespace-pre-wrap break-words text-xs text-destructive/70">
@@ -290,8 +302,8 @@ export function ErrorCard({
         <button
           type="button"
           onClick={() => void handleCopyDiagnostics()}
-          aria-label={copied ? '已复制' : '复制内容'}
-          title={copied ? '已复制' : '复制'}
+          aria-label={copied ? t('chat.message.copied') : t('chat.message.copyContent')}
+          title={copied ? t('chat.message.copied') : t('chat.message.copy')}
           className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none transition-colors hover:bg-accent hover:text-foreground"
         >
           {copied ? <CheckIcon size={13} /> : <Copy size={13} />}
@@ -300,14 +312,13 @@ export function ErrorCard({
 
       <Dialog open={approachOpen} onOpenChange={setApproachOpen}>
         <DialogContent>
-          <DialogTitle>换个方式重新发起</DialogTitle>
+          <DialogTitle>{t('chat.error.approachDialogTitle')}</DialogTitle>
           <p className="mt-1 text-xs text-muted-foreground">
-            {APPROACH_PRESETS.find((item) => item.key === approachPreset)?.hint
-              ?? '可以缩短或换一种描述，减少无关内容后重新发送。'}
+            {activePreset ? t(activePreset.hintKey) : t('chat.error.approachDialogFallbackHint')}
           </p>
           {approachPresets && (
             <div className="mt-3 flex flex-wrap gap-2" data-testid="approach-presets">
-              {APPROACH_PRESETS.map((preset) => (
+              {APPROACH_PRESET_KEYS.map((preset) => (
                 <button
                   key={preset.key}
                   type="button"
@@ -321,7 +332,7 @@ export function ErrorCard({
                       : 'hover:bg-accent',
                   )}
                 >
-                  {preset.label}
+                  {t(preset.labelKey)}
                 </button>
               ))}
             </div>
@@ -330,7 +341,7 @@ export function ErrorCard({
             value={approachText}
             onChange={(e) => setApproachText(e.target.value)}
             rows={4}
-            aria-label="调整后的任务描述"
+            aria-label={t('chat.error.approachInputAria')}
             className="mt-3 w-full resize-y rounded-md border bg-background p-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <div className="mt-3 flex justify-end gap-2">
@@ -339,7 +350,7 @@ export function ErrorCard({
               onClick={() => setApproachOpen(false)}
               className="h-8 rounded-md border px-3 text-xs hover:bg-accent cursor-pointer"
             >
-              取消
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -347,7 +358,7 @@ export function ErrorCard({
               onClick={submitApproach}
               className="h-8 rounded-md bg-primary px-3 text-xs text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
-              重新发起
+              {t('chat.error.resubmit')}
             </button>
           </div>
         </DialogContent>

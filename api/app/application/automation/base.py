@@ -19,7 +19,7 @@ class AutomationBaseMixin:
         async with self._uow_factory() as uow:
             task = await uow.scheduled_task.get_by_id(task_id)
         if task is None or task.user_id != user_id:
-            raise NotFoundError("定时任务不存在")
+            raise NotFoundError("Scheduled task not found")
         return task
 
     async def _get_owned_template_task(self, user_id: str, task_id: str) -> TemplateTask:
@@ -27,7 +27,7 @@ class AutomationBaseMixin:
         async with self._uow_factory() as uow:
             task = await uow.template_task.get_by_id(task_id)
         if task is None or task.user_id != user_id:
-            raise NotFoundError("模板任务不存在")
+            raise NotFoundError("Template task not found")
         return task
 
     async def _get_owned_routine(self, user_id: str, routine_id: str):

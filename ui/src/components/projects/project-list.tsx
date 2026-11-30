@@ -14,6 +14,7 @@ import { ProjectFormDialog } from '@/components/projects/project-form-dialog'
 import { usePanelMenu } from '@/hooks/use-panel-menu'
 import { useProjects } from '@/providers/projects-provider'
 import { useSessions } from '@/hooks/use-sessions'
+import { useI18n } from '@/i18n/provider'
 import type { Project } from '@/lib/api'
 
 /** 单个项目条目: 点击选中/取消, 悬停省略号按钮即展开操作菜单 */
@@ -34,6 +35,7 @@ function ProjectItem({
 }) {
   // 省略号菜单(点击展开): 菜单打开期间锁定左侧悬停浮层, 避免面板收起
   const { open, setMenuOpen } = usePanelMenu()
+  const { t } = useI18n()
 
   return (
     <div
@@ -68,7 +70,7 @@ function ProjectItem({
             }}
           >
             <Pencil />
-            重命名
+            {t('common.rename')}
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
@@ -79,7 +81,7 @@ function ProjectItem({
             }}
           >
             <Trash />
-            删除
+            {t('common.delete')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -106,6 +108,7 @@ export function ProjectList() {
     deleteProject,
   } = useProjects()
   const { sessions } = useSessions()
+  const { t } = useI18n()
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null)
@@ -138,20 +141,20 @@ export function ProjectList() {
       <div className="flex items-center justify-between px-2 mb-1">
         <button
           type="button"
-          title={collapsed ? '展开项目' : '收起项目'}
+          title={collapsed ? t('projects.expand') : t('projects.collapse')}
           onClick={() => setCollapsed((v) => !v)}
           className="flex items-center gap-1 min-w-0 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer"
         >
           <ChevronRight
             className={`h-3 w-3 shrink-0 transition-transform ${collapsed ? '' : 'rotate-90'}`}
           />
-          <span className="truncate">项目</span>
+          <span className="truncate">{t('projects.title')}</span>
         </button>
         <Button
           size="icon-xs"
           variant="ghost"
           className="cursor-pointer"
-          title="新建项目"
+          title={t('projects.new')}
           onClick={() => {
             setEditing(null)
             setFormOpen(true)
@@ -165,11 +168,11 @@ export function ProjectList() {
       {!collapsed && (
         <div className="flex flex-col gap-0.5 overflow-y-auto max-h-52">
           {loading && projects.length === 0 && (
-            <span className="px-2 py-1.5 text-sm text-muted-foreground">加载中...</span>
+            <span className="px-2 py-1.5 text-sm text-muted-foreground">{t('common.loading')}</span>
           )}
 
           {!loading && projects.length === 0 && (
-            <span className="px-2 py-1.5 text-sm text-muted-foreground">暂无项目</span>
+            <span className="px-2 py-1.5 text-sm text-muted-foreground">{t('projects.empty')}</span>
           )}
 
           {projects.map((project) => (
@@ -197,8 +200,8 @@ export function ProjectList() {
       <ProjectFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}
-        title={editing ? '重命名项目' : '新建项目'}
-        confirmText={editing ? '保存' : '创建'}
+        title={editing ? t('projects.renameTitle') : t('projects.createTitle')}
+        confirmText={editing ? t('common.save') : t('common.create')}
         initialName={editing?.name || ''}
         onSubmit={(name) =>
           editing ? renameProject(editing.id, name) : createProject(name).then(Boolean)
@@ -211,14 +214,10 @@ export function ProjectList() {
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        title="确认删除项目"
-        description={
-          <>
-            删除后项目「{deleteTarget?.name}」将被移除, 项目内的对话不会被删除,
-            仅回到未分组状态。
-          </>
-        }
-        confirmText="确认删除"
+        title={t('projects.confirmDeleteTitle')}
+        description={t('projects.confirmDeleteDescription', { name: deleteTarget?.name ?? '' })}
+        confirmText={t('common.confirmDelete')}
+        cancelText={t('common.cancel')}
         loading={deleting}
         onConfirm={() => void handleDeleteConfirm()}
       />

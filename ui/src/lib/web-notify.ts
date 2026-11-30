@@ -6,6 +6,9 @@
  * 桌面端系统通知由 Electron 壳承担(云端经本地节点桥推送), 与本通道互补。
  */
 
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
+
 const TITLE_BADGE = '●'
 
 /** 读取并去除既有角标后的基础标题(避免重复叠加) */
@@ -42,10 +45,19 @@ export function notifySessionEnd(kind: 'done' | 'error', sessionTitle?: string):
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
       return // 未授权: 角标降级已生效
     }
-    const title = (sessionTitle || '任务').slice(0, 20)
+    const locale = resolveClientLocale()
+    const title = (sessionTitle || translate(locale, 'sessions.notify.task')).slice(0, 20)
     const notification = new Notification(
-      kind === 'error' ? `${title} · 执行出现问题` : `${title} · 已完成`,
-      { body: kind === 'error' ? '点击查看详情并重试' : '点击查看结果', tag: 'session-end' },
+      kind === 'error'
+        ? translate(locale, 'sessions.notify.error', { title })
+        : translate(locale, 'sessions.notify.completed', { title }),
+      {
+        body: translate(
+          locale,
+          kind === 'error' ? 'sessions.notify.errorBody' : 'sessions.notify.completedBody',
+        ),
+        tag: 'session-end',
+      },
     )
     notification.onclick = () => {
       window.focus()

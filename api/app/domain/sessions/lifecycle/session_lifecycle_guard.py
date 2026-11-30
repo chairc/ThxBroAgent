@@ -16,8 +16,16 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from app.core.features import is_reply_language_enabled
 from app.domain.sessions.models.event import Event, MessageEvent, TitleEvent, ToolEvent, ToolEventStatus, WaitEvent
 from app.domain.sessions.models.session import SessionStatus
+from app.domain.agents.language import (
+    is_injected_user_text,
+    pick_localized,
+    resolve_session_working_language,
+    resolve_working_language,
+    status_text,
+)
 from app.domain.ports.task.task import Task
 
 if TYPE_CHECKING:
@@ -48,10 +56,18 @@ class SessionLifecycleGuard:
             task: 任务对象
         """
         try:
+            uow_factory = getattr(self._r, "_uow_factory", None)
+            session_id = getattr(self._r, "_session_id", "")
+            language = None
+            if uow_factory is not None and session_id:
+                language = await resolve_session_working_language(uow_factory, session_id)
             await self._r._put_and_add_event(task, MessageEvent(
                 role="assistant",
-                message="正在准备运行环境，请稍候...",
+                message=status_text("prepare_env", language),
                 is_streaming=True,
+                # 结构化心跳标志: 文案随工作语言变化后仍由前端稳定过滤
+                # 开关关闭(中文原文)时保持 false,与改造前事件字段逐值一致
+                is_heartbeat=language is not None,
             ))
         except Exception as e:
             logger.warning(f"发送心跳事件失败(不阻断任务): {str(e)}")
@@ -122,17 +138,33 @@ class SessionLifecycleGuard:
         try:
             async with self._r._uow_factory() as uow:
                 session = await uow.session.get_by_id(self._r._session_id)
+            # 降级交付语言跟随会话内真实用户消息（开关关闭为中文）
+            language = None
+            if session and is_reply_language_enabled():
+                history = [
+                    e.message for e in session.events
+                    if getattr(e, "role", "") == "user"
+                    and isinstance(getattr(e, "message", None), str)
+                    and not is_injected_user_text(e.message)
+                ]
+                language = resolve_working_language(None, history)
+            interrupted = pick_localized("任务执行中断: ", "Task interrupted: ", language)
+            no_tool_result = pick_localized(
+                "未获取到有效工具结果。", "No valid tool results were captured.", language,
+            )
             if not session or not session.events:
-                summary = f"任务执行中断: {error}\n\n未获取到有效工具结果。"
+                summary = f"{interrupted}{error}\n\n{no_tool_result}"
             else:
                 tool_events = [
                     e for e in session.events
                     if isinstance(e, ToolEvent) and e.status == ToolEventStatus.CALLED
                 ]
                 if not tool_events:
-                    summary = f"任务执行中断: {error}\n\n未获取到有效工具结果。"
+                    summary = f"{interrupted}{error}\n\n{no_tool_result}"
                 else:
-                    summary = f"任务执行中断: {error}\n\n已获取的工具结果:\n"
+                    summary = f"{interrupted}{error}\n\n" + pick_localized(
+                        "已获取的工具结果:\n", "Captured tool results:\n", language,
+                    )
                     for i, event in enumerate(tool_events, 1):
                         result_text = ""
                         if event.function_result:

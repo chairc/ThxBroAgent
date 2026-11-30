@@ -2,10 +2,13 @@
 # -*- coding: utf-8 -*-
 """Webhook 事件触发子域：来源校验、静默时段与直投/执行分流。"""
 from app.application.errors.exceptions import NotFoundError, TooManyRequestsError, ValidationError
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
 from app.domain.automation.models.automation import ExecutionStatus, ScheduleType, ScheduledTask, TaskExecution, TaskType, TriggerType
 from datetime import datetime
 from typing import Optional
 from app.application.automation.base import logger
+from app.core.i18n import localized
 
 
 class WebhookEventMixin:
@@ -44,10 +47,16 @@ class WebhookEventMixin:
             task = await uow.scheduled_task.get_by_id(task_id)
         if task is None or task.schedule_type != ScheduleType.WEBHOOK:
             AUTOMATION_WEBHOOK_REQUESTS.labels(result="not_found").inc()
-            raise NotFoundError(f"webhook任务[{task_id}]不存在")
+            raise NotFoundError(localized("Webhook task [{task_id}] not found", task_id=task_id))
         if not task.enabled:
             AUTOMATION_WEBHOOK_REQUESTS.labels(result="disabled").inc()
-            raise ValidationError(f"webhook任务[{task_id}]已停用")
+            raise ValidationError(localized("Webhook task [{task_id}] is disabled", task_id=task_id))
+
+        # 记录类文案跟随任务指令语言(开关关闭时为None,保持中文原文)
+        language = (
+            resolve_working_language(task.message)
+            if is_reply_language_enabled() else None
+        )
 
         # 1.时间窗校验(±300s,防重放): 时间戳缺失/非法/超窗一律拒绝
         import time as _time
@@ -86,7 +95,11 @@ class WebhookEventMixin:
                 task_name=task.name, user_id=task.user_id,
                 trigger_type=TriggerType.WEBHOOK,
                 status=ExecutionStatus.SKIPPED,
-                error="当前处于任务静默时段,事件未触发",
+                error=pick_localized(
+                    "当前处于任务静默时段,事件未触发",
+                    "The task is in its quiet hours; the event was not triggered",
+                    language,
+                ),
                 started_at=now, finished_at=now,
             )
 
@@ -105,7 +118,7 @@ class WebhookEventMixin:
                 if count > limit:
                     AUTOMATION_WEBHOOK_REQUESTS.labels(result="rate_limited").inc()
                     raise TooManyRequestsError(
-                        f"webhook任务[{task_id}]触发超过限流上限({limit}次/{window}s),请稍后重试"
+                        localized("Webhook task [{task_id}] exceeded the rate limit ({limit} times/{window}s), please try again later", task_id=task_id, limit=limit, window=window)
                     )
             except TooManyRequestsError:
                 raise
@@ -124,7 +137,13 @@ class WebhookEventMixin:
         if payload:
             payload_text = _json.dumps(payload, ensure_ascii=False)[:2000]
             message_override = (
-                f"{task.message}\n\n[webhook触发事件数据]\n{payload_text}"
+                f"{task.message}\n\n"
+                + pick_localized(
+                    "[webhook触发事件数据]",
+                    "[webhook event data]",
+                    language,
+                )
+                + f"\n{payload_text}"
             )
         # Q5例程绑定: 以例程模板渲染替代静态指令(payload顶层键值+时间变量填槽,
         # 缺失槽保留占位并附注);渲染降级(例程停用/缺失)回落上方静态message
@@ -157,7 +176,11 @@ class WebhookEventMixin:
                     task_name=task.name, user_id=task.user_id,
                     trigger_type=TriggerType.WEBHOOK,
                     status=ExecutionStatus.SKIPPED,
-                    error=f"事件被语义过滤判定无需行动: {reason}",
+                    error=pick_localized(
+                        f"事件被语义过滤判定无需行动: {reason}",
+                        f"The semantic filter determined no action is needed: {reason}",
+                        language,
+                    ),
                     started_at=now, finished_at=now,
                 )
 

@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useI18n } from '@/i18n/provider'
 import { adminApi } from '@/lib/api'
 import type { AdminUser } from '@/lib/api/types'
 
@@ -22,7 +23,7 @@ type Props = {
   onOpenChange: (open: boolean) => void
   /** 被转移资产的展示文案(如 Bot「分析助手」) */
   assetLabel: string
-  /** 执行转移, 成功后由调用方自行刷新列表 */
+  /** 执行转移,成功后由调用方自行刷新列表 */
   onTransfer: (toUserId: string) => Promise<void>
 }
 
@@ -33,6 +34,7 @@ type Props = {
  * 接收人不能是当前属主(由后端校验并返回可读原因)。
  */
 export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTransfer }: Props) {
+  const { t } = useI18n()
   const [keyword, setKeyword] = useState('')
   const [users, setUsers] = useState<AdminUser[]>([])
   const [loading, setLoading] = useState(false)
@@ -62,27 +64,27 @@ export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTran
           })
           setUsers(data.users || [])
         } catch (e) {
-          toast.error(e instanceof Error ? e.message : '加载用户列表失败')
+          toast.error(e instanceof Error ? e.message : t('admin.users.transfer.loadFailed'))
         } finally {
           setLoading(false)
         }
       })()
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [open, keyword])
+  }, [open, keyword, t])
 
   const handleConfirm = async () => {
     if (!target) {
-      toast.error('请先选择接收人')
+      toast.error(t('admin.users.transfer.selectTargetFirst'))
       return
     }
     setSubmitting(true)
     try {
       await onTransfer(target.user_id)
-      toast.success(`已转移给 ${target.display_name || target.username}`)
+      toast.success(t('admin.users.transfer.success', { name: target.display_name || target.username }))
       onOpenChange(false)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '转移失败')
+      toast.error(e instanceof Error ? e.message : t('admin.users.transfer.failed'))
     } finally {
       setSubmitting(false)
     }
@@ -92,9 +94,9 @@ export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTran
     <Dialog open={open} onOpenChange={(next) => !submitting && onOpenChange(next)}>
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>转移所有权</DialogTitle>
+          <DialogTitle>{t('admin.users.transfer.title')}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            将 {assetLabel} 转移给其他用户。仅变更属主，配置、版本、授权与凭证保持不变。
+            {t('admin.users.transfer.description', { asset: assetLabel })}
           </DialogDescription>
         </DialogHeader>
 
@@ -103,7 +105,7 @@ export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTran
             <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               className="pl-8"
-              placeholder="搜索用户名/显示名/手机号"
+              placeholder={t('admin.users.transfer.searchPlaceholder')}
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
             />
@@ -111,9 +113,11 @@ export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTran
 
           <div className="max-h-56 overflow-y-auto rounded-md border">
             {loading ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">加载中...</p>
+              <p className="py-6 text-center text-xs text-muted-foreground">{t('common.loading')}</p>
             ) : users.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">未匹配到用户</p>
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                {t('admin.users.transfer.noMatch')}
+              </p>
             ) : (
               <ul className="divide-y">
                 {users.map((user) => {
@@ -136,7 +140,9 @@ export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTran
                           </span>
                         </span>
                         {!user.is_active && (
-                          <span className="shrink-0 text-xs text-destructive">已禁用</span>
+                          <span className="shrink-0 text-xs text-destructive">
+                            {t('admin.users.transfer.disabled')}
+                          </span>
                         )}
                       </button>
                     </li>
@@ -149,10 +155,10 @@ export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTran
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={() => void handleConfirm()} disabled={submitting || !target}>
-            {submitting ? '转移中...' : '确认转移'}
+            {submitting ? t('admin.users.transfer.submitting') : t('admin.users.transfer.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -9,6 +9,8 @@ import { AuthProvider, useAuth } from '@/providers/auth-provider'
 import { ThemeProvider } from '@/providers/theme-provider'
 import { MotionProvider } from '@/providers/motion-provider'
 import { AppSettingsProvider } from '@/providers/app-settings-provider'
+import { I18nProvider } from '@/i18n/provider'
+import type { SupportedLocale } from '@/i18n/config'
 import { Toaster } from '@/components/ui/sonner'
 import { LeftPanel } from '@/components/sessions/left-panel'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -92,20 +94,28 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
 
 export function RootLayoutClient({
   children,
+  initialLocale,
+  i18nEnabled = false,
 }: Readonly<{
   children: React.ReactNode;
+  /** 服务端解析出的首屏语言 */
+  initialLocale?: SupportedLocale;
+  /** 后端是否开启 i18n */
+  i18nEnabled?: boolean;
 }>) {
   return (
     <ThemeProvider>
       <MotionProvider>
-        <AppSettingsProvider>
-          <AuthProvider>
-            <AuthGuard>
-              <LayoutContent>{children}</LayoutContent>
-            </AuthGuard>
-          </AuthProvider>
-        </AppSettingsProvider>
-        <Toaster position="top-center" richColors />
+        <I18nProvider initialLocale={initialLocale} i18nEnabled={i18nEnabled}>
+          <AppSettingsProvider>
+            <AuthProvider>
+              <AuthGuard>
+                <LayoutContent>{children}</LayoutContent>
+              </AuthGuard>
+            </AuthProvider>
+          </AppSettingsProvider>
+          <Toaster position="top-center" richColors />
+        </I18nProvider>
       </MotionProvider>
     </ThemeProvider>
   )

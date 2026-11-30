@@ -21,6 +21,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Optional
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.base import BaseTool, tool
 
@@ -56,19 +57,33 @@ def _build_no_hit_guidance(query: str, stats: dict) -> str:
     """
     files = int(stats.get("files") or 0)
     built_at = stats.get("built_at")
-    base = f"未在用户本机授权目录中检索到[{query}]的匹配文件。"
+    base = pick_localized(
+        f"未在用户本机授权目录中检索到[{query}]的匹配文件。",
+        f"No matching file for [{query}] was found in the user's authorized local directories.",
+        active_language(),
+    )
     if files <= 0 or not built_at:
-        return (
+        return pick_localized(
             f"{base}当前文件索引为空(共{files}个文件, 尚未构建), "
             "建议: ①先用rebuild=true重建索引重试; ②若重建后仍无命中, "
             "目标文件很可能不在已授权目录内——应向用户说明并建议其"
-            "在桌面客户端『连接器面板』中添加文件所在目录后重试。"
+            "在桌面客户端『连接器面板』中添加文件所在目录后重试。",
+            f"{base} The file index is currently empty ({files} files, not built yet). "
+            f"Suggestions: (1) rebuild the index with rebuild=true and retry; (2) if it still "
+            f"misses, the target file is probably outside the authorized directories — tell the "
+            f"user and suggest adding its folder in the desktop client's Connector panel, then retry.",
+            active_language(),
         )
-    return (
+    return pick_localized(
         f"{base}索引健康(共{files}个文件, 最近构建{built_at}), "
         "授权目录内确实无此文件。建议: ①更换更短的关键词重试"
         "(如仅用文件名核心词); ②若确认文件存在, 提示用户其在桌面客户端"
-        "添加文件所在目录后重试。"
+        "添加文件所在目录后重试。",
+        f"{base} The index is healthy ({files} files, last built {built_at}), so the file truly "
+        f"is not in the authorized directories. Suggestions: (1) retry with shorter keywords "
+        f"(e.g. only the core file name); (2) if the file does exist, tell the user to add its "
+        f"folder in the desktop client, then retry.",
+        active_language(),
     )
 
 
@@ -109,17 +124,20 @@ class LocalShellTool(BaseTool):
                       if self._sandbox.scoped else "")
         return f"用户本机授权目录清单{scope_note}:\n{listing}{more}"
 
-    def get_tools(self) -> list:
+    def get_tools(self, language: Optional[str] = None) -> list:
         """按会话来源裁剪交付工具(AP): 路由收敛在装配侧, LLM只见可用交付方式
 
         桌面隐藏local_upload_file(交付不经OSS), web隐藏local_open_file
         (用户远程时在其本机弹窗无意义); 非法来源值按web兜底。
+
+        Args:
+            language: 工作语言；透传给基类选择中英 schema
         """
         hidden = _ORIGIN_HIDDEN_TOOLS.get(
             self.client_origin, _ORIGIN_HIDDEN_TOOLS["web"],
         )
         return [
-            t for t in super().get_tools()
+            t for t in super().get_tools(language)
             if t["function"]["name"] not in hidden
         ]
 
@@ -170,7 +188,9 @@ class LocalShellTool(BaseTool):
             ToolResult: 命令输出
         """
         if not command or not command.strip():
-            return ToolResult(success=False, message="命令不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "命令不能为空", "Command cannot be empty", active_language(),
+            ))
         session_id = "local_node"  # 本地节点无会话语义, 固定标识供日志追踪
         result = await self._sandbox.exec_command(
             session_id, exec_dir or ".", command, timeout,
@@ -206,13 +226,17 @@ class LocalShellTool(BaseTool):
         """
         alias = (app or "").strip().lower()
         if not alias:
-            return ToolResult(success=False, message="应用别名不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "应用别名不能为空", "App alias cannot be empty", active_language(),
+            ))
         result = await self._sandbox.exec_command(
             "local_node", ".", f"@main-app open {alias}", 30,
         )
         if not result.success:
             return result
-        return ToolResult(success=True, message=result.message or "已请求启动。")
+        return ToolResult(success=True, message=result.message or pick_localized(
+            "已请求启动。", "Launch requested.", active_language(),
+        ))
 
     @tool(
         name="local_list_dir",
@@ -240,9 +264,13 @@ class LocalShellTool(BaseTool):
         """
         target = (path or "").strip()
         if not target:
-            return ToolResult(success=False, message="目录路径不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "目录路径不能为空", "Directory path cannot be empty", active_language(),
+            ))
         if '"' in target:
-            return ToolResult(success=False, message="路径不能包含双引号")
+            return ToolResult(success=False, message=pick_localized(
+                "路径不能包含双引号", "The path cannot contain double quotes", active_language(),
+            ))
         result = await self._sandbox.exec_command(
             "local_node", ".", f'@app-fs list "{target}"', 30,
         )
@@ -257,11 +285,22 @@ class LocalShellTool(BaseTool):
         except json.JSONDecodeError:
             return result  # 节点侧错误提示原文透传
         entries = payload.get("entries", [])
-        lines = [f"目录[{payload.get('dir', target)}]共{payload.get('total', 0)}项:"]
+        language = active_language()
+        lines = [pick_localized(
+            f"目录[{payload.get('dir', target)}]共{payload.get('total', 0)}项:",
+            f"Directory [{payload.get('dir', target)}] has {payload.get('total', 0)} entries:",
+            language,
+        )]
         for e in entries:
-            flag = "目录" if e.get("is_dir") else "文件"
+            flag = pick_localized(
+                "目录" if e.get("is_dir") else "文件",
+                "dir" if e.get("is_dir") else "file",
+                language,
+            )
             lines.append(
-                f"- [{flag}] {e.get('name')} ({e.get('size')}字节, {e.get('mtime')})"
+                f"- [{flag}] {e.get('name')} ({e.get('size')} bytes, {e.get('mtime')})"
+                if language not in (None, "zh")
+                else f"- [{flag}] {e.get('name')} ({e.get('size')}字节, {e.get('mtime')})"
             )
         return ToolResult(
             success=True,
@@ -308,11 +347,17 @@ class LocalShellTool(BaseTool):
         """
         target = (path or "").strip()
         if not target:
-            return ToolResult(success=False, message="文件路径不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "文件路径不能为空", "File path cannot be empty", active_language(),
+            ))
         if '"' in target:
-            return ToolResult(success=False, message="路径不能包含双引号")
+            return ToolResult(success=False, message=pick_localized(
+                "路径不能包含双引号", "The path cannot contain double quotes", active_language(),
+            ))
         if offset < 0:
-            return ToolResult(success=False, message="offset不能为负数")
+            return ToolResult(success=False, message=pick_localized(
+                "offset不能为负数", "offset cannot be negative", active_language(),
+            ))
         window = min(max(int(max_chars), 1000), 16000)
         result = await self._sandbox.exec_command(
             "local_node", ".", f'@app-fs read "{target}"', 30,
@@ -325,20 +370,31 @@ class LocalShellTool(BaseTool):
         if content.startswith(_NODE_ERROR_PREFIXES):
             return result  # 节点侧友好错误原文透传(不存在/超限/非UTF-8)
         total = len(content)
+        language = active_language()
         if offset >= total:
             return ToolResult(
                 success=True,
-                message=f"[文件共{total}字符, offset={offset}已到文件末尾, 无更多内容]",
+                message=pick_localized(
+                    f"[文件共{total}字符, offset={offset}已到文件末尾, 无更多内容]",
+                    f"[File has {total} chars; offset={offset} is at end of file, no more content]",
+                    language,
+                ),
                 data={"path": target, "total_chars": total, "offset": offset,
                       "next_offset": None, "truncated": False},
             )
         chunk = content[offset:offset + window]
         end = offset + len(chunk)
         more = end < total
-        marker = (
-            f"\n\n[文件共{total}字符, 当前显示第{offset}-{end - 1}字符; "
-            + (f"继续读取请传 offset={end}]" if more else "已到文件末尾]")
-        )
+        if language in (None, "zh"):
+            marker = (
+                f"\n\n[文件共{total}字符, 当前显示第{offset}-{end - 1}字符; "
+                + (f"继续读取请传 offset={end}]" if more else "已到文件末尾]")
+            )
+        else:
+            marker = (
+                f"\n\n[File has {total} chars; showing chars {offset}-{end - 1}; "
+                + (f"pass offset={end} to continue]" if more else "end of file]")
+            )
         return ToolResult(
             success=True,
             message=chunk + marker,
@@ -377,9 +433,13 @@ class LocalShellTool(BaseTool):
         """
         target = (path or "").strip()
         if not target:
-            return ToolResult(success=False, message="文件路径不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "文件路径不能为空", "File path cannot be empty", active_language(),
+            ))
         if '"' in target:
-            return ToolResult(success=False, message="路径不能包含双引号")
+            return ToolResult(success=False, message=pick_localized(
+                "路径不能包含双引号", "The path cannot contain double quotes", active_language(),
+            ))
         encoded = base64.b64encode((content or "").encode("utf-8")).decode("ascii")
         return await self._sandbox.exec_command(
             "local_node", ".", f'@app-fs write "{target}" {encoded}', 60,
@@ -415,16 +475,23 @@ class LocalShellTool(BaseTool):
             # AP: web会话用户远程, 在其本机弹窗无意义——引导走OSS会话附件
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     "仅桌面客户端会话支持本地打开交付; "
-                    "网页端会话请用local_upload_file上传为会话附件。"
+                    "网页端会话请用local_upload_file上传为会话附件。",
+                    "Local open-delivery is only available in desktop client sessions; "
+                    "in web sessions use local_upload_file to upload it as a session attachment.",
+                    active_language(),
                 ),
             )
         target = (path or "").strip()
         if not target:
-            return ToolResult(success=False, message="文件路径不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "文件路径不能为空", "File path cannot be empty", active_language(),
+            ))
         if '"' in target:
-            return ToolResult(success=False, message="路径不能包含双引号")
+            return ToolResult(success=False, message=pick_localized(
+                "路径不能包含双引号", "The path cannot contain double quotes", active_language(),
+            ))
         # start首参数空标题为Windows语法要求(防带引号路径被误认窗口标题);
         # 打开类命令节点侧即时返回, 短超时快速失败
         return await self._sandbox.exec_command(
@@ -459,21 +526,33 @@ class LocalShellTool(BaseTool):
         """
         target = (path or "").strip()
         if not target:
-            return ToolResult(success=False, message="文件路径不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "文件路径不能为空", "File path cannot be empty", active_language(),
+            ))
         if '"' in target:
-            return ToolResult(success=False, message="路径不能包含双引号")
+            return ToolResult(success=False, message=pick_localized(
+                "路径不能包含双引号", "The path cannot contain double quotes", active_language(),
+            ))
         if self._delivery is None:
             if self.client_origin == "desktop":
                 # AP: 桌面会话交付不经OSS(工具集已裁剪, 此为幻觉调用兜底)
                 return ToolResult(
                     success=False,
-                    message=(
+                    message=pick_localized(
                         "桌面客户端会话的文件交付不经过OSS上传: "
                         "请改用local_open_file打开文件(在用户桌面直接展示)"
-                        "或local_read_file预览文本内容, 并告知用户文件路径。"
+                        "或local_read_file预览文本内容, 并告知用户文件路径。",
+                        "Desktop client sessions do not deliver files through OSS upload: use "
+                        "local_open_file to open the file (shown directly on the user's desktop) "
+                        "or local_read_file to preview text, and tell the user the file path.",
+                        active_language(),
                     ),
                 )
-            return ToolResult(success=False, message="当前环境未配置会话附件交付能力")
+            return ToolResult(success=False, message=pick_localized(
+                "当前环境未配置会话附件交付能力",
+                "Session attachment delivery is not configured in this environment",
+                active_language(),
+            ))
         result = await self._sandbox.exec_command(
             "local_node", ".", f'@app-fs upload "{target}"', 120,
         )
@@ -493,10 +572,14 @@ class LocalShellTool(BaseTool):
             if "未知操作" in node_reply or "未知操作" in raw_output:
                 return ToolResult(
                     success=False,
-                    message=(
+                    message=pick_localized(
                         "当前桌面连接器版本过旧, 不支持本机文件交付"
                         f"(节点返回: {node_reply[:120]})。"
-                        "请向用户说明需升级桌面连接器至0.3.21+后重试。"
+                        "请向用户说明需升级桌面连接器至0.3.21+后重试。",
+                        "The desktop connector is too old to support local file delivery "
+                        f"(node response: {node_reply[:120]}). Ask the user to upgrade the desktop "
+                        "connector to 0.3.21+ and retry.",
+                        active_language(),
                     ),
                 )
             # 节点侧友好错误(超限/不存在/拒绝)为短原文且未被截断——原文透传但
@@ -509,9 +592,12 @@ class LocalShellTool(BaseTool):
                 return result
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     "本机文件回传内容异常(无法解析节点响应), 交付未完成。"
-                    f"节点响应片段: {raw_output[:120]}"
+                    f"节点响应片段: {raw_output[:120]}",
+                    "Local file return payload is invalid (cannot parse the node response); "
+                    f"delivery did not complete. Node response excerpt: {raw_output[:120]}",
+                    active_language(),
                 ),
             )
         declared_size = payload.get("size") or 0
@@ -519,9 +605,12 @@ class LocalShellTool(BaseTool):
             # BD: 声明字节数与解码实得不符=回传损坏, 明确失败防半截文件入库OSS
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"本机文件回传校验失败(节点声明{declared_size}字节, "
-                    f"实得{len(data)}字节), 请重试交付。"
+                    f"实得{len(data)}字节), 请重试交付。",
+                    f"Local file return verification failed (node declared {declared_size} bytes, "
+                    f"received {len(data)} bytes); retry the delivery.",
+                    active_language(),
                 ),
             )
         try:
@@ -529,12 +618,19 @@ class LocalShellTool(BaseTool):
                 payload.get("name", "file"), data, payload.get("path", target),
             )
         except Exception as e:
-            return ToolResult(success=False, message=f"文件上传交付失败: {e}")
+            return ToolResult(success=False, message=pick_localized(
+                f"文件上传交付失败: {e}",
+                f"File upload delivery failed: {e}",
+                active_language(),
+            ))
         return ToolResult(
             success=True,
-            message=(
+            message=pick_localized(
                 f"已交付[{payload.get('name')}]({len(data)}字节)为会话附件, "
-                "用户可在会话文件列表下载。"
+                "用户可在会话文件列表下载。",
+                f"Delivered [{payload.get('name')}] ({len(data)} bytes) as a session attachment; "
+                "the user can download it from the session file list.",
+                active_language(),
             ),
             data=delivery_info,
         )
@@ -573,7 +669,9 @@ class LocalShellTool(BaseTool):
             ToolResult: 检索结果
         """
         if not query or not query.strip():
-            return ToolResult(success=False, message="检索词不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "检索词不能为空", "Search keywords cannot be empty", active_language(),
+            ))
 
         if rebuild:
             rebuild_result = await self._sandbox.exec_command(
@@ -593,11 +691,19 @@ class LocalShellTool(BaseTool):
         try:
             payload = json.loads((result.data or {}).get("output", "{}"))
         except (json.JSONDecodeError, AttributeError):
-            return ToolResult(success=False, message="索引结果解析失败", data=result.data)
+            return ToolResult(success=False, message=pick_localized(
+                "索引结果解析失败",
+                "Failed to parse the index result",
+                active_language(),
+            ), data=result.data)
         if not payload.get("ok"):
             return ToolResult(
                 success=False,
-                message=f"本机文件检索失败: {payload.get('error', '未知错误')}",
+                message=pick_localized(
+                    f"本机文件检索失败: {payload.get('error', '未知错误')}",
+                    f"Local file search failed: {payload.get('error', 'unknown error')}",
+                    active_language(),
+                ),
             )
         hits = payload.get("hits", [])
         if not hits:
@@ -608,9 +714,18 @@ class LocalShellTool(BaseTool):
                 message=_build_no_hit_guidance(query, stats),
                 data={"total": 0, "hits": [], "index_stats": stats},
             )
-        lines = [f"本机命中{len(hits)}个文件(按相关度排序):"]
+        language = active_language()
+        lines = [pick_localized(
+            f"本机命中{len(hits)}个文件(按相关度排序):",
+            f"{len(hits)} local files matched (sorted by relevance):",
+            language,
+        )]
         for i, hit in enumerate(hits, start=1):
-            lines.append(f"{i}. {hit['path']} ({hit['size']}字节, {hit['mtime']})")
+            lines.append(
+                f"{i}. {hit['path']} ({hit['size']} bytes, {hit['mtime']})"
+                if language not in (None, "zh")
+                else f"{i}. {hit['path']} ({hit['size']}字节, {hit['mtime']})"
+            )
         return ToolResult(
             success=True,
             message="\n".join(lines),

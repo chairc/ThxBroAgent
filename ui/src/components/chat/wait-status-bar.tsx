@@ -2,6 +2,7 @@
 
 import { Loader2 } from 'lucide-react'
 import { formatDuration } from '@/lib/session-events'
+import { useI18n } from '@/i18n/provider'
 import type { WaitStatus } from '@/lib/wait-status'
 
 export type WaitStatusBarProps = Readonly<{
@@ -18,11 +19,16 @@ export type WaitStatusBarProps = Readonly<{
  * 数据全部来自既有事件流（父级每秒注入 nowMs，本组件不发起任何请求）。
  * 最近事件静默超过阈值时追加一行"可以继续等或先停在这里"，并提供停止入口。
  */
-export function WaitStatusBar({ status, fallbackText = '正在思考中...', onStop }: WaitStatusBarProps) {
+export function WaitStatusBar({ status, fallbackText, onStop }: WaitStatusBarProps) {
+  const { t } = useI18n()
   const primary =
     status.startedAtMs === null
-      ? fallbackText
-      : `${status.phaseLabel} · ${status.action} · 已等待 ${formatDuration(status.elapsedSec)}`
+      ? (fallbackText ?? t('chat.wait.fallback'))
+      : t('chat.wait.primary', {
+          phase: status.phaseLabel,
+          action: status.action,
+          duration: formatDuration(status.elapsedSec),
+        })
 
   return (
     <div className="flex flex-col gap-1 py-3 text-sm text-muted-foreground" data-testid="wait-status-bar" role="status">
@@ -37,15 +43,15 @@ export function WaitStatusBar({ status, fallbackText = '正在思考中...', onS
       )}
       {status.stalled && (
         <div className="flex items-center gap-2 pl-6 text-xs" data-testid="wait-status-stalled">
-          <span>仍在运行，你可以继续等，或先停在这里</span>
+          <span>{t('chat.wait.stalled')}</span>
           {onStop && (
             <button
               type="button"
               onClick={onStop}
               className="cursor-pointer rounded border px-2 py-0.5 text-xs hover:bg-muted"
-              aria-label="停止本轮"
+              aria-label={t('chat.wait.stopAria')}
             >
-              停止
+              {t('chat.wait.stop')}
             </button>
           )}
         </div>

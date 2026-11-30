@@ -8,6 +8,10 @@
  * - 构建产物只包含显式覆盖的键，`mode=inherit`/空灰度比例不落键，避免伪造覆盖。
  */
 
+import type { SupportedLocale } from '@/i18n/config'
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
+
 export type BudgetMode = 'inherit' | 'observe' | 'enforce'
 export type ApprovalMode = 'inherit' | 'ask' | 'deny' | 'allow'
 export type ApprovalEffect = 'allow' | 'ask' | 'deny'
@@ -151,29 +155,31 @@ function parseNumber(
   label: string,
   errors: string[],
   integer: boolean,
+  locale: SupportedLocale,
 ): number | undefined {
   const value = raw.trim()
   if (!value) return undefined
   const parsed = Number(value)
   if (!Number.isFinite(parsed)) {
-    errors.push(`${label}必须是数字`)
+    errors.push(translate(locale, 'lib.botConfig.numberRequired', { label }))
     return undefined
   }
   if (parsed < 0) {
-    errors.push(`${label}必须为非负数`)
+    errors.push(translate(locale, 'lib.botConfig.nonNegative', { label }))
     return undefined
   }
   if (integer && !Number.isInteger(parsed)) {
-    errors.push(`${label}必须为整数`)
+    errors.push(translate(locale, 'lib.botConfig.integerRequired', { label }))
     return undefined
   }
   return parsed
 }
 
-function parseCanary(raw: string, errors: string[]): number | undefined {
-  const parsed = parseNumber(raw, '灰度比例', errors, true)
+function parseCanary(raw: string, errors: string[], locale: SupportedLocale): number | undefined {
+  const label = translate(locale, 'lib.botConfig.label.canary')
+  const parsed = parseNumber(raw, label, errors, true, locale)
   if (parsed !== undefined && (parsed < 0 || parsed > MAX_CANARY)) {
-    errors.push(`灰度比例必须在 0-${MAX_CANARY} 之间`)
+    errors.push(translate(locale, 'lib.botConfig.canaryRange', { label, max: MAX_CANARY }))
     return undefined
   }
   return parsed
@@ -182,21 +188,22 @@ function parseCanary(raw: string, errors: string[]): number | undefined {
 /** 预算表单校验：返回可读错误列表（空数组=通过） */
 export function validateBudgetForm(form: BudgetForm): string[] {
   const errors: string[] = []
-  parseNumber(form.perTurnTokens, '单次 token 上限', errors, true)
-  parseNumber(form.perTurnCost, '单次成本上限', errors, false)
-  parseNumber(form.sessionTokens, '会话 token 上限', errors, true)
-  parseNumber(form.sessionCost, '会话成本上限', errors, false)
-  parseNumber(form.inputPrice, '输入单价', errors, false)
-  parseNumber(form.outputPrice, '输出单价', errors, false)
-  parseCanary(form.canaryPercent, errors)
+  const locale = resolveClientLocale()
+  parseNumber(form.perTurnTokens, translate(locale, 'lib.botConfig.label.perTurnTokens'), errors, true, locale)
+  parseNumber(form.perTurnCost, translate(locale, 'lib.botConfig.label.perTurnCost'), errors, false, locale)
+  parseNumber(form.sessionTokens, translate(locale, 'lib.botConfig.label.sessionTokens'), errors, true, locale)
+  parseNumber(form.sessionCost, translate(locale, 'lib.botConfig.label.sessionCost'), errors, false, locale)
+  parseNumber(form.inputPrice, translate(locale, 'lib.botConfig.label.inputPrice'), errors, false, locale)
+  parseNumber(form.outputPrice, translate(locale, 'lib.botConfig.label.outputPrice'), errors, false, locale)
+  parseCanary(form.canaryPercent, errors, locale)
   if (form.mode === 'inherit' && form.canaryPercent.trim()) {
-    errors.push('执行模式为“继承”时不能单独设置灰度比例（否则无法判定中断语义）')
+    errors.push(translate(locale, 'lib.botConfig.inheritCanary'))
   }
   const hasLimit = [form.perTurnTokens, form.perTurnCost, form.sessionTokens, form.sessionCost]
     .some((value) => value.trim() !== '')
   const hasPrice = [form.inputPrice, form.outputPrice].some((value) => value.trim() !== '')
   if (hasPrice && !hasLimit) {
-    errors.push('仅设置单价而不设置任何上限时预算不会生效，请补充单次或会话上限')
+    errors.push(translate(locale, 'lib.botConfig.priceWithoutLimit'))
   }
   return errors
 }
@@ -204,25 +211,30 @@ export function validateBudgetForm(form: BudgetForm): string[] {
 /** 审批表单校验：返回可读错误列表（空数组=通过） */
 export function validateApprovalForm(form: ApprovalForm): string[] {
   const errors: string[] = []
-  parseCanary(form.canaryPercent, errors)
+  const locale = resolveClientLocale()
+  parseCanary(form.canaryPercent, errors, locale)
   const seen = new Map<string, ApprovalEffect>()
   form.rules.forEach((rule, index) => {
     const match = rule.match.trim()
     if (!match) {
-      errors.push(`第 ${index + 1} 条审批规则缺少匹配模式`)
+      errors.push(translate(locale, 'lib.botConfig.ruleMissingMatch', { index: index + 1 }))
       return
     }
     if (match.length > 128) {
-      errors.push(`第 ${index + 1} 条审批规则匹配模式超过 128 字符`)
+      errors.push(translate(locale, 'lib.botConfig.ruleMatchTooLong', { index: index + 1 }))
       return
     }
     if (!['allow', 'ask', 'deny'].includes(rule.effect)) {
-      errors.push(`第 ${index + 1} 条审批规则效果非法`)
+      errors.push(translate(locale, 'lib.botConfig.ruleInvalidEffect', { index: index + 1 }))
       return
     }
     const previous = seen.get(match)
     if (previous !== undefined) {
-      errors.push(`审批规则匹配模式“${match}”重复（${previous} / ${rule.effect}），无法判定生效顺序`)
+      errors.push(translate(locale, 'lib.botConfig.ruleDuplicate', {
+        match,
+        previous,
+        current: rule.effect,
+      }))
       return
     }
     seen.set(match, rule.effect)
@@ -235,22 +247,23 @@ export function buildBudgetConfig(form: BudgetForm): BotBudgetConfigShape {
   const budget: BotBudgetConfigShape = {}
   const perTurn: Record<string, number> = {}
   const session: Record<string, number> = {}
-  const perTurnTokens = parseNumber(form.perTurnTokens, '', [], true)
-  const perTurnCost = parseNumber(form.perTurnCost, '', [], false)
-  const sessionTokens = parseNumber(form.sessionTokens, '', [], true)
-  const sessionCost = parseNumber(form.sessionCost, '', [], false)
+  const locale = resolveClientLocale()
+  const perTurnTokens = parseNumber(form.perTurnTokens, '', [], true, locale)
+  const perTurnCost = parseNumber(form.perTurnCost, '', [], false, locale)
+  const sessionTokens = parseNumber(form.sessionTokens, '', [], true, locale)
+  const sessionCost = parseNumber(form.sessionCost, '', [], false, locale)
   if (perTurnTokens !== undefined) perTurn.tokens = perTurnTokens
   if (perTurnCost !== undefined) perTurn.cost = perTurnCost
   if (sessionTokens !== undefined) session.tokens = sessionTokens
   if (sessionCost !== undefined) session.cost = sessionCost
   if (Object.keys(perTurn).length > 0) budget.per_turn = perTurn
   if (Object.keys(session).length > 0) budget.session = session
-  const inputPrice = parseNumber(form.inputPrice, '', [], false)
-  const outputPrice = parseNumber(form.outputPrice, '', [], false)
+  const inputPrice = parseNumber(form.inputPrice, '', [], false, locale)
+  const outputPrice = parseNumber(form.outputPrice, '', [], false, locale)
   if (inputPrice !== undefined) budget.input_price_per_1k = inputPrice
   if (outputPrice !== undefined) budget.output_price_per_1k = outputPrice
   if (form.mode !== 'inherit') budget.mode = form.mode
-  const canary = parseCanary(form.canaryPercent, [])
+  const canary = parseCanary(form.canaryPercent, [], locale)
   if (form.mode !== 'inherit' && canary !== undefined) budget.canary_percent = canary
   return budget
 }
@@ -259,7 +272,7 @@ export function buildBudgetConfig(form: BudgetForm): BotBudgetConfigShape {
 export function buildApprovalConfig(form: ApprovalForm): BotApprovalConfigShape {
   const approval: BotApprovalConfigShape = {}
   if (form.mode !== 'inherit') approval.mode = form.mode
-  const canary = parseCanary(form.canaryPercent, [])
+  const canary = parseCanary(form.canaryPercent, [], resolveClientLocale())
   if (canary !== undefined) approval.canary_percent = canary
   const rules = form.rules
     .filter((rule) => rule.match.trim())
@@ -274,19 +287,16 @@ export interface OverrideChange {
   after: string
 }
 
-const INHERIT_LABEL = '继承自全局'
-const UNSET_LABEL = '未设置'
-
-function flatten(prefix: string, value: unknown, out: Map<string, string>): void {
+function flatten(prefix: string, value: unknown, out: Map<string, string>, locale: SupportedLocale): void {
   if (value === undefined) return
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     Object.entries(value as Record<string, unknown>).forEach(([key, item]) => {
-      flatten(prefix ? `${prefix}.${key}` : key, item, out)
+      flatten(prefix ? `${prefix}.${key}` : key, item, out, locale)
     })
     return
   }
   if (Array.isArray(value)) {
-    out.set(prefix, value.length === 0 ? UNSET_LABEL : JSON.stringify(value))
+    out.set(prefix, value.length === 0 ? translate(locale, 'lib.botConfig.unsetLabel') : JSON.stringify(value))
     return
   }
   out.set(prefix, String(value))
@@ -300,12 +310,14 @@ export function diffRuntimeConfig(
   original: Record<string, unknown> | undefined,
   next: { budget: BotBudgetConfigShape; approval: BotApprovalConfigShape },
 ): OverrideChange[] {
+  const locale = resolveClientLocale()
+  const inheritLabel = translate(locale, 'lib.botConfig.inheritLabel')
   const before = new Map<string, string>()
   const after = new Map<string, string>()
-  flatten('budget', original?.budget, before)
-  flatten('approval', original?.approval, before)
-  flatten('budget', next.budget, after)
-  flatten('approval', next.approval, after)
+  flatten('budget', original?.budget, before, locale)
+  flatten('approval', original?.approval, before, locale)
+  flatten('budget', next.budget, after, locale)
+  flatten('approval', next.approval, after, locale)
 
   const keys = Array.from(new Set([...before.keys(), ...after.keys()])).sort()
   const changes: OverrideChange[] = []
@@ -315,8 +327,8 @@ export function diffRuntimeConfig(
     if (from === to) return
     changes.push({
       key,
-      before: from === undefined ? INHERIT_LABEL : from,
-      after: to === undefined ? INHERIT_LABEL : to,
+      before: from === undefined ? inheritLabel : from,
+      after: to === undefined ? inheritLabel : to,
     })
   })
   return changes
@@ -329,6 +341,10 @@ export function displayWithInheritance(
   inheritedSuffix = '',
 ): string {
   if (override.trim() !== '') return override
+  const locale = resolveClientLocale()
   const value = `${inherited}${inheritedSuffix}`
-  return `${INHERIT_LABEL}（${value}）`
+  return translate(locale, 'lib.botConfig.inheritWithValue', {
+    label: translate(locale, 'lib.botConfig.inheritLabel'),
+    value,
+  })
 }

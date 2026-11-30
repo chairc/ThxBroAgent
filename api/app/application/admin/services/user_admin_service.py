@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from typing import Callable, Dict, List, Optional, Tuple
 from app.application.admin.base import AdminSubService, logger
 from app.application.admin.services.asset_admin_service import AssetAdminService
+from app.core.i18n import localized
 
 
 class UserAdminService(AdminSubService):
@@ -94,21 +95,21 @@ class UserAdminService(AdminSubService):
             managed_mcp_server: 托管的 MCP 服务端
         """
         if role not in (UserRole.ADMIN.value, UserRole.USER.value):
-            raise BadRequestError(f"无效角色: {role}, 仅支持admin/user")
+            raise BadRequestError(localized("Invalid role: {role}, only admin/user are supported", role=role))
 
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             self._check_super_admin_protection(user)
             user.role = UserRole(role)
             if role == UserRole.ADMIN.value and managed_mcp_server:
                 cfg = await uow.mcp_server.get_by_name(managed_mcp_server)
                 if not cfg:
-                    raise BadRequestError(f"MCP服务[{managed_mcp_server}]不存在")
+                    raise BadRequestError(localized("MCP service [{managed_mcp_server}] not found", managed_mcp_server=managed_mcp_server))
                 if cfg.category != "platform":
                     raise BadRequestError(
-                        f"MCP服务[{managed_mcp_server}]不是平台类型,不可绑定平台管理员"
+                        localized("MCP service [{managed_mcp_server}] is not a platform service and cannot be bound to a platform administrator", managed_mcp_server=managed_mcp_server)
                     )
                 user.managed_mcp_server = managed_mcp_server
             else:
@@ -131,12 +132,12 @@ class UserAdminService(AdminSubService):
             operator_id: 操作者 ID
         """
         if not is_active and operator_id and operator_id == user_id:
-            raise BadRequestError("不能禁用自己的账户")
+            raise BadRequestError("You cannot disable your own account")
 
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             self._check_super_admin_protection(user)
             user.is_active = is_active
             await uow.user.save(user)
@@ -167,7 +168,7 @@ class UserAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
 
             if display_name is not None:
                 user.display_name = display_name
@@ -195,7 +196,7 @@ class UserAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             user.hashed_password = hash_password(password)
             user.updated_at = datetime.now()
             await uow.user.save(user)
@@ -235,13 +236,13 @@ class UserAdminService(AdminSubService):
             # 行锁串行化并发删号: 后到的事务在锁释放后读到用户已不存在, 返回404
             user = await uow.user.get_by_id_for_update(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             self._check_super_admin_protection(user)
             impact = await self._assets.collect_asset_impact(uow, user_id)
             if self._assets.has_assets(impact):
                 if confirm_user_id != user_id:
                     raise AssetDeletionBlockedError(
-                        msg="用户存在关联资产,删除已被阻断;请先确认影响面并显式传confirm_user_id",
+                        msg="The user has related assets, so the deletion was blocked; review the impact and explicitly pass confirm_user_id",
                         impact=impact,
                         remediation=self._assets.delete_block_remediation(),
                     )
@@ -275,7 +276,7 @@ class UserAdminService(AdminSubService):
                     operator_id, user_id,
                 )
                 raise AssetDeletionBlockedError(
-                    msg="用户仍被资产引用(数据库外键约束),删除已被阻断;请先转移或归档相关资产后重试",
+                    msg="The user is still referenced by assets (database foreign key constraint), so the deletion was blocked; transfer or archive the related assets and try again",
                     impact=impact,
                     remediation=self._assets.delete_block_remediation(),
                 ) from exc
@@ -306,12 +307,12 @@ class UserAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             if actor_scope is not None:
                 authorized = await uow.permission.get_user_mcp_permissions(user_id)
                 if actor_scope not in authorized:
                     raise BadRequestError(
-                        f"用户未授权平台服务[{actor_scope}],无法查看其会话"
+                        localized("The user is not authorized for platform service [{actor_scope}] and their sessions cannot be viewed", actor_scope=actor_scope)
                     )
             return await uow.session.get_all_by_user(user_id)
 
@@ -322,7 +323,7 @@ class UserAdminService(AdminSubService):
         """超管保护: 超管用户不可被修改/删除"""
         settings = get_settings()
         if user.role == UserRole.SUPER_ADMIN or user.phone == settings.super_admin_phone:
-            raise BadRequestError("超级管理员账户不可被修改或删除")
+            raise BadRequestError("Super administrator accounts cannot be modified or deleted")
 
     @staticmethod
     def _user_to_item(user: User) -> AdminUserItem:

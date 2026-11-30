@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import RFB from '@novnc/novnc'
+import { useI18n } from '@/i18n/provider'
 
 export type VNCStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
@@ -21,6 +22,7 @@ type VNCViewerProps = Readonly<{
 
 export function VNCViewer({ url, viewOnly, onStatusChange }: VNCViewerProps) {
   const displayRef = useRef<HTMLDivElement>(null)
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!displayRef.current) return
@@ -40,22 +42,22 @@ export function VNCViewer({ url, viewOnly, onStatusChange }: VNCViewerProps) {
       rfb.addEventListener('connect', () => onStatusChange?.('connected'))
       rfb.addEventListener('disconnect', (e: CustomEvent) => {
         if (e.detail?.clean) {
-          onStatusChange?.('disconnected', '连接已断开')
+          onStatusChange?.('disconnected', t('vnc.status.disconnected'))
         } else {
-          onStatusChange?.('error', '沙箱环境可能已关闭或连接异常断开')
+          onStatusChange?.('error', t('vnc.status.errorDisconnected'))
         }
       })
       rfb.addEventListener('securityfailure', () => {
-        onStatusChange?.('error', '认证失败，无法连接到沙箱')
+        onStatusChange?.('error', t('vnc.status.authFailed'))
       })
     } catch {
-      onStatusChange?.('error', '无法建立连接，沙箱环境可能未启动')
+      onStatusChange?.('error', t('vnc.status.connectFailed'))
     }
 
     return () => {
       try { rfb?.disconnect() } catch { /* noop */ }
     }
-  }, [url, viewOnly, onStatusChange])
+  }, [url, viewOnly, onStatusChange, t])
 
   return (
     <div

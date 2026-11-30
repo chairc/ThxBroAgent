@@ -15,6 +15,7 @@ from typing import Awaitable, Callable, Optional, TYPE_CHECKING
 from app.domain.ports.sandbox.sandbox import Sandbox
 from app.domain.ports.sandbox.contract import TASK_STATUS_DIR
 from app.domain.ports.task.callback import TaskCallbackManager
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.base import BaseTool, tool
 
@@ -96,9 +97,13 @@ except subprocess.TimeoutExpired as e:
         "task_id": task_id,
         "result": {
             "success": False,
-            "message": (
+            "message": pick_localized(
                 f"命令超时({timeout}s)被终止;以下是终止前已产生的输出"
-                f"(stdout {len(partial_stdout)} 字符),可直接复用,不要原样重跑"
+                f"(stdout {len(partial_stdout)} 字符),可直接复用,不要原样重跑",
+                f"The command timed out ({timeout}s) and was terminated; the output produced before "
+                f"termination is below (stdout {len(partial_stdout)} chars). Reuse it directly; do "
+                f"not re-run the same command.",
+                active_language(),
             ),
             "data": {
                 "stdout": partial_stdout,
@@ -301,9 +306,13 @@ class ShellTool(BaseTool):
                 await self._bind_async_handle(task_id)
                 return ToolResult(
                     success=True,
-                    message=(
+                    message=pick_localized(
                         f"命令已异步启动(沙箱回调模式),task_id={task_id}。"
-                        f"请调用 task_wait 工具等待完成并获取结果(task_id 参数填 '{task_id}')。"
+                        f"请调用 task_wait 工具等待完成并获取结果(task_id 参数填 '{task_id}')。",
+                        f"Command started asynchronously (sandbox callback mode), task_id={task_id}. "
+                        f"Call the task_wait tool to wait for completion and get the result "
+                        f"(pass task_id='{task_id}').",
+                        active_language(),
                     ),
                     data={
                         "task_id": task_id,
@@ -339,9 +348,13 @@ class ShellTool(BaseTool):
 
         return ToolResult(
             success=True,
-            message=(
+            message=pick_localized(
                 f"命令已异步启动,task_id={task_id}。"
-                f"请调用 task_wait 工具等待完成并获取结果(task_id 参数填 '{task_id}')。"
+                f"请调用 task_wait 工具等待完成并获取结果(task_id 参数填 '{task_id}')。",
+                f"Command started asynchronously, task_id={task_id}. "
+                f"Call the task_wait tool to wait for completion and get the result "
+                f"(pass task_id='{task_id}').",
+                active_language(),
             ),
             data={
                 "task_id": task_id,
@@ -414,9 +427,11 @@ class ShellTool(BaseTool):
         if self._progress_notifier is None:
             return
         try:
-            await self._progress_notifier(
-                f"命令仍在沙箱中执行(已等待{elapsed_seconds}秒),请稍候..."
-            )
+            await self._progress_notifier(pick_localized(
+                f"命令仍在沙箱中执行(已等待{elapsed_seconds}秒),请稍候...",
+                f"The command is still running in the sandbox ({elapsed_seconds}s elapsed), please wait...",
+                active_language(),
+            ))
         except Exception as e:
             logger.warning(
                 f"收割心跳发布失败(不阻断轮询): session={session_id}, error={e}"
@@ -461,7 +476,11 @@ class ShellTool(BaseTool):
                 if consecutive_errors >= 3:
                     return ToolResult(
                         success=False,
-                        message=f"等待命令完成时通信异常: {e}",
+                        message=pick_localized(
+                            f"等待命令完成时通信异常: {e}",
+                            f"Communication error while waiting for the command to finish: {e}",
+                            active_language(),
+                        ),
                         data={"session_id": session_id, "command": command, "status": "error"},
                     )
                 await asyncio.sleep(1)
@@ -478,9 +497,12 @@ class ShellTool(BaseTool):
                 logger.warning(f"Shell会话已被沙箱回收,终止收割轮询: session={session_id}")
                 return ToolResult(
                     success=False,
-                    message=(
+                    message=pick_localized(
                         f"Shell会话(session_id={session_id})已被系统回收,"
-                        f"请重新执行命令获取输出(可省略session_id自动使用新会话)"
+                        f"请重新执行命令获取输出(可省略session_id自动使用新会话)",
+                        f"Shell session (session_id={session_id}) has been reclaimed by the system. "
+                        f"Run the command again to get output (omit session_id to use a new session).",
+                        active_language(),
                     ),
                     data={"session_id": session_id, "command": command, "status": "session_recycled"},
                 )
@@ -506,10 +528,14 @@ class ShellTool(BaseTool):
         partial_output = read_data.get("output", "")
         return ToolResult(
             success=True,
-            message=(
+            message=pick_localized(
                 f"命令等待{total_seconds}秒仍未结束。已产生的输出已保留在 output 字段"
                 f"({len(partial_output)} 字符),请先基于已有结果判断是否需要继续;"
-                f"确需继续时用 read_shell_output 续读,不要原样重跑整段命令。"
+                f"确需继续时用 read_shell_output 续读,不要原样重跑整段命令。",
+                f"The command is still running after {total_seconds}s. Partial output is kept in the "
+                f"output field ({len(partial_output)} chars); decide from it whether to continue. "
+                f"If needed, continue reading with read_shell_output; do not re-run the whole command.",
+                active_language(),
             ),
             data={
                 "session_id": session_id,
@@ -664,7 +690,7 @@ class ShellTool(BaseTool):
             logger.info(f"shell_execute 异步任务被取消: task_id={task_id}")
             payload = {
                 "success": False,
-                "message": "任务已取消",
+                "message": pick_localized("任务已取消", "Task cancelled", active_language()),
                 "data": None,
             }
             raise
@@ -674,7 +700,11 @@ class ShellTool(BaseTool):
             )
             payload = {
                 "success": False,
-                "message": f"命令执行异常: {str(e)}",
+                "message": pick_localized(
+                    f"命令执行异常: {str(e)}",
+                    f"Command execution error: {str(e)}",
+                    active_language(),
+                ),
                 "data": None,
             }
         finally:
@@ -740,17 +770,26 @@ class ShellTool(BaseTool):
         """
         if not self._callback_manager:
             return ToolResult(
-                success=False, message="异步任务回调未启用,无可取消的异步任务",
+                success=False, message=pick_localized(
+                    "异步任务回调未启用,无可取消的异步任务",
+                    "Async task callbacks are disabled; there is no async task to cancel",
+                    active_language(),
+                ),
             )
         if not task_id:
-            return ToolResult(success=False, message="task_id 不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "task_id 不能为空", "task_id cannot be empty", active_language(),
+            ))
         # 防注入: task_id 由系统生成({前缀}_{12位hex}),非法格式直接拒绝
         if not _TASK_ID_PATTERN.match(task_id):
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"task_id[{task_id}]格式非法,必须使用异步工具启动时返回的原始 task_id"
-                    f"(形如 shell_a1b2c3d4e5f6),严禁自行构造或拼接其他内容"
+                    f"(形如 shell_a1b2c3d4e5f6),严禁自行构造或拼接其他内容",
+                    f"Invalid task_id [{task_id}]; use the original task_id returned when the async "
+                    f"tool started (e.g. shell_a1b2c3d4e5f6). Do not construct or concatenate one.",
+                    active_language(),
                 ),
             )
 
@@ -765,7 +804,11 @@ class ShellTool(BaseTool):
         if not registered:
             return ToolResult(
                 success=False,
-                message=f"任务[{task_id}]不存在或已完成,无需取消",
+                message=pick_localized(
+                    f"任务[{task_id}]不存在或已完成,无需取消",
+                    f"Task [{task_id}] does not exist or has already finished; no cancel needed",
+                    active_language(),
+                ),
                 data={"task_id": task_id, "status": "not_found"},
             )
 
@@ -776,7 +819,12 @@ class ShellTool(BaseTool):
             logger.info(f"task_cancel 已取消asyncio后台任务: task_id={task_id}")
             return ToolResult(
                 success=True,
-                message=f"任务[{task_id}]已取消,等待中的 task_wait 将立即收到取消结果",
+                message=pick_localized(
+                    f"任务[{task_id}]已取消,等待中的 task_wait 将立即收到取消结果",
+                    f"Task [{task_id}] has been cancelled; a waiting task_wait will receive "
+                    f"the cancellation result immediately",
+                    active_language(),
+                ),
                 data={"task_id": task_id, "status": "cancelled", "mode": "asyncio"},
             )
 
@@ -808,7 +856,11 @@ class ShellTool(BaseTool):
                 task_id,
                 {
                     "success": False,
-                    "message": f"任务[{task_id}]已被 task_cancel 取消",
+                    "message": pick_localized(
+                        f"任务[{task_id}]已被 task_cancel 取消",
+                        f"Task [{task_id}] was cancelled by task_cancel",
+                        active_language(),
+                    ),
                     "data": {"task_id": task_id, "status": "cancelled"},
                 },
             )
@@ -817,11 +869,20 @@ class ShellTool(BaseTool):
 
         remote_note = (
             "" if cancel_mode == "p11_sandbox"
-            else "(MCP 任务仅取消本地等待,远端执行不受影响)"
+            else pick_localized(
+                "(MCP 任务仅取消本地等待,远端执行不受影响)",
+                "(MCP task: only the local wait is cancelled; remote execution is unaffected)",
+                active_language(),
+            )
         )
         return ToolResult(
             success=True,
-            message=f"任务[{task_id}]已取消{remote_note},等待中的 task_wait 将立即收到取消结果",
+            message=pick_localized(
+                f"任务[{task_id}]已取消{remote_note},等待中的 task_wait 将立即收到取消结果",
+                f"Task [{task_id}] has been cancelled{remote_note}; a waiting task_wait will "
+                f"receive the cancellation result immediately",
+                active_language(),
+            ),
             data={"task_id": task_id, "status": "cancelled", "mode": cancel_mode},
         )
 

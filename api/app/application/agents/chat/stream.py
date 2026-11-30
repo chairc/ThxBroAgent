@@ -5,6 +5,7 @@ import asyncio
 import logging
 import time
 from app.domain.agents.delivery.failure_guidance import apply_guidance
+from app.domain.agents.language import pick_localized, resolve_session_working_language, status_text
 from app.domain.ports.task.task import Task
 from app.domain.sessions.models.event import BaseEvent, DoneEvent, ErrorEvent, Event, MessageEvent, WaitEvent
 from app.domain.sessions.models.session import Session
@@ -105,6 +106,8 @@ class ChatEventStreamMixin:
         # 软警告计时器(60秒无事件时发送"任务执行中"提示)
         # 连接保活由EventSourceResponse(ping=15)的SSE comment帧自动处理,无需额外心跳。
         last_warning_time = time.time()
+        # 软警告文案按会话工作语言渲染,首次触发时解析一次并复用(单轮语言不变)
+        warning_text: Optional[str] = None
 
         while task and (not task.done or not await task.output_stream.is_empty()):
             # 从输出消息队列中获取数据
@@ -140,12 +143,25 @@ class ChatEventStreamMixin:
                     # 以DoneEvent静默收尾,不再写误导性错误事件(标记由新一轮chat
                     # 开始时_remove_stop_request清除,或TTL=300s自然过期,跨副本
                     # 经Redis可见)。两步均为尽力执行,内部自容错,失败不阻断强杀。
-                    timeout_error = f"任务执行超时({TASK_NO_EVENT_TIMEOUT}秒无响应),请重试"
+                    timeout_language = await resolve_session_working_language(
+                        self._uow_factory, session_id,
+                    )
+                    timeout_error = pick_localized(
+                        f"任务执行超时({TASK_NO_EVENT_TIMEOUT}秒无响应),请重试",
+                        f"Task execution timed out (no response for {TASK_NO_EVENT_TIMEOUT}s); please retry",
+                        timeout_language,
+                    )
                     await self._persist_round_error(
                         session_id, timeout_error,
                         error_code="TASK_TIMEOUT", retryable=True,
-                        user_message=f"任务执行超时（{TASK_NO_EVENT_TIMEOUT}秒无响应）。"
-                                    f"可能是网络或服务波动，点击\"重试本轮\"可重新执行。",
+                        user_message=pick_localized(
+                            f"任务执行超时（{TASK_NO_EVENT_TIMEOUT}秒无响应）。"
+                            f"可能是网络或服务波动，点击\"重试本轮\"可重新执行。",
+                            f"Task execution timed out (no response for {TASK_NO_EVENT_TIMEOUT}s). "
+                            f"This may be a network or service fluctuation; click \"Retry this round\" "
+                            f"to run it again.",
+                            timeout_language,
+                        ),
                     )
                     await self._add_stop_request(session_id)
                     # 先取消卡死的任务(释放资源),再yield事件
@@ -159,8 +175,13 @@ class ChatEventStreamMixin:
                     await self._schedule_sandbox_ttl(session_id)
                     yield apply_guidance(ErrorEvent(
                         error=timeout_error, error_code="TASK_TIMEOUT", retryable=True,
-                        user_message=f"任务执行超时（{TASK_NO_EVENT_TIMEOUT}秒无响应），可重试本轮。",
-                    ))
+                        user_message=pick_localized(
+                            f"任务执行超时（{TASK_NO_EVENT_TIMEOUT}秒无响应），可重试本轮。",
+                            f"Task execution timed out (no response for {TASK_NO_EVENT_TIMEOUT}s); "
+                            f"you can retry this round.",
+                            timeout_language,
+                        ),
+                    ), language=timeout_language)
                     break
 
                 # 60秒软警告(任务执行中,请稍候)
@@ -169,9 +190,14 @@ class ChatEventStreamMixin:
                 # 前端isHeartbeatMessage识别后自动过滤,不污染对话历史。
                 now = time.time()
                 if now - last_warning_time >= _TASK_SOFT_WARNING_TIMEOUT:
+                    if warning_text is None:
+                        warning_text = status_text(
+                            "task_running",
+                            await resolve_session_working_language(self._uow_factory, session_id),
+                        )
                     yield MessageEvent(
                         role="assistant",
-                        message="任务执行中，请稍候...",
+                        message=warning_text,
                         is_streaming=True,
                         is_heartbeat=True,
                     )

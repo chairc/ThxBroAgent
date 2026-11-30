@@ -1,37 +1,61 @@
+import { resolveClientLocale } from "@/i18n/client";
+import { translate } from "@/i18n/translate";
+import type { MessageKey } from "@/i18n/types";
 import type { ScheduledTask } from "@/lib/api/types";
 
 /**
  * 星期映射: 0=周一 … 6=周日
  */
-const WEEKDAY_NAMES = ["一", "二", "三", "四", "五", "六", "日"];
+const WEEK_DAY_KEYS: readonly MessageKey[] = [
+  "common.weekday.mon",
+  "common.weekday.tue",
+  "common.weekday.wed",
+  "common.weekday.thu",
+  "common.weekday.fri",
+  "common.weekday.sat",
+  "common.weekday.sun",
+];
 
 /**
- * 将调度策略转换为中文描述
+ * 将调度策略转换为当前界面语言的描述
  *
  * @param task 定时任务
  * @returns 调度描述字符串, 如 "每天 09:20" / "每周一、三 09:00" / "cron表达式"
  */
 export function scheduleDesc(task: ScheduledTask): string {
+  const locale = resolveClientLocale();
   const time = task.time_of_day || "09:00";
   switch (task.schedule_type) {
     case "once":
-      return task.run_at ? `一次性 ${formatDateTime(task.run_at)}` : "一次性(未设置时间)";
+      return task.run_at
+        ? translate(locale, "automation.schedule.once", { time: formatDateTime(task.run_at) })
+        : translate(locale, "automation.schedule.onceNoTime");
     case "daily":
-      return `每天 ${time}`;
-    case "weekly":
-      if (!task.weekdays?.length) return "每周(未设置星期)";
-      const days = task.weekdays.map((w) => `周${WEEKDAY_NAMES[w] || w}`).join("、");
-      return `每${days} ${time}`;
+      return translate(locale, "automation.schedule.daily", { time });
+    case "weekly": {
+      if (!task.weekdays?.length) return translate(locale, "automation.schedule.weeklyNoDays");
+      const joiner = locale === "zh-CN" ? "、" : ", ";
+      const days = task.weekdays
+        .map((w) => (WEEK_DAY_KEYS[w] ? translate(locale, WEEK_DAY_KEYS[w]) : String(w)))
+        .join(joiner);
+      return translate(locale, "automation.schedule.weekly", { days, time });
+    }
     case "monthly":
-      return task.day_of_month ? `每月${task.day_of_month}日 ${time}` : "每月(未设置日期)";
+      return task.day_of_month
+        ? translate(locale, "automation.schedule.monthly", { day: task.day_of_month, time })
+        : translate(locale, "automation.schedule.monthlyNoDay");
     case "cron":
-      return `cron: ${task.cron_expression || "(未设置)"}`;
+      return translate(locale, "automation.schedule.cron", {
+        expression: task.cron_expression || translate(locale, "automation.schedule.cronUnset"),
+      });
     case "webhook":
-      return "外部事件触发(Webhook)";
+      return translate(locale, "automation.schedule.webhook");
     case "mcp_event":
-      return `MCP服务事件(${task.mcp_server_name || "未绑定服务"})`;
+      return translate(locale, "automation.schedule.mcpEvent", {
+        name: task.mcp_server_name || translate(locale, "automation.schedule.mcpUnbound"),
+      });
     default:
-      return "未知调度";
+      return translate(locale, "automation.schedule.unknown");
   }
 }
 
@@ -42,7 +66,7 @@ export function formatDateTime(isoStr: string | null): string {
   if (!isoStr) return "-";
   try {
     const d = new Date(isoStr);
-    return d.toLocaleString("zh-CN", {
+    return d.toLocaleString(resolveClientLocale(), {
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
@@ -60,16 +84,19 @@ export function formatDateTime(isoStr: string | null): string {
 export function durationText(startedAt: string | null, finishedAt: string | null): string {
   if (!startedAt || !finishedAt) return "-";
   try {
+    const locale = resolveClientLocale();
     const start = new Date(startedAt).getTime();
     const end = new Date(finishedAt).getTime();
     const seconds = Math.round((end - start) / 1000);
-    if (seconds < 60) return `${seconds}秒`;
+    if (seconds < 60) return translate(locale, "common.duration.seconds", { value: seconds });
     const minutes = Math.floor(seconds / 60);
     const remainSec = seconds % 60;
-    if (minutes < 60) return `${minutes}分${remainSec}秒`;
+    if (minutes < 60) {
+      return translate(locale, "common.duration.minutesSeconds", { minutes, seconds: remainSec });
+    }
     const hours = Math.floor(minutes / 60);
     const remainMin = minutes % 60;
-    return `${hours}小时${remainMin}分`;
+    return translate(locale, "common.duration.hoursMinutes", { hours, minutes: remainMin });
   } catch {
     return "-";
   }
@@ -96,15 +123,16 @@ export function dispatchExecutionChanged(): void {
 export function groupByDate<T extends { started_at: string | null }>(
   executions: T[],
 ): { label: string; items: T[] }[] {
+  const locale = resolveClientLocale();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
 
   const groups: { label: string; items: T[] }[] = [
-    { label: "今天", items: [] },
-    { label: "昨天", items: [] },
-    { label: "更早", items: [] },
+    { label: translate(locale, "common.today"), items: [] },
+    { label: translate(locale, "common.yesterday"), items: [] },
+    { label: translate(locale, "automation.schedule.earlier"), items: [] },
   ];
 
   for (const exec of executions) {

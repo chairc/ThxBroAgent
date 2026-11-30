@@ -4,6 +4,7 @@ import { useMemo, useCallback, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { Loader2, WifiOff, Radio } from 'lucide-react'
 import { buildVNCUrl } from '@/lib/vnc-url'
+import { useI18n } from '@/i18n/provider'
 import type { VNCStatus } from '@/components/vnc/vnc-viewer'
 
 /**
@@ -31,6 +32,7 @@ export type EmbeddedVNCProps = Readonly<{
  *   深色表面, 浅底会与画面形成刺眼反差; 与终端/代码预览区同一策略
  */
 export function EmbeddedVNC({ sessionId }: EmbeddedVNCProps) {
+  const { t } = useI18n()
   const vncUrl = useMemo(() => buildVNCUrl(sessionId), [sessionId])
   const [status, setStatus] = useState<VNCStatus>('connecting')
   const [errorDetail, setErrorDetail] = useState('')
@@ -42,9 +44,9 @@ export function EmbeddedVNC({ sessionId }: EmbeddedVNCProps) {
   const handleStatusChange = useCallback((s: VNCStatus, detail?: string) => {
     setStatus(s)
     if (s === 'error' || s === 'disconnected') {
-      setErrorDetail(detail || '连接失败')
+      setErrorDetail(detail || t('vnc.status.failed'))
     }
-  }, [])
+  }, [t])
 
   const hasError = status === 'error' || status === 'disconnected'
 
@@ -56,7 +58,7 @@ export function EmbeddedVNC({ sessionId }: EmbeddedVNCProps) {
       {status === 'connected' && (
         <div className="absolute top-2 left-2 z-10 flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600/90 text-white text-xs font-medium">
           <Radio size={10} className="animate-pulse" />
-          <span>实时</span>
+          <span>{t('vnc.live')}</span>
         </div>
       )}
 
@@ -64,7 +66,7 @@ export function EmbeddedVNC({ sessionId }: EmbeddedVNCProps) {
       {status === 'connecting' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 z-10">
           <Loader2 className="size-5 text-white animate-spin" />
-          <span className="text-xs text-gray-300">连接远程桌面...</span>
+          <span className="text-xs text-gray-300">{t('vnc.embedded.connecting')}</span>
         </div>
       )}
 

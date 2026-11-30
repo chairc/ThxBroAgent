@@ -13,6 +13,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { adminApi } from '@/lib/api'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import type {
   AdminAssetOverview,
   AdminAssetOwnerItem,
@@ -22,37 +24,49 @@ import type {
 
 const PAGE_SIZE = 20
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: '超级管理员',
-  admin: '平台管理员',
-  user: '普通用户',
+const ROLE_LABELS: Record<UserRole, MessageKey> = {
+  super_admin: 'admin.system.role.superAdmin',
+  admin: 'admin.system.role.admin',
+  user: 'admin.system.role.user',
 }
 
-const ROLE_FILTERS: { value: UserRole | 'all'; label: string }[] = [
-  { value: 'all', label: '全部角色' },
-  { value: 'super_admin', label: '超级管理员' },
-  { value: 'admin', label: '平台管理员' },
-  { value: 'user', label: '普通用户' },
+const ROLE_FILTERS: { value: UserRole | 'all'; labelKey: MessageKey }[] = [
+  { value: 'all', labelKey: 'admin.system.role.all' },
+  { value: 'super_admin', labelKey: 'admin.system.role.superAdmin' },
+  { value: 'admin', labelKey: 'admin.system.role.admin' },
+  { value: 'user', labelKey: 'admin.system.role.user' },
 ]
 
 /** 类型维度汇总卡片(顺序即展示顺序) */
-const SUMMARY_CARDS: { key: keyof AdminAssetTypeSummary; label: string; hint?: string }[] = [
-  { key: 'bots_total', label: 'Bot', hint: '私有 + 团队 + 公开' },
-  { key: 'mcp_servers', label: '自建 MCP' },
-  { key: 'a2a_servers', label: '自建 A2A' },
-  { key: 'skills_personal', label: '个人技能', hint: '不含已归档' },
-  { key: 'inbound_clients', label: '入站凭证', hint: '未吊销' },
+const SUMMARY_CARDS: { key: keyof AdminAssetTypeSummary; labelKey: MessageKey; hintKey?: MessageKey }[] = [
+  {
+    key: 'bots_total',
+    labelKey: 'admin.system.assets.summary.bots',
+    hintKey: 'admin.system.assets.summary.botsHint',
+  },
+  { key: 'mcp_servers', labelKey: 'admin.system.assets.summary.mcp' },
+  { key: 'a2a_servers', labelKey: 'admin.system.assets.summary.a2a' },
+  {
+    key: 'skills_personal',
+    labelKey: 'admin.system.assets.summary.personalSkills',
+    hintKey: 'admin.system.assets.summary.personalSkillsHint',
+  },
+  {
+    key: 'inbound_clients',
+    labelKey: 'admin.system.assets.inbound',
+    hintKey: 'admin.system.assets.inboundHint',
+  },
 ]
 
 /** 属主维度表格列 */
-const OWNER_COLUMNS: { key: keyof AdminAssetOwnerItem; label: string }[] = [
-  { key: 'bots_private', label: '私有Bot' },
-  { key: 'bots_team', label: '团队Bot' },
-  { key: 'bots_public', label: '公开Bot' },
-  { key: 'mcp_servers', label: 'MCP' },
-  { key: 'a2a_servers', label: 'A2A' },
-  { key: 'skills_personal', label: '技能' },
-  { key: 'inbound_clients', label: '入站凭证' },
+const OWNER_COLUMNS: { key: keyof AdminAssetOwnerItem; labelKey: MessageKey }[] = [
+  { key: 'bots_private', labelKey: 'admin.system.assets.col.privateBots' },
+  { key: 'bots_team', labelKey: 'admin.system.assets.col.teamBots' },
+  { key: 'bots_public', labelKey: 'admin.system.assets.col.publicBots' },
+  { key: 'mcp_servers', labelKey: 'admin.system.assets.col.mcp' },
+  { key: 'a2a_servers', labelKey: 'admin.system.assets.col.a2a' },
+  { key: 'skills_personal', labelKey: 'admin.system.assets.col.skills' },
+  { key: 'inbound_clients', labelKey: 'admin.system.assets.inbound' },
 ]
 
 /**
@@ -67,6 +81,7 @@ const OWNER_COLUMNS: { key: keyof AdminAssetOwnerItem; label: string }[] = [
  * 接口侧仅超管可访问，非超管直接 403，入口也不可见。
  */
 export function AssetOverview() {
+  const { t } = useI18n()
   const [data, setData] = useState<AdminAssetOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -92,11 +107,11 @@ export function AssetOverview() {
       setData(result)
     } catch (e) {
       if (seq !== seqRef.current) return
-      setError(e instanceof Error ? e.message : '加载资产总览失败')
+      setError(e instanceof Error ? e.message : t('admin.system.assets.loadFailed'))
     } finally {
       if (seq === seqRef.current) setLoading(false)
     }
-  }, [searchQuery, roleFilter])
+  }, [searchQuery, roleFilter, t])
 
   // 搜索输入防抖(300ms), 与用户管理保持一致
   useEffect(() => {
@@ -113,10 +128,10 @@ export function AssetOverview() {
 
   const summary = data?.summary
   const pagination = data?.pagination
-  const roleLabel = useMemo(
-    () => ROLE_FILTERS.find((r) => r.value === roleFilter)?.label ?? '全部角色',
-    [roleFilter],
-  )
+  const roleLabel = useMemo(() => {
+    const matched = ROLE_FILTERS.find((r) => r.value === roleFilter)
+    return matched ? t(matched.labelKey) : t('admin.system.role.all')
+  }, [roleFilter, t])
 
   const handlePageChange = (target: number) => {
     if (loading) return
@@ -130,9 +145,9 @@ export function AssetOverview() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-medium">资产总览</h3>
+          <h3 className="text-base font-medium">{t('admin.system.assets.title')}</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            按资产类型与属主两个维度汇总；仅展示计数，不展示资产地址或凭证。
+            {t('admin.system.assets.description')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -141,7 +156,7 @@ export function AssetOverview() {
             <Input
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="搜索用户名/显示名/手机号"
+              placeholder={t('admin.system.assets.searchPlaceholder')}
               className="h-9 w-64 pl-8"
             />
           </div>
@@ -158,7 +173,7 @@ export function AssetOverview() {
                   className="cursor-pointer"
                   onClick={() => setRoleFilter(option.value)}
                 >
-                  {option.label}
+                  {t(option.labelKey)}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -170,7 +185,7 @@ export function AssetOverview() {
             onClick={() => void load(page)}
           >
             <RefreshCw className={`mr-1 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            刷新
+            {t('admin.system.assets.refresh')}
           </Button>
         </div>
       </div>
@@ -180,43 +195,45 @@ export function AssetOverview() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {SUMMARY_CARDS.map((card) => (
             <div key={card.key} className="rounded-lg border bg-card p-3">
-              <div className="text-xs text-muted-foreground">{card.label}</div>
+              <div className="text-xs text-muted-foreground">{t(card.labelKey)}</div>
               <div className="mt-1 text-2xl font-semibold tabular-nums">
                 {summary[card.key]}
               </div>
-              {card.hint && <div className="text-[11px] text-muted-foreground">{card.hint}</div>}
+              {card.hintKey && (
+                <div className="text-[11px] text-muted-foreground">{t(card.hintKey)}</div>
+              )}
             </div>
           ))}
         </div>
       )}
 
       {loading && !data ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">加载中...</p>
+        <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : error ? (
         <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
           <p>{error}</p>
-          <Button variant="outline" size="sm" onClick={() => void load(page)}>重试</Button>
+          <Button variant="outline" size="sm" onClick={() => void load(page)}>{t('common.retry')}</Button>
         </div>
       ) : data ? (
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-muted/50 text-xs text-muted-foreground">
               <tr>
-                <th className="px-3 py-2 text-left font-medium">用户</th>
-                <th className="px-3 py-2 text-left font-medium">角色</th>
+                <th className="px-3 py-2 text-left font-medium">{t('admin.system.assets.table.user')}</th>
+                <th className="px-3 py-2 text-left font-medium">{t('admin.system.assets.table.role')}</th>
                 {OWNER_COLUMNS.map((column) => (
                   <th key={column.key} className="px-3 py-2 text-right font-medium">
-                    {column.label}
+                    {t(column.labelKey)}
                   </th>
                 ))}
-                <th className="px-3 py-2 text-right font-medium">合计</th>
+                <th className="px-3 py-2 text-right font-medium">{t('admin.system.assets.table.total')}</th>
               </tr>
             </thead>
             <tbody>
               {data.items.length === 0 ? (
                 <tr>
                   <td colSpan={OWNER_COLUMNS.length + 3} className="px-3 py-10 text-center text-muted-foreground">
-                    没有匹配的用户
+                    {t('admin.system.assets.empty')}
                   </td>
                 </tr>
               ) : (
@@ -225,12 +242,14 @@ export function AssetOverview() {
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{item.display_name || item.username}</span>
-                        {!item.is_active && <Badge variant="secondary">已禁用</Badge>}
+                        {!item.is_active && (
+                          <Badge variant="secondary">{t('admin.system.assets.disabled')}</Badge>
+                        )}
                       </div>
                       <div className="text-xs text-muted-foreground">{item.username}</div>
                     </td>
                     <td className="px-3 py-2 text-xs text-muted-foreground">
-                      {ROLE_LABELS[item.role] ?? item.role}
+                      {ROLE_LABELS[item.role] ? t(ROLE_LABELS[item.role]) : item.role}
                     </td>
                     {OWNER_COLUMNS.map((column) => {
                       const value = Number(item[column.key])
@@ -255,7 +274,11 @@ export function AssetOverview() {
       {pagination && pagination.total > 0 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            共 {pagination.total} 个用户，第 {pagination.page} / {Math.max(pagination.total_pages, 1)} 页
+            {t('admin.system.assets.pagination', {
+              total: pagination.total,
+              page: pagination.page,
+              pages: Math.max(pagination.total_pages, 1),
+            })}
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -264,7 +287,7 @@ export function AssetOverview() {
               disabled={loading || page <= 1}
               onClick={() => handlePageChange(page - 1)}
             >
-              上一页
+              {t('admin.system.assets.prevPage')}
             </Button>
             <Button
               variant="outline"
@@ -272,7 +295,7 @@ export function AssetOverview() {
               disabled={loading || page >= (pagination.total_pages ?? 1)}
               onClick={() => handlePageChange(page + 1)}
             >
-              下一页
+              {t('admin.system.assets.nextPage')}
             </Button>
           </div>
         </div>

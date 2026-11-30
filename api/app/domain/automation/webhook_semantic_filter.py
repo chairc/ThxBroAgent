@@ -16,6 +16,8 @@ import logging
 from typing import Optional, Tuple
 
 from app.domain.ports.llm.llm import LLM
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import resolve_working_language
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +63,17 @@ class WebhookSemanticFilter:
             return True, "无可用判定LLM,放行"
 
         from app.domain.agents.prompts.fragments import (
-            WEBHOOK_SEMANTIC_FILTER_PROMPT,
+            WEBHOOK_SEMANTIC_FILTER_PROMPT_ZH,
+            WEBHOOK_SEMANTIC_FILTER_PROMPT_EN,
         )
-        prompt = WEBHOOK_SEMANTIC_FILTER_PROMPT.format(
+        # 判定提示词按任务指令语言选择；开关关闭或中文指令沿用中文母版
+        language = resolve_working_language(task_message) if is_reply_language_enabled() else None
+        template = (
+            WEBHOOK_SEMANTIC_FILTER_PROMPT_ZH
+            if language in (None, "zh")
+            else WEBHOOK_SEMANTIC_FILTER_PROMPT_EN
+        )
+        prompt = template.format(
             task_name=task_name[:50],
             task_message=task_message[:500],
             payload=payload_text[:1000],

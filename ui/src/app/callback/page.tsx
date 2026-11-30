@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/providers/auth-provider'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n/provider'
 import { toast } from 'sonner'
 
 /**
@@ -17,6 +18,7 @@ export default function CallbackPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { handleSSOCallback } = useAuth()
+  const { t } = useI18n()
   const processedRef = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const code = searchParams.get('code')
@@ -31,30 +33,30 @@ export default function CallbackPage() {
 
     handleSSOCallback(code, searchParams.get('state') ?? undefined)
       .then(() => {
-        toast.success('登录成功')
+        toast.success(t('auth.callback.success'))
         router.push('/')
       })
       .catch((err) => {
-        const msg = err instanceof Error ? err.message : 'SSO登录失败'
+        const msg = err instanceof Error ? err.message : t('auth.error.ssoCallback')
         setError(msg)
         toast.error(msg)
       })
-  }, [code, searchParams, handleSSOCallback, router])
+  }, [code, searchParams, handleSSOCallback, router, t])
 
-  const errorMessage = error ?? (code ? null : '未收到授权码, 请重新登录')
+  const errorMessage = error ?? (code ? null : t('auth.callback.missingCode'))
 
   if (errorMessage) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-4">
         <div className="w-full max-w-md">
           <div className="bg-card rounded-2xl shadow-xl p-8 border border-border text-center">
-            <h1 className="text-xl font-bold text-foreground mb-2">登录失败</h1>
+            <h1 className="text-xl font-bold text-foreground mb-2">{t('auth.callback.failedTitle')}</h1>
             <p className="text-muted-foreground text-sm mb-6">{errorMessage}</p>
             <Button
               className="w-full"
               onClick={() => router.push('/login')}
             >
-              重新登录
+              {t('auth.callback.signInAgain')}
             </Button>
           </div>
         </div>
@@ -66,7 +68,7 @@ export default function CallbackPage() {
     <div className="min-h-screen flex items-center justify-center bg-background">
       <div className="text-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-foreground mx-auto mb-4"></div>
-        <p className="text-muted-foreground">正在完成登录...</p>
+        <p className="text-muted-foreground">{t('auth.processing')}</p>
       </div>
     </div>
   )

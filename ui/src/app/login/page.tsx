@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ThemeToggle } from '@/components/theme-toggle'
+import { LocaleToggle } from '@/components/locale-toggle'
+import { useI18n } from '@/i18n/provider'
 import { authApi } from '@/lib/api'
 import type { AuthConfig, LoginBrandLineStyle } from '@/lib/api'
 import { useAppSettings } from '@/providers/app-settings-provider'
@@ -50,6 +52,7 @@ const BRAND_LINE_STYLE_CLASS: Record<LoginBrandLineStyle, string> = {
 export default function LoginPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const { t } = useI18n()
   const { ssoLogin, handleSSOCallback, passwordLogin } = useAuth()
   // 品牌名/LOGO 支持后台运行期配置(公开设置接口, 登录前即可读取)
   const {
@@ -89,7 +92,7 @@ export default function LoginPage() {
           router.push('/')
         })
         .catch((err) => {
-          const msg = err instanceof Error ? err.message : 'SSO登录失败'
+          const msg = err instanceof Error ? err.message : t('auth.error.ssoCallback')
           setError(msg)
           setProcessingCode(false)
           setLoading(false)
@@ -148,7 +151,7 @@ export default function LoginPage() {
       await ssoLogin()
     } catch (err) {
       // 展示真实失败原因(接口404/CORS/网络不通/SSO未配置等),便于快速定位
-      setError(err instanceof Error ? `跳转统一身份认证登录页失败: ${err.message}` : '跳转统一身份认证登录页失败, 请检查网络或稍后重试')
+      setError(err instanceof Error ? t('auth.error.ssoFailedDetail', { detail: err.message }) : t('auth.error.ssoFailed'))
     } finally {
       setLoading(false)
     }
@@ -160,11 +163,11 @@ export default function LoginPage() {
 
     const trimmedPhone = phone.trim()
     if (!PHONE_REGEX.test(trimmedPhone)) {
-      setError('请输入正确的11位手机号')
+      setError(t('auth.error.invalidPhone'))
       return
     }
     if (!password) {
-      setError('请输入登录密码')
+      setError(t('auth.error.passwordRequired'))
       return
     }
 
@@ -176,7 +179,7 @@ export default function LoginPage() {
       sessionStorage.removeItem('just_logged_out')
       router.push('/')
     } catch (err) {
-      setError(err instanceof Error ? err.message : '登录失败, 请稍后重试')
+      setError(err instanceof Error ? err.message : t('auth.error.generic'))
     } finally {
       setLoading(false)
     }
@@ -190,8 +193,9 @@ export default function LoginPage() {
         <div className="absolute -bottom-32 -right-20 size-80 rounded-full bg-sky-500/10 blur-3xl" />
       </div>
 
-      {/* 右上角主题切换: 与系统内主题入口共用同一套三态逻辑 */}
-      <div className="absolute right-4 top-4 z-10">
+      {/* 右上角主题与语言切换: 与系统内同类入口共用同一套逻辑 */}
+      <div className="absolute right-4 top-4 z-10 flex items-center gap-1">
+        <LocaleToggle side="bottom" align="end" />
         <ThemeToggle side="bottom" align="end" />
       </div>
 
@@ -245,7 +249,7 @@ export default function LoginPage() {
           {processingCode ? (
             <div className="flex flex-col items-center py-8">
               <Loader2 className="size-8 animate-spin text-primary" />
-              <p className="mt-3 text-sm text-muted-foreground">正在完成登录...</p>
+              <p className="mt-3 text-sm text-muted-foreground">{t('auth.processing')}</p>
             </div>
           ) : (
             <>
@@ -253,13 +257,13 @@ export default function LoginPage() {
               {justLoggedOut && (
                 <div className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-sm text-emerald-600 dark:text-emerald-400">
                   <CheckCircle2 className="mt-0.5 size-4 flex-shrink-0" />
-                  <span className="leading-5">您已成功登出，请选择登录方式重新登录</span>
+                  <span className="leading-5">{t('auth.loggedOut')}</span>
                 </div>
               )}
 
               {/* 登录方式切换: 仅两种方式均启用时展示 */}
               {bothMethodsEnabled && (
-              <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="tablist" aria-label="登录方式">
+              <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="tablist" aria-label={t('auth.tab.aria')}>
                 <button
                   type="button"
                   role="tab"
@@ -275,7 +279,7 @@ export default function LoginPage() {
                   )}
                 >
                   <ShieldCheck className="size-4" />
-                  统一身份认证
+                  {t('auth.tab.sso')}
                 </button>
                 <button
                   type="button"
@@ -292,7 +296,7 @@ export default function LoginPage() {
                   )}
                 >
                   <Phone className="size-4" />
-                  手机号登录
+                  {t('auth.tab.password')}
                 </button>
               </div>
               )}
@@ -309,23 +313,23 @@ export default function LoginPage() {
               {loginMethods.sso_enabled && mode === 'sso' && (
                 <div className="space-y-4">
                   <p className="text-sm leading-6 text-muted-foreground">
-                    使用企业统一身份认证（OIDC）登录，已完成认证时将自动返回系统。
+                    {t('auth.sso.description')}
                   </p>
                   <Button className="h-11 w-full cursor-pointer" onClick={triggerSSO} disabled={loading}>
                     {loading ? (
                       <>
                         <Loader2 className="size-4 animate-spin" />
-                        正在跳转...
+                        {t('auth.sso.redirecting')}
                       </>
                     ) : (
                       <>
                         <ShieldCheck className="size-4" />
-                        统一身份认证登录
+                        {t('auth.sso.submit')}
                       </>
                     )}
                   </Button>
                   <p className="text-center text-xs text-muted-foreground">
-                    推荐使用，无需额外记忆系统密码
+                    {t('auth.sso.recommended')}
                   </p>
                 </div>
               )}
@@ -334,14 +338,14 @@ export default function LoginPage() {
               {loginMethods.password_enabled && mode === 'password' && (
                 <form onSubmit={handlePasswordSubmit} className="space-y-4">
                   <div className="space-y-1.5">
-                    <Label htmlFor="login-phone">手机号</Label>
+                    <Label htmlFor="login-phone">{t('auth.password.phoneLabel')}</Label>
                     <div className="relative">
                       <Phone className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         id="login-phone"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value.replace(/\D/g, ''))}
-                        placeholder="请输入11位手机号"
+                        placeholder={t('auth.password.phonePlaceholder')}
                         inputMode="numeric"
                         autoComplete="username"
                         maxLength={11}
@@ -352,7 +356,7 @@ export default function LoginPage() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="login-password">密码</Label>
+                    <Label htmlFor="login-password">{t('auth.password.passwordLabel')}</Label>
                     <div className="relative">
                       <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                       <Input
@@ -360,7 +364,7 @@ export default function LoginPage() {
                         type={showPassword ? 'text' : 'password'}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="请输入登录密码"
+                        placeholder={t('auth.password.passwordPlaceholder')}
                         autoComplete="current-password"
                         maxLength={64}
                         disabled={loading}
@@ -370,7 +374,7 @@ export default function LoginPage() {
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                        aria-label={showPassword ? '隐藏密码' : '显示密码'}
+                        aria-label={showPassword ? t('auth.password.hide') : t('auth.password.show')}
                       >
                         {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                       </button>
@@ -381,14 +385,14 @@ export default function LoginPage() {
                     {loading ? (
                       <>
                         <Loader2 className="size-4 animate-spin" />
-                        登录中...
+                        {t('auth.password.submitting')}
                       </>
                     ) : (
-                      '登录'
+                      t('auth.password.submit')
                     )}
                   </Button>
                   <p className="text-center text-xs text-muted-foreground">
-                    密码由管理员初始化，忘记密码请联系系统管理员
+                    {t('auth.password.hint')}
                   </p>
                 </form>
               )}
@@ -397,7 +401,7 @@ export default function LoginPage() {
               {!hasLoginMethod && (
                 <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">
                   <AlertCircle className="mt-0.5 size-4 flex-shrink-0" />
-                  <span className="leading-5">当前未启用任何登录方式，请联系超级管理员配置</span>
+                  <span className="leading-5">{t('auth.noMethod')}</span>
                 </div>
               )}
             </>
@@ -405,7 +409,7 @@ export default function LoginPage() {
         </div>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
-          登录即表示您已阅读并同意平台使用规范
+          {t('auth.terms')}
         </p>
       </div>
     </div>

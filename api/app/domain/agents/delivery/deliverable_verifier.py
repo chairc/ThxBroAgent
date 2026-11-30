@@ -138,7 +138,7 @@ def parse_criterion(criterion: str) -> Tuple[str, Optional[str], Optional[str]]:
     """解析单条判据文本为(类型,路径,关键词)三元组
 
     Args:
-        criterion: 判据原文(约定格式见ACCEPTANCE_CRITERIA_SPEC_CN)
+        criterion: 判据原文(约定格式见ACCEPTANCE_CRITERIA_SPEC_ZH)
 
     Returns:
         (kind, path, keyword);不可解析时kind为"unparseable"

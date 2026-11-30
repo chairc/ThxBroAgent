@@ -35,6 +35,12 @@ ui/
 │   │                           # knowledge / memory / skills / bots / automation /
 │   │                           # services / admin / preview / vnc / ui
 │   │                           # motion-toggle.tsx 为「界面动效」开关（三态菜单项 + Switch）
+│   │                           # locale-toggle.tsx 为「语言切换」（i18n 关闭时不渲染）
+│   ├── i18n/                   # 国际化运行时：字典、翻译/格式化纯函数、语言切换 Provider
+│   │   ├── messages/en-US/     # 源语言字典（英文模板，类型基准）
+│   │   ├── messages/zh-CN/     # 中文译文（satisfies Messages，缺键即类型错误）
+│   │   ├── server.ts           # 服务端语言解析（Cookie → 默认语言 → 出厂值）
+│   │   └── provider.tsx        # I18nProvider / useI18n（切换写 Cookie + 刷新路由）
 │   ├── lib/
 │   │   ├── api/                # API 客户端（fetch 封装、认证、类型）
 │   │   ├── motion.ts           # 动效偏好、生效矩阵与 HTML 状态属性（纯逻辑）
@@ -85,6 +91,15 @@ ui/
 - 偏好仅存本机 `localStorage`（`ui-motion-preference`）；未手动设置时默认「跟随系统」，系统开启「减少动态效果」时自动关闭，用户手动打开后覆盖系统。
 - 生效时 `<html data-motion="on">`，关闭时 `data-motion="off"`：组件不追加动效类，且既有装饰动效（标题高光、会话标题跑马灯、折叠过渡）停止；加载转圈、进度条与 Radix 弹层开合属于功能性反馈，不受开关影响。
 - 组件内用 `useMotion().enabled` 决定是否追加动效类；新增动效参数统一走 `globals.css` 的 `--motion-*` token，不写散落魔法值。
+
+## 国际化（i18n）
+
+- 源语言 `en-US`（字典模板），`zh-CN` 为译文；默认语言 `en-US`，可由管理端系统设置 `default_locale` 修改。
+- 后端 `I18N_MODE` 缺省开启，语言切换入口出现在「外观设置」子菜单与登录页右上角；显式 `off` 时界面强制中文且不渲染入口。开启后按 Cookie `NEXT_LOCALE` →
+  `default_locale` → `en-US` 决定语言，并在 `<html lang>` 同步。
+- 已迁移范围：外壳/导航/登录、会话列表与对话区、任务总览、知识库、自动化、技能、文件预览、我的服务、Bot 群聊、我的记忆、VNC、通用 UI 组件、管理端全部页面与 `app/*` 页面。
+- 组件用 `useI18n().t(key)`；`lib` 层用 `translate()`；请求头由 `lib/api/fetch.ts` 统一注入
+  `X-Locale` / `Accept-Language`。目录与用法见 [src/i18n/README.md](src/i18n/README.md)。
 
 ## 本地开发
 

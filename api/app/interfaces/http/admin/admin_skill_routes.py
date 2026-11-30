@@ -23,6 +23,7 @@ from app.interfaces.http.admin.admin_routes import require_admin
 from app.interfaces.schemas import Response
 from app.bootstrap.wiring.skills import get_skill_catalog_service, get_skill_service
 from app.infrastructure.storage.postgres import get_uow
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin/skills", tags=["管理端-系统技能"])
@@ -146,7 +147,7 @@ async def get_import_report(_admin: User = Depends(require_admin)):
     if not os.path.isfile(_IMPORT_REPORT_PATH):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="迁移报告不存在, 请先执行 scripts/migrate_skills_to_db.py",
+            detail="The migration report does not exist, run scripts/migrate_skills_to_db.py first",
         )
     with open(_IMPORT_REPORT_PATH, "r", encoding="utf-8") as f:
         report = json.load(f)
@@ -322,7 +323,7 @@ async def get_system_skill_content(
     """
     content = await skill_service.admin_get_content(name)
     if content is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"技能[{name}]不存在")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=localized("Skill [{name}] not found", name=name))
     return Response.success(data={"name": name, "content": content})
 
 
@@ -360,7 +361,7 @@ async def _set_skill_enabled(name: str, enabled: bool, skill_service) -> Respons
     if skill is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"技能[{name}]不存在或写文件失败",
+            detail=localized("Skill [{name}] does not exist or the file could not be written", name=name),
         )
     action = "启用" if enabled else "停用"
     logger.info(f"管理端{action}系统技能[{name}]")
@@ -383,7 +384,7 @@ async def update_system_skill_content(
     if skill is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"技能[{name}]不存在或写文件失败",
+            detail=localized("Skill [{name}] does not exist or the file could not be written", name=name),
         )
     logger.info(f"管理端编辑系统技能[{name}]正文({len(request.content)}字符)")
     return Response.success(msg=f"技能[{name}]正文已更新", data=_to_skill_item(skill))

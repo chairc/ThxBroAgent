@@ -1,7 +1,10 @@
+'use client'
+
 import * as React from 'react'
 import { Loader2 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n/provider'
 
 export interface RefreshableContentProps extends React.HTMLAttributes<HTMLDivElement> {
   /** 是否处于刷新中: true 时降低内容透明度并在中央显示加载圈 */
@@ -24,6 +27,7 @@ export function RefreshableContent({
   children,
   ...props
 }: RefreshableContentProps) {
+  const { t } = useI18n()
   return (
     <div
       aria-busy={refreshing}
@@ -49,7 +53,7 @@ export function RefreshableContent({
           <span className="flex size-10 items-center justify-center rounded-full border border-border bg-background/90 shadow-sm">
             <Loader2 className="size-5 animate-spin text-primary motion-reduce:animate-none" />
           </span>
-          <span className="sr-only">正在刷新</span>
+          <span className="sr-only">{t('ui.refreshing')}</span>
         </div>
       )}
     </div>

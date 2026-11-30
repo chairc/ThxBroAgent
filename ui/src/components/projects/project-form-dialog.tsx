@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useI18n } from '@/i18n/provider'
 
 type ProjectFormDialogProps = Readonly<{
   /** 弹窗开关 */
@@ -38,12 +39,16 @@ type ProjectFormDialogProps = Readonly<{
 export function ProjectFormDialog({
   open,
   onOpenChange,
-  title = '新建项目',
-  description = '项目用于归类管理对话, 可在任务列表中把对话移入项目。',
+  title,
+  description,
   initialName = '',
-  confirmText = '创建',
+  confirmText,
   onSubmit,
 }: ProjectFormDialogProps) {
+  const { t } = useI18n()
+  const resolvedTitle = title ?? t('projects.createTitle')
+  const resolvedDescription = description ?? t('sessions.projectForm.description')
+  const resolvedConfirmText = confirmText ?? t('common.create')
   const [name, setName] = useState(initialName)
   const [submitting, setSubmitting] = useState(false)
 
@@ -74,19 +79,19 @@ export function ProjectFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
-          <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">{resolvedTitle}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            {description}
+            {resolvedDescription}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="project-name">项目名称</Label>
+          <Label htmlFor="project-name">{t('sessions.projectForm.nameLabel')}</Label>
           <Input
             id="project-name"
             value={name}
             maxLength={50}
             autoFocus
-            placeholder="请输入项目名称"
+            placeholder={t('sessions.projectForm.namePlaceholder')}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleSubmit()
@@ -100,14 +105,14 @@ export function ProjectFormDialog({
             onClick={() => onOpenChange(false)}
             disabled={submitting}
           >
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             className="cursor-pointer"
             onClick={() => void handleSubmit()}
             disabled={submitting || !name.trim()}
           >
-            {submitting ? '处理中...' : confirmText}
+            {submitting ? t('sessions.projectForm.submitting') : resolvedConfirmText}
           </Button>
         </DialogFooter>
       </DialogContent>

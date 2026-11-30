@@ -19,9 +19,10 @@ import {usePanelMenu} from '@/hooks/use-panel-menu'
 import {useUiFeatures} from '@/hooks/use-ui-features'
 import {useHydrated} from '@/hooks/use-hydrated'
 import {useMotion} from '@/providers/motion-provider'
+import {useI18n} from '@/i18n/provider'
 import {cn, formatRelativeDate} from '@/lib/utils'
-import {TASK_TYPE_CONFIG} from '@/lib/task-type'
-import {SESSION_RUN_LABEL, deriveSessionRunState} from '@/lib/session-status'
+import {TASK_TYPE_CONFIG, taskTypeLabel} from '@/lib/task-type'
+import {sessionRunLabel, deriveSessionRunState} from '@/lib/session-status'
 import type {Project, Session} from '@/lib/api'
 
 /** marquee 滚动速度(px/s): 由单份标题宽度换算动画时长, 保证长短标题滚速一致 */
@@ -146,6 +147,7 @@ export function SessionItem({
   // 省略号菜单(点击展开): 菜单打开期间锁定左侧悬停浮层, 避免面板收起
   const {open: menuOpen, setMenuOpen} = usePanelMenu()
   const uiFeatures = useUiFeatures()
+  const {t} = useI18n()
 
   const handleClick = useCallback(() => {
     onClick(session.session_id)
@@ -163,7 +165,7 @@ export function SessionItem({
     onMoveToProject?.(session.session_id, projectId)
   }, [onMoveToProject, session.session_id])
 
-  const description = session.latest_message || '暂无消息'
+  const description = session.latest_message || t('sessions.item.noMessages')
   const dateLabel = formatRelativeDate(session.latest_message_at)
   // 三态口径: pending/running=执行中, waiting=等待你, completed=已完成
   const runState = deriveSessionRunState(session.status)
@@ -201,7 +203,7 @@ export function SessionItem({
       <ItemContent className="gap-0 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
           <HoverScrollText
-            text={session.title || '新任务'}
+            text={session.title || t('sessions.untitled')}
             className="text-sm font-medium flex-1 min-w-0"
           />
           {showStateBadge && (
@@ -215,20 +217,22 @@ export function SessionItem({
                     : 'bg-muted text-muted-foreground'
               }`}
             >
-              {SESSION_RUN_LABEL[runState]}
+              {sessionRunLabel(runState)}
             </span>
           )}
           {showUnreadDot && (
             <span
               data-testid="session-unread-dot"
-              title="有未读消息"
+              title={t('sessions.item.unreadDot')}
               className="size-1.5 shrink-0 rounded-full bg-primary"
             />
           )}
           {isTaskMerged && taskConfig && TaskIcon && (
             <span className="flex items-center gap-0.5 text-[10px] px-1 py-0.5 rounded bg-green-50 dark:bg-green-950/40 text-green-600 dark:text-green-400 flex-shrink-0">
               <TaskIcon className="h-2.5 w-2.5"/>
-              {taskSessionCount && taskSessionCount > 1 ? `${taskSessionCount}次` : taskConfig.label}
+              {taskSessionCount && taskSessionCount > 1
+                ? t('sessions.item.taskCount', {count: taskSessionCount})
+                : taskTypeLabel(taskType)}
             </span>
           )}
         </div>
@@ -260,11 +264,11 @@ export function SessionItem({
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger className="cursor-pointer">
                       <FolderInput/>
-                      移入项目
+                      {t('sessions.item.moveToProject')}
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
                       {(projects || []).length === 0 && (
-                        <DropdownMenuItem disabled>暂无项目</DropdownMenuItem>
+                        <DropdownMenuItem disabled>{t('projects.empty')}</DropdownMenuItem>
                       )}
                       {(projects || []).map((project) => (
                         <DropdownMenuItem
@@ -285,7 +289,7 @@ export function SessionItem({
                             onClick={(e) => handleMove(e, null)}
                           >
                             <Trash/>
-                            移出项目
+                            {t('sessions.item.moveOut')}
                           </DropdownMenuItem>
                         </>
                       )}
@@ -304,7 +308,7 @@ export function SessionItem({
                   }}
                 >
                   <Pencil/>
-                  重命名
+                  {t('common.rename')}
                 </DropdownMenuItem>
               )}
               <DropdownMenuItem
@@ -313,7 +317,7 @@ export function SessionItem({
                 onClick={handleDelete}
               >
                 <Trash/>
-                删除
+                {t('common.delete')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

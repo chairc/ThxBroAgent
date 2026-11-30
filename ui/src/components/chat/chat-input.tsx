@@ -35,6 +35,7 @@ import {
 import {resolveDirAuthWatch} from '@/lib/dir-auth-watch'
 import {clearChatDraft, readChatDraft, writeChatDraft} from '@/lib/chat-draft'
 import {useUiFeatures} from '@/hooks/use-ui-features'
+import {useI18n} from '@/i18n/provider'
 import type {FileInfo, KnowledgeBase} from '@/lib/api/types'
 import {toast} from 'sonner'
 
@@ -65,8 +66,19 @@ type ChatInputProps = Readonly<{
   isRunning?: boolean
   /** 点击暂停按钮的回调 */
   onStop?: () => void
-  /** 会话当前挂载的知识库id(空=全部启用库); 仅会话详情页传入以启用挂载选择器 */
+  /**
+   * 当前挂载的知识库id(空=全部启用库)
+   *
+   * 会话详情页传服务端挂载值; 新建任务页传本地预选值。
+   */
   kbIds?: string[]
+  /**
+   * 知识库挂载变更回调(新建任务页使用)
+   *
+   * 未建会话时挂载结果无处保存, 由父级暂存并在建会话后应用;
+   * 传入该回调即视为允许在选择器内挂载知识库。
+   */
+  onKbIdsChange?: (ids: string[]) => void
   /** 运行中回车提示: 队列关闭且存在派活入口时,拦截注定失败的回车并给出替代动作 */
   busyHintEnabled?: boolean
   /** 拦截回车后的提示回调(由会话页负责文案,输入区不硬编码) */
@@ -80,7 +92,7 @@ export interface ChatInputRef {
 }
 
 export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
-  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, busyHintEnabled = false, onBusyHint }, ref) => {
+  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, onKbIdsChange, busyHintEnabled = false, onBusyHint }, ref) => {
     const [files, setFiles] = useState<FileInfo[]>([])
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
@@ -120,14 +132,17 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
     const textareaRef = useRef<HTMLTextAreaElement>(null)
     // P1-3: 开关关闭时不出现"运行中发送"入口, 按钮态与现状逐项一致
     const uiFeatures = useUiFeatures()
+    const {t} = useI18n()
 
     // ========== 会话知识库挂载(自由挂载/取消挂载, 空=全部启用库) ==========
-    // 挂载范围由父级(会话详情)传入, 本地乐观更新: 保存成功以服务端SSE回推为准,
-    // 失败回滚本地值并提示。仅会话详情页(有sessionId且传入kbIds)展示入口。
+    // 挂载范围由父级传入, 本地乐观更新: 会话详情页保存成功以服务端SSE回推为准,
+    // 失败回滚本地值并提示; 新建任务页(无sessionId)交由父级暂存, 建会话后应用。
     const [mountedKbIds, setMountedKbIds] = useState<string[]>(kbIds ?? [])
     const [kbs, setKbs] = useState<KnowledgeBase[]>([])
     const [kbLoading, setKbLoading] = useState(false)
     const [kbSaving, setKbSaving] = useState(false)
+    /** 知识库面板受控开关: 底部按钮与加号菜单两个入口共用同一面板 */
+    const [kbMenuOpen, setKbMenuOpen] = useState(false)
     // 按内容(而非数组引用)比较外部权威值: 父级每次渲染可能生成新数组,
     // 引用比较会导致渲染期反复setState形成死循环
     const kbIdsKey = (kbIds ?? []).join(',')
@@ -137,7 +152,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       prevKbIdsKeyRef.current = kbIdsKey
       setMountedKbIds(kbIds ?? [])
     }
-    const knowledgeEnabled = Boolean(sessionId && kbIds)
+    // 会话详情页(有sessionId)或新建任务页(父级可暂存预选)均展示挂载入口
+    const knowledgeEnabled = Boolean(sessionId && kbIds) || Boolean(onKbIdsChange)
 
     /** 打开下拉时惰性加载启用中的知识库清单 */
     const loadKbs = async () => {
@@ -147,24 +163,30 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         const data = await knowledgeApi.listKnowledgeBases()
         setKbs((data.knowledge_bases || []).filter((kb) => kb.enabled))
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : '知识库列表加载失败')
+        toast.error(e instanceof Error ? e.message : t('chat.input.kbListLoadFailed'))
       } finally {
         setKbLoading(false)
       }
     }
 
+    /** 落定挂载结果: 会话内直接保存, 新建任务页交由父级暂存 */
+    const persistKbIds = async (next: string[]) => {
+      if (sessionId) await sessionApi.updateKnowledge(sessionId, next)
+      else onKbIdsChange?.(next)
+    }
+
     /** 切换单个知识库挂载状态(立即保存, 失败回滚) */
     const toggleKb = async (kbId: string) => {
-      if (!sessionId || kbSaving) return
+      if (kbSaving) return
       const prev = mountedKbIds
       const next = prev.includes(kbId) ? prev.filter((id) => id !== kbId) : [...prev, kbId]
       setMountedKbIds(next)
       setKbSaving(true)
       try {
-        await sessionApi.updateKnowledge(sessionId, next)
+        await persistKbIds(next)
       } catch (e) {
         setMountedKbIds(prev)
-        toast.error(e instanceof Error ? e.message : '会话知识库设置失败')
+        toast.error(e instanceof Error ? e.message : t('chat.input.kbUpdateFailed'))
       } finally {
         setKbSaving(false)
       }
@@ -172,16 +194,16 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
     /** 恢复为全部启用库(清空白名单) */
     const mountAllKbs = async () => {
-      if (!sessionId || kbSaving) return
+      if (kbSaving) return
       const prev = mountedKbIds
       setMountedKbIds([])
       setKbSaving(true)
       try {
-        await sessionApi.updateKnowledge(sessionId, [])
-        toast.success('已恢复为全部启用知识库')
+        await persistKbIds([])
+        toast.success(t('chat.input.kbRestored'))
       } catch (e) {
         setMountedKbIds(prev)
-        toast.error(e instanceof Error ? e.message : '会话知识库设置失败')
+        toast.error(e instanceof Error ? e.message : t('chat.input.kbUpdateFailed'))
       } finally {
         setKbSaving(false)
       }
@@ -248,14 +270,14 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
     const pickLocalFolder = async () => {
       // AF: 壳版本无web-preload(0.3.12-)时appWeb缺失, 明确提示而非静默
       if (!window.appWeb?.pickFolder) {
-        toast.error('当前桌面客户端版本过旧, 请安装/升级 0.3.13+ 后使用"选择本地文件夹"')
+        toast.error(t('chat.input.desktopOutdatedPickFolder'))
         return
       }
       let picked: string | null = null
       try {
         picked = await window.appWeb.pickFolder()
       } catch {
-        toast.error('文件夹选择器打开失败, 请重试')
+        toast.error(t('chat.input.folderPickerFailed'))
         return
       }
       if (!picked) return // 用户取消
@@ -268,21 +290,21 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       if (window.appWeb.allowDir) {
         try {
           await window.appWeb.allowDir(dir)
-          toast.info('已授权, 正在生效…')
+          toast.info(t('chat.input.dirAuthorizedApplying'))
         } catch {
-          toast.error('目录授权失败, 请重试')
+          toast.error(t('chat.input.dirAuthorizeFailed'))
           return
         }
       } else {
         try {
           const res = await sessionApi.requestLocalNodeDir(dir, sessionId || undefined)
           if (res.requested) {
-            toast.info('请在桌面连接器面板确认目录授权…')
+            toast.info(t('chat.input.dirConfirmInPanel'))
           } else {
-            toast.info(res.reason || '请求已发送, 请在面板确认')
+            toast.info(res.reason || t('chat.input.dirRequestSent'))
           }
         } catch (e) {
-          toast.error(e instanceof Error ? e.message : '目录授权请求失败')
+          toast.error(e instanceof Error ? e.message : t('chat.input.dirRequestFailed'))
           return
         }
       }
@@ -303,10 +325,10 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             stopDirAuthWatch()
             setNodeDirs(info.authorized_dirs || [])
             updateScope({ workspace: dir })
-            toast.success('目录已授权并选定为工作空间')
+            toast.success(t('chat.input.dirAuthorizedAndSelected'))
           } else if (outcome === 'timeout') {
             stopDirAuthWatch()
-            toast.error('目录授权生效超时: 连接器可能暂时离线, 自动重连后目录即生效; 请稍后重试或在连接器面板查看连接状态')
+            toast.error(t('chat.input.dirAuthorizeTimeout'))
           }
         } catch { /* 单次探测异常忽略, 由超时兜底收敛 */ }
       }, 3000)
@@ -593,7 +615,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       }
       let list = Array.from(selectedFiles)
       if (list.length > DEFAULT_MAX_FILES) {
-        toast.warning(`文件夹共${list.length}个文件, 仅上传前${DEFAULT_MAX_FILES}个`)
+        toast.warning(t('chat.input.folderFileLimit', { total: list.length, max: DEFAULT_MAX_FILES }))
         list = list.slice(0, DEFAULT_MAX_FILES)
       }
       await uploadFiles(list)
@@ -617,8 +639,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             })
             return fileInfo
           } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : '上传失败'
-            toast.error(`文件「${file.name}」上传失败: ${errorMessage}`)
+            const errorMessage = error instanceof Error ? error.message : t('chat.input.uploadFailed')
+            toast.error(t('chat.input.fileUploadFailed', { name: file.name, reason: errorMessage }))
             return null
           }
         })
@@ -629,10 +651,10 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
         if (uploadedFiles.length > 0) {
           setFiles((prev) => [...prev, ...uploadedFiles])
-          toast.success(`成功上传 ${uploadedFiles.length} 个文件`)
+          toast.success(t('chat.input.uploadSuccess', { count: uploadedFiles.length }))
         }
       } catch {
-        toast.error('文件上传过程中发生错误')
+        toast.error(t('chat.input.uploadError'))
       } finally {
         setUploading(false)
       }
@@ -668,14 +690,14 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         const { files: collected, truncated, skippedDirs } =
           await collectFilesFromEntries(entries as unknown as EntryLike[])
         if (collected.length === 0) {
-          toast.error('未在拖入内容中发现可上传文件')
+          toast.error(t('chat.input.noUploadableFiles'))
           return
         }
         if (truncated) {
-          toast.warning(`文件数超过${DEFAULT_MAX_FILES}, 仅上传前${DEFAULT_MAX_FILES}个`)
+          toast.warning(t('chat.input.fileLimitExceeded', { max: DEFAULT_MAX_FILES }))
         }
         if (skippedDirs.length > 0) {
-          toast.info(`已跳过目录: ${skippedDirs.join(', ')}`)
+          toast.info(t('chat.input.skippedDirs', { dirs: skippedDirs.join(', ') }))
         }
         await uploadFiles(collected)
         return
@@ -699,7 +721,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
       // 验证消息不为空
       if (!trimmedMessage) {
-        toast.error('请输入消息内容')
+        toast.error(t('chat.input.emptyMessage'))
         textareaRef.current?.focus()
         return
       }
@@ -777,8 +799,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
     // P1-4 折叠态摘要: 已选目录与权限; 未选时展示服务端默认口径
     const scopeSummary = [
-      scope.workspace === 'all' ? '全部授权目录' : dirLabel(scope.workspace),
-      scope.mode ? approvalModeLabel(scope.mode) : '默认权限',
+      scope.workspace === 'all' ? t('chat.input.allAuthorizedDirs') : dirLabel(scope.workspace),
+      scope.mode ? approvalModeLabel(scope.mode) : t('chat.input.defaultPermission'),
     ].join(' · ')
 
     return (
@@ -850,7 +872,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
               <button
                 type="button"
                 className="cursor-pointer text-primary/70 hover:text-primary"
-                title="移除本轮技能"
+                title={t('chat.input.removeSkill')}
                 onClick={() => removeSelectedSkill(skill)}
               >
                 ×
@@ -873,7 +895,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             updateSkillMenu(e.currentTarget.value, e.currentTarget.selectionStart ?? e.currentTarget.value.length)
           }}
           onBlur={() => setSkillMenu((prev) => ({ ...prev, open: false }))}
-          placeholder="分配一个任务或提问任何问题...（输入 / 选择技能）"
+          placeholder={t('chat.input.placeholder')}
           className="scrollbar-hide outline-none w-full text-sm resize-none overflow-y-auto min-h-[40px]"
           style={{maxHeight: '200px'}}
           disabled={sending || disabled}
@@ -881,9 +903,9 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         {skillMenu.open && (
           <div className="absolute bottom-full left-4 right-4 z-20 mb-1 max-h-64 overflow-y-auto rounded-lg border bg-card p-1 shadow-md">
             {skillLoading ? (
-              <p className="px-2 py-2 text-xs text-muted-foreground">加载技能…</p>
+              <p className="px-2 py-2 text-xs text-muted-foreground">{t('chat.input.skillLoading')}</p>
             ) : filteredSkillOptions.length === 0 ? (
-              <p className="px-2 py-2 text-xs text-muted-foreground">没有匹配的技能</p>
+              <p className="px-2 py-2 text-xs text-muted-foreground">{t('chat.input.noMatchingSkills')}</p>
             ) : (
               filteredSkillOptions.map((skill, idx) => (
                 <button
@@ -936,7 +958,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
               className="rounded-full w-8 h-8 cursor-pointer"
               onClick={togglePlusMenu}
               disabled={uploading || disabled}
-              title="更多操作"
+              title={t('chat.input.moreActions')}
               aria-haspopup="menu"
               aria-expanded={plusMenuOpen}
             >
@@ -945,7 +967,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             {plusMenuOpen && (
               <div
                 role="menu"
-                aria-label="更多操作"
+                aria-label={t('chat.input.moreActions')}
                 className="absolute bottom-full left-0 z-30 mb-2 w-48 rounded-lg border bg-popover p-1 shadow-md"
               >
                 <button
@@ -959,7 +981,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                   }}
                 >
                   <Paperclip className="size-4 text-muted-foreground" />
-                  上传文件
+                  {t('chat.input.uploadFile')}
                 </button>
                 <button
                   type="button"
@@ -972,7 +994,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                   }}
                 >
                   <FolderUp className="size-4 text-muted-foreground" />
-                  上传文件夹
+                  {t('chat.input.uploadFolder')}
                 </button>
                 <div
                   className="relative"
@@ -991,7 +1013,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                     }}
                   >
                     <Sparkles className="size-4 text-muted-foreground" />
-                    技能
+                    {t('chat.input.skills')}
                     <ChevronRight className="ml-auto size-4 text-muted-foreground" />
                   </button>
                   {skillSubOpen && (
@@ -1008,22 +1030,22 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                         <input
                           value={skillSubQuery}
                           onChange={(e) => setSkillSubQuery(e.target.value)}
-                          placeholder="搜索技能"
+                          placeholder={t('chat.input.searchSkills')}
                           className="h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         />
                       </div>
                       <p className="px-1.5 pb-1 text-[10px] text-muted-foreground">
-                        {skillSubQuery.trim() ? '搜索结果' : '全部技能（按名称）'}
+                        {skillSubQuery.trim() ? t('chat.input.searchResults') : t('chat.input.allSkillsByName')}
                       </p>
                       <div
                         className="max-h-40 overflow-y-auto overscroll-contain md:max-h-56"
                         onScroll={handlePlusSkillScroll}
                       >
                         {plusSkillLoading ? (
-                          <p className="px-2 py-2 text-xs text-muted-foreground">加载技能…</p>
+                          <p className="px-2 py-2 text-xs text-muted-foreground">{t('chat.input.skillLoading')}</p>
                         ) : plusSkills.length === 0 ? (
                           <p className="px-2 py-2 text-xs text-muted-foreground">
-                            {skillSubQuery.trim() ? '未找到匹配技能' : '暂无可选技能'}
+                            {skillSubQuery.trim() ? t('chat.input.noSkillFound') : t('chat.input.noSkillsAvailable')}
                           </p>
                         ) : (
                           <>
@@ -1047,11 +1069,11 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                               )
                             })}
                             {plusSkillLoadingMore && (
-                              <p className="px-2 py-2 text-center text-[10px] text-muted-foreground">加载更多…</p>
+                              <p className="px-2 py-2 text-center text-[10px] text-muted-foreground">{t('chat.input.loadingMore')}</p>
                             )}
                             {!plusSkillHasMore && (
                               <p className="px-2 py-1.5 text-center text-[10px] text-muted-foreground">
-                                已加载全部 {plusSkillTotal} 个技能
+                                {t('chat.input.allSkillsLoaded', { count: plusSkillTotal })}
                               </p>
                             )}
                           </>
@@ -1060,6 +1082,25 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                     </div>
                   )}
                 </div>
+                {/* 知识库入口: 与底部按钮共用选择面板, 此处仅负责打开 */}
+                {knowledgeEnabled && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent"
+                    onClick={() => {
+                      setPlusMenuOpen(false)
+                      setSkillSubOpen(false)
+                      setKbMenuOpen(true)
+                    }}
+                  >
+                    <Library className="size-4 text-muted-foreground" />
+                    {t('chat.input.kbLabel')}
+                    {mountedKbIds.length > 0 && (
+                      <span className="ml-auto text-xs text-muted-foreground">{mountedKbIds.length}</span>
+                    )}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1068,7 +1109,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             className="rounded-full w-8 h-8 cursor-pointer"
             onClick={handleUploadClick}
             disabled={uploading}
-            title="选择文件"
+            title={t('chat.input.selectFile')}
           >
             {uploading ? (
               <Loader2 className="size-4 animate-spin"/>
@@ -1081,43 +1122,53 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             className="rounded-full w-8 h-8 cursor-pointer"
             onClick={() => folderInputRef.current?.click()}
             disabled={uploading}
-            title="选择文件夹(递归上传全部文件)"
+            title={t('chat.input.selectFolder')}
           >
             <FolderUp/>
           </Button>
-          {/* 会话知识库挂载: 仅会话详情页展示, 勾选后立即保存到会话白名单 */}
+          {/* 会话知识库挂载: 仅会话详情页展示, 勾选后立即保存到会话白名单
+              未挂载时只显示图标, 已挂载时显示数量; 面板同时供加号菜单入口打开 */}
           {knowledgeEnabled && (
-            <DropdownMenu onOpenChange={(open) => { if (open) void loadKbs() }}>
+            <DropdownMenu
+              open={kbMenuOpen}
+              onOpenChange={(open) => {
+                setKbMenuOpen(open)
+                if (open) void loadKbs()
+              }}
+            >
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
-                  className="rounded-full h-8 px-3 cursor-pointer gap-1.5"
+                  className={cn(
+                    'rounded-full h-8 cursor-pointer',
+                    mountedKbIds.length > 0 ? 'gap-1.5 px-3' : 'w-8',
+                  )}
                   disabled={uploading || kbSaving}
-                  title="选择本会话可检索的知识库"
+                  title={t('chat.input.selectKb')}
                 >
                   {kbSaving ? <Loader2 className="size-4 animate-spin"/> : <Library className="size-4"/>}
-                  <span className="text-xs">
-                    {mountedKbIds.length > 0 ? `知识库 ${mountedKbIds.length}` : '知识库'}
-                  </span>
+                  {mountedKbIds.length > 0 && (
+                    <span className="text-xs">{t('chat.input.kbCount', { count: mountedKbIds.length })}</span>
+                  )}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-64">
                 <DropdownMenuLabel className="text-xs text-muted-foreground">
-                  本会话可检索的知识库
+                  {t('chat.input.kbPanelLabel')}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator/>
                 <DropdownMenuItem
                   onClick={() => void mountAllKbs()}
                   disabled={mountedKbIds.length === 0 || kbSaving}
                 >
-                  恢复全部启用知识库
+                  {t('chat.input.kbRestoreAll')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator/>
                 {kbLoading && (
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground">加载中…</div>
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">{t('chat.input.loadingShort')}</div>
                 )}
                 {!kbLoading && kbs.length === 0 && (
-                  <div className="px-2 py-1.5 text-xs text-muted-foreground">暂无启用的知识库</div>
+                  <div className="px-2 py-1.5 text-xs text-muted-foreground">{t('chat.input.noEnabledKb')}</div>
                 )}
                 {kbs.map((kb) => (
                   <DropdownMenuCheckboxItem
@@ -1143,10 +1194,10 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
               onClick={() => setAdvancedOpen((open) => !open)}
               aria-expanded={advancedOpen}
               data-testid="chat-advanced-toggle"
-              title="展开或收起本机作用域设置"
+              title={t('chat.input.advancedToggleTitle')}
             >
               <SlidersHorizontal className="size-3.5"/>
-              高级
+              {t('chat.input.advanced')}
               {!advancedOpen && (
                 <span className="max-w-[180px] truncate" data-testid="chat-advanced-summary">
                   {scopeSummary}
@@ -1168,29 +1219,29 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                   updateScope({ workspace: e.target.value })
                 }}
                 disabled={uploading}
-                title={`本机工作空间: ${scope.workspace === 'all' ? '全部授权目录' : scope.workspace}`}
+                title={t('chat.input.workspaceTitle', { workspace: scope.workspace === 'all' ? t('chat.input.allAuthorizedDirs') : scope.workspace })}
                 className="h-8 rounded-full border border-input bg-background px-2.5 text-xs text-muted-foreground cursor-pointer max-w-[130px] truncate"
               >
-                <option value="all">全部授权目录</option>
+                <option value="all">{t('chat.input.allAuthorizedDirs')}</option>
                 {nodeDirs.map((d) => (
                   <option key={d} value={d}>{dirLabel(d)}</option>
                 ))}
-                <option value={PICK_FOLDER_VALUE}>选择本地文件夹…</option>
+                <option value={PICK_FOLDER_VALUE}>{t('chat.input.selectLocalFolder')}</option>
               </select>
               <select
                 value={scope.mode}
                 onChange={(e) => updateScope({ mode: e.target.value })}
                 disabled={uploading}
-                title={`本机命令默认权限: 默认=跟随连接器面板当前模式(${nodeMode ? approvalModeLabel(nodeMode) : '未知'})`}
+                title={t('chat.input.defaultModeTitle', { mode: nodeMode ? approvalModeLabel(nodeMode) : t('chat.input.unknown') })}
                 className="h-8 rounded-full border border-input bg-background px-2.5 text-xs text-muted-foreground cursor-pointer"
               >
                 {/* 默认项解析面板实际模式, 消除与托盘提示的口径不一致 */}
                 <option value="">
-                  {nodeMode ? `默认权限（${approvalModeLabel(nodeMode)}）` : '默认权限'}
+                  {nodeMode ? t('chat.input.defaultPermissionWithMode', { mode: approvalModeLabel(nodeMode) }) : t('chat.input.defaultPermission')}
                 </option>
-                <option value="auto" disabled={!isModeSelectable('auto', nodeMode)}>自动放行</option>
-                <option value="confirm" disabled={!isModeSelectable('confirm', nodeMode)}>逐条审批</option>
-                <option value="readonly" disabled={!isModeSelectable('readonly', nodeMode)}>只读</option>
+                <option value="auto" disabled={!isModeSelectable('auto', nodeMode)}>{t('common.approval.auto')}</option>
+                <option value="confirm" disabled={!isModeSelectable('confirm', nodeMode)}>{t('common.approval.confirm')}</option>
+                <option value="readonly" disabled={!isModeSelectable('readonly', nodeMode)}>{t('common.approval.readonly')}</option>
               </select>
             </>
           )}
@@ -1204,7 +1255,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
               className="rounded-full w-8 h-8 cursor-pointer"
               onClick={handleSend}
               disabled={sending || disabled || !inputValue.trim()}
-              title="发送并排队（当前任务结束后按顺序执行）"
+              title={t('chat.input.sendAndQueueTitle')}
             >
               {sending ? <Loader2 className="size-4 animate-spin"/> : <ArrowUp/>}
             </Button>

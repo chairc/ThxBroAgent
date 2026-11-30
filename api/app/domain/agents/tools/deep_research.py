@@ -14,6 +14,7 @@ from typing import Any, List, Optional
 
 from app.domain.ports.llm.json_parser import JSONParser
 from app.domain.ports.llm.llm import LLM
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.research import ResearchContext, ResearchInsight, ResearchSummary
 from app.domain.agents.models.search import SearchResultItem
 from app.domain.agents.models.tool_result import ToolResult
@@ -119,11 +120,16 @@ class DeepResearchTool(BaseTool):
             self._budget_tracker.mark_exceeded("deep_research")
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"deep_research 调用次数已达会话上限({count}/{budget})。"
                     f"深度研究单次即多轮递归搜索,已积累足够信息。"
                     f"请基于已有研究结果综合分析,或切换策略(如使用 search_web "
-                    f"补充特定关键词、browser_navigate 访问具体URL)。"
+                    f"补充特定关键词、browser_navigate 访问具体URL)。",
+                    f"deep_research reached the per-session call limit ({count}/{budget}). A single "
+                    f"run already performs many recursive searches and has gathered enough "
+                    f"information. Analyze the existing results, or switch strategy (e.g. search_web "
+                    f"for specific keywords, browser_navigate for specific URLs).",
+                    active_language(),
                 ),
             )
 

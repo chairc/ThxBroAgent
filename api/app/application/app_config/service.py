@@ -25,6 +25,7 @@ from app.domain.agents.tools.a2a_card_cache import invalidate_agent_cards
 from app.domain.ports.runtime.providers import bump_mcp_runtime_version
 from app.domain.ports.storage.session_prompt_cache import ISessionPromptCache
 from app.domain.ports.runtime.providers import invalidate_user_tool_config
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +120,7 @@ class AppConfigService:
             llm_config: LLM 配置
         """
         if kind not in ("planner", "multimodal", "fast"):
-            raise ServerRequestsError(f"未知的派生LLM配置类型: {kind}")
+            raise ServerRequestsError(localized("Unknown derived LLM configuration type: {kind}", kind=kind))
         app_config = await self._load_app_config()
         current = getattr(app_config, f"{kind}_llm_config", None)
         if llm_config is not None and not llm_config.api_key.strip():
@@ -320,7 +321,7 @@ class AppConfigService:
         async with self._uow_factory() as uow:
             existing = await uow.mcp_server.get_by_name(server_name)
             if not existing:
-                raise NotFoundError(f"该MCP服务[{server_name}]不存在，请核实后重试")
+                raise NotFoundError(localized("The MCP service [{server_name}] does not exist, please verify and try again", server_name=server_name))
             await uow.mcp_server.delete_by_name(server_name)
         await invalidate_user_tool_config()  # 服务级变更影响所有用户的工具快照
         await bump_mcp_runtime_version()  # 递增运行时版本号,AgentService单例白名单/配置热更新
@@ -336,7 +337,7 @@ class AppConfigService:
         async with self._uow_factory() as uow:
             config = await uow.mcp_server.get_by_name(server_name)
             if not config:
-                raise NotFoundError(f"该MCP服务[{server_name}]不存在，请核实后重试")
+                raise NotFoundError(localized("The MCP service [{server_name}] does not exist, please verify and try again", server_name=server_name))
             config.enabled = enabled
             await uow.mcp_server.save(config, server_name)
         # 启停即改工具装配范围, 失效全量用户快照保证下个任务即时感知
@@ -404,7 +405,7 @@ class AppConfigService:
         async with self._uow_factory() as uow:
             config = await uow.a2a_server.get_by_id(a2a_id)
             if not config:
-                raise NotFoundError(f"该A2A服务[{a2a_id}]不存在，请核实后重试")
+                raise NotFoundError(localized("The A2A service [{a2a_id}] does not exist, please verify and try again", a2a_id=a2a_id))
             config.enabled = enabled
             await uow.a2a_server.save(config)
         # 启停即改工具装配范围, 失效全量用户快照保证下个任务即时感知
@@ -422,7 +423,7 @@ class AppConfigService:
         async with self._uow_factory() as uow:
             existing = await uow.a2a_server.get_by_id(a2a_id)
             if not existing:
-                raise NotFoundError(f"该A2A服务[{a2a_id}]不存在，请核实后重试")
+                raise NotFoundError(localized("The A2A service [{a2a_id}] does not exist, please verify and try again", a2a_id=a2a_id))
             await uow.a2a_server.delete_by_id(a2a_id)
         await self._invalidate_a2a_cards()  # 删除后立即从会话侧卡片列表移除
         await invalidate_user_tool_config()  # 服务级变更影响所有用户的工具快照

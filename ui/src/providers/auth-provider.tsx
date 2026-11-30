@@ -3,6 +3,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { authApi, setToken, removeToken, getToken, setRefreshToken, getRefreshToken, onAuthExpired, API_CONFIG } from '@/lib/api'
+import { useI18n } from '@/i18n/provider'
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
 import type { User, SSOLoginResponse } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import {
@@ -64,6 +67,7 @@ function setUserToStorage(user: User | null): void {
  * 不再直接跳IdP授权页(避免IdP会话仍有效时被自动带回系统, 用户看不到登录界面)。
  */
 function SessionExpiredDialog({ open, onRelogin }: { open: boolean; onRelogin: () => void }) {
+  const { t } = useI18n()
   return (
     <Dialog open={open}>
       <DialogContent
@@ -73,14 +77,14 @@ function SessionExpiredDialog({ open, onRelogin }: { open: boolean; onRelogin: (
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle>登录已过期</DialogTitle>
+          <DialogTitle>{t('auth.expired.title')}</DialogTitle>
           <DialogDescription>
-            长时间未操作, 系统已自动登出。请重新登录后继续使用。
+            {t('auth.expired.description')}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button className="w-full cursor-pointer" onClick={onRelogin}>
-            重新登录
+            {t('auth.callback.signInAgain')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -171,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const ssoLogin = useCallback(async () => {
     const config = await authApi.getSSOConfig()
     if (!config?.authorize_url) {
-      throw new Error('SSO未配置: 后端未返回授权页地址')
+      throw new Error(translate(resolveClientLocale(), 'auth.error.ssoNotConfigured'))
     }
     // 重定向到统一身份认证授权页, 用户登录后IdP会回调 /callback?code=xxx&state=xxx
     window.location.href = config.authorize_url

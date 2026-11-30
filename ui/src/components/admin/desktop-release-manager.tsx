@@ -12,6 +12,7 @@ import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { Textarea } from '@/components/ui/textarea'
 import { adminApi } from '@/lib/api'
 import { withMinDuration } from '@/lib/utils'
+import { useI18n } from '@/i18n/provider'
 import type { AdminDesktopReleaseItem } from '@/lib/api/types'
 
 /** 版本号格式: x.y.z 三段数字(与后端/桌面端比对逻辑对齐) */
@@ -31,6 +32,7 @@ export function formatSize(bytes: number): string {
  * 桌面端启动时经匿名latest-release端点比对版本, 弹窗引导用户下载升级。
  */
 export function DesktopReleaseManager() {
+  const { t } = useI18n()
   const [releases, setReleases] = useState<AdminDesktopReleaseItem[]>([])
   const [loading, setLoading] = useState(true)
   // 上传表单
@@ -48,13 +50,13 @@ export function DesktopReleaseManager() {
       const request = adminApi.listDesktopReleases()
       const data = withFeedback ? await withMinDuration(request) : await request
       setReleases(data.releases || [])
-      if (withFeedback) toast.success('已刷新')
+      if (withFeedback) toast.success(t('admin.release.toast.refreshed'))
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '加载发布历史失败')
+      toast.error(e instanceof Error ? e.message : t('admin.release.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     deferTask(loadReleases)
@@ -62,15 +64,15 @@ export function DesktopReleaseManager() {
 
   const handleUpload = async () => {
     if (!VERSION_PATTERN.test(version.trim())) {
-      toast.error('版本号格式须为 x.y.z 三段数字（如 0.3.24）')
+      toast.error(t('admin.release.upload.versionInvalid'))
       return
     }
     if (!file) {
-      toast.error('请选择 EXE 安装包文件')
+      toast.error(t('admin.release.upload.fileRequired'))
       return
     }
     if (!file.name.toLowerCase().endsWith('.exe')) {
-      toast.error('仅支持上传 .exe 安装包')
+      toast.error(t('admin.release.upload.fileTypeInvalid'))
       return
     }
     try {
@@ -80,13 +82,13 @@ export function DesktopReleaseManager() {
         version: version.trim(),
         notes: notes.trim(),
       })
-      toast.success(`版本 ${item.version} 发布成功，桌面端下次启动时将提示升级`)
+      toast.success(t('admin.release.toast.published', { version: item.version }))
       setVersion('')
       setNotes('')
       setFile(null)
       await loadReleases()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '发布失败')
+      toast.error(e instanceof Error ? e.message : t('admin.release.toast.publishFailed'))
     } finally {
       setUploading(false)
     }
@@ -97,11 +99,11 @@ export function DesktopReleaseManager() {
     try {
       setDeleting(true)
       await adminApi.deleteDesktopRelease(pendingDelete.id)
-      toast.success(`已删除版本 ${pendingDelete.version} 的发布记录`)
+      toast.success(t('admin.release.toast.deleted', { version: pendingDelete.version }))
       setPendingDelete(null)
       await loadReleases()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '删除失败')
+      toast.error(e instanceof Error ? e.message : t('admin.release.toast.deleteFailed'))
     } finally {
       setDeleting(false)
     }
@@ -111,14 +113,14 @@ export function DesktopReleaseManager() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h3 className="text-base font-medium">桌面端版本管理</h3>
+          <h3 className="text-base font-medium">{t('admin.release.title')}</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            上传 EXE 安装包发布新版本：桌面端启动时自动比对并引导用户下载升级
+            {t('admin.release.description')}
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={() => void loadReleases(true)} disabled={loading}>
           <RefreshCw className={`h-4 w-4 mr-1 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-          刷新
+          {t('admin.release.action.refresh')}
         </Button>
       </div>
 
@@ -126,20 +128,20 @@ export function DesktopReleaseManager() {
       <section className="rounded-lg border bg-card p-4 flex flex-col gap-3">
         <div className="flex items-center gap-2 text-sm font-medium">
           <MonitorUp className="h-4 w-4" />
-          发布新版本
+          {t('admin.release.upload.sectionTitle')}
         </div>
         <div className="flex gap-3">
           <Input
             value={version}
             onChange={(e) => setVersion(e.target.value)}
-            placeholder="版本号（与安装包一致，如 0.3.24）"
+            placeholder={t('admin.release.upload.versionPlaceholder')}
             className="max-w-56"
             maxLength={32}
           />
           <label className="flex-1 flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm cursor-pointer overflow-hidden">
-            <span className="text-muted-foreground shrink-0">安装包</span>
+            <span className="text-muted-foreground shrink-0">{t('admin.release.upload.fileLabel')}</span>
             <span className="truncate text-foreground">
-              {file ? file.name : '选择 .exe 文件（未选择）'}
+              {file ? file.name : t('admin.release.upload.fileEmpty')}
             </span>
             <input
               type="file"
@@ -152,7 +154,7 @@ export function DesktopReleaseManager() {
         <Textarea
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="发布说明（升级引导时展示给用户，可留空）"
+          placeholder={t('admin.release.upload.notesPlaceholder')}
           rows={2}
           maxLength={500}
         />
@@ -162,33 +164,33 @@ export function DesktopReleaseManager() {
             disabled={uploading || !version.trim() || !file}
             onClick={handleUpload}
           >
-            {uploading ? '上传中…' : '发布版本'}
+            {uploading ? t('admin.release.upload.uploading') : t('admin.release.upload.submit')}
           </Button>
         </div>
       </section>
 
       {/* 发布历史 */}
       <section>
-        <h4 className="text-sm font-medium mb-2">发布历史</h4>
+        <h4 className="text-sm font-medium mb-2">{t('admin.release.history.title')}</h4>
         <RefreshableContent refreshing={loading && releases.length > 0}>
           {loading && releases.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground text-sm">加载中...</div>
+          <div className="text-center py-12 text-muted-foreground text-sm">{t('common.loading')}</div>
         ) : releases.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground text-sm">
-            <p>尚未发布任何版本</p>
-            <p className="text-xs mt-1">上传 EXE 安装包后，桌面端用户将收到升级引导</p>
+            <p>{t('admin.release.history.emptyTitle')}</p>
+            <p className="text-xs mt-1">{t('admin.release.history.emptyHint')}</p>
           </div>
         ) : (
           <div className="rounded-lg border overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-muted-foreground text-xs">
                 <tr>
-                  <th className="px-4 py-2.5 text-left font-medium">版本</th>
-                  <th className="px-4 py-2.5 text-left font-medium">安装包</th>
-                  <th className="px-4 py-2.5 text-left font-medium">大小</th>
-                  <th className="px-4 py-2.5 text-left font-medium">发布说明</th>
-                  <th className="px-4 py-2.5 text-left font-medium">发布时间</th>
-                  <th className="px-4 py-2.5 text-right font-medium">操作</th>
+                  <th className="px-4 py-2.5 text-left font-medium">{t('admin.release.history.col.version')}</th>
+                  <th className="px-4 py-2.5 text-left font-medium">{t('admin.release.history.col.file')}</th>
+                  <th className="px-4 py-2.5 text-left font-medium">{t('admin.release.history.col.size')}</th>
+                  <th className="px-4 py-2.5 text-left font-medium">{t('admin.release.history.col.notes')}</th>
+                  <th className="px-4 py-2.5 text-left font-medium">{t('admin.release.history.col.publishedAt')}</th>
+                  <th className="px-4 py-2.5 text-right font-medium">{t('admin.release.history.col.actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -198,7 +200,7 @@ export function DesktopReleaseManager() {
                       <span className="font-mono font-medium">{r.version}</span>
                       {idx === 0 && (
                         <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary">
-                          最新
+                          {t('admin.release.history.latest')}
                         </span>
                       )}
                     </td>
@@ -240,12 +242,9 @@ export function DesktopReleaseManager() {
       <ConfirmDialog
         open={pendingDelete !== null}
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        description={
-          <>
-            确定删除版本 <span className="font-mono">{pendingDelete?.version}</span>{' '}
-            的发布记录吗？删除后桌面端不再提示该版本升级（OSS 安装包保留）。
-          </>
-        }
+        description={t('admin.release.delete.confirm', {
+          version: pendingDelete?.version ?? '',
+        })}
         loading={deleting}
         onConfirm={handleDelete}
       />

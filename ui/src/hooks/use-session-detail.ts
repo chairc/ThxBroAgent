@@ -16,6 +16,8 @@ import {
 import type { FileEventPayload, QueuedEventPayload, SessionDetail, SSEEventData, SessionFile, ChatParams } from '@/lib/api/types'
 import { notifySessionEnd, requestNotificationPermission } from '@/lib/web-notify'
 import { useUiFeatures } from '@/hooks/use-ui-features'
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
 import { toast } from 'sonner'
 
 export type UseSessionDetailResult = {
@@ -506,7 +508,7 @@ export function useSessionDetail(
         if (lastEvId) lastEventIdRef.current = lastEvId
       }
     } catch (e) {
-      setError(e instanceof Error ? e : new Error('加载失败'))
+      setError(e instanceof Error ? e : new Error(translate(resolveClientLocale(), 'sessions.loadFailed')))
     } finally {
       setLoading(false)
     }
@@ -803,7 +805,7 @@ export function useSessionDetail(
             return
           }
           // 实际错误
-          setError(err instanceof Error ? err : new Error('流式响应异常'))
+          setError(err instanceof Error ? err : new Error(translate(resolveClientLocale(), 'sessions.streamError')))
           setStreaming(false)
           isSendMessageRef.current = false
           setSession((prev) => prev ? { ...prev, status: 'completed' } : null)

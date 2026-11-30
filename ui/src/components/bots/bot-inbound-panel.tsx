@@ -16,6 +16,7 @@ import {
 import { buildInboundAuthHeaderLines } from '@/lib/bot-inbound'
 import { deferTask } from '@/lib/defer'
 import { useHydrated } from '@/hooks/use-hydrated'
+import { useI18n } from '@/i18n/provider'
 
 const SCHEMES = [
   { value: 'bearer', label: 'Bearer' },
@@ -42,6 +43,7 @@ function formatTime(value: string | null): string {
  * 展示 Bot 对外地址、凭证状态与调用示例；凭证明文只在下发响应中出现一次。
  */
 export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
+  const { t } = useI18n()
   const manageable = useMemo(() => bots.filter((bot) => bot.can_manage), [bots])
   /** 站点源: 水合后读取, 渲染期派生(服务端首帧为空, 与改造前一致) */
   const hydrated = useHydrated()
@@ -72,11 +74,11 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
     } catch (error) {
       if (seq !== loadSeqRef.current) return
       setClients([])
-      setLoadError(error instanceof Error ? error.message : '加载凭证失败')
+      setLoadError(error instanceof Error ? error.message : t('bots.inbound.loadFailed'))
     } finally {
       if (seq === loadSeqRef.current) setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     if (!selectedId) {
@@ -93,12 +95,12 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
 
   const selected = manageable.find((bot) => bot.id === selectedId) ?? null
 
-  const copy = async (text: string, message = '已复制') => {
+  const copy = async (text: string, message = t('bots.inbound.copied')) => {
     try {
       await navigator.clipboard.writeText(text)
       toast.success(message)
     } catch {
-      toast.error('复制失败，请手动选择文本复制')
+      toast.error(t('bots.inbound.copyFailed'))
     }
   }
 
@@ -114,8 +116,8 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
       setName('')
       await loadClients(selected.id)
     } catch (error) {
-      toast.error('下发凭证失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('bots.inbound.issueFailed'), {
+        description: error instanceof Error ? error.message : t('bots.inbound.tryAgainLater'),
       })
     } finally {
       setIssuing(false)
@@ -128,10 +130,10 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
       const data = await botApi.revokeInboundClient(selected.id, client.id)
       setClients(data.clients)
       if (issued?.id === client.id) setIssued(null)
-      toast.success('凭证已吊销')
+      toast.success(t('bots.inbound.revoked'))
     } catch (error) {
-      toast.error('吊销凭证失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('bots.inbound.revokeFailed'), {
+        description: error instanceof Error ? error.message : t('bots.inbound.tryAgainLater'),
       })
     }
   }
@@ -139,8 +141,7 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
   if (manageable.length === 0) {
     return (
       <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-        你没有可管理的 Bot。入站凭证只对 Bot 所有者或平台管理员开放；可用 Bot
-        仍可在「群聊」页签中参与协作。
+        {t('bots.inbound.noManageable')}
       </div>
     )
   }
@@ -159,11 +160,11 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
   const sendExample = `curl -X POST '${sendUrl}' \\
   ${authHeaderBlock} \\
   -H 'Content-Type: application/json' \\
-  -d '{"message":{"messageId":"m-1","parts":[{"text":"你好"}]}}'`
+  -d '{"message":{"messageId":"m-1","parts":[{"text":"${t('bots.inbound.exampleMessage')}"}]}}'`
   const pollExample = `curl -X POST '${getUrl}' \\
   ${authHeaderBlock} \\
   -H 'Content-Type: application/json' \\
-  -d '{"task_id":"<message/send 返回的 task.id>"}'`
+  -d '{"task_id":"${t('bots.inbound.exampleTaskId')}"}'`
 
   return (
     <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
@@ -190,9 +191,11 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="truncate text-base font-semibold">{selected.name} · 入站协议</h2>
+              <h2 className="truncate text-base font-semibold">
+                {t('bots.inbound.title', { name: selected.name })}
+              </h2>
               <p className="text-xs text-muted-foreground">
-                外部系统通过 A2A 协议调用该 Bot。入站通道由部署开关 A2A_INBOUND_MODE 控制，关闭时下列地址统一返回 404。
+                {t('bots.inbound.description')}
               </p>
             </div>
             <Button
@@ -207,17 +210,17 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
-              刷新凭证
+              {t('bots.inbound.refresh')}
             </Button>
           </div>
 
           <section className="rounded-lg border bg-card p-4">
-            <h3 className="mb-2 text-sm font-medium">对外地址</h3>
+            <h3 className="mb-2 text-sm font-medium">{t('bots.inbound.section.endpoints')}</h3>
             <div className="flex flex-col gap-2 text-xs">
               {[
                 { label: 'Agent Card', value: cardUrl },
-                { label: '提交任务', value: sendUrl },
-                { label: '轮询任务', value: getUrl },
+                { label: t('bots.inbound.endpoint.send'), value: sendUrl },
+                { label: t('bots.inbound.endpoint.poll'), value: getUrl },
               ].map((item) => (
                 <div key={item.label} className="flex items-center gap-2">
                   <span className="w-20 shrink-0 text-muted-foreground">{item.label}</span>
@@ -228,9 +231,9 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
                     size="icon-xs"
                     variant="ghost"
                     className="shrink-0 cursor-pointer"
-                    title={item.value ? '复制地址' : '地址不可用'}
+                    title={item.value ? t('bots.inbound.copyUrl') : t('bots.inbound.urlUnavailable')}
                     disabled={!item.value}
-                    onClick={() => void copy(item.value, '地址已复制')}
+                    onClick={() => void copy(item.value, t('bots.inbound.urlCopied'))}
                   >
                     <Copy />
                   </Button>
@@ -241,12 +244,12 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
 
           <section className="rounded-lg border bg-card p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-medium">凭证状态</h3>
+              <h3 className="text-sm font-medium">{t('bots.inbound.section.credentials')}</h3>
               <div className="flex flex-wrap items-center gap-2">
                 <Input
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="凭证名称（可选）"
+                  placeholder={t('bots.inbound.namePlaceholder')}
                   className="h-8 w-40"
                   maxLength={128}
                 />
@@ -274,14 +277,14 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
                   ) : (
                     <KeyRound className="h-4 w-4" />
                   )}
-                  下发凭证
+                  {t('bots.inbound.issue')}
                 </Button>
               </div>
             </div>
 
             {issued && (
               <div className="mb-3 rounded-lg border border-primary/40 bg-primary/5 p-3 text-xs">
-                <div className="mb-1 font-medium">凭证已下发，只显示这一次</div>
+                <div className="mb-1 font-medium">{t('bots.inbound.issuedOnce')}</div>
                 <div className="flex items-center gap-2">
                   <code className="min-w-0 flex-1 break-all rounded bg-background px-2 py-1.5">
                     {issued.secret}
@@ -290,27 +293,29 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
                     size="sm"
                     variant="outline"
                     className="shrink-0 cursor-pointer"
-                    onClick={() => void copy(issued.secret, '凭证已复制')}
+                    onClick={() => void copy(issued.secret, t('bots.inbound.copied'))}
                   >
                     <Copy className="h-3.5 w-3.5" />
-                    复制
+                    {t('bots.inbound.copy')}
                   </Button>
                 </div>
                 <p className="mt-1 text-muted-foreground">
-                  关闭提示后无法再次查看；丢失请吊销后重新下发。
+                  {t('bots.inbound.secretHint')}
                 </p>
               </div>
             )}
 
             {loading && clients.length === 0 && (
-              <p className="text-xs text-muted-foreground">加载凭证中...</p>
+              <p className="text-xs text-muted-foreground">{t('bots.inbound.loading')}</p>
             )}
             {loadError && (
-              <p className="text-xs text-destructive">凭证加载失败：{loadError}</p>
+              <p className="text-xs text-destructive">
+                {t('bots.inbound.loadError', { error: loadError })}
+              </p>
             )}
             {!loading && !loadError && clients.length === 0 && (
               <p className="text-xs text-muted-foreground">
-                尚未下发凭证。下发后把 key_id.secret 作为 Bearer 令牌使用。
+                {t('bots.inbound.empty')}
               </p>
             )}
             {clients.length > 0 && (
@@ -323,22 +328,24 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
                       className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-xs"
                     >
                       <Badge variant={active ? 'secondary' : 'outline'}>
-                        {active ? '有效' : '已吊销'}
+                        {active
+                          ? t('bots.inbound.status.active')
+                          : t('bots.inbound.status.revoked')}
                       </Badge>
                       <span className="font-medium">
                         {SCHEME_LABEL[client.scheme] || client.scheme}
                       </span>
                       <span className="text-muted-foreground">
-                        {client.name || '未命名'}
+                        {client.name || t('bots.inbound.unnamed')}
                       </span>
                       <code className="rounded bg-muted px-1.5 py-0.5">
                         key_id: {client.key_id}
                       </code>
                       <span className="text-muted-foreground">
-                        最近使用：{formatTime(client.last_used_at)}
+                        {t('bots.inbound.lastUsed', { time: formatTime(client.last_used_at) })}
                       </span>
                       <span className="text-muted-foreground">
-                        创建：{formatTime(client.created_at)}
+                        {t('bots.inbound.createdAt', { time: formatTime(client.created_at) })}
                       </span>
                       {active && (
                         <Button
@@ -348,7 +355,7 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
                           onClick={() => void revoke(client)}
                         >
                           <ShieldOff className="h-3.5 w-3.5" />
-                          吊销
+                          {t('bots.inbound.revoke')}
                         </Button>
                       )}
                     </div>
@@ -359,16 +366,16 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
           </section>
 
           <section className="rounded-lg border bg-card p-4">
-            <h3 className="mb-2 text-sm font-medium">调用示例</h3>
+            <h3 className="mb-2 text-sm font-medium">{t('bots.inbound.section.examples')}</h3>
             <p className="mb-2 text-xs text-muted-foreground">
-              示例按上方当前选择的凭证类型生成。Bearer：Authorization: Bearer {tokenPlaceholder}；
-              API Key：X-API-Key: {tokenPlaceholder}；
-              HMAC：X-A2A-Key-Id / X-A2A-Signature / X-A2A-Timestamp（签名串 timestamp.METHOD.path.sha256(body)，密钥为 sha256(secret)）。
+              {t('bots.inbound.examplesHint', { token: tokenPlaceholder })}
             </p>
             <pre className="overflow-x-auto rounded bg-muted p-3 text-xs leading-relaxed">
               {sendExample}
             </pre>
-            <div className="mt-3 mb-1 text-xs text-muted-foreground">轮询任务：</div>
+            <div className="mt-3 mb-1 text-xs text-muted-foreground">
+              {t('bots.inbound.pollLabel')}
+            </div>
             <pre className="overflow-x-auto rounded bg-muted p-3 text-xs leading-relaxed">
               {pollExample}
             </pre>

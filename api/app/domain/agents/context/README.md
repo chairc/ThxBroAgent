@@ -15,7 +15,7 @@ context/
 
 | 文件 | 职责 |
 | --- | --- |
-| `step_context_builder.py` | 前序步骤上下文构建器(Batch 34 / , DRY重构; Batch 48 增强) |
+| `step_context_builder.py` | 前序步骤上下文构建器(Batch 34 / , DRY重构; Batch 48 增强)；标题/警告/步骤行按 `language` 选择中英版本（默认中文） |
 | `turn_signals.py` | 轮次信号派生(纯函数, 无 IO) |
 
 ## 依赖与边界

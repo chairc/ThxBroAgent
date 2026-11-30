@@ -122,23 +122,22 @@ class BotManagementService:
         slug = (slug or "").strip()
         name = (name or "").strip()
         if not _SLUG_PATTERN.match(slug):
-            raise BadRequestError("slug 仅支持小写字母/数字/中划线/下划线，长度 1-64")
+            raise BadRequestError("slug only supports lowercase letters, digits, hyphens and underscores, length 1-64")
         if not name:
-            raise BadRequestError("Bot 名称不能为空")
+            raise BadRequestError("Bot name cannot be empty")
         if visibility not in {item.value for item in BotVisibility}:
             raise BadRequestError(
-                "visibility 仅支持 private/team/public"
-                "（team=按角色共享，需在 ACL 中添加 role 授权；未配置时等同 private）"
+                "visibility only supports private/team/public (team means role-based sharing, which requires a role grant in the ACL; it behaves like private when not configured)"
             )
         if visibility == BotVisibility.PUBLIC.value and not is_admin(user):
-            raise ForbiddenError("公开 Bot 仅平台管理员可创建")
+            raise ForbiddenError("Only platform administrators can create public Bots")
         runtime_config = self._validate_config(config)
 
         bot_id = str(uuid.uuid4())
         version_id = str(uuid.uuid4())
         async with self._uow_factory() as uow:
             if await uow.bot.get_by_slug(slug) is not None:
-                raise BadRequestError("slug 已被占用")
+                raise BadRequestError("slug is already taken")
             await uow.bot.create_bot({
                 "id": bot_id,
                 "slug": slug,
@@ -195,13 +194,12 @@ class BotManagementService:
             item.value for item in BotVisibility
         }:
             raise BadRequestError(
-                "visibility 仅支持 private/team/public"
-                "（team=按角色共享，需在 ACL 中添加 role 授权；未配置时等同 private）"
+                "visibility only supports private/team/public (team means role-based sharing, which requires a role grant in the ACL; it behaves like private when not configured)"
             )
         if visibility == BotVisibility.PUBLIC.value and not is_admin(user):
-            raise ForbiddenError("仅平台管理员可将 Bot 设为公开")
+            raise ForbiddenError("Only platform administrators can make a Bot public")
         if name is not None and not name.strip():
-            raise BadRequestError("Bot 名称不能为空")
+            raise BadRequestError("Bot name cannot be empty")
 
         values: Dict[str, Any] = {}
         if name is not None:
@@ -240,20 +238,20 @@ class BotManagementService:
             status: 目标状态
         """
         if status not in _ALLOWED_STATUS:
-            raise BadRequestError("status 仅支持 draft/active/disabled/archived")
+            raise BadRequestError("status only supports draft/active/disabled/archived")
         async with self._uow_factory() as uow:
             bot, grants = await self._load_operable(uow, user, bot_id)
             if status == BotStatus.ACTIVE.value:
                 # 管理员治理动作仅含停用/归档，恢复启用由属主决定
                 if not can_manage_bot(bot, user.id, _role_value(user), grants):
-                    raise ForbiddenError("管理员不能启用他人 Bot，只能停用或归档")
+                    raise ForbiddenError("Administrators cannot enable other users' Bots, they can only disable or archive them")
                 if not bot.active_version_id:
-                    raise BadRequestError("请先发布版本后再启用 Bot")
+                    raise BadRequestError("Publish a version before enabling the Bot")
                 version = await uow.bot.get_version(bot.active_version_id)
                 if version is None or version.status != "published":
-                    raise BadRequestError("当前 active 版本未发布，无法启用 Bot")
+                    raise BadRequestError("The current active version is not published, so the Bot cannot be enabled")
             if status == BotStatus.ARCHIVED.value and bot.a2a_server_id:
-                raise BadRequestError("绑定了 A2A 传输的 Bot 不允许归档")
+                raise BadRequestError("A Bot bound to an A2A transport cannot be archived")
             await uow.bot.update_bot(bot_id, {"status": status})
             await uow.commit()
             bot = await uow.bot.get_any(bot_id)
@@ -276,12 +274,11 @@ class BotManagementService:
         async with self._uow_factory() as uow:
             bot = await uow.bot.get_any(bot_id)
             if bot is None:
-                raise NotFoundError("Bot 不存在")
+                raise NotFoundError("Bot not found")
             grants = await uow.bot.list_grants(bot_id)
             if not can_view_bot(bot, user.id, _role_value(user), grants):
                 raise ForbiddenError(
-                    "无权访问该 Bot：需要 Bot 所有者授予你查看权限（按角色/团队共享或单独授权）；"
-                    "如需转移所有权，请联系超级管理员"
+                    "You cannot access this Bot: the owner needs to grant you view permission (role/team sharing or an individual grant); to transfer ownership, contact a super administrator"
                 )
             return await uow.bot.list_versions(bot_id)
 
@@ -319,7 +316,7 @@ class BotManagementService:
             })
             await uow.commit()
         if version is None:
-            raise NotFoundError("Bot 不存在")
+            raise NotFoundError("Bot not found")
         _audit(
             user, "version.create", bot_id=bot_id,
             version_id=version.id, version_no=version.version_no,
@@ -350,7 +347,7 @@ class BotManagementService:
             version = await self._load_version(uow, bot_id, version_id)
             if version.status != "draft":
                 raise BadRequestError(
-                    "已发布版本不可修改，请创建新版本后再修改"
+                    "A published version cannot be modified, please create a new version first"
                 )
             await uow.bot.update_version_config(
                 version_id, runtime_config, card_json,
@@ -376,16 +373,16 @@ class BotManagementService:
         async with self._uow_factory() as uow:
             bot, _grants = await self._load_manageable(uow, user, bot_id)
             if bot.status is BotStatus.ARCHIVED:
-                raise BadRequestError("已归档 Bot 不可发布版本")
+                raise BadRequestError("Archived Bots cannot publish versions")
             if bot.visibility is BotVisibility.PUBLIC:
                 if not is_admin(user):
-                    raise ForbiddenError("公开 Bot 的发布需平台管理员复核")
+                    raise ForbiddenError("Publishing a public Bot requires platform administrator review")
                 # 管理员发布他人 Bot 的新版本属于修改，仅允许发布自己拥有的 Bot
                 if bot.owner_user_id != user.id:
-                    raise ForbiddenError("管理员不能修改他人 Bot 配置，只能停用或归档")
+                    raise ForbiddenError("Administrators cannot modify other users' Bot configuration, they can only disable or archive it")
             version = await self._load_version(uow, bot_id, version_id)
             if version.status != "draft":
-                raise BadRequestError("该版本已发布，无需重复发布")
+                raise BadRequestError("This version is already published, no need to publish again")
             self._validate_config(version.config)
             await uow.bot.publish_version(version_id, user.id, _utc_now())
             await uow.bot.set_active_version(bot_id, version_id)
@@ -415,7 +412,7 @@ class BotManagementService:
             _bot, grants = await self._load_manageable(uow, user, bot_id)
             version = await self._load_version(uow, bot_id, version_id)
             if version.status != "published":
-                raise BadRequestError("只能切换到已发布版本")
+                raise BadRequestError("Only published versions can be activated")
             await uow.bot.set_active_version(bot_id, version_id)
             await uow.commit()
             bot = await uow.bot.get_any(bot_id)
@@ -507,7 +504,7 @@ class BotManagementService:
                 bot_id, subject_type, subject_id, permission,
             )
             if not removed:
-                raise NotFoundError("授权记录不存在")
+                raise NotFoundError("Authorization record not found")
             await uow.commit()
         _audit(
             user, "acl.revoke", bot_id=bot_id,
@@ -548,11 +545,11 @@ class BotManagementService:
             permission: str,
     ) -> None:
         if subject_type not in _ACL_SUBJECT_TYPES:
-            raise BadRequestError("subject_type 仅支持 user/role")
+            raise BadRequestError("subject_type only supports user/role")
         if not (subject_id or "").strip():
-            raise BadRequestError("subject_id 不能为空")
+            raise BadRequestError("subject_id cannot be empty")
         if permission not in _ACL_PERMISSIONS:
-            raise BadRequestError("permission 仅支持 view/use/manage")
+            raise BadRequestError("permission only supports view/use/manage")
 
     @staticmethod
     async def _load_version(
@@ -562,7 +559,7 @@ class BotManagementService:
     ) -> BotVersionSnapshot:
         version = await uow.bot.get_version(version_id)
         if version is None or version.bot_id != bot_id:
-            raise NotFoundError("Bot 版本不存在")
+            raise NotFoundError("Bot version not found")
         return version
 
     @staticmethod
@@ -572,7 +569,7 @@ class BotManagementService:
     ) -> Tuple[BotDescriptor, List[Any]]:
         bot = await uow.bot.get_any(bot_id)
         if bot is None:
-            raise NotFoundError("Bot 不存在")
+            raise NotFoundError("Bot not found")
         grants = await uow.bot.list_grants(bot_id)
         return bot, grants
 
@@ -589,11 +586,10 @@ class BotManagementService:
         ):
             if is_admin(user):
                 raise ForbiddenError(
-                    "管理员不能修改他人 Bot 配置，只能停用或归档",
+                    "Administrators cannot modify other users' Bot configuration, they can only disable or archive it",
                 )
             raise ForbiddenError(
-                "无权管理该 Bot：仅 Bot 属主或获 manage 授权的成员可操作；"
-                "如需配置，请联系属主授权，或联系超级管理员转移所有权",
+                "You cannot manage this Bot: only the owner or members with manage authorization can; for configuration, contact the owner for authorization or contact a super administrator to transfer ownership",
             )
         return bot, grants
 
@@ -610,8 +606,7 @@ class BotManagementService:
                 or can_admin_operate_bot(bot, user)
         ):
             raise ForbiddenError(
-                "无权管理该 Bot：仅 Bot 属主、获 manage 授权的成员或管理员可操作；"
-                "如需处理，请联系属主授权或联系超级管理员",
+                "You cannot manage this Bot: only the owner, members with manage authorization or administrators can; contact the owner for authorization or contact a super administrator",
             )
         return bot, grants
 

@@ -13,15 +13,32 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { useI18n } from '@/i18n/provider'
 import type { KnowledgeBase } from '@/lib/api/types'
 
 /** 检索模式选项 */
 const RETRIEVAL_MODES = [
-  { value: 'keyword', label: '关键词(FTS)', desc: 'CJK bigram 分词 + PostgreSQL FTS 关键词匹配' },
-  { value: 'vector', label: '向量语义', desc: '嵌入模型生成向量 + 余弦相似度语义检索' },
-  { value: 'hybrid', label: '混合(Hybrid)', desc: 'FTS关键词 + 向量语义 + RRF融合排序(推荐)' },
-  { value: 'fulltext', label: '全文检索', desc: '纯PG FTS全文检索(不加CJK分词,适合英文)' },
-]
+  {
+    value: 'keyword',
+    labelKey: 'knowledge.form.mode.keyword.label',
+    descKey: 'knowledge.form.mode.keyword.desc',
+  },
+  {
+    value: 'vector',
+    labelKey: 'knowledge.form.mode.vector.label',
+    descKey: 'knowledge.form.mode.vector.desc',
+  },
+  {
+    value: 'hybrid',
+    labelKey: 'knowledge.form.mode.hybrid.label',
+    descKey: 'knowledge.form.mode.hybrid.desc',
+  },
+  {
+    value: 'fulltext',
+    labelKey: 'knowledge.form.mode.fulltext.label',
+    descKey: 'knowledge.form.mode.fulltext.desc',
+  },
+] as const
 
 interface KnowledgeFormData {
   name: string
@@ -84,6 +101,7 @@ export function KnowledgeSettingsForm({
   onSubmit,
   onCancel,
 }: KnowledgeSettingsFormProps) {
+  const { t } = useI18n()
   const [name, setName] = useState(editing.name ?? '')
   const [description, setDescription] = useState(editing.description ?? '')
   const [icon, setIcon] = useState(editing.icon ?? '')
@@ -103,6 +121,7 @@ export function KnowledgeSettingsForm({
   const retrievalOptions = isEconomy
     ? RETRIEVAL_MODES.filter((m) => m.value === 'keyword')
     : RETRIEVAL_MODES.filter((m) => m.value !== 'keyword')
+  const selectedMode = retrievalOptions.find((m) => m.value === retrievalMode)
 
   const handleSubmit = async () => {
     const trimmed = name.trim()
@@ -142,9 +161,9 @@ export function KnowledgeSettingsForm({
               <Settings2 className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold">知识库设置</h1>
+              <h1 className="truncate text-lg font-semibold">{t('knowledge.form.title')}</h1>
               <p className="text-sm text-muted-foreground">
-                编辑「{editing.name}」的基本信息、检索与分块配置
+                {t('knowledge.form.subtitle', { name: editing.name })}
               </p>
             </div>
           </div>
@@ -154,36 +173,39 @@ export function KnowledgeSettingsForm({
       {/* 表单内容(独立滚动) */}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-          <SettingsSection icon={<Database className="h-4 w-4" />} title="基本信息">
+          <SettingsSection
+            icon={<Database className="h-4 w-4" />}
+            title={t('knowledge.form.section.basic')}
+          >
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="kb-name">知识库名称</Label>
+              <Label htmlFor="kb-name">{t('knowledge.common.knowledgeBaseName')}</Label>
               <Input
                 id="kb-name"
                 value={name}
                 maxLength={50}
                 autoFocus
-                placeholder="请输入知识库名称"
+                placeholder={t('knowledge.form.placeholder.name')}
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="kb-icon">头像图标(可选, 支持 emoji)</Label>
+              <Label htmlFor="kb-icon">{t('knowledge.form.label.icon')}</Label>
               <Input
                 id="kb-icon"
                 value={icon}
                 maxLength={8}
-                placeholder="如 📘"
+                placeholder={t('knowledge.form.placeholder.icon')}
                 onChange={(e) => setIcon(e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="kb-description">描述(可选)</Label>
+              <Label htmlFor="kb-description">{t('knowledge.form.label.description')}</Label>
               <Textarea
                 id="kb-description"
                 value={description}
                 maxLength={500}
                 rows={2}
-                placeholder="简要描述该库的用途, 便于Agent规划阶段识别何时检索"
+                placeholder={t('knowledge.form.placeholder.description')}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
@@ -191,21 +213,27 @@ export function KnowledgeSettingsForm({
 
           <SettingsSection
             icon={<Search className="h-4 w-4" />}
-            title="检索配置"
-            description={isEconomy ? '经济模式在创建时已确定, 固定使用关键词检索' : undefined}
+            title={t('knowledge.form.section.retrieval')}
+            description={isEconomy ? t('knowledge.form.retrieval.economyHint') : undefined}
           >
             <div className="flex flex-col gap-1.5">
-              <Label>检索模式</Label>
+              <Label>{t('knowledge.form.label.retrievalMode')}</Label>
               <Select value={retrievalMode} onValueChange={setRetrievalMode}>
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder={retrievalOptions.find(m => m.value === retrievalMode)?.label || '请选择'} />
+                  <SelectValue
+                    placeholder={
+                      selectedMode
+                        ? t(selectedMode.labelKey)
+                        : t('knowledge.form.placeholder.select')
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {retrievalOptions.map((mode) => (
                     <SelectItem key={mode.value} value={mode.value}>
                       <div className="flex flex-col gap-0.5">
-                        <span>{mode.label}</span>
-                        <span className="text-xs text-muted-foreground">{mode.desc}</span>
+                        <span>{t(mode.labelKey)}</span>
+                        <span className="text-xs text-muted-foreground">{t(mode.descKey)}</span>
                       </div>
                     </SelectItem>
                   ))}
@@ -216,7 +244,7 @@ export function KnowledgeSettingsForm({
             {needsEmbedding && (
               <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="embedding-base-url">Ollama 服务地址</Label>
+                  <Label htmlFor="embedding-base-url">{t('knowledge.common.ollamaBaseUrl')}</Label>
                   <Input
                     id="embedding-base-url"
                     value={embeddingBaseUrl}
@@ -224,21 +252,21 @@ export function KnowledgeSettingsForm({
                     onChange={(e) => setEmbeddingBaseUrl(e.target.value)}
                   />
                   <span className="text-xs text-muted-foreground">
-                    填写后直连该地址的 Ollama 服务(无需本地镜像); 留空使用全局嵌入服务
+                    {t('knowledge.form.embedding.baseUrlHint')}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="embedding-model">嵌入模型</Label>
+                    <Label htmlFor="embedding-model">{t('knowledge.common.embeddingModel')}</Label>
                     <Input
                       id="embedding-model"
                       value={embeddingModel}
-                      placeholder="留空=使用全局默认(bge-m3)"
+                      placeholder={t('knowledge.form.embedding.modelPlaceholder')}
                       onChange={(e) => setEmbeddingModel(e.target.value)}
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="embedding-dim">向量维度</Label>
+                    <Label htmlFor="embedding-dim">{t('knowledge.common.embeddingDim')}</Label>
                     <Input
                       id="embedding-dim"
                       type="number"
@@ -251,7 +279,9 @@ export function KnowledgeSettingsForm({
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="similarity-threshold">
-                    相似度阈值 ({similarityThreshold.toFixed(2)})
+                    {t('knowledge.form.label.threshold', {
+                      value: similarityThreshold.toFixed(2),
+                    })}
                   </Label>
                   <Input
                     id="similarity-threshold"
@@ -264,18 +294,23 @@ export function KnowledgeSettingsForm({
                   />
                   <span className="text-xs text-muted-foreground">
                     {similarityThreshold > 0
-                      ? `仅返回相似度 ≥ ${similarityThreshold.toFixed(2)} 的结果`
-                      : '0 = 不启用阈值过滤'}
+                      ? t('knowledge.form.threshold.range', {
+                          value: similarityThreshold.toFixed(2),
+                        })
+                      : t('knowledge.form.threshold.disabled')}
                   </span>
                 </div>
               </div>
             )}
           </SettingsSection>
 
-          <SettingsSection icon={<Layers className="h-4 w-4" />} title="分块配置">
+          <SettingsSection
+            icon={<Layers className="h-4 w-4" />}
+            title={t('knowledge.form.section.chunk')}
+          >
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="chunk-size">分块大小(字符)</Label>
+                <Label htmlFor="chunk-size">{t('knowledge.form.label.chunkSize')}</Label>
                 <Input
                   id="chunk-size"
                   type="number"
@@ -287,7 +322,7 @@ export function KnowledgeSettingsForm({
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="chunk-overlap">分块重叠(字符)</Label>
+                <Label htmlFor="chunk-overlap">{t('knowledge.form.label.chunkOverlap')}</Label>
                 <Input
                   id="chunk-overlap"
                   type="number"
@@ -300,7 +335,7 @@ export function KnowledgeSettingsForm({
               </div>
             </div>
             <p className="text-xs text-muted-foreground">
-              分块参数仅影响后续导入的文档, 已导入文档需重新导入后生效。
+              {t('knowledge.form.chunkHint')}
             </p>
           </SettingsSection>
         </div>
@@ -315,14 +350,14 @@ export function KnowledgeSettingsForm({
             onClick={onCancel}
             disabled={submitting}
           >
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             className="cursor-pointer"
             onClick={() => void handleSubmit()}
             disabled={submitting || !name.trim()}
           >
-            {submitting ? '处理中...' : '保存'}
+            {submitting ? t('knowledge.common.processing') : t('common.save')}
           </Button>
         </div>
       </div>

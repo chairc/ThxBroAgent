@@ -13,6 +13,7 @@ from typing import Awaitable, Callable, List, Optional
 from app.application.errors.exceptions import BadRequestError, NotFoundError
 from app.domain.projects.models.project import Project
 from app.domain.ports.storage.uow import IUnitOfWork
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 
@@ -111,9 +112,9 @@ class ProjectService:
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if not session:
-            raise NotFoundError(f"会话[{session_id}]不存在, 请核实后重试")
+            raise NotFoundError(localized("Session [{session_id}] not found, please verify and try again", session_id=session_id))
         if session.user_id and session.user_id != user_id:
-            raise BadRequestError("无权操作该会话")
+            raise BadRequestError("You cannot operate on this session")
 
         # 2.目标项目存在性与归属校验(移出项目时跳过)
         if project_id:
@@ -131,7 +132,7 @@ class ProjectService:
         async with self._uow_factory() as uow:
             project = await uow.project.get_by_id(project_id)
         if not project:
-            raise NotFoundError(f"项目[{project_id}]不存在, 请核实后重试")
+            raise NotFoundError(localized("Project [{project_id}] not found, please verify and try again", project_id=project_id))
         if project.user_id != user_id:
-            raise BadRequestError("无权操作该项目")
+            raise BadRequestError("You cannot operate on this project")
         return project

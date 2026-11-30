@@ -17,6 +17,8 @@ service.py
 | --- | --- | --- |
 | `service.py` | `MemoryExtractionService` | 会话终局记忆/技能自动提取(M3可选档, 方案§5.3后台自动提取+§5.4自动技能闭环合并) |
 
+> 语言：`REPLY_LANGUAGE_MODE` 开启时，提取提示词按对话语言选择 `_EXTRACTION_PROMPT_ZH` / `_EN` 并追加 `<working_language>` 块，产出的记忆内容跟随用户语言；关闭时固定中文模板、原样不变。
+
 ## 依赖
 
 - 跨业务域：`skills`

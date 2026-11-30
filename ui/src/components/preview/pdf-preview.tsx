@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { useI18n } from '@/i18n/provider'
 
 /** 单份文档最多渲染页数(超出提示下载查看完整内容) */
 const MAX_RENDER_PAGES = 100
@@ -24,6 +25,7 @@ export type PdfPreviewProps = Readonly<{
  * 避免上百页一次性生成canvas占满手机内存。
  */
 export function PdfPreview({ data }: PdfPreviewProps) {
+  const { t } = useI18n()
   const containerRef = useRef<HTMLDivElement>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -80,7 +82,10 @@ export function PdfPreview({ data }: PdfPreviewProps) {
         if (doc.numPages > MAX_RENDER_PAGES) {
           const hint = document.createElement('p')
           hint.className = 'py-2 text-center text-xs text-muted-foreground'
-          hint.textContent = `文档共 ${doc.numPages} 页，在线预览仅显示前 ${MAX_RENDER_PAGES} 页，下载可查看完整内容`
+          hint.textContent = t('preview.pdf.truncated', {
+            total: doc.numPages,
+            limit: MAX_RENDER_PAGES,
+          })
           container.appendChild(hint)
         }
 
@@ -102,7 +107,7 @@ export function PdfPreview({ data }: PdfPreviewProps) {
           canvas.className = 'block rounded bg-white shadow-sm'
 
           const context = canvas.getContext('2d')
-          if (!context) throw new Error('当前浏览器不支持canvas渲染')
+          if (!context) throw new Error(t('preview.pdf.canvasUnsupported'))
 
           slot.replaceChildren(canvas)
           slot.style.height = ''
@@ -125,7 +130,7 @@ export function PdfPreview({ data }: PdfPreviewProps) {
             .then(() => renderPage(slot, Number(slot.dataset.page)))
             .catch((err) => {
               if (cancelled) return
-              setError(err instanceof Error ? err.message : 'PDF渲染失败')
+              setError(err instanceof Error ? err.message : t('preview.pdf.renderFailed'))
             })
         }
 
@@ -149,7 +154,7 @@ export function PdfPreview({ data }: PdfPreviewProps) {
         slots.forEach((slot) => observer!.observe(slot))
       } catch (err) {
         if (cancelled) return
-        setError(err instanceof Error ? err.message : 'PDF渲染失败')
+        setError(err instanceof Error ? err.message : t('preview.pdf.renderFailed'))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -162,11 +167,11 @@ export function PdfPreview({ data }: PdfPreviewProps) {
       renderTasks.clear()
       void doc?.destroy()
     }
-  }, [data])
+  }, [data, t])
 
   return (
     <div className="pdf-preview-container flex w-full flex-col items-center gap-3">
-      {loading && <p className="py-8 text-sm text-muted-foreground">加载中...</p>}
+      {loading && <p className="py-8 text-sm text-muted-foreground">{t('common.loading')}</p>}
       {error && <p className="px-6 py-2 text-sm text-destructive">{error}</p>}
       {/* 画布由 pdf.js 直接写入, 不经 React 管理 */}
       <div ref={containerRef} className="flex w-full flex-col items-center gap-3" />

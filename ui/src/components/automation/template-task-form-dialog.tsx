@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { templateTaskApi } from '@/lib/api'
 import type { TemplateTask, CreateTemplateTaskParams } from '@/lib/api/types'
+import { useI18n } from '@/i18n/provider'
 import { AttachmentUploader } from './attachment-uploader'
 
 type TemplateTaskFormDialogProps = Readonly<{
@@ -26,6 +27,7 @@ export function TemplateTaskFormDialog({
   editingTask,
   onSuccess,
 }: TemplateTaskFormDialogProps) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [message, setMessage] = useState('')
@@ -68,11 +70,11 @@ export function TemplateTaskFormDialog({
 
   const handleSubmit = async () => {
     if (!name.trim()) {
-      toast.error('请填写模板名称')
+      toast.error(t('automation.templateForm.nameRequired'))
       return
     }
     if (!message.trim()) {
-      toast.error('请填写预置指令')
+      toast.error(t('automation.templateForm.messageRequired'))
       return
     }
     setSubmitting(true)
@@ -85,15 +87,15 @@ export function TemplateTaskFormDialog({
       }
       if (editingTask) {
         await templateTaskApi.update(editingTask.task_id, params)
-        toast.success('更新模板任务成功')
+        toast.success(t('automation.templateForm.updateSuccess'))
       } else {
         await templateTaskApi.create(params)
-        toast.success('创建模板任务成功')
+        toast.success(t('automation.templateForm.createSuccess'))
       }
       onSuccess()
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('automation.common.operationFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -103,31 +105,31 @@ export function TemplateTaskFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[560px] max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{editingTask ? '编辑模板任务' : '新建模板任务'}</DialogTitle>
+          <DialogTitle>{editingTask ? t('automation.templateForm.editTitle') : t('automation.templateForm.createTitle')}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label>模板名称</Label>
+            <Label>{t('automation.templateForm.name')}</Label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="如: 周报生成模板"
+              placeholder={t('automation.templateForm.namePlaceholder')}
               maxLength={50}
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label>模板描述(可选)</Label>
+            <Label>{t('automation.templateForm.description')}</Label>
             <Input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="简要描述模板用途"
+              placeholder={t('automation.templateForm.descriptionPlaceholder')}
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label>预置指令</Label>
+            <Label>{t('automation.templateForm.message')}</Label>
             <AttachmentUploader
               value={attachments}
               onChange={setAttachments}
@@ -139,7 +141,7 @@ export function TemplateTaskFormDialog({
                   setMessage(e.target.value)
                   adjustTextareaHeight()
                 }}
-                placeholder="如: 请生成本周工作周报, 包含完成事项和下周计划"
+                placeholder={t('automation.templateForm.messagePlaceholder')}
                 rows={1}
                 className="scrollbar-hide outline-none w-full text-sm resize-none overflow-y-auto min-h-[40px]"
                 style={{maxHeight: '200px'}}
@@ -150,10 +152,14 @@ export function TemplateTaskFormDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '提交中...' : editingTask ? '保存' : '创建'}
+            {submitting
+              ? t('automation.common.submitting')
+              : editingTask
+                ? t('common.save')
+                : t('common.create')}
           </Button>
         </DialogFooter>
       </DialogContent>

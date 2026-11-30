@@ -11,6 +11,7 @@
 import logging
 from typing import TYPE_CHECKING, Optional
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.base import BaseTool, tool
 
@@ -82,9 +83,15 @@ class SkillAuthoringTool(BaseTool):
             ToolResult: 保存结果
         """
         if not self._skill_service or not self._user_id:
-            return ToolResult(success=False, message="技能服务未启用,无法保存")
+            return ToolResult(success=False, message=pick_localized(
+                "技能服务未启用,无法保存",
+                "The skill service is disabled; cannot save",
+                active_language(),
+            ))
         if not name or not name.strip():
-            return ToolResult(success=False, message="技能名不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "技能名不能为空", "Skill name cannot be empty", active_language(),
+            ))
 
         created, message = await self._skill_service.save_skill(
             user_id=self._user_id,

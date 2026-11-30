@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { templateTaskApi } from '@/lib/api'
 import type { TemplateTask } from '@/lib/api/types'
 import { useMotion } from '@/providers/motion-provider'
+import { useI18n } from '@/i18n/provider'
 import { TemplateTaskFormDialog } from './template-task-form-dialog'
 import { TemplateTriggerDialog } from './template-trigger-dialog'
 import { formatDateTime } from './schedule-desc'
@@ -26,6 +27,7 @@ import { formatDateTime } from './schedule-desc'
  */
 export function TemplateTaskList() {
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
   const [tasks, setTasks] = useState<TemplateTask[]>([])
   const [loading, setLoading] = useState(true)
   const [formOpen, setFormOpen] = useState(false)
@@ -42,11 +44,11 @@ export function TemplateTaskList() {
       const data = await templateTaskApi.list()
       setTasks(data.tasks || [])
     } catch {
-      toast.error('加载模板任务列表失败')
+      toast.error(t('automation.template.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     deferTask(fetchTasks)
@@ -78,10 +80,10 @@ export function TemplateTaskList() {
     setDeleting(true)
     try {
       await templateTaskApi.delete(deleteTarget.task_id)
-      toast.success('删除成功')
+      toast.success(t('automation.common.deleteSuccess'))
       fetchTasks()
     } catch {
-      toast.error('删除失败')
+      toast.error(t('automation.common.deleteFailed'))
     } finally {
       setDeleting(false)
       setDeleteTarget(null)
@@ -92,18 +94,18 @@ export function TemplateTaskList() {
     <div className="space-y-3">
       <div className="flex justify-between items-center">
         <p className="text-sm text-muted-foreground">
-          {loading ? '加载中...' : `共 ${tasks.length} 个模板`}
+          {loading ? t('common.loading') : t('automation.template.total', { count: tasks.length })}
         </p>
         <Button size="sm" onClick={handleCreate}>
           <Plus className="h-4 w-4" />
-          新建模板
+          {t('automation.template.create')}
         </Button>
       </div>
 
       {tasks.length === 0 && !loading ? (
         <div className={`text-center py-16 text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
-          <p>暂无模板任务</p>
-          <p className="text-xs mt-1">将常用指令保存为模板, 改改参数就跑一次</p>
+          <p>{t('automation.template.empty')}</p>
+          <p className="text-xs mt-1">{t('automation.template.emptyHint')}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -128,8 +130,8 @@ export function TemplateTaskList() {
                   {task.message}
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  附件: {task.attachments.length} 个
-                  {task.last_triggered_at && ` | 最近触发: ${formatDateTime(task.last_triggered_at)}`}
+                  {t('automation.template.attachments', { count: task.attachments.length })}
+                  {task.last_triggered_at && ` | ${t('automation.template.lastTriggered', { time: formatDateTime(task.last_triggered_at) })}`}
                 </div>
               </div>
 
@@ -141,7 +143,7 @@ export function TemplateTaskList() {
                   onClick={() => handleTrigger(task)}
                 >
                   <Play className="h-3.5 w-3.5" />
-                  触发
+                  {t('automation.template.trigger')}
                 </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -152,14 +154,14 @@ export function TemplateTaskList() {
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => handleEdit(task)} className="cursor-pointer">
                       <Pencil className="h-4 w-4 mr-2" />
-                      编辑
+                      {t('automation.common.edit')}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() => handleDeleteClick(task)}
                       className="cursor-pointer text-destructive"
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
-                      删除
+                      {t('common.delete')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -186,7 +188,7 @@ export function TemplateTaskList() {
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        description={<>确定删除模板「{deleteTarget?.name}」吗? 执行历史将一并删除。</>}
+        description={t('automation.template.deleteConfirm', { name: deleteTarget?.name ?? '' })}
         loading={deleting}
         onConfirm={handleDelete}
       />

@@ -11,7 +11,12 @@ import re
 import time
 from typing import AsyncGenerator, Awaitable, Optional, Callable, List, TYPE_CHECKING
 
-from app.core.features import CompletionGateMode, get_completion_gate_mode, is_task_notes_enabled
+from app.core.features import (
+    CompletionGateMode,
+    get_completion_gate_mode,
+    is_reply_language_enabled,
+    is_task_notes_enabled,
+)
 from app.domain.ports.integration.browser import Browser
 from app.domain.ports.llm.json_parser import JSONParser
 from app.domain.ports.llm.llm import LLM
@@ -84,6 +89,12 @@ from app.domain.files.services.presentation import DeliveryValidationResult, Fil
 from app.domain.agents.core.token_counter import TokenCounter
 from app.domain.agents.orchestration.base_flow import BaseFlow, FlowStatus
 from app.domain.agents.orchestration.plan_update_policy import should_skip_update_plan, MAX_CONSECUTIVE_SKIPS
+from app.domain.agents.language import (
+    pick_localized,
+    resolve_session_working_language,
+    resolve_working_language,
+    status_text,
+)
 from app.domain.ports.storage.uow import IUnitOfWork
 
 if TYPE_CHECKING:
@@ -110,7 +121,7 @@ _HISTORY_SUMMARY_END_MARKER = "[/历史操作摘要]"
 
 # 话题切换判定prompt(P3任务边界): 轻量LLM 1-token输出,复用classify_with_llm的降级模式
 # 判定为new时重置双Agent任务上下文,防止新任务被上一轮轨迹锚定(会话aad21c64根因)
-_TOPIC_SHIFT_PROMPT = """判断用户新消息与上一任务的关系,仅输出一个词(不要其他内容):
+_TOPIC_SHIFT_PROMPT_ZH = """判断用户新消息与上一任务的关系,仅输出一个词(不要其他内容):
 - new: 新消息是一个与上一任务无关的全新任务
 - followup: 新消息是上一任务的追问/补充/修改/延续
 
@@ -118,6 +129,15 @@ _TOPIC_SHIFT_PROMPT = """判断用户新消息与上一任务的关系,仅输出
 用户新消息: {message}
 
 判断(仅输出new或followup):"""
+
+_TOPIC_SHIFT_PROMPT_EN = """Decide the relationship between the user's new message and the previous task. Output exactly one word (nothing else):
+- new: the new message is an entirely new task unrelated to the previous task
+- followup: the new message is a follow-up/supplement/modification/continuation of the previous task
+
+Previous task: {previous}
+User's new message: {message}
+
+Decision (output only new or followup):"""
 _TOPIC_SHIFT_TIMEOUT = 5.0  # 判定超时(秒),超时降级为followup(保留历史,不误删追问上下文)
 
 # 批次45 沙箱交付物主动扫描配置
@@ -136,11 +156,6 @@ _ROUND_SCOPE_TTL_SECONDS = 24 * 3600  # 覆盖会话超时, 过期即视为无�
 # 仅对强制交付物任务类型生效,避免误伤问答/研究类任务(交付物为文本答案)
 _DELIVERABLE_REQUIRED_TASK_TYPES = frozenset({"data_analysis"})  # 强制交付物门禁的任务类型
 _DELIVERABLE_RETRY_MAX = 1  # 门禁重试上限(防死循环: LLM再次未生成则放行summarize)
-_DELIVERABLE_GUIDANCE_STEP_DESC = (  # 引导步骤描述(确定性步骤,省一次update_plan LLM调用)
-    "根据前序步骤已收集的数据与分析结论,使用 python-docx/openpyxl 生成最终交付物文件"
-    "(保存到 /home/ubuntu/ 目录,文件名用英文或拼音避免编码问题),"
-    "并在步骤结果 attachments 字段显式声明文件完整路径。"
-)
 
 # Q2交付验证环: 判据核验修复上限(防死循环: 超限降级交付并在时间线明示未达项)
 _VERIFICATION_RETRY_MAX = 2
@@ -165,6 +180,36 @@ class PlannerReActFlow(BaseFlow):
     # 类级默认值保证绕过__init__构造的测试实例访问不抛AttributeError)
     _startup_t0: Optional[float] = None
     _startup_plan_logged: bool = False
+    # 本轮工作语言（invoke 入口按当前消息+会话历史解析；关闭态为 None）
+    _working_language: Optional[str] = None
+
+    def _language(self) -> Optional[str]:
+        """当前轮工作语言：计划语言优先，回退入口判定
+
+        Returns:
+            工作语言；开关关闭或均未判定时为 ``None``（文案回退中文）
+        """
+        plan_language = (getattr(self, "plan", None).language if getattr(self, "plan", None) else "") or ""
+        return plan_language or self._working_language
+
+    def _refresh_skills_prompt(self, language: str) -> None:
+        """按本轮工作语言刷新技能索引的“最近使用”块
+
+        技能索引在构造期按中文拼接到规划/执行 Agent 的系统提示词；语言包切换时
+        会重建系统提示词，需同步携带本地化后的技能索引，避免索引丢失。
+
+        Args:
+            language: 本轮工作语言（非 ``None``，开关关闭时调用方跳过）
+        """
+        skills_prompt = SkillsPromptCache.get_prompt(
+            session_id=self._session_id, language=language,
+        )
+        if not skills_prompt:
+            return
+        for agent in (self.planner, self.react):
+            agent._skills_prompt = skills_prompt
+            # 强制下一次切换提示词包时重新拼接，带上本地化后的技能索引
+            agent._prompt_language = None
 
     def __init__(
             self,
@@ -454,6 +499,18 @@ class PlannerReActFlow(BaseFlow):
         self._shell_profiler = self.react._shell_profiler
         logger.debug(f"创建执行Agent成功, 会话id: {self._session_id}")
 
+    def _status_text(self, key: str, **params) -> str:
+        """按当前计划的工作语言取用户可见过程文案
+
+        Args:
+            key: 文案键（见 ``app.domain.agents.language._STATUS_TEXTS``）
+            **params: 文案占位符取值
+
+        Returns:
+            目标语言文案；计划未记录语言时回退中文（关闭态与现状一致）
+        """
+        return status_text(key, self.plan.language or None, **params)
+
     async def _verify_plan_criteria(self, known_files: List[str]) -> VerificationReport:
         """Q2交付验证环: 汇总计划验收判据并核验,返回核验报告(空报告=关闭/无判据/核验器异常)
 
@@ -561,6 +618,10 @@ class PlannerReActFlow(BaseFlow):
         # 直接扫描会把用户批准误判为拒绝;每轮invoke重置,跨副本由审计表承担)
         self.planner.set_user_utterance(message.message)
         self.react.set_user_utterance(message.message)
+        # 本轮工作语言：供系统提示注入块/过程文案选择中英版本（关闭态为 None）
+        self._working_language = await resolve_session_working_language(
+            self._uow_factory, self._session_id, message.message,
+        )
         # 工具调用预算重置(project_memory: 新用户消息时重置会话级工具调用计数)
         # 放在 Flow 入口而非 BaseAgent.invoke,保持核心循环精简(符合 project_memory 硬约束)
         self._budget_tracker.reset()
@@ -605,10 +666,14 @@ class PlannerReActFlow(BaseFlow):
         mcp_summary = self._mcp_tool.get_tools_summary()
         if mcp_summary and mcp_summary != self._mcp_summary_text:
             self._mcp_summary_text = mcp_summary
-            self.planner._system_prompt += (
+            self.planner._system_prompt += pick_localized(
                 f"\n\n[MCP工具列表]\n{mcp_summary}\n"
                 f"请在步骤描述中引用需要的MCP工具名,"
-                f"ReAct执行阶段会按步骤关键词自动装配对应MCP工具schema。"
+                f"ReAct执行阶段会按步骤关键词自动装配对应MCP工具schema。",
+                f"\n\n[MCP工具列表]\n{mcp_summary}\n"
+                f"Reference the needed MCP tool names in each step description; the ReAct "
+                f"execution stage loads the matching MCP tool schema automatically by step keywords.",
+                self._language(),
             )
 
         # 延迟注入A2A能力摘要: A2ATool在AgentTaskRunner.invoke()中initialize后才有agent cards,
@@ -619,12 +684,18 @@ class PlannerReActFlow(BaseFlow):
             a2a_hint = self._a2a_tool.get_capability_hint()
             if a2a_hint:
                 self._a2a_hint_injected = True  # 仅成功注入时置True
-                self.planner._system_prompt += (
+                self.planner._system_prompt += pick_localized(
                     f"\n\n[A2A远程Agent列表]\n{a2a_hint}\n"
                     f"当任务可委托给远程Agent完成时,在步骤描述中明确"
                     f"'使用call_remote_agent委托XXX Agent完成XXX',"
                     f"ReAct执行阶段通过get_remote_agent_cards查看详情→call_remote_agent调用。"
-                    f"多个相互独立的子任务可合并为一次delegate_remote_agents并行委派。"
+                    f"多个相互独立的子任务可合并为一次delegate_remote_agents并行委派。",
+                    f"\n\n[A2A远程Agent列表]\n{a2a_hint}\n"
+                    f"When a task can be delegated to a remote agent, state in the step description: "
+                    f"'use call_remote_agent to delegate XXX to agent YYY'. In the ReAct stage, call "
+                    f"get_remote_agent_cards for details, then call_remote_agent. Multiple independent "
+                    f"subtasks can be dispatched in parallel with one delegate_remote_agents call.",
+                    self._language(),
                 )
 
         # 延迟注入知识库能力摘要: 异步惰性查询(首次置位后复用缓存,无库时零注入)
@@ -632,11 +703,17 @@ class PlannerReActFlow(BaseFlow):
             knowledge_hint = await self._knowledge_tool.get_capability_hint()
             if knowledge_hint:
                 self._knowledge_hint_injected = True
-                self.planner._system_prompt += (
+                self.planner._system_prompt += pick_localized(
                     f"\n\n[知识库列表]\n{knowledge_hint}\n"
                     f"当任务涉及用户私有文档/资料时,在步骤描述中明确"
                     f"'使用search_knowledge_base检索XXX',"
-                    f"ReAct执行阶段按检索结果回答并标注来源(知识库/文档名)。"
+                    f"ReAct执行阶段按检索结果回答并标注来源(知识库/文档名)。",
+                    f"\n\n[知识库列表]\n{knowledge_hint}\n"
+                    f"When a task involves the user's private documents or materials, state in the "
+                    f"step description: 'use search_knowledge_base to retrieve XXX'. In the ReAct "
+                    f"stage, answer from the retrieved results and cite the source (knowledge base / "
+                    f"document name).",
+                    self._language(),
                 )
 
         # U5任务工作笔记: 每轮首步注入 goal/next/constraints(≤1200字),供Planner规划
@@ -649,11 +726,17 @@ class PlannerReActFlow(BaseFlow):
             memory_snapshot = await self._user_memory_tool.get_memory_snapshot()
             if memory_snapshot:
                 self._memory_snapshot_injected = True
-                _memory_block = (
+                _memory_block = pick_localized(
                     f"\n\n[用户长期记忆]\n{memory_snapshot}\n"
                     f"以上为该用户跨会话沉淀的偏好与事实, 规划与执行时默认遵循;"
                     f"用户本次指令与记忆冲突时以本次指令为准;"
-                    f"更多细节可用memory_search检索, 新的稳定偏好可用memory_save沉淀。"
+                    f"更多细节可用memory_search检索, 新的稳定偏好可用memory_save沉淀。",
+                    f"\n\n[用户长期记忆]\n{memory_snapshot}\n"
+                    f"The above are this user's preferences and facts accumulated across sessions; "
+                    f"follow them by default when planning and executing. If they conflict with the "
+                    f"current instruction, the current instruction wins. Use memory_search for more "
+                    f"details and memory_save to persist new stable preferences.",
+                    self._language(),
                 )
                 self.planner._system_prompt += _memory_block
                 self.react._system_prompt += _memory_block
@@ -665,11 +748,16 @@ class PlannerReActFlow(BaseFlow):
             skill_index = await self._skill_authoring_tool.get_skill_index()
             if skill_index:
                 self._skill_index_injected = True
-                _skill_block = (
+                _skill_block = pick_localized(
                     f"\n\n[技能]\n{skill_index}\n"
                     f"以上为该用户沉淀的专属技能, 任务匹配时优先复用"
                     f"(用get_skill_guide加载指南后按步骤执行);"
-                    f"完成可复用的新方法时可用skill_save沉淀。"
+                    f"完成可复用的新方法时可用skill_save沉淀。",
+                    f"\n\n[技能]\n{skill_index}\n"
+                    f"The above are skills this user has saved; reuse them first when a task "
+                    f"matches (load the guide with get_skill_guide and follow its steps). When you "
+                    f"complete a reusable new method, save it with skill_save.",
+                    self._language(),
                 )
                 self.planner._system_prompt += _skill_block
                 self.react._system_prompt += _skill_block
@@ -811,6 +899,7 @@ class PlannerReActFlow(BaseFlow):
                                 for s in self.plan.steps if s.done
                             ],
                             recent_tool_calls=self._recent_tool_calls,
+                            language=self.plan.language or None,
                         )
                         action = self._watchdog.decide_action(assessment)
                         if action in ("degrade_delivery", "terminate"):
@@ -818,22 +907,28 @@ class PlannerReActFlow(BaseFlow):
                             for pending in self.plan.steps:
                                 if not pending.done:
                                     pending.status = ExecutionStatus.FAILED
-                                    pending.error = "Watchdog介入提前结束执行"
+                                    pending.error = self._status_text("watchdog_aborted_step")
                             # 关闭交付门禁/验证环的自动补生成,避免把"终止/降级"又拉回执行
                             self._deliverable_retry_count = _DELIVERABLE_RETRY_MAX
                             self._verification_retry_count = _VERIFICATION_RETRY_MAX
                             if action == "terminate":
                                 self.plan.status = ExecutionStatus.FAILED
                                 yield apply_guidance(ErrorEvent(
-                                    error=f"Watchdog终止执行: {assessment.reason}",
+                                    error=self._status_text(
+                                        "watchdog_terminated", reason=assessment.reason,
+                                    ),
                                     error_code="WATCHDOG_TERMINATED",
                                     retryable=True,
-                                    user_message=self._watchdog.build_user_notice(assessment),
+                                    user_message=self._watchdog.build_user_notice(
+                                        assessment, self.plan.language or None,
+                                    ),
                                 ))
                             else:
                                 yield MessageEvent(
                                     role="assistant",
-                                    message=self._watchdog.build_user_notice(assessment),
+                                    message=self._watchdog.build_user_notice(
+                                        assessment, self.plan.language or None,
+                                    ),
                                 )
                             logger.warning(
                                 f"会话[{self._session_id}]Watchdog介入[{action}]: {assessment.reason}"
@@ -845,7 +940,9 @@ class PlannerReActFlow(BaseFlow):
                             await self._compress_on_phase_switch()
                             continue
                         if action in ("reprompt", "force_replan"):
-                            hint = self._watchdog.build_correction_hint(assessment)
+                            hint = self._watchdog.build_correction_hint(
+                                assessment, self.plan.language or None,
+                            )
                             effective_message = message.model_copy(
                                 update={"message": f"{message.message}\n\n{hint}"}
                             )
@@ -972,10 +1069,12 @@ class PlannerReActFlow(BaseFlow):
                     )
                     yield MessageEvent(
                         role="assistant",
-                        message="检测到尚未生成交付物文件,正在补充生成最终报告...",
+                        message=self._status_text("deliverable_retry"),
                     )
                     # 追加确定性生成步骤(省一次update_plan LLM调用,描述已明确)
-                    self.plan.steps.append(Step(description=_DELIVERABLE_GUIDANCE_STEP_DESC))
+                    self.plan.steps.append(
+                        Step(description=self._status_text("deliverable_step"))
+                    )
                     self.status = FlowStatus.EXECUTING
                     continue
 
@@ -993,8 +1092,10 @@ class PlannerReActFlow(BaseFlow):
                     shown_unknown = "; ".join(
                         criteria_report.unverifiable_details[:_VERIFICATION_FAILURE_DISPLAY_LIMIT]
                     )
-                    unverifiable_note = (
-                        f"另有{criteria_report.unverifiable_count}条判据无法判定: {shown_unknown}"
+                    unverifiable_note = self._status_text(
+                        "unverifiable_note",
+                        count=criteria_report.unverifiable_count,
+                        criteria=shown_unknown,
                     )
                 if blocking:
                     shown = "; ".join(blocking[:_VERIFICATION_FAILURE_DISPLAY_LIMIT])
@@ -1007,12 +1108,13 @@ class PlannerReActFlow(BaseFlow):
                         )
                         yield MessageEvent(
                             role="assistant",
-                            message="检测到部分交付验收判据未达成,正在补充修复...",
+                            message=self._status_text("verification_retry"),
                         )
-                        self.plan.steps.append(Step(description=(
-                            f"交付验收未通过,补齐以下判据后重新交付: {shown}。"
-                            "基于既有数据与工具生成缺失内容,完成后在步骤结果中声明实际产出文件路径。"
-                        )))
+                        self.plan.steps.append(Step(
+                            description=self._status_text(
+                                "verification_retry_step", criteria=shown,
+                            )
+                        ))
                         self.status = FlowStatus.EXECUTING
                         continue
                     # 修复超限: 降级交付,未达项在时间线明示(不阻塞summarize)
@@ -1023,7 +1125,7 @@ class PlannerReActFlow(BaseFlow):
                     yield MessageEvent(
                         role="assistant",
                         message=(
-                            f"部分验收判据未达成,已按现状交付。未达项: {shown}"
+                            self._status_text("verification_degraded", criteria=shown)
                             + (f";{unverifiable_note}" if unverifiable_note else "")
                         ),
                     )
@@ -1035,7 +1137,9 @@ class PlannerReActFlow(BaseFlow):
                     )
                     yield MessageEvent(
                         role="assistant",
-                        message=f"已按现状交付:{unverifiable_note}",
+                        message=self._status_text(
+                            "verification_unverifiable", note=unverifiable_note,
+                        ),
                     )
 
                 # SUMMARIZING 核心交付逻辑(终极异常兜底: 文件筛选/校验/summarize任一环节抛异常时,
@@ -1078,6 +1182,7 @@ class PlannerReActFlow(BaseFlow):
                     async for event in self.react.summarize(
                         known_files=relevant_files,
                         progress_notifier=self._progress_publisher,
+                        language=self.plan.language,
                     ):
                         if isinstance(event, ErrorEvent):
                             logger.warning(f"summarize返回ErrorEvent，启用兜底交付: {event.error}")
@@ -1447,7 +1552,7 @@ class PlannerReActFlow(BaseFlow):
             self._local_shell_tool, self._prefer_local,
             client_origin=self._client_origin,
         )
-        _env_block = build_env_hint_blocks(snapshot)
+        _env_block = build_env_hint_blocks(snapshot, self._language())
         if _env_block:
             self._local_env_hint_injected = True
             self.planner._system_prompt += _env_block
@@ -1469,13 +1574,22 @@ class PlannerReActFlow(BaseFlow):
                 summary = agent._memory.get_summary_for_injection(current_request=message.message)
                 if summary:
                     if len(summary) > _MAX_INJECT_LENGTH:
-                        summary = summary[:_MAX_INJECT_LENGTH] + "\n...(摘要已截断)"
+                        summary = summary[:_MAX_INJECT_LENGTH] + pick_localized(
+                            "\n...(摘要已截断)", "\n...(summary truncated)", self._language(),
+                        )
                     content = (
                         f"\n\n{_HISTORY_SUMMARY_MARKER}\n{summary}\n"
-                        "说明: 以上是上一轮任务的历史记录(该任务已结束)。"
-                        "仅当用户本轮消息是对上一轮的追问/续作时才参考;"
-                        "若与本轮消息无关请直接忽略,不要复述或重新执行上一轮任务。\n"
-                        f"{_HISTORY_SUMMARY_END_MARKER}"
+                        + pick_localized(
+                            "说明: 以上是上一轮任务的历史记录(该任务已结束)。"
+                            "仅当用户本轮消息是对上一轮的追问/续作时才参考;"
+                            "若与本轮消息无关请直接忽略,不要复述或重新执行上一轮任务。\n",
+                            "Note: the above is the history of the previous task (already finished). "
+                            "Refer to it only when the current message follows up or continues that "
+                            "task; otherwise ignore it and do not restate or re-execute the previous "
+                            "task.\n",
+                            self._language(),
+                        )
+                        + f"{_HISTORY_SUMMARY_END_MARKER}"
                     )
                     await self._refresh_system_prompt_section(
                         agent, _HISTORY_SUMMARY_MARKER, _HISTORY_SUMMARY_END_MARKER, content,
@@ -1543,7 +1657,13 @@ class PlannerReActFlow(BaseFlow):
             return False
 
         try:
-            prompt = _TOPIC_SHIFT_PROMPT.format(
+            # 判定提示词按本轮消息语言选择；开关关闭或中文消息沿用中文母版
+            language = (
+                resolve_working_language(message.message)
+                if is_reply_language_enabled() else None
+            )
+            template = pick_localized(_TOPIC_SHIFT_PROMPT_ZH, _TOPIC_SHIFT_PROMPT_EN, language)
+            prompt = template.format(
                 previous=previous_task[:200],
                 message=message.message[:300],
             )
@@ -1610,11 +1730,18 @@ class PlannerReActFlow(BaseFlow):
             delivered_files = delivered_files[:_MAX_DELIVERABLE_FILES]
 
         file_list_text = "\n".join(f"  - {fp}" for fp in delivered_files)
-        context_block = (
+        context_block = pick_localized(
             f"\n\n[历史交付物文件]\n"
             f"以下文件已在之前的对话中生成并交付，请直接读取使用，不要重新生成:\n"
             f"{file_list_text}\n"
-            f"注意：如果沙箱文件不存在（沙箱可能已重建），请使用OSS URL重新下载到沙箱后再读取。"
+            f"注意：如果沙箱文件不存在（沙箱可能已重建），请使用OSS URL重新下载到沙箱后再读取。",
+            f"\n\n[历史交付物文件]\n"
+            f"The following files were generated and delivered earlier in this conversation; read "
+            f"and reuse them directly, do not regenerate:\n"
+            f"{file_list_text}\n"
+            f"Note: if a sandbox file is missing (the sandbox may have been rebuilt), download it "
+            f"again to the sandbox from its OSS URL before reading.",
+            self._language(),
         )
         await self._append_to_system_prompt(self.planner, "[历史交付物文件]", context_block)
         await self._append_to_system_prompt(self.react, "[历史交付物文件]", context_block)
@@ -1982,20 +2109,32 @@ class PlannerReActFlow(BaseFlow):
             if not name or not guide:
                 continue
             truncated = SkillService.truncate_guide_for_injection(guide)
-            guide_blocks.append(
+            guide_blocks.append(pick_localized(
                 f"\n\n[技能指南: {name}]\n"
                 f"用户本轮通过 / 选择了技能\"{name}\"。请优先按以下指南执行，"
-                f"无需再次调用get_skill_guide；不要自行安装替代工具。\n\n{truncated}"
-            )
+                f"无需再次调用get_skill_guide；不要自行安装替代工具。\n\n{truncated}",
+                f"\n\n[技能指南: {name}]\n"
+                f"The user selected the skill \"{name}\" via / this turn. Follow the guide below "
+                f"first; no need to call get_skill_guide again, and do not install substitute "
+                f"tools on your own.\n\n{truncated}",
+                self._language(),
+            ))
             injected_names.append(name)
         if not guide_blocks:
             return []
 
-        planner_hint = (
+        planner_hint = pick_localized(
             f"\n\n{marker}\n用户本轮显式选择了技能: {', '.join(names)}。"
-            f"请在规划步骤中优先按对应技能指南安排执行。"
+            f"请在规划步骤中优先按对应技能指南安排执行。",
+            f"\n\n{marker}\nThe user explicitly selected skills this turn: {', '.join(names)}. "
+            f"Plan steps to follow the corresponding skill guides first.",
+            self._language(),
         )
-        react_hint = f"\n\n{marker}\n用户本轮显式选择了技能: {', '.join(names)}。" + "".join(guide_blocks)
+        react_hint = pick_localized(
+            f"\n\n{marker}\n用户本轮显式选择了技能: {', '.join(names)}。",
+            f"\n\n{marker}\nThe user explicitly selected skills this turn: {', '.join(names)}. ",
+            self._language(),
+        ) + "".join(guide_blocks)
         if marker not in self.planner._system_prompt:
             self.planner._system_prompt += planner_hint
         if marker not in self.react._system_prompt:
@@ -2039,11 +2178,17 @@ class PlannerReActFlow(BaseFlow):
                 guide_marker = f"[技能指南: {skill.name}]"
 
                 # 向Planner注入技能提示（名称+描述，用于规划步骤引用）
-                planner_hint = (
+                planner_hint = pick_localized(
                     f"\n\n{skill_marker}\n"
                     f"用户附件涉及技能\"{skill.name}\"({skill.description})。"
                     f"请在步骤描述中引用此技能，例如\"使用{skill.name}技能读取文件\"。\n"
-                    f"用户附件文件:\n{attachment_list}"
+                    f"用户附件文件:\n{attachment_list}",
+                    f"\n\n{skill_marker}\n"
+                    f"The user's attachments relate to the skill \"{skill.name}\" "
+                    f"({skill.description}). Reference this skill in the step description, e.g. "
+                    f"\"use the {skill.name} skill to read the file\".\n"
+                    f"User attachments:\n{attachment_list}",
+                    self._language(),
                 )
                 if skill_marker not in self.planner._system_prompt:
                     self.planner._system_prompt += planner_hint
@@ -2056,27 +2201,46 @@ class PlannerReActFlow(BaseFlow):
                 guide = await self._skill_service.get_skill_guide(skill.name)
                 if guide:
                     truncated_guide = SkillService.truncate_guide_for_injection(guide)
-                    guide_block = (
+                    guide_block = pick_localized(
                         f"\n\n{guide_marker}\n"
                         f"⚠️ 此指南已注入上下文，必须按指南操作，无需再调用get_skill_guide。\n\n"
-                        f"{truncated_guide}"
+                        f"{truncated_guide}",
+                        f"\n\n{guide_marker}\n"
+                        f"⚠️ This guide is already injected into the context; follow it strictly "
+                        f"and do not call get_skill_guide again.\n\n{truncated_guide}",
+                        self._language(),
                     )
                     if guide_marker not in self.react._system_prompt:
                         self.react._system_prompt += guide_block
                     await self._append_to_system_prompt(self.react, guide_marker, guide_block)
-                    react_hint = (
+                    react_hint = pick_localized(
                         f"\n\n{skill_marker}\n"
                         f"⚠️ 用户附件涉及技能\"{skill.name}\"，相关指南已注入上下文{guide_marker}。\n"
                         f"**必须优先按指南中的方法操作，禁止自行安装替代工具(如pip install/apt-get install)。**\n"
                         f"{scripts_hint}\n"
-                        f"用户附件文件:\n{attachment_list}"
+                        f"用户附件文件:\n{attachment_list}",
+                        f"\n\n{skill_marker}\n"
+                        f"⚠️ The user's attachments relate to the skill \"{skill.name}\"; its guide "
+                        f"is injected into the context{guide_marker}.\n"
+                        f"**You MUST follow the guide's method first; do not install substitute "
+                        f"tools (e.g. pip install / apt-get install).**\n"
+                        f"{scripts_hint}\n"
+                        f"User attachments:\n{attachment_list}",
+                        self._language(),
                     )
                 else:
-                    react_hint = (
+                    react_hint = pick_localized(
                         f"\n\n{skill_marker}\n"
                         f"用户附件涉及技能\"{skill.name}\"({skill.description})，请调用get_skill_guide获取操作指南后执行。\n"
                         f"{scripts_hint}\n"
-                        f"用户附件文件:\n{attachment_list}"
+                        f"用户附件文件:\n{attachment_list}",
+                        f"\n\n{skill_marker}\n"
+                        f"The user's attachments relate to the skill \"{skill.name}\" "
+                        f"({skill.description}); call get_skill_guide for the operation guide, "
+                        f"then execute.\n"
+                        f"{scripts_hint}\n"
+                        f"User attachments:\n{attachment_list}",
+                        self._language(),
                     )
                 if skill_marker not in self.react._system_prompt:
                     self.react._system_prompt += react_hint
@@ -2103,7 +2267,10 @@ class PlannerReActFlow(BaseFlow):
         if not script_paths:
             return ""
         path_list = "\n".join(f"  - {p}" for p in script_paths)
-        return (
+        return pick_localized(
             f"技能脚本(已在沙箱中可用，直接执行即可):\n{path_list}\n"
-            f"示例: `python3 {script_paths[0]}`"
+            f"示例: `python3 {script_paths[0]}`",
+            f"Skill scripts (already available in the sandbox; run them directly):\n{path_list}\n"
+            f"Example: `python3 {script_paths[0]}`",
+            self._language(),
         )

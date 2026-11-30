@@ -14,6 +14,9 @@ import re
 from datetime import datetime
 from typing import Dict, List, Tuple
 
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
+
 # 占位符语法: {{name}}(容许内侧空白)
 _PLACEHOLDER_PATTERN = re.compile(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}")
 
@@ -22,24 +25,32 @@ _BUILTIN_DATE = "date"
 _BUILTIN_TIME = "time"
 _BUILTIN_WEEKDAY = "weekday"
 
-_WEEKDAY_NAMES = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+_WEEKDAY_NAMES_ZH = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+_WEEKDAY_NAMES_EN = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
-_UNFILLED_NOTE_TEMPLATE = (
+_UNFILLED_NOTE_TEMPLATE_ZH = (
     "\n\n[例程槽位提示] 以下参数本次未提供, 已保留占位符: {items}。"
     "可基于上下文使用合理默认值继续; 仅在确有必要时才向用户询问补齐。"
 )
 
+_UNFILLED_NOTE_TEMPLATE_EN = (
+    "\n\n[Routine slot hint] These parameters were not provided this time; placeholders kept: {items}. "
+    "Continue with reasonable defaults from context; only ask the user when truly necessary."
+)
 
-def build_builtin_context(now: datetime) -> Dict[str, str]:
+
+def build_builtin_context(now: datetime, language: str | None = None) -> Dict[str, str]:
     """构建内置时间变量上下文(调用方传入触发时刻)
 
     Args:
         now: 当前时间
+        language: 工作语言(星期名按此渲染;None=中文)
     """
+    weekday_names = _WEEKDAY_NAMES_ZH if language in (None, "zh") else _WEEKDAY_NAMES_EN
     return {
         _BUILTIN_DATE: now.strftime("%Y-%m-%d"),
         _BUILTIN_TIME: now.strftime("%H:%M"),
-        _BUILTIN_WEEKDAY: _WEEKDAY_NAMES[now.weekday()],
+        _BUILTIN_WEEKDAY: weekday_names[now.weekday()],
     }
 
 
@@ -60,7 +71,9 @@ def render_routine_template(
     Returns:
         (渲染后消息, 未填充槽位名列表)
     """
-    merged = {**(context or {}), **build_builtin_context(now)}
+    # 语言跟随模板文本：开关关闭或中文模板固定中文（星期名与槽位提示）
+    language = resolve_working_language(template) if is_reply_language_enabled() else None
+    merged = {**(context or {}), **build_builtin_context(now, language)}
     unfilled: List[str] = []
 
     def _replace(match: "re.Match") -> str:
@@ -80,6 +93,9 @@ def render_routine_template(
     defined_unfilled = [n for n in dict.fromkeys(unfilled) if n in slot_defaults]
     if defined_unfilled:
         items = ", ".join(f"{{{{{n}}}}}" for n in defined_unfilled)
-        rendered += _UNFILLED_NOTE_TEMPLATE.format(items=items)
+        note_template = pick_localized(
+            _UNFILLED_NOTE_TEMPLATE_ZH, _UNFILLED_NOTE_TEMPLATE_EN, language,
+        )
+        rendered += note_template.format(items=items)
 
     return rendered, defined_unfilled

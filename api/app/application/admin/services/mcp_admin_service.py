@@ -12,6 +12,7 @@ from app.domain.ports.runtime.providers import bump_mcp_runtime_version
 from app.domain.ports.runtime.providers import invalidate_user_tool_config
 from typing import Any, Dict, List, Optional
 from app.application.admin.base import AdminSubService, logger
+from app.core.i18n import localized
 
 
 # 管理端MCP工具清单探测总超时(秒): 客户端管理器内部已有预检6s+握手30s保护,
@@ -80,7 +81,7 @@ class MCPAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             cfg = await uow.mcp_server.get_by_name(server_name)
         if cfg is None:
-            raise NotFoundError(f"MCP服务[{server_name}]不存在")
+            raise NotFoundError(localized("MCP service [{server_name}] not found", server_name=server_name))
 
         # user_api_key策略依赖管理员个人密钥(探测者须先在业务系统领取并录入)
         if cfg.resolved_auth_scheme == MCPServerAuthScheme.USER_API_KEY and not user_api_key:
@@ -153,7 +154,7 @@ class MCPAdminService(AdminSubService):
         service_auth = config.service_auth
         if not service_auth or not service_auth.client_id or not service_auth.client_secret:
             raise BadRequestError(
-                "service_account鉴权策略必须提供service_auth凭证(client_id与client_secret)"
+                "The service_account auth policy requires service_auth credentials (client_id and client_secret)"
             )
 
     async def create_mcp_server(self, config: MCPServerConfig, name: str) -> MCPServerConfig:
@@ -168,16 +169,15 @@ class MCPAdminService(AdminSubService):
         # 中文名请填写到描述/平台名称字段
         if not re.fullmatch(r"[a-zA-Z0-9_-]+", name):
             raise BadRequestError(
-                "MCP服务名仅允许英文字母/数字/中划线/下划线(如 qqmap、a-b_c123),"
-                "中文名请填写到描述字段"
+                "MCP service names may only contain English letters, digits, hyphens and underscores (e.g. qqmap, a-b_c123); put the Chinese name in the description field"
             )
         self._validate_service_auth_credentials(config)
         if config.category == "platform" and not config.platform_name:
-            raise BadRequestError("平台MCP必须填写平台名称")
+            raise BadRequestError("A platform MCP service must specify a platform name")
         async with self._uow_factory() as uow:
             existing = await uow.mcp_server.get_by_name(name)
             if existing:
-                raise BadRequestError(f"MCP服务[{name}]已存在")
+                raise BadRequestError(localized("MCP service [{name}] already exists", name=name))
             await uow.mcp_server.save(config, name)
         await invalidate_user_tool_config()  # 服务级变更影响所有用户的工具快照
         await bump_mcp_runtime_version()  # 递增运行时版本号,AgentService单例白名单/配置热更新
@@ -192,11 +192,11 @@ class MCPAdminService(AdminSubService):
         """
         self._validate_service_auth_credentials(config)
         if config.category == "platform" and not config.platform_name:
-            raise BadRequestError("平台MCP必须填写平台名称")
+            raise BadRequestError("A platform MCP service must specify a platform name")
         async with self._uow_factory() as uow:
             existing = await uow.mcp_server.get_by_name(name)
             if not existing:
-                raise NotFoundError(f"MCP服务[{name}]不存在")
+                raise NotFoundError(localized("MCP service [{name}] not found", name=name))
             await uow.mcp_server.save(config, name)
         await invalidate_user_tool_config()  # 服务级变更影响所有用户的工具快照
         await bump_mcp_runtime_version()  # 递增运行时版本号,AgentService单例白名单/配置热更新
@@ -211,7 +211,7 @@ class MCPAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             existing = await uow.mcp_server.get_by_name(name)
             if not existing:
-                raise NotFoundError(f"MCP服务[{name}]不存在")
+                raise NotFoundError(localized("MCP service [{name}] not found", name=name))
             await uow.mcp_server.delete_by_name(name)
         await invalidate_user_tool_config()  # 服务级变更影响所有用户的工具快照
         await bump_mcp_runtime_version()  # 递增运行时版本号,AgentService单例白名单/配置热更新
@@ -226,7 +226,7 @@ class MCPAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             config = await uow.mcp_server.get_by_name(name)
             if not config:
-                raise NotFoundError(f"MCP服务[{name}]不存在")
+                raise NotFoundError(localized("MCP service [{name}] not found", name=name))
             config.enabled = enabled
             await uow.mcp_server.save(config, name)
         # 启停即改工具装配范围, 失效全量用户快照保证下个任务即时感知

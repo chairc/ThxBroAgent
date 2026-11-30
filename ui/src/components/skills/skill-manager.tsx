@@ -22,6 +22,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Textarea } from '@/components/ui/textarea'
 import { resolveSkillIcon, resolveSkillIconTone } from '@/components/skill-icon'
 import { MarkdownContent } from '@/components/markdown-content'
+import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import {
@@ -39,35 +40,6 @@ import {
 export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 
 type TabKey = 'all' | 'created' | 'installed' | 'favorites'
-
-const TABS: { key: TabKey; label: string }[] = [
-  { key: 'all', label: '全部技能' },
-  { key: 'created', label: '我创建的' },
-  { key: 'installed', label: '已安装' },
-  { key: 'favorites', label: '已收藏' },
-]
-
-const SOURCE_LABELS: Record<string, string> = {
-  builtin: '系统内置',
-  user_created: '用户创建',
-  conversation_summary: '对话提炼',
-  imported: '导入',
-}
-
-const SCOPE_LABELS: Record<string, string> = {
-  system: '系统',
-  personal: '个人',
-  public: '公开',
-  workspace: '工作区',
-}
-
-/** 公开审核状态文案(个人技能默认 draft, 提交后 pending, 通过 approved, 驳回 rejected) */
-const REVIEW_STATUS_LABELS: Record<string, string> = {
-  draft: '未提交审核',
-  pending: '审核中',
-  approved: '已通过',
-  rejected: '已驳回',
-}
 
 type FormState = {
   mode: 'create' | 'edit'
@@ -96,6 +68,7 @@ const PAGE_SIZE = 12
  */
 export function SkillManager() {
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
   const [tab, setTab] = useState<TabKey>('all')
   const { user } = useAuth()
   const [q, setQ] = useState('')
@@ -156,7 +129,7 @@ export function SkillManager() {
       setTotal(data.total || 0)
     } catch (e) {
       if (generation === generationRef.current) {
-        toast.error(e instanceof Error ? e.message : '加载技能失败')
+        toast.error(e instanceof Error ? e.message : t('skills.manager.toast.loadFailed'))
       }
     } finally {
       if (generation === generationRef.current) {
@@ -164,7 +137,7 @@ export function SkillManager() {
         setLoadingMore(false)
       }
     }
-  }, [tab, q])
+  }, [tab, q, t])
 
   // 页签/搜索变化: 防抖后从第 1 页重新加载
   useEffect(() => {
@@ -211,7 +184,7 @@ export function SkillManager() {
       ])
       setDetail({ skill: full, versions: versions.versions || [], assets: assets.assets || [] })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '读取技能详情失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.detailLoadFailed'))
     } finally {
       setDetailLoading(false)
     }
@@ -222,14 +195,14 @@ export function SkillManager() {
     try {
       if (skill.state.installed) {
         await skillCenterApi.uninstall(skill.skill_id)
-        toast.success(`已卸载「${skill.name}」`)
+        toast.success(t('skills.manager.toast.uninstalled', { name: skill.name }))
       } else {
         await skillCenterApi.install(skill.skill_id)
-        toast.success(`已安装「${skill.name}」`)
+        toast.success(t('skills.manager.toast.installed', { name: skill.name }))
       }
       setRefreshKey((k) => k + 1)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '操作失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.actionFailed'))
     } finally {
       setBusyId(null)
     }
@@ -245,7 +218,7 @@ export function SkillManager() {
       }
       setRefreshKey((k) => k + 1)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '操作失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.actionFailed'))
     } finally {
       setBusyId(null)
     }
@@ -277,15 +250,15 @@ export function SkillManager() {
   const submitForm = async () => {
     if (!form) return
     if (!SKILL_NAME_PATTERN.test(form.name.trim())) {
-      toast.error('技能名仅限小写字母/数字/连字符，且以字母或数字开头')
+      toast.error(t('skills.manager.toast.invalidName'))
       return
     }
     if (!form.description.trim()) {
-      toast.error('请填写一句话描述（60字符内）')
+      toast.error(t('skills.manager.toast.descriptionRequired'))
       return
     }
     if (!form.content.trim()) {
-      toast.error('请填写技能正文（操作指南）')
+      toast.error(t('skills.manager.toast.contentRequired'))
       return
     }
     setSaving(true)
@@ -299,7 +272,7 @@ export function SkillManager() {
           category: form.category.trim(),
           tags,
         })
-        toast.success('技能已创建')
+        toast.success(t('skills.manager.toast.created'))
       } else if (form.skillId) {
         await skillCenterApi.updateSkill(form.skillId, {
           description: form.description.trim(),
@@ -308,12 +281,12 @@ export function SkillManager() {
           tags,
           change_note: '用户编辑技能',
         })
-        toast.success('已保存并生成新版本')
+        toast.success(t('skills.manager.toast.savedNewVersion'))
       }
       setForm(null)
       setRefreshKey((k) => k + 1)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '保存失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -324,12 +297,12 @@ export function SkillManager() {
     setDeleting(true)
     try {
       await skillCenterApi.deleteSkill(pendingDelete.skill_id)
-      toast.success('技能已归档')
+      toast.success(t('skills.manager.toast.archived'))
       setPendingDelete(null)
       setDetail(null)
       setRefreshKey((k) => k + 1)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '删除失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.deleteFailed'))
     } finally {
       setDeleting(false)
     }
@@ -341,12 +314,12 @@ export function SkillManager() {
     setReviewSubmitting(true)
     try {
       await skillCenterApi.submitReview(pendingReview.skill_id)
-      toast.success('已提交审核，管理员通过后其他人可见；审核期间仅你可见')
+      toast.success(t('skills.manager.toast.reviewSubmitted'))
       setPendingReview(null)
       setDetail(null)
       setRefreshKey((k) => k + 1)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '提交审核失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.reviewSubmitFailed'))
     } finally {
       setReviewSubmitting(false)
     }
@@ -361,7 +334,7 @@ export function SkillManager() {
       const result = await skillCenterApi.parsePackage(files)
       setParsed(result)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '技能包解析失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.packageParseFailed'))
     } finally {
       setParsing(false)
     }
@@ -372,14 +345,14 @@ export function SkillManager() {
     setUploadSaving(true)
     try {
       await skillCenterApi.savePackage(uploadFiles)
-      toast.success('技能包已保存（未执行其中脚本）')
+      toast.success(t('skills.manager.toast.packageSaved'))
       setUploadOpen(false)
       setUploadFiles([])
       setParsed(null)
       setTab('created')
       setRefreshKey((k) => k + 1)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '保存失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.saveFailed'))
     } finally {
       setUploadSaving(false)
     }
@@ -391,7 +364,7 @@ export function SkillManager() {
       const version = await skillCenterApi.getVersion(skillId, versionId)
       setDetailVersionContent((prev) => ({ ...prev, [versionId]: version.content || version.body || '' }))
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '读取版本失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.versionLoadFailed'))
     }
   }
 
@@ -399,11 +372,11 @@ export function SkillManager() {
     if (!detail) return
     try {
       await skillCenterApi.rollback(detail.skill.skill_id, versionId)
-      toast.success('已回滚并生成新版本')
+      toast.success(t('skills.manager.toast.rollbackSuccess'))
       await openDetail(detail.skill)
       setRefreshKey((k) => k + 1)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '回滚失败')
+      toast.error(e instanceof Error ? e.message : t('skills.manager.toast.rollbackFailed'))
     }
   }
 
@@ -414,37 +387,70 @@ export function SkillManager() {
     && Boolean(user)
     && skill.owner_user_id === user?.user_id
 
+  /** 页签文案(随语言切换重建) */
+  const tabs = useMemo(
+    () => [
+      { key: 'all' as const, label: t('skills.manager.tab.all') },
+      { key: 'created' as const, label: t('skills.manager.tab.created') },
+      { key: 'installed' as const, label: t('skills.manager.tab.installed') },
+      { key: 'favorites' as const, label: t('skills.manager.tab.favorites') },
+    ],
+    [t],
+  )
+
+  const sourceLabels = useMemo<Record<string, string>>(() => ({
+    builtin: t('skills.manager.source.builtin'),
+    user_created: t('skills.manager.source.userCreated'),
+    conversation_summary: t('skills.manager.source.conversationSummary'),
+    imported: t('skills.manager.source.imported'),
+  }), [t])
+
+  const scopeLabels = useMemo<Record<string, string>>(() => ({
+    system: t('skills.manager.scope.system'),
+    personal: t('skills.manager.scope.personal'),
+    public: t('skills.manager.scope.public'),
+    workspace: t('skills.manager.scope.workspace'),
+  }), [t])
+
+  /** 公开审核状态文案(个人技能默认 draft, 提交后 pending, 通过 approved, 驳回 rejected) */
+  const reviewStatusLabels = useMemo<Record<string, string>>(() => ({
+    draft: t('skills.manager.reviewStatus.draft'),
+    pending: t('skills.manager.reviewStatus.pending'),
+    approved: t('skills.manager.reviewStatus.approved'),
+    rejected: t('skills.manager.reviewStatus.rejected'),
+  }), [t])
+
   const statsLabel = useMemo(() => (skill: SkillItem) => {
     const { installs, favorites, uses } = skill.stats
-    return `${installs} 安装 · ${favorites} 收藏 · ${uses} 次使用`
-  }, [])
+    return t('skills.manager.stats', { installs, favorites, uses })
+  }, [t])
 
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="技能中心"
-        description="统一管理可复用任务方法：搜索、安装、收藏、创建与上传技能包；编辑会产生新版本，历史可回滚。"
+        title={t('skills.manager.title')}
+        description={t('skills.manager.description')}
       />
 
       <section className="shrink-0 px-6 pt-4 pb-4">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            {TABS.map((t) => (
+            {tabs.map((item) => (
               <Button
-                key={t.key}
+                key={item.key}
                 size="sm"
-                variant={tab === t.key ? 'default' : 'outline'}
-                onClick={() => setTab(t.key)}
+                variant={tab === item.key ? 'default' : 'outline'}
+                onClick={() => setTab(item.key)}
               >
-                {t.label}
+                {item.label}
               </Button>
             ))}
             <div className="ml-auto flex items-center gap-2">
               <Button size="sm" variant="outline" onClick={() => setUploadOpen(true)}>
-                <Upload className="mr-1 h-4 w-4" /> 上传技能包
+                <Upload className="mr-1 h-4 w-4" /> {t('skills.manager.action.uploadPackage')}
               </Button>
               <Button size="sm" onClick={openCreate}>
-                <Plus className="mr-1 h-4 w-4" /> 新建技能
+                <Plus className="mr-1 h-4 w-4" /> {t('skills.manager.action.newSkill')}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setRefreshKey((k) => k + 1)} disabled={loading}>
                 <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
@@ -456,7 +462,7 @@ export function SkillManager() {
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="搜索技能名称/描述/分类"
+              placeholder={t('skills.manager.searchPlaceholder')}
               className="pl-9"
             />
           </div>
@@ -465,10 +471,10 @@ export function SkillManager() {
 
       <section ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
         {loading && skills.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">加载中…</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">{t('skills.manager.loading')}</p>
         ) : skills.length === 0 ? (
           <div className={`py-14 text-center text-sm text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
-            {tab === 'all' ? '暂无匹配技能。' : '该分类暂无技能。'}
+            {tab === 'all' ? t('skills.manager.emptyAll') : t('skills.manager.emptyCategory')}
           </div>
         ) : (
           <>
@@ -499,7 +505,7 @@ export function SkillManager() {
                       type="button"
                       onClick={() => void toggleFavorite(skill)}
                       disabled={busyId === skill.skill_id}
-                      title={skill.state.favorite ? '取消收藏' : '收藏'}
+                      title={skill.state.favorite ? t('skills.manager.favorite.remove') : t('skills.manager.favorite.add')}
                       className="shrink-0 cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-accent"
                     >
                       <Star className={`h-4 w-4 ${skill.state.favorite ? 'fill-amber-400 text-amber-500' : ''}`} />
@@ -508,34 +514,34 @@ export function SkillManager() {
 
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
                     <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
-                      {SCOPE_LABELS[skill.scope] || skill.scope}
+                      {scopeLabels[skill.scope] || skill.scope}
                     </span>
                     <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">
-                      {SOURCE_LABELS[skill.source_type] || skill.source_type}
+                      {sourceLabels[skill.source_type] || skill.source_type}
                     </span>
                     {skill.category && (
                       <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">{skill.category}</span>
                     )}
                     {!skill.enabled && (
-                      <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">已停用</span>
+                      <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">{t('skills.manager.disabled')}</span>
                     )}
                     {skill.review_status === 'pending' && (
-                      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700">审核中</span>
+                      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700">{reviewStatusLabels.pending}</span>
                     )}
                     {skill.review_status === 'rejected' && (
-                      <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">已驳回</span>
+                      <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">{reviewStatusLabels.rejected}</span>
                     )}
                     <span className="text-muted-foreground">v{skill.current_version_no}</span>
                   </div>
 
                   <p className="mt-2 text-xs text-muted-foreground">{statsLabel(skill)}</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {skill.updated_at ? `更新于 ${new Date(skill.updated_at).toLocaleString('zh-CN')}` : ''}
+                    {skill.updated_at ? t('skills.manager.updatedAt', { time: new Date(skill.updated_at).toLocaleString('zh-CN') }) : ''}
                   </p>
 
                   <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
                     <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void openDetail(skill)}>
-                      详情
+                      {t('skills.manager.action.detail')}
                     </Button>
                     <Button
                       size="sm"
@@ -544,12 +550,12 @@ export function SkillManager() {
                       disabled={busyId === skill.skill_id}
                       onClick={() => void toggleInstall(skill)}
                     >
-                      {skill.state.installed ? '卸载' : <><Download className="mr-1 h-3.5 w-3.5" />安装</>}
+                      {skill.state.installed ? t('skills.manager.action.uninstall') : <><Download className="mr-1 h-3.5 w-3.5" />{t('skills.manager.action.install')}</>}
                     </Button>
                     {canManage(skill) && (
                       <>
                         <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => void openEdit(skill)}>
-                          <Pencil className="mr-1 h-3.5 w-3.5" />编辑
+                          <Pencil className="mr-1 h-3.5 w-3.5" />{t('skills.manager.action.edit')}
                         </Button>
                         <Button
                           size="sm"
@@ -569,10 +575,10 @@ export function SkillManager() {
             {/* 滑动懒加载哨兵: 进入滚动容器可视区时请求下一页 */}
             <div ref={sentinelRef} className="h-10" />
             {loadingMore && (
-              <p className="pb-4 text-center text-sm text-muted-foreground">加载更多…</p>
+              <p className="pb-4 text-center text-sm text-muted-foreground">{t('skills.manager.loadMore')}</p>
             )}
             {!hasMore && !loadingMore && total > 0 && (
-              <p className="pb-4 text-center text-xs text-muted-foreground">已加载全部 {total} 个技能</p>
+              <p className="pb-4 text-center text-xs text-muted-foreground">{t('skills.manager.loadedAll', { count: total })}</p>
             )}
           </>
         )}
@@ -585,32 +591,32 @@ export function SkillManager() {
             <DialogTitle className="font-mono">{detail?.skill.name}</DialogTitle>
           </DialogHeader>
           {detailLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">加载中…</p>
+            <p className="py-8 text-center text-sm text-muted-foreground">{t('skills.manager.loading')}</p>
           ) : detail ? (
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
               <p className="text-sm text-muted-foreground">{detail.skill.description}</p>
               <div className="flex flex-wrap gap-1.5 text-xs">
-                <span className="rounded bg-muted px-1.5 py-0.5">{SCOPE_LABELS[detail.skill.scope] || detail.skill.scope}</span>
-                <span className="rounded bg-muted px-1.5 py-0.5">{SOURCE_LABELS[detail.skill.source_type] || detail.skill.source_type}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5">{scopeLabels[detail.skill.scope] || detail.skill.scope}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5">{sourceLabels[detail.skill.source_type] || detail.skill.source_type}</span>
                 <span className="rounded bg-muted px-1.5 py-0.5">v{detail.skill.current_version_no}</span>
                 <span className="rounded bg-muted px-1.5 py-0.5">{statsLabel(detail.skill)}</span>
               </div>
               <div className="space-y-1.5 rounded-md border p-3 text-xs">
                 <p>
-                  <span className="text-muted-foreground">公开审核：</span>
-                  {REVIEW_STATUS_LABELS[detail.skill.review_status] || detail.skill.review_status || '未提交审核'}
+                  <span className="text-muted-foreground">{t('skills.manager.detail.publicReview')}</span>
+                  {reviewStatusLabels[detail.skill.review_status] || detail.skill.review_status || t('skills.manager.reviewStatus.draft')}
                 </p>
                 {detail.skill.review_status === 'rejected' && detail.skill.review_reason && (
-                  <p className="text-destructive">驳回原因：{detail.skill.review_reason}</p>
+                  <p className="text-destructive">{t('skills.manager.detail.rejectReason', { reason: detail.skill.review_reason })}</p>
                 )}
                 <p className="text-muted-foreground">
                   {detail.skill.review_status === 'pending'
-                    ? '已提交，等待管理员审核；通过前仅你可见，请勿重复提交。'
+                    ? t('skills.manager.detail.hint.pending')
                     : detail.skill.review_status === 'approved'
-                      ? '已通过审核，其他用户可见。'
+                      ? t('skills.manager.detail.hint.approved')
                       : detail.skill.review_status === 'rejected'
-                        ? '按驳回原因修改后可重新提交审核。'
-                        : '当前仅你可见；提交审核通过后其他用户可见。'}
+                        ? t('skills.manager.detail.hint.rejected')
+                        : t('skills.manager.detail.hint.draft')}
                 </p>
                 {canManage(detail.skill) && detail.skill.review_status !== 'pending' && (
                   <Button
@@ -618,23 +624,23 @@ export function SkillManager() {
                     className="h-7 px-2"
                     onClick={() => setPendingReview(detail.skill)}
                   >
-                    提交公开审核
+                    {t('skills.manager.detail.reviewSubmit')}
                   </Button>
                 )}
               </div>
               <div>
-                <p className="mb-1 text-sm font-medium">当前正文</p>
+                <p className="mb-1 text-sm font-medium">{t('skills.manager.detail.currentContent')}</p>
                 <div className="max-h-72 overflow-y-auto rounded-md bg-muted p-3">
                   {detail.skill.content ? (
                     <MarkdownContent content={detail.skill.content} />
                   ) : (
-                    <p className="text-xs text-muted-foreground">（无正文）</p>
+                    <p className="text-xs text-muted-foreground">{t('skills.manager.detail.noContent')}</p>
                   )}
                 </div>
               </div>
               {detail.assets.length > 0 && (
                 <div>
-                  <p className="mb-1 text-sm font-medium">资源清单</p>
+                  <p className="mb-1 text-sm font-medium">{t('skills.manager.detail.assets')}</p>
                   <ul className="space-y-1 text-xs text-muted-foreground">
                     {detail.assets.map((a) => (
                       <li key={a.relative_path} className="font-mono">
@@ -645,7 +651,7 @@ export function SkillManager() {
                 </div>
               )}
               <div>
-                <p className="mb-1 text-sm font-medium">版本历史</p>
+                <p className="mb-1 text-sm font-medium">{t('skills.manager.detail.versionHistory')}</p>
                 <ul className="space-y-2">
                   {detail.versions.map((v) => (
                     <li key={v.version_id} className="rounded-md border p-2 text-xs">
@@ -663,7 +669,7 @@ export function SkillManager() {
                           className="h-6 px-2 text-xs"
                           onClick={() => void loadVersionContent(detail.skill.skill_id, v.version_id)}
                         >
-                          查看内容
+                          {t('skills.manager.detail.viewContent')}
                         </Button>
                         {canManage(detail.skill) && v.version_no !== detail.skill.current_version_no && (
                           <Button
@@ -672,7 +678,7 @@ export function SkillManager() {
                             className="h-6 px-2 text-xs"
                             onClick={() => void handleRollback(v.version_id)}
                           >
-                            回滚到此版本
+                            {t('skills.manager.detail.rollbackTo')}
                           </Button>
                         )}
                       </div>
@@ -688,7 +694,7 @@ export function SkillManager() {
             </div>
           ) : null}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDetail(null)}>关闭</Button>
+            <Button variant="outline" onClick={() => setDetail(null)}>{t('skills.manager.detail.close')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -697,53 +703,53 @@ export function SkillManager() {
       <Dialog open={form !== null} onOpenChange={(open) => !open && setForm(null)}>
         <DialogContent className="flex max-h-[88vh] max-w-[720px] flex-col">
           <DialogHeader>
-            <DialogTitle>{form?.mode === 'edit' ? '编辑技能（新增版本）' : '新建技能'}</DialogTitle>
+            <DialogTitle>{form?.mode === 'edit' ? t('skills.manager.form.titleEdit') : t('skills.manager.action.newSkill')}</DialogTitle>
           </DialogHeader>
           {form && (
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
               <Input
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="技能名（小写字母/数字/连字符）"
+                placeholder={t('skills.manager.form.namePlaceholder')}
                 maxLength={64}
                 disabled={form.mode === 'edit'}
               />
               <Input
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
-                placeholder="一句话描述（60字符内）"
+                placeholder={t('skills.manager.form.descriptionPlaceholder')}
                 maxLength={60}
               />
               <div className="flex gap-2">
                 <Input
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  placeholder="分类（可选）"
+                  placeholder={t('skills.manager.form.categoryPlaceholder')}
                 />
                 <Input
                   value={form.tags}
                   onChange={(e) => setForm({ ...form, tags: e.target.value })}
-                  placeholder="标签，逗号分隔（可选）"
+                  placeholder={t('skills.manager.form.tagsPlaceholder')}
                 />
               </div>
               <Textarea
                 value={form.content}
                 onChange={(e) => setForm({ ...form, content: e.target.value })}
-                placeholder="技能正文（Markdown 操作指南：目标 / 前置条件 / 步骤 / 注意事项）"
+                placeholder={t('skills.manager.form.contentPlaceholder')}
                 rows={12}
                 className="font-mono text-xs"
               />
               {form.mode === 'create' && (
                 <p className="text-xs text-muted-foreground">
-                  个人技能上限 5 个；达到上限时请先归档不再使用的技能，或联系超级管理员调整配额。
+                  {t('skills.manager.form.quotaHint')}
                 </p>
               )}
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setForm(null)}>取消</Button>
+            <Button variant="outline" onClick={() => setForm(null)}>{t('common.cancel')}</Button>
             <Button onClick={() => void submitForm()} disabled={saving}>
-              {saving ? '保存中…' : form?.mode === 'edit' ? '保存并生成新版本' : '保存技能'}
+              {saving ? t('skills.manager.form.saving') : form?.mode === 'edit' ? t('skills.manager.form.saveNewVersion') : t('skills.manager.form.saveSkill')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -753,7 +759,7 @@ export function SkillManager() {
       <Dialog open={uploadOpen} onOpenChange={(open) => { setUploadOpen(open); if (!open) { setUploadFiles([]); setParsed(null) } }}>
         <DialogContent className="flex max-h-[88vh] max-w-[760px] flex-col">
           <DialogHeader>
-            <DialogTitle>上传技能包</DialogTitle>
+            <DialogTitle>{t('skills.manager.action.uploadPackage')}</DialogTitle>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
             <input
@@ -781,26 +787,25 @@ export function SkillManager() {
             />
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={() => uploadInputRef.current?.click()}>
-                <PackagePlus className="mr-1 h-4 w-4" /> 选择 ZIP
+                <PackagePlus className="mr-1 h-4 w-4" /> {t('skills.manager.upload.pickZip')}
               </Button>
               <Button size="sm" variant="outline" onClick={() => uploadDirRef.current?.click()}>
-                <Upload className="mr-1 h-4 w-4" /> 选择技能目录
+                <Upload className="mr-1 h-4 w-4" /> {t('skills.manager.upload.pickDirectory')}
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              技能包需包含 SKILL.md，资源放在 scripts/、references/、assets/、templates/、examples/ 下。
-              仅保存与审核，不自动执行脚本。
+              {t('skills.manager.upload.hint')}
             </p>
 
-            {parsing && <p className="text-sm text-muted-foreground">解析中…</p>}
+            {parsing && <p className="text-sm text-muted-foreground">{t('skills.manager.upload.parsing')}</p>}
             {parsed && (
               <div className="space-y-2 rounded-md border p-3 text-sm">
                 <p>
-                  <span className="text-muted-foreground">技能名：</span>
+                  <span className="text-muted-foreground">{t('skills.manager.upload.name')}</span>
                   <span className="font-mono">{parsed.name || '—'}</span>
                 </p>
-                <p><span className="text-muted-foreground">描述：</span>{parsed.description || '—'}</p>
-                <p className="text-xs text-muted-foreground">资源 {parsed.assets.length} 个</p>
+                <p><span className="text-muted-foreground">{t('skills.manager.upload.description')}</span>{parsed.description || '—'}</p>
+                <p className="text-xs text-muted-foreground">{t('skills.manager.upload.assetCount', { count: parsed.assets.length })}</p>
                 {parsed.assets.length > 0 && (
                   <ul className="max-h-40 space-y-0.5 overflow-y-auto text-xs text-muted-foreground">
                     {parsed.assets.map((a) => (
@@ -822,9 +827,9 @@ export function SkillManager() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setUploadOpen(false)}>取消</Button>
+            <Button variant="outline" onClick={() => setUploadOpen(false)}>{t('common.cancel')}</Button>
             <Button onClick={() => void handleSavePackage()} disabled={!parsed?.valid || uploadSaving || parsing}>
-              {uploadSaving ? '保存中…' : '确认保存'}
+              {uploadSaving ? t('skills.manager.form.saving') : t('skills.manager.upload.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -833,12 +838,10 @@ export function SkillManager() {
       <ConfirmDialog
         open={pendingDelete !== null}
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        description={
-          <>
-            确定删除技能 <span className="font-mono">{pendingDelete?.name}</span> 吗？
-            删除为软删除/归档，历史版本与调用统计会保留。
-          </>
-        }
+        title={t('skills.manager.delete.title')}
+        description={t('skills.manager.delete.description', { name: pendingDelete?.name ?? '' })}
+        confirmText={t('common.confirmDelete')}
+        cancelText={t('common.cancel')}
         loading={deleting}
         onConfirm={handleDelete}
       />
@@ -846,14 +849,10 @@ export function SkillManager() {
       <ConfirmDialog
         open={pendingReview !== null}
         onOpenChange={(open) => !open && setPendingReview(null)}
-        title="提交公开审核"
-        description={
-          <>
-            技能 <span className="font-mono">{pendingReview?.name}</span> 将转为公开技能并进入管理员审核。
-            审核通过后其他用户可见；审核期间仅你可见，请勿重复提交。
-          </>
-        }
-        confirmText="提交审核"
+        title={t('skills.manager.detail.reviewSubmit')}
+        description={t('skills.manager.review.description', { name: pendingReview?.name ?? '' })}
+        confirmText={t('skills.manager.review.confirm')}
+        cancelText={t('common.cancel')}
         destructive={false}
         loading={reviewSubmitting}
         onConfirm={() => void handleSubmitReview()}

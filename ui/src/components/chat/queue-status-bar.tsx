@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { ListOrdered, X } from 'lucide-react'
 
 import { sessionQueueApi, type SessionQueueView } from '@/lib/api/session-queue'
+import { useI18n } from '@/i18n/provider'
 import { cn } from '@/lib/utils'
 
 /** 排队状态轮询间隔(秒级可见即可, 非关键路径不做SSE) */
@@ -24,6 +25,7 @@ export function QueueStatusBar({
 }) {
   const [state, setState] = useState<SessionQueueView | null>(null)
   const [canceling, setCanceling] = useState<string | null>(null)
+  const { t } = useI18n()
 
   useEffect(() => {
     let alive = true
@@ -67,16 +69,16 @@ export function QueueStatusBar({
     >
       <div className="flex items-center gap-1.5 font-medium text-foreground">
         <ListOrdered size={13} className="shrink-0" />
-        排队中 {state.items.length} 条
-        <span className="font-normal text-muted-foreground">（当前任务结束后按顺序执行）</span>
+        {t('chat.queue.count', { count: state.items.length })}
+        <span className="font-normal text-muted-foreground">{t('chat.queue.hint')}</span>
       </div>
       {state.items.map((item) => (
         <div key={item.id} className="flex items-center gap-2">
           <span className="shrink-0 tabular-nums">{item.position}.</span>
-          <span className="min-w-0 flex-1 truncate">{item.preview || '（无内容）'}</span>
+          <span className="min-w-0 flex-1 truncate">{item.preview || t('chat.queue.emptyItem')}</span>
           <button
             type="button"
-            aria-label="取消该排队消息"
+            aria-label={t('chat.queue.cancelAria')}
             disabled={canceling === item.id}
             onClick={() => void cancel(item.id)}
             className="shrink-0 rounded p-0.5 transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"

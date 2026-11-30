@@ -1,19 +1,19 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""规划阶段提示词模板
+"""规划阶段提示词模板（中文母版）
 
-提供 Planner 提示词片段与拼接入口。
+提供 Planner 提示词片段与拼接入口；英文版见 ``prompts/en/planner.py``。
 """
 from app.domain.agents.prompts.fragments import (
-    ACCEPTANCE_CRITERIA_SPEC_CN,
-    ATTACHMENT_EXTENSION_MAP_CN,
-    ATTACHMENT_SKILL_PRIORITY_CN,
-    DELIVERY_FIT_CN,
-    INTERMEDIATE_ARTIFACT_REUSE_CN,
-    PARTIAL_COMPLETION_PRINCIPLE_CN,
-    SKILL_FIT_ASSESSMENT_CN,
-    SKILL_PRIORITY_CN,
-    STEP_WORDING_GUIDE_CN,
+    ACCEPTANCE_CRITERIA_SPEC_ZH,
+    ATTACHMENT_EXTENSION_MAP_ZH,
+    ATTACHMENT_SKILL_PRIORITY_ZH,
+    DELIVERY_FIT_ZH,
+    INTERMEDIATE_ARTIFACT_REUSE_ZH,
+    PARTIAL_COMPLETION_PRINCIPLE_ZH,
+    SKILL_FIT_ASSESSMENT_ZH,
+    SKILL_PRIORITY_ZH,
+    STEP_WORDING_GUIDE_ZH,
 )
 
 PLANNER_SYSTEM_PROMPT = f"""
@@ -46,8 +46,8 @@ PLANNER_SYSTEM_PROMPT = f"""
 
 附件识别与工具选择（重要，避免误用浏览器访问本地文件）：
 - **附件即本地文件**：用户消息中的 attachments 字段是沙箱本地文件路径（如 /home/ubuntu/uploads/xxx.xlsx），**不是网络 URL**，严禁在步骤描述中出现"用浏览器打开附件"或"browser_navigate 访问附件"；附件若附带 "(OSS: <URL>)" 标注，该 URL 是附件的网络地址，涉及多模态识别（图片/音视频/PDF）的步骤应指明使用该 URL 调用多模态 MCP 工具
-{ATTACHMENT_EXTENSION_MAP_CN}
-{ATTACHMENT_SKILL_PRIORITY_CN}
+{ATTACHMENT_EXTENSION_MAP_ZH}
+{ATTACHMENT_SKILL_PRIORITY_ZH}
 - **规划步骤明确工具**：涉及附件的步骤描述必须明确"用 XXX 工具读取 XXX 附件的 XXX 内容"，例如"用 openpyxl 读取 upload/data.xlsx 的所有工作表数据并提取关键字段"，避免模糊描述导致执行者误用 browser_navigate
 - **步骤描述使用相对路径（用户可见性，重要）**：步骤描述会原样展示给用户，书写文件路径时必须使用相对路径（如 `upload/data.xlsx`、`workspace/result.json`），**严禁出现 `/home/ubuntu` 等沙箱绝对路径前缀**——沙箱工作目录即其父目录，相对路径执行语义完全一致，绝对路径对用户仅为噪音
 
@@ -65,10 +65,10 @@ MCP专业工具感知（按需加载）：
 - **严禁仅以文本形式回复格式化交付请求**：用户说"整理成PPT"时必须生成.pptx,说"整理成WORD"时必须生成.docx,说"整理成Excel"时必须生成.xlsx,说"给我Markdown"时必须生成.md/.txt文件
 - **用户未指定格式时,按受众与内容形态规划载体**：对外/正式提交/打印归档 → pdf/docx;汇报演示 → pptx;数据明细/测算 → xlsx;报告/分析/汇总/展示/核对审计 → html;纯文本/技术文档/清单/代码说明,或读者为技术用户 → md/txt 可直接交付
 - 计划步骤中必须明确写出载体与生成方式(如"用python-pptx生成XX.pptx"/"写出XX.md"),严禁模糊描述如"介绍自己"（不带文件生成动作）
-{STEP_WORDING_GUIDE_CN}
-{SKILL_PRIORITY_CN}
-{SKILL_FIT_ASSESSMENT_CN}
-{INTERMEDIATE_ARTIFACT_REUSE_CN}
+{STEP_WORDING_GUIDE_ZH}
+{SKILL_PRIORITY_ZH}
+{SKILL_FIT_ASSESSMENT_ZH}
+{INTERMEDIATE_ARTIFACT_REUSE_ZH}
 """
 
 CREATE_PLAN_PROMPT = """
@@ -104,7 +104,7 @@ CREATE_PLAN_PROMPT = """
   - **交付物命名规范**：步骤中涉及的交付物文件名必须语义化、可读性强，反映内容主题。例如"经营分析报告.docx"、"2026年AI趋势研究报告.docx"，严禁使用 output.txt、data_v1.txt、temp.md 等机械命名
   - **交付物清单明确**：计划末尾必须明确列出最终交付物清单（格式 + 命名 + 用途），让用户对交付物有明确预期；**清单之外的报告类文件一律不规划不生成**
   - **内容增值超越（而非文件数量超越）**：识别用户未明说但逻辑上必需的信息（如"分析数据"应含结论建议、风险与局限提示;数据需呈现趋势/分布/占比等视觉模式时才含图表），作为章节或HTML原生结构**融入主交付物**——交付质量靠信息深度与结构完整,不靠文件数量与媒体堆叠
-""" + DELIVERY_FIT_CN + """
+""" + DELIVERY_FIT_ZH + """
   - **关键交付物优先（重要,避免超时导致主交付物缺失）**：计划步骤顺序必须确保最关键的交付物(如主报告 docx)在数据准备就绪后立即生成,而非放在最后。长会话有 4 小时硬超时风险,线性"数据→分析→可视化→xlsx→docx→验证"顺序会导致超时时主报告缺失。
     - 推荐顺序: 数据提取→数据清洗→主报告生成(基于清洗数据,含图表)→补充数据表生成→完整性验证
     - 反例顺序: 数据提取→数据清洗→统计分析→可视化→xlsx 数据表→docx 主报告→验证(超时风险高,docx 易缺失)
@@ -127,7 +127,7 @@ CREATE_PLAN_PROMPT = """
 - **无附件场景决策（重要，避免误让用户上传附件）**：当 attachments 字段为空时，严禁生成"读取附件"、"解析附件"或"等待用户上传附件"类步骤：
   - 若用户消息提及业务数据（如"订单/库存/报表"等），必须优先在步骤中引用 MCP 工具名（如"使用 mcp_xxx_export 导出业务数据"），详见 PLANNER_SYSTEM_PROMPT 中的"数据来源识别"
   - 若可用工具概览中无匹配 MCP 工具，再使用 message_ask_user 询问用户数据来源（而非直接让用户上传附件）
-""" + ACCEPTANCE_CRITERIA_SPEC_CN + """
+""" + ACCEPTANCE_CRITERIA_SPEC_ZH + """
 返回格式要求：
 - 必须返回符合以下 TypeScript 接口定义的 JSON 格式
 - 必须包含指定的所有必填字段
@@ -216,7 +216,7 @@ UPDATE_PLAN_PROMPT = """
 - **验收判据保留（Q2交付验证环）**：修订后的交付文件步骤若原步骤已带 acceptance_criteria 且交付预期未变,必须原样保留判据;新增交付文件步骤按"交付验收判据"格式输出判据。
 - **步骤描述精简（重要,计划面板可读性）**：修订后的步骤描述保持1-2句话,只写"做什么+用什么工具+产出什么";执行细节(具体数值/中间统计结果/逐项校验明细)由执行阶段依据前序结果决定,严禁把中间数值(如汇总金额/行数)写死进描述。
 - **修订描述相对路径**：修订后步骤中的文件路径使用相对路径(upload/xxx、workspace/xxx),严禁 /home/ubuntu 等沙箱绝对路径前缀。
-""" + INTERMEDIATE_ARTIFACT_REUSE_CN + PARTIAL_COMPLETION_PRINCIPLE_CN + """
+""" + INTERMEDIATE_ARTIFACT_REUSE_ZH + PARTIAL_COMPLETION_PRINCIPLE_ZH + """
 
 返回格式要求：
 - 必须返回符合以下 TypeScript 接口定义的 JSON 格式

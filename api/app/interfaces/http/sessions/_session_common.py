@@ -58,13 +58,13 @@ async def _validate_session_ownership(
     """
     session = await session_service.get_session(session_id)
     if not session:
-        raise NotFoundError("该会话不存在，请核实后重试")
+        raise NotFoundError("The session does not exist, please verify and try again")
     if session.user_id and session.user_id != user_id:
         if allow_super_admin_read:
             user = await _get_user_role(user_id)
             if user == UserRole.SUPER_ADMIN:
                 return
-        raise BadRequestError("无权访问该会话")
+        raise BadRequestError("You cannot access this session")
 
 
 async def _get_user_role(user_id: str) -> Optional[UserRole]:

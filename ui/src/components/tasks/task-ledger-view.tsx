@@ -19,6 +19,8 @@ import type { TaskLedgerItem } from '@/lib/api'
 import { TASK_TYPE_CONFIG } from '@/lib/task-type'
 import { formatRelativeDate } from '@/lib/utils'
 import { useMotion } from '@/providers/motion-provider'
+import { useI18n } from '@/i18n/provider'
+import { formatNumber } from '@/i18n/format'
 
 /** 运行中任务的自动刷新间隔(与账本其他视图共用同一份轮询) */
 const AUTO_REFRESH_MS = 15_000
@@ -37,10 +39,11 @@ function formatSize(size: number): string {
  * 可一键回跳, 其余来源(手动/Bot/自动化)只做标注, 避免造出第二个列表入口。
  */
 function OriginBadge({ item, onOpen }: { item: TaskLedgerItem; onOpen: (id: string) => void }) {
+  const { t } = useI18n()
   const config = item.origin ? TASK_TYPE_CONFIG[item.origin] : undefined
   if (!config) return null
   const Icon = config.icon
-  const label = item.origin_label || config.label
+  const label = item.origin_label || t(config.labelKey)
   const target = item.origin_from_session_id
   const base = 'inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground'
   if (!target) {
@@ -54,7 +57,7 @@ function OriginBadge({ item, onOpen }: { item: TaskLedgerItem; onOpen: (id: stri
   return (
     <button
       type="button"
-      title="回到来源任务"
+      title={t('tasks.origin.backToSource')}
       className={`${base} cursor-pointer transition-colors hover:bg-accent`}
       data-testid="ledger-origin"
       onClick={(e) => {
@@ -75,16 +78,21 @@ function WorkerSummary({
   workers: NonNullable<TaskLedgerItem['workers']>
   onOpen: (id: string) => void
 }) {
+  const { t } = useI18n()
   const headline = workers.waiting > 0
-    ? `${workers.waiting} 个等待你`
+    ? t('tasks.workers.waiting', { count: workers.waiting })
     : workers.running > 0
-      ? `${workers.running} 个执行中`
-      : '全部已结束'
+      ? t('tasks.workers.running', { count: workers.running })
+      : t('tasks.workers.allDone')
   const hidden = workers.total - workers.items.length
   return (
     <details className="border-t px-4 py-2 text-xs" data-testid="ledger-workers">
       <summary className="cursor-pointer select-none text-muted-foreground">
-        子任务 {workers.completed}/{workers.total} 已结束 · {headline}
+        {t('tasks.workers.summary', {
+          completed: workers.completed,
+          total: workers.total,
+          headline,
+        })}
       </summary>
       <ul className="mt-2 flex flex-col gap-1">
         {workers.items.map((worker) => (
@@ -106,7 +114,7 @@ function WorkerSummary({
         ))}
       </ul>
       {hidden > 0 && (
-        <p className="mt-1 text-muted-foreground">另有 {hidden} 个子任务未展示</p>
+        <p className="mt-1 text-muted-foreground">{t('tasks.workers.hidden', { count: hidden })}</p>
       )}
     </details>
   )
@@ -126,6 +134,7 @@ function TaskRow({
   motionIndex?: number
 }) {
   // 原因只在"仍在等待"时展示; 失败摘要由后端保证仅失败轮次存在
+  const { t } = useI18n()
   const waitReason = showSignals && item.status === 'waiting' ? item.wait_reason : undefined
   const failureSummary = showSignals ? item.failure_summary : undefined
   return (
@@ -163,7 +172,7 @@ function TaskRow({
                 )}
                 {item.unread_message_count > 0 && (
                   <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs text-primary-foreground">
-                    {item.unread_message_count} 条新消息
+                    {t('tasks.item.newMessages', { count: item.unread_message_count })}
                   </span>
                 )}
               </div>
@@ -177,7 +186,7 @@ function TaskRow({
                   className="mt-1 flex items-start gap-1 text-xs text-amber-600"
                 >
                   <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
-                  <span className="line-clamp-2">等待原因：{waitReason}</span>
+                  <span className="line-clamp-2">{t('tasks.item.waitReason', { reason: waitReason })}</span>
                 </p>
               )}
               {failureSummary && (
@@ -186,7 +195,7 @@ function TaskRow({
                   className="mt-1 flex items-start gap-1 text-xs text-destructive"
                 >
                   <XCircle className="mt-0.5 h-3 w-3 shrink-0" />
-                  <span className="line-clamp-2">失败摘要：{failureSummary}</span>
+                  <span className="line-clamp-2">{t('tasks.item.failureSummary', { summary: failureSummary })}</span>
                 </p>
               )}
             </div>
@@ -195,7 +204,7 @@ function TaskRow({
               {item.file_count > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <FileText className="h-3 w-3" />
-                  {item.file_count} 个产物
+                  {t('tasks.item.artifacts', { count: item.file_count })}
                 </span>
               )}
             </div>
@@ -230,11 +239,12 @@ export function TaskLedgerView() {
   const router = useRouter()
   const { enabled: motionEnabled } = useMotion()
   const uiFeatures = useUiFeatures()
+  const { t, locale } = useI18n()
   const { data, loading, refreshing, disabled, refresh } = useTaskLedger({
     recent: 12,
     artifacts: 20,
     intervalMs: AUTO_REFRESH_MS,
-    errorMessage: '加载任务总览失败',
+    errorMessage: t('tasks.loadFailed'),
   })
 
   const openSession = (sessionId: string) => router.push(`/sessions/${sessionId}`)
@@ -242,8 +252,8 @@ export function TaskLedgerView() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="任务总览"
-        description="跨会话汇总进行中的任务、最近完成与工作产物；点击任意条目回到原会话。"
+        title={t('tasks.page.title')}
+        description={t('tasks.page.description')}
         actions={
           <Button
             variant="ghost"
@@ -253,40 +263,42 @@ export function TaskLedgerView() {
             onClick={() => void refresh()}
           >
             <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-            刷新
+            {t('tasks.actions.refresh')}
           </Button>
         }
       />
 
       <section className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
         {loading ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">加载中…</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">{t('tasks.loading')}</p>
         ) : disabled ? (
-          <SectionEmpty text="任务总览未启用（TASK_LEDGER_ENABLED=off）" />
+          <SectionEmpty text={t('tasks.disabled')} />
         ) : !data ? (
-          <SectionEmpty text="暂无数据" motion={motionEnabled} />
+          <SectionEmpty text={t('tasks.empty')} motion={motionEnabled} />
         ) : (
           <div className="flex flex-col gap-6">
             {/* 概要 */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                { label: '未结束任务', value: data.counts.active },
-                { label: '等待你', value: data.counts.waiting },
-                { label: '最近完成', value: data.counts.recent },
-                { label: '工作产物', value: data.counts.artifacts },
-              ].map((card) => (
-                <div key={card.label} className="rounded-lg border bg-card px-4 py-3">
-                  <p className="text-xs text-muted-foreground">{card.label}</p>
-                  <p className="mt-1 text-2xl font-semibold tabular-nums">{card.value}</p>
+              {([
+                { labelKey: 'tasks.summary.active', value: data.counts.active },
+                { labelKey: 'tasks.summary.waiting', value: data.counts.waiting },
+                { labelKey: 'tasks.summary.recent', value: data.counts.recent },
+                { labelKey: 'tasks.summary.artifacts', value: data.counts.artifacts },
+              ] as const).map((card) => (
+                <div key={card.labelKey} className="rounded-lg border bg-card px-4 py-3">
+                  <p className="text-xs text-muted-foreground">{t(card.labelKey)}</p>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">
+                    {formatNumber(card.value, locale)}
+                  </p>
                 </div>
               ))}
             </div>
 
             {/* 进行中 */}
             <div className="flex flex-col gap-2">
-              <h2 className="text-sm font-medium">进行中</h2>
+              <h2 className="text-sm font-medium">{t('tasks.section.active')}</h2>
               {data.running.length === 0 ? (
-                <SectionEmpty text="当前没有运行中的任务" motion={motionEnabled} />
+                <SectionEmpty text={t('tasks.empty.active')} motion={motionEnabled} />
               ) : (
                 <ul className="flex flex-col gap-2">
                   {data.running.map((item, index) => (
@@ -305,9 +317,9 @@ export function TaskLedgerView() {
 
             {/* 最近完成 */}
             <div className="flex flex-col gap-2">
-              <h2 className="text-sm font-medium">最近完成</h2>
+              <h2 className="text-sm font-medium">{t('tasks.section.recent')}</h2>
               {data.recent.length === 0 ? (
-                <SectionEmpty text="还没有已完成的任务" motion={motionEnabled} />
+                <SectionEmpty text={t('tasks.empty.recent')} motion={motionEnabled} />
               ) : (
                 <ul className="flex flex-col gap-2">
                   {data.recent.map((item, index) => (
@@ -326,9 +338,9 @@ export function TaskLedgerView() {
 
             {/* 工作产物 */}
             <div className="flex flex-col gap-2">
-              <h2 className="text-sm font-medium">工作产物</h2>
+              <h2 className="text-sm font-medium">{t('tasks.section.artifacts')}</h2>
               {data.artifacts.length === 0 ? (
-                <SectionEmpty text="暂无交付产物" motion={motionEnabled} />
+                <SectionEmpty text={t('tasks.empty.artifacts')} motion={motionEnabled} />
               ) : (
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {data.artifacts.map((artifact, index) => (

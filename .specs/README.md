@@ -39,7 +39,7 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 ```
 
 > `docs/` 被 `.gitignore` 的 `**/docs/` 屏蔽（现有文档靠 `git add -f` 入库）。
-> 本目录**不在忽略范围**，规格文件正常入库即可，不要再依赖 `-f`。
+> 入版本库的仅为上列长期规约与模板；具体功能的规格、任务清单与偏差记录属于本地工作产物，不入库。
 
 ## 3. 六步工作流
 
@@ -59,6 +59,8 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 
 **README 同步（C11）**：每个包目录都必须有 README；新增目录必须新建，新增 / 重命名 / 删除文件必须更新目录结构与模块表，职责或依赖变化必须改写对应段落。README 与代码不一致视为"未完成"。
 
+**i18n 同步（CONSTITUTION §2.1）**：涉及接口/界面文案、提示词、运行期文案或工具 schema 的改动，必须同步中英文并在规格中写明语言矩阵；中文提示词改动后先同步英文再执行 `manifest --sync`，`REPLY_LANGUAGE_MODE=off` 逐字一致断言不得省略。
+
 ## 4. 变更分级与准入
 
 | 级别 | 判定 | 是否必须写 spec | 最低要求 |
@@ -70,6 +72,8 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 
 拿不准时按高一级处理。
 
+**i18n 相关定级**：单条既有文案的错别字修正可按 L0；新增/修改提示词资产、语言选择逻辑、用户可见兜底文案、工具 schema 描述或新增语言，按 **L2** 处理（须写语言矩阵与关闭态断言）。
+
 ## 5. 与现有约束资产的关系
 
 | 资产 | 定位 | 处理方式 |
@@ -78,7 +82,7 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 | [APPLICATION_LAYOUT.md](./APPLICATION_LAYOUT.md) | 应用层目录规范 | 应用用例域按门面、共享基座和能力子包组织 |
 | [INFRASTRUCTURE_LAYOUT.md](./INFRASTRUCTURE_LAYOUT.md) | 基础设施层目录规范 | 适配器、持久化、共享技术设施的目录与依赖边界 |
 | [FRONTEND_GUIDE.md](./FRONTEND_GUIDE.md) | 前端细则（Next 16 / shadcn / Tailwind / 接口契约快照） | 从 `ui/.cursor/rules.general.mdc` 迁入，作为 CONSTITUTION 前端章节的展开；原文件已删除 |
-| `docs/spec.md`、`docs/tasks.md` | 上一轮"CoworkOS 对标优化 v2.0"的真实规格 | 保留为**范本**，后续功能按 `features/` 归档 |
+| `docs/spec.md`、`docs/tasks.md` | 上一轮"CoworkOS 对标优化 v2.0"的真实规格 | 保留为**范本** |
 | `docs/0x-*.md` | 架构/开发/部署指南 | 事实参考，不作为行为约束 |
 | `AGENTS.md`（根目录） | AI 工具自动加载入口 | 只做指针与摘要，不复制正文 |
 
@@ -88,11 +92,14 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 # 后端（在 api/ 下）
 python -m pytest -q                      # 全量
 python -m pytest tests/app/<path> -q     # 单模块
+REPLY_LANGUAGE_MODE=off python -m pytest -q  # 关闭态逐字一致回归
+python -m app.domain.agents.prompts.registry.manifest  # 中文提示词是否已同步英文（--sync 刷新基线）
 
 # 前端（在 ui/ 下）
 pnpm test                                # vitest run
 pnpm exec tsc --noEmit                   # 类型检查
-pnpm lint
+pnpm lint                                # eslint
+pnpm lint:i18n                           # i18n 中文残留扫描(白名单须写理由)
 pnpm build
 
 # 迁移检查（在 api/ 下）
@@ -102,6 +109,6 @@ alembic current                          # 必须与仓库唯一 head 一致
 ## 7. 新功能起步
 
 ```bash
-mkdir -p .specs/features/$(date +%Y%m)-<slug>
-# 复制模板后填写，spec 为 draft 时不要开始写实现
+# 在本地工作区新建功能规格目录（不入库），复制 templates/ 下 spec.md、tasks.md、checklist.md 后填写
+# spec 为 draft 时不要开始写实现
 ```

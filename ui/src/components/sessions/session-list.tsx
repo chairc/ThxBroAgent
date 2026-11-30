@@ -12,6 +12,7 @@ import {RenameSessionDialog} from '@/components/sessions/rename-session-dialog'
 import {TaskSessionHistory} from '@/components/automation/task-session-history'
 import {useSessions} from '@/hooks/use-sessions'
 import {useProjects} from '@/providers/projects-provider'
+import {useI18n} from '@/i18n/provider'
 import type {Session} from '@/lib/api'
 
 /** 每批渲染的条目数: 触底后追加一批, 避免任务过多时一次性挂载全部 DOM */
@@ -112,6 +113,7 @@ function mergeSessions(sessions: Session[]): MergedItem[] {
 export function SessionList() {
   const router = useRouter()
   const params = useParams()
+  const {t} = useI18n()
   const {sessions, loading, error, refresh, deleteSession, renameSession, deleteSessionsByTaskId, unseenSessionIds} = useSessions()
   const {activeProjectId, projects, moveSession} = useProjects()
 
@@ -181,12 +183,12 @@ export function SessionList() {
     const nextTitle = renaming.draft.trim()
     const success = await renameSession(renaming.sessionId, nextTitle)
     if (success) {
-      toast.success(`已重命名为「${nextTitle}」`)
+      toast.success(t('sessions.rename.success', { title: nextTitle }))
     } else {
-      toast.error('重命名失败，请重试')
+      toast.error(t('sessions.rename.failed'))
     }
     setRenaming(null)
-  }, [renaming, renameSession])
+  }, [renaming, renameSession, t])
 
   // 定时任务合并条目删除请求(批量删除该任务下所有会话)
   const handleTaskDeleteRequest = useCallback((taskId: string, taskName: string) => {
@@ -198,33 +200,33 @@ export function SessionList() {
 
     if (pendingDelete.type === 'session') {
       // 单条会话删除
-      const sessionTitle = pendingDelete.session.title || '新任务'
+      const sessionTitle = pendingDelete.session.title || t('sessions.untitled')
       const success = await deleteSession(pendingDelete.session.session_id)
       if (success) {
-        toast.success(`已删除任务「${sessionTitle}」`)
+        toast.success(t('sessions.delete.success', { title: sessionTitle }))
         if (params?.id === pendingDelete.session.session_id) {
           router.push('/')
         }
       } else {
-        toast.error(`删除任务「${sessionTitle}」失败，请重试`)
+        toast.error(t('sessions.delete.failed', { title: sessionTitle }))
       }
     } else {
       // 定时任务批量删除
-      const taskName = pendingDelete.taskName || '定时任务'
+      const taskName = pendingDelete.taskName || t('sessions.scheduled.defaultName')
       const success = await deleteSessionsByTaskId(pendingDelete.taskId)
       if (success) {
-        toast.success(`已删除定时任务「${taskName}」的所有会话`)
+        toast.success(t('sessions.taskDelete.success', { name: taskName }))
         // 如果当前查看的会话属于该任务, 跳转到首页
         if (currentTaskId === pendingDelete.taskId) {
           router.push('/')
         }
       } else {
-        toast.error(`删除定时任务「${taskName}」会话失败，请重试`)
+        toast.error(t('sessions.taskDelete.failed', { name: taskName }))
       }
     }
 
     setPendingDelete(null)
-  }, [pendingDelete, deleteSession, deleteSessionsByTaskId, params?.id, router, currentTaskId])
+  }, [pendingDelete, deleteSession, deleteSessionsByTaskId, params?.id, router, currentTaskId, t])
 
   const handleDialogOpenChange = useCallback((open: boolean) => {
     if (!open) {
@@ -237,13 +239,17 @@ export function SessionList() {
     async (sessionId: string, projectId: string | null) => {
       const success = await moveSession(sessionId, projectId)
       if (success) {
-        const projectName = projects.find((p) => p.project_id === projectId)?.name
-        toast.success(projectId ? `已移入项目「${projectName}」` : '已移出项目')
+        const projectName = projects.find((p) => p.project_id === projectId)?.name ?? ''
+        toast.success(
+          projectId
+            ? t('sessions.move.success', { name: projectName })
+            : t('sessions.move.removed'),
+        )
       } else {
-        toast.error('调整对话归属失败，请重试')
+        toast.error(t('sessions.move.failed'))
       }
     },
-    [moveSession, projects]
+    [moveSession, projects, t]
   )
 
   // 执行历史视图: 展示任务执行记录 + 返回按钮
@@ -288,14 +294,14 @@ export function SessionList() {
           <CircleAlert className="size-4" />
         </span>
         <div className="space-y-1">
-          <p className="text-sm font-medium text-foreground">加载失败</p>
+          <p className="text-sm font-medium text-foreground">{t('sessions.loadFailed')}</p>
           <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
-            {error || '网络连接失败，请检查网络设置'}
+            {error || t('errors.network')}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={refresh} className="gap-1.5">
           <RefreshCw className="size-3.5" />
-          重试
+          {t('common.retry')}
         </Button>
       </div>
     )
@@ -305,7 +311,7 @@ export function SessionList() {
   if (mergedItems.length === 0) {
     return (
       <div className="py-8 text-center text-sm text-muted-foreground">
-        {activeProjectId ? '该项目暂无对话' : '暂无任务'}
+        {activeProjectId ? t('sessions.empty.project') : t('sessions.empty')}
       </div>
     )
   }
@@ -360,9 +366,9 @@ export function SessionList() {
         open={!!pendingDelete}
         onOpenChange={handleDialogOpenChange}
         onConfirm={handleDeleteConfirm}
-        title={pendingDelete?.type === 'task' ? '要删除该定时任务的所有会话吗？' : undefined}
+        title={pendingDelete?.type === 'task' ? t('sessions.taskDelete.title') : undefined}
         description={pendingDelete?.type === 'task'
-          ? '删除后，该定时任务下的所有执行记录和聊天记录将被永远删除，无法找回。'
+          ? t('sessions.taskDelete.description')
           : undefined
         }
       />

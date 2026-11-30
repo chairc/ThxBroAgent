@@ -2,7 +2,7 @@
 
 import {cn} from '@/lib/utils'
 import {Button} from '@/components/ui/button'
-import {suggestedQuestions} from '@/config/app.config'
+import {getSuggestedQuestions} from '@/config/app.config'
 
 type SuggestedQuestionsProps = Readonly<{
   className?: string
@@ -16,9 +16,12 @@ export function SuggestedQuestions({className, style, onQuestionClick}: Suggeste
     onQuestionClick?.(question)
   }
 
+  // 按当前界面语言解析推荐问题(语言切换后随组件重渲染更新)
+  const questions = getSuggestedQuestions()
+
   return (
     <div className={cn('flex flex-wrap gap-2 sm:gap-3', className)} style={style}>
-      {suggestedQuestions.map((question, index) => (
+      {questions.map((question, index) => (
         <Button
           key={index}
           variant="outline"

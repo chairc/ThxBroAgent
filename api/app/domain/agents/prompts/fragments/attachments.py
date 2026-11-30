@@ -15,19 +15,17 @@
   而非"行为型约束"(行为约束允许在各 prompt 中以不同上下文强化)
 
 EN片段说明:
-- 当前系统仅加载中文版提示词(prompts/system.py, planner.py, react.py)
-- EN片段作为"未来英文支持的预留翻译"保留,通过 test_prompts.py 参数化测试
-  保证 CN/EN 数量一致,确保未来接入英文版时翻译已就绪
-- 如需启用英文支持,需实现语言切换机制(如配置驱动或 importlib 动态导入)
-  并创建 prompts/en/ 目录引用对应 EN 片段
+- 中文母版位于 prompts/zh/(system.py, planner.py, react.py),英文包位于 prompts/en/
+- ZH/EN 片段成对维护,由 test_prompt_pack_parity.py 保证数量、占位符与纯度一致
+- 提示词包按工作语言选择,见 prompts/packs.py 的 get_prompt_pack
 """
 # ============================================================
 # 附件处理决策树(8 种扩展名映射 + 附件技能优先原则)
 # 被 PLANNER_SYSTEM_PROMPT / REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 # ============================================================
 
-ATTACHMENT_EXTENSION_MAP_CN = """- **扩展名识别策略**：根据附件扩展名选择读取方式：
+ATTACHMENT_EXTENSION_MAP_ZH = """- **扩展名识别策略**：根据附件扩展名选择读取方式：
   - 文本类（.txt/.md/.csv/.json/.log/.py/.js/.xml/.yaml/.html 等）：用 read_file 直接读取
   - Excel（.xlsx/.xls）：用 openpyxl 或 pandas 读取
   - Word（.docx）：用 python-docx 读取
@@ -53,10 +51,10 @@ ATTACHMENT_EXTENSION_MAP_EN = """- **Extension recognition strategy**: Select th
 # 设计驱逐后,LLM 绕道 browser_navigate(OSS URL)→空白→自建本地HTML
 # +HTTP服务→browser_view 重看已附带图片,浪费10+次工具调用)
 # 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 # ============================================================
 
-IMAGE_ATTACHMENT_DECISION_TREE_CN = """- **图片附件识别决策树（重要,按优先级从高到低选择,严禁跳过低级工具后再回退）**：
+IMAGE_ATTACHMENT_DECISION_TREE_ZH = """- **图片附件识别决策树（重要,按优先级从高到低选择,严禁跳过低级工具后再回退）**：
   1. **最高优先级:图片已附带时直接看图**：上下文出现"[图片已附带]"标记表示图片已附在本步骤首轮消息中,直接对图进行视觉理解/OCR/物体识别/位置推断/场景描述,严禁再用任何工具(视觉理解MCP工具/browser_navigate/browser_view/构建本地HTML页面)重新获取同一图片内容——首轮看图结论是可靠直接证据,后续凭记忆继续执行
   2. **沙箱本地图片文件用 view_image 查看**：需要查看沙箱内生成/渲染的图片(文档渲染页/图表/截图/分割结果/3D渲染帧等)时,调用 `view_image(filepath=...)` 将图片注入视觉上下文后直接查看;**严禁自建HTML页面+HTTP服务+browser_view绕道查看本地图片**
   3. **图片未附带时(执行模型不支持视觉),首选视觉理解 MCP 工具(如有配置)**：用于视觉理解/OCR/物体识别/位置推断/场景描述。此类工具仅支持 http(s) URL，直接使用附件清单中该附件 "(OSS: <URL>)" 标注的地址作为 image_source 传入
@@ -75,10 +73,10 @@ IMAGE_ATTACHMENT_DECISION_TREE_EN = """- **Image attachment recognition decision
 # ============================================================
 # 并行工具调用语义去重约束(防止同一目标并行调用语义重复工具)
 # 被 REACT_SYSTEM_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 # ============================================================
 
-PARALLEL_TOOL_DEDUP_CN = """- **并行工具调用语义去重（重要,避免同一目标多工具冗余）**：并行 tool_calls 应针对独立目标,严禁同一目标并行调用语义重复工具
+PARALLEL_TOOL_DEDUP_ZH = """- **并行工具调用语义去重（重要,避免同一目标多工具冗余）**：并行 tool_calls 应针对独立目标,严禁同一目标并行调用语义重复工具
   - 反例：同一图片同时调用 `browser_navigate(file:///...)` + `shell_execute(PIL Image.open)` + 视觉理解 MCP 工具 —— 三者目标均为"识别图片内容",应择优选用,失败再降级
   - 正例 1：并行调用 视觉理解 MCP 工具 + `shell_execute(ls -la /home/ubuntu/upload/)` —— 一个识别图片,一个确认文件存在,目标独立
   - 正例 2：并行调用 `mcp_amap_weather(city="广州")` + `mcp_amap_weather(city="深圳")` —— 同一工具不同参数,查询不同城市,目标独立"""
@@ -90,6 +88,6 @@ PARALLEL_TOOL_DEDUP_EN = """- **Parallel tool call semantic deduplication (impor
 
 # 附件技能优先原则(单独提取,因 PLANNER 与 REACT/EXECUTION 上下文措辞略有差异,
 # 但核心约束完全相同,提取为常量保证一致性)
-ATTACHMENT_SKILL_PRIORITY_CN = """- **附件技能优先**：若系统已注入相关附件技能提示（如 pdf技能/excel技能/docx技能，可通过上下文中的 `[附件技能提示: xxx]` 标记识别），必须优先按指南操作，禁止绕过技能自行实现"""
+ATTACHMENT_SKILL_PRIORITY_ZH = """- **附件技能优先**：若系统已注入相关附件技能提示（如 pdf技能/excel技能/docx技能，可通过上下文中的 `[附件技能提示: xxx]` 标记识别），必须优先按指南操作，禁止绕过技能自行实现"""
 
 ATTACHMENT_SKILL_PRIORITY_EN = """- **Attachment skill priority**: If the system has injected relevant attachment skill hints (e.g., pdf skill/excel skill/docx skill, identifiable by the `[附件技能提示: xxx]` marker in the context), you must prioritize following the guide and must not bypass the skill to implement on your own"""

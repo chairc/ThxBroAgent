@@ -9,6 +9,9 @@
  */
 
 import type { PlanStep, SSEEventData } from "@/lib/api/types"
+import type { SupportedLocale } from "@/i18n/config"
+import { resolveClientLocale } from "@/i18n/client"
+import { translate } from "@/i18n/translate"
 
 /** 单类证据最多保留的条目数：超出只保留计数，避免长会话展开时渲染抖动 */
 export const DELIVERY_ITEMS_LIMIT = 20
@@ -127,11 +130,14 @@ function buildItems(
   tools: Map<string, ToolRecord>,
   files: FileRecord[],
   blockers: { id: string; label: string }[],
+  locale: SupportedLocale,
 ): DeliveryEvidenceItem[] {
   const stepItems: DeliveryEvidenceItem[] = steps.slice(0, DELIVERY_ITEMS_LIMIT).map((step, index) => ({
     kind: "step",
     id: typeof step.id === "string" && step.id ? step.id : `step-${index}`,
-    label: typeof step.description === "string" && step.description ? step.description : `步骤 ${index + 1}`,
+    label: typeof step.description === "string" && step.description
+      ? step.description
+      : translate(locale, "lib.delivery.stepFallback", { index: index + 1 }),
     attention: step.status !== "completed",
   }))
   const toolItems: DeliveryEvidenceItem[] = Array.from(tools.values())
@@ -180,7 +186,7 @@ export function deriveDeliveryEvidence(events: SSEEventData[]): DeliveryEvidence
       pending: finalFiles.filter((file) => file.status !== "synced" && file.status !== "lost").length,
     },
     blockers: blockers.length,
-    items: buildItems(steps, tools, finalFiles, blockers),
+    items: buildItems(steps, tools, finalFiles, blockers, resolveClientLocale()),
   }
 }
 
@@ -188,18 +194,22 @@ export function deriveDeliveryEvidence(events: SSEEventData[]): DeliveryEvidence
  * 生成摘要文案（组件与测试共用，避免两处拼接不一致）
  */
 export function summarizeDeliveryEvidence(evidence: DeliveryEvidence): string {
+  const locale = resolveClientLocale()
   const parts: string[] = []
   if (evidence.steps.total > 0) {
-    parts.push(`完成 ${evidence.steps.completed}/${evidence.steps.total} 步`)
+    parts.push(translate(locale, "lib.delivery.summary.steps", {
+      completed: evidence.steps.completed,
+      total: evidence.steps.total,
+    }))
   }
   if (evidence.files.total > 0) {
-    parts.push(`${evidence.files.total} 个产物`)
+    parts.push(translate(locale, "lib.delivery.summary.files", { count: evidence.files.total }))
   }
   if (evidence.tools.failed > 0) {
-    parts.push(`${evidence.tools.failed} 次工具失败`)
+    parts.push(translate(locale, "lib.delivery.summary.toolFailures", { count: evidence.tools.failed }))
   }
   if (evidence.blockers > 0) {
-    parts.push(`${evidence.blockers} 项未收口`)
+    parts.push(translate(locale, "lib.delivery.summary.blockers", { count: evidence.blockers }))
   }
   return parts.join(" · ")
 }

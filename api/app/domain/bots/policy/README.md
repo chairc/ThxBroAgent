@@ -16,7 +16,7 @@ policy/
 | 文件 | 职责 |
 | --- | --- |
 | `budget.py` | U7 Bot 预算：token + 成本（单价换算）的执行期追踪与判定 |
-| `tool_policy.py` | Bot 工具策略运行时视图（U2） |
+| `tool_policy.py` | Bot 工具策略运行时视图（U2）；`get_tools(language)` 透传语言并分别缓存中英 schema |
 
 ## 依赖与边界
 

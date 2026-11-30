@@ -14,6 +14,7 @@ idempotent_tool_registry 注入模式)。
 """
 from typing import Any, Dict, List
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 
 # ToolResult.data 中标识"会话挂起等待后台任务"的键
@@ -33,10 +34,14 @@ def build_suspend_tool_result(task_id: str) -> ToolResult:
     """
     return ToolResult(
         success=True,
-        message=(
+        message=pick_localized(
             f"后台任务[{task_id}]仍在执行中,会话已挂起等待(ASYNC_WAITING)。"
             f"任务完成后系统将自动唤醒会话并携带结果继续执行后续步骤,"
-            f"严禁重新启动相同命令或轮询等待。"
+            f"严禁重新启动相同命令或轮询等待。",
+            f"Background task [{task_id}] is still running; the session is suspended "
+            f"(ASYNC_WAITING). When it finishes, the system will wake the session automatically "
+            f"and continue with the result. Never restart the same command or poll for it.",
+            active_language(),
         ),
         data={
             "task_id": task_id,
@@ -68,20 +73,42 @@ def build_async_wake_message(completed: List[Dict[str, Any]]) -> str:
     Args:
         completed: 已完成任务载荷列表,每项含 task_id/success/message(可选data)
     """
-    lines = [
-        "[后台任务完成通知] 以下后台任务已执行完成,请基于结果继续推进当前计划",
-        "(严禁重新执行已完成的后台命令,直接进入依赖该结果的后续步骤):",
-    ]
+    language = active_language()
+    lines = pick_localized(
+        [
+            "[后台任务完成通知] 以下后台任务已执行完成,请基于结果继续推进当前计划",
+            "(严禁重新执行已完成的后台命令,直接进入依赖该结果的后续步骤):",
+        ],
+        [
+            "[Background task completed] The following background tasks have finished; "
+            "continue the current plan from their results",
+            "(never re-run completed background commands; go straight to the steps that depend "
+            "on these results):",
+        ],
+        language,
+    )
     for item in completed:
         task_id = item.get("task_id", "unknown")
         success = item.get("success")
         output = str(item.get("message") or "").strip()
         if len(output) > _WAKE_OUTPUT_MAX_CHARS:
-            output = output[:_WAKE_OUTPUT_MAX_CHARS] + "...(已截断)"
-        status_text = "成功" if success else "失败"
-        lines.append(f"- 任务 {task_id}: {status_text}")
+            output = output[:_WAKE_OUTPUT_MAX_CHARS] + pick_localized(
+                "...(已截断)", "...(truncated)", language,
+            )
+        status_label = pick_localized(
+            "成功" if success else "失败",
+            "succeeded" if success else "failed",
+            language,
+        )
+        lines.append(pick_localized(
+            f"- 任务 {task_id}: {status_label}",
+            f"- Task {task_id}: {status_label}",
+            language,
+        ))
         if output:
-            lines.append(f"  输出: {output}")
+            lines.append(pick_localized(
+                f"  输出: {output}", f"  Output: {output}", language,
+            ))
     return "\n".join(lines)
 
 
@@ -94,9 +121,16 @@ def build_user_visible_wait_notice(pending_handles: List[Dict[str, str]]) -> str
     Returns:
         str: 用户可见的等待提示文案
     """
-    ids = "、".join(h.get("task_id", "?") for h in pending_handles) or "后台任务"
-    return (
+    language = active_language()
+    separator = pick_localized("、", ", ", language)
+    fallback_ids = pick_localized("后台任务", "background task", language)
+    ids = separator.join(h.get("task_id", "?") for h in pending_handles) or fallback_ids
+    return pick_localized(
         f"后台任务({ids})执行中,会话已挂起等待。"
         f"任务完成后将自动继续执行,无需回复;若长时间未自动继续,"
-        f"可发送任意消息手动恢复。"
+        f"可发送任意消息手动恢复。",
+        f"Background tasks ({ids}) are running; the session is suspended and waiting. "
+        f"It will continue automatically when they finish, so no reply is needed. If it does not "
+        f"resume for a long time, send any message to resume manually.",
+        language,
     )

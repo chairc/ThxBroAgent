@@ -33,7 +33,9 @@ from app.infrastructure.storage.pubsub_pool import (
     get_session_pubsub_pool,
     is_multiplex_enabled,
 )
+from app.core.i18n import localize_message
 from app.core.metrics import sse_connected, sse_disconnected
+from app.interfaces.http.dependencies import get_request_locale
 from app.interfaces.schemas import Response, as_utc
 from app.interfaces.schemas.sessions.event import EventMapper
 from app.interfaces.schemas.sessions.session import (
@@ -558,6 +560,7 @@ class LocalNodeDirRequest(BaseModel):
 async def request_local_node_dir(
         payload: LocalNodeDirRequest,
         current_user_id: str = Depends(get_current_user_id),
+        locale: str = Depends(get_request_locale),
 ) -> Response[dict]:
     """转发目录授权请求到用户在线节点(kind=request_dirs帧):
 
@@ -568,13 +571,17 @@ async def request_local_node_dir(
     Args:
         payload: 载荷数据
         current_user_id: 当前用户 ID
+        locale: 请求语言
     """
     from app.infrastructure.connector.local_node_bridge import bridge
 
     dir_path = payload.dir.strip().rstrip("\\/").replace("/", "\\")
     # 仅接受Windows绝对盘符路径(AE最小面: 当前节点形态为Windows)
     if not re.fullmatch(r"[A-Za-z]:\\.{1,248}", dir_path):
-        return Response.fail(code=400, msg="目录路径非法(须为Windows绝对路径, 如 D:\\工作文档)")
+        return Response.fail(
+            code=400,
+            msg=localize_message("Invalid directory path (a Windows absolute path is required, e.g. D:\\WorkDocs)", locale),
+        )
     try:
         node = await bridge.get_online_node(current_user_id)
     except Exception:
@@ -616,7 +623,7 @@ async def get_session(
     )
     session = await session_service.get_session(session_id)
     if not session:
-        raise NotFoundError("该会话不存在，请核实后重试")
+        raise NotFoundError("The session does not exist, please verify and try again")
 
     # 会话级本地作用域(W2, Redis权威源): 前端回填会话UI, 消除localStorage
     # 丢失后作用域静默扩大; 读取降级(load内建)不阻断详情主流程
@@ -674,7 +681,7 @@ async def get_session_replay_view(
     )
     session = await session_service.get_session(session_id)
     if not session:
-        raise NotFoundError("该会话不存在，请核实后重试")
+        raise NotFoundError("The session does not exist, please verify and try again")
     return Response.success(
         msg="获取复盘聚合视图成功",
         data=build_replay_view(session.events),

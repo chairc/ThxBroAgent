@@ -23,6 +23,10 @@ from app.domain.ports.llm.llm import LLM
 from app.domain.automation.models.routine import Routine, RoutineSlot
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.automation.routine_renderer import render_routine_template
+from app.core.features import is_reply_language_enabled
+from app.core.i18n import localized
+from app.domain.agents.language import resolve_working_language
+from app.domain.agents.prompts.registry.packs import localize_assistive_prompt
 
 logger = logging.getLogger(name=__name__)
 
@@ -78,17 +82,17 @@ class RoutineService:
         """
         name = (name or "").strip()
         if not name:
-            raise ValidationError("例程名称不能为空")
+            raise ValidationError("Routine name cannot be empty")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
             if session is None or session.user_id != user_id:
-                raise NotFoundError(f"会话[{session_id}]不存在")
+                raise NotFoundError(localized("Session [{session_id}] not found", session_id=session_id))
             dialog_events = await uow.session.get_recent_dialog_messages(
                 session_id, limit=_RECENT_EVENT_SCAN_LIMIT,
             )
         trajectory, first_user_message = self._build_trajectory(dialog_events)
         if not trajectory:
-            raise ValidationError("会话无有效对话轨迹,无法创建例程")
+            raise ValidationError("The session has no usable conversation history, so a routine cannot be created")
 
         template, slots, steps_digest, description = await self._distill(
             trajectory, fallback_message=first_user_message,
@@ -136,11 +140,22 @@ class RoutineService:
         """LLM蒸馏(轨迹→模板+槽位+步骤摘要);逐档升级重试,全档失败降级原文模板"""
         if not self._llm_chain:
             return fallback_message, [], "", ""
-        from app.domain.agents.prompts.fragments import ROUTINE_EXTRACTION_PROMPT
+        from app.domain.agents.prompts.fragments import (
+            ROUTINE_EXTRACTION_PROMPT_ZH,
+            ROUTINE_EXTRACTION_PROMPT_EN,
+        )
+        # 蒸馏提示词按轨迹语言选择；开关关闭或中文轨迹沿用中文母版
+        language = resolve_working_language(trajectory) if is_reply_language_enabled() else None
+        template = (
+            ROUTINE_EXTRACTION_PROMPT_ZH
+            if language in (None, "zh")
+            else ROUTINE_EXTRACTION_PROMPT_EN
+        )
         # replace渲染(二十轮E2E实证教训,与P11 wrapper同构): format的
         # {{}}转义会把"双花括号占位"渲染成单花括号展示给LLM——LLM照
         # 单花括号输出致槽位全被过滤;replace保持{{槽位}}原样到达
-        prompt = ROUTINE_EXTRACTION_PROMPT.replace("{trajectory}", trajectory)
+        prompt = template.replace("{trajectory}", trajectory)
+        prompt = localize_assistive_prompt(prompt, trajectory)
         last_error: Optional[Exception] = None
         for tier, llm in enumerate(self._llm_chain):
             try:
@@ -267,7 +282,7 @@ class RoutineService:
             bindings = await uow.routine.count_task_bindings(routine_id)
         if bindings > 0:
             raise ValidationError(
-                f"例程[{routine_id}]仍被{bindings}个定时任务绑定,请先解除绑定"
+                localized("Routine [{routine_id}] is still bound to {bindings} scheduled tasks, unbind them first", routine_id=routine_id, bindings=bindings)
             )
         async with self._uow_factory() as uow:
             await uow.routine.delete_by_id(routine_id)
@@ -278,7 +293,7 @@ class RoutineService:
         async with self._uow_factory() as uow:
             routine = await uow.routine.get_by_id(routine_id)
         if routine is None or routine.user_id != user_id:
-            raise NotFoundError(f"例程[{routine_id}]不存在")
+            raise NotFoundError(localized("Routine [{routine_id}] not found", routine_id=routine_id))
         return routine
 
     # ==================== 触发渲染(automation/executor共用) ====================

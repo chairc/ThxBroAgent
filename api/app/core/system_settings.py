@@ -9,7 +9,8 @@
 
 覆盖层只负责"运行期读取":
 - 品牌/导航键(app_name/app_nickname/app_creator/app_logo/app_logo_dark/
-  app_header_mode/app_banner/app_banner_dark/login_brand_lines/ui_nav)供前后端展示使用;
+  app_header_mode/app_banner/app_banner_dark/login_brand_lines/ui_nav/
+  default_locale)供前后端展示使用;
 - 点分路径键(如 agent_config.max_iterations)在 FileAppConfigRepository.load()
   时叠加到 YAML 配置模型上, save() 时写保护还原文件原值。
 
@@ -23,6 +24,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from app.core.config import get_settings
+from app.core.i18n.locale import DEFAULT_LOCALE, normalize_locale
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +39,7 @@ KEY_APP_BANNER = "app_banner"
 KEY_APP_BANNER_DARK = "app_banner_dark"
 KEY_LOGIN_BRAND_LINES = "login_brand_lines"
 KEY_UI_NAV = "ui_nav"
+KEY_DEFAULT_LOCALE = "default_locale"
 
 # 品牌/导航键集合: 值为空时表示"回退到 config.yaml / 代码默认值"
 BRAND_KEYS = (
@@ -50,6 +53,7 @@ BRAND_KEYS = (
     KEY_APP_BANNER_DARK,
     KEY_LOGIN_BRAND_LINES,
     KEY_UI_NAV,
+    KEY_DEFAULT_LOCALE,
 )
 
 # 登录页标语行样式: default=常规(正文小字) / subtle=弱化(辅助小字) / accent=强调(主题色)
@@ -215,6 +219,11 @@ def get_nav_settings() -> Dict[str, Any]:
                 if isinstance(value, bool):
                     merged["more_items"][key] = value
     return merged
+
+
+def get_default_locale() -> str:
+    """生效的默认语言(DB > 出厂 en-US; 非法值回退出厂默认)"""
+    return normalize_locale(_as_text(_overrides.get(KEY_DEFAULT_LOCALE))) or DEFAULT_LOCALE
 
 
 def config_override_paths() -> Dict[str, Any]:

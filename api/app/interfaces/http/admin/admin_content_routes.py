@@ -52,7 +52,7 @@ async def archive_memory(
     async with get_uow() as uow:
         archived = await uow.user_memory.archive_any(memory_id)
     if not archived:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="记忆不存在")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Memory not found")
     return Response.success(msg="已归档")
 
 
@@ -93,5 +93,5 @@ async def archive_skill(
     async with get_uow() as uow:
         archived = await uow.skill_catalog.archive_skill(skill_id)
     if not archived:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="技能不存在")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skill not found")
     return Response.success(msg="已归档")

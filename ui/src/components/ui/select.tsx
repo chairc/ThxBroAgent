@@ -1,6 +1,7 @@
 'use client'
 
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n/provider'
 import {
   ChevronDown,
 } from 'lucide-react'
@@ -158,5 +159,6 @@ export function SelectItem({ children, className }: SelectItemProps) {
 SelectItem.displayName = 'SelectItem'
 
 export function SelectValue({ placeholder }: { placeholder?: string }) {
-  return <span className="text-muted-foreground">{placeholder || '请选择'}</span>
+  const { t } = useI18n()
+  return <span className="text-muted-foreground">{placeholder || t('ui.select.placeholder')}</span>
 }

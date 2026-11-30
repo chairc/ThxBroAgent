@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """事件触发共享辅助：静默时段、直投会话与例程渲染。"""
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
 from app.domain.automation.models.automation import ExecutionStatus, ScheduledTask, TaskExecution, TaskType, TriggerType
 from datetime import datetime
 from typing import Optional
@@ -39,8 +41,16 @@ class EventDispatchMixin:
                 return None
 
             wake_service = await self._session_wake_service_provider()
-            inject_message = (
-                f"[webhook事件直通] 任务[{task.name}]收到外部触发事件:\n{message}"
+            # 注入消息跟随任务指令语言(开关关闭时为None,保持中文原文)
+            language = (
+                resolve_working_language(task.message)
+                if is_reply_language_enabled() else None
+            )
+            inject_message = pick_localized(
+                f"[webhook事件直通] 任务[{task.name}]收到外部触发事件:\n{message}",
+                f"[webhook event passthrough] Task [{task.name}] received an external "
+                f"trigger event:\n{message}",
+                language,
             )
             # 后台派发(会话忙碌时内部退避重试): 外部调用方不等待注入完成
             spawn_wake_task(wake_service.inject_session_message(

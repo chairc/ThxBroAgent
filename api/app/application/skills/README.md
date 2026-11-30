@@ -17,6 +17,8 @@ service.py
 | --- | --- | --- |
 | `service.py` | `SkillAccessError`、`SkillForbiddenError`、`SkillCatalogService` | 技能中心应用服务 - 列表/详情/版本/安装/收藏/创建/编辑/归档/上传/对话提炼 |
 
+> 语言：`REPLY_LANGUAGE_MODE` 开启时，对话提炼技能的提示词按问答语言选择 `SKILL_EXTRACTION_PROMPT_ZH` / `_EN` 并追加 `<working_language>` 块，技能名称/描述跟随用户语言；关闭时固定中文模板、原样不变。
+
 ## 依赖
 
 - 跨业务域：无

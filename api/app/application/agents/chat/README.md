@@ -21,6 +21,12 @@ wait.py
 | `stream.py` | `ChatEventStreamMixin` | 聊天事件流 mixin：任务输出流消费、断连补发与跨副本任务可见性宽限 |
 | `wait.py` | `ChatTaskWaitMixin` | 聊天等待 mixin：任务创建/SSE 重连期间的就绪轮询与软警告心跳 |
 
+## 软警告文案
+
+- 等待/执行期心跳文案经 `app.domain.agents.language.status_text()` 按会话工作语言渲染：`prepare_env`（创建/重连等待）、`task_running`（60 秒无事件）。`REPLY_LANGUAGE_MODE=off` 时固定中文原文。
+- 心跳事件携带结构化 `is_heartbeat=true`，前端不依赖文案前缀过滤；`wait.py`/`stream.py` 的语言判定复用 `resolve_session_working_language`（续接消息回溯会话历史）。
+- 本轮错误文案同样按会话工作语言渲染：`SESSION_BUSY`、无事件兜底错误、`TASK_TIMEOUT`（错误正文、`user_message` 与失败卡片 `hint`）。`pipeline.py`/`stream.py` 通过 `pick_localized` 输出中英，语言由会话消息解析。
+
 ## 依赖
 
 - 跨业务域：`errors`

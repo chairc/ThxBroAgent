@@ -8,11 +8,11 @@ from typing import AsyncGenerator, Dict, Optional
 
 from app.application.agents.runtime.shared import (
     _CREATE_TASK_TIMEOUT,
-    _TASK_CREATING_WARNING_TEXT,
     _TASK_POLL_INTERVAL,
     _TASK_SOFT_WARNING_TIMEOUT,
     _make_heartbeat_warning,
 )
+from app.domain.agents.language import resolve_session_working_language, status_text
 from app.domain.sessions.models.event import BaseEvent, MessageEvent
 from app.domain.sessions.models.session import Session, SessionStatus
 
@@ -117,9 +117,14 @@ class ChatTaskWaitMixin:
         """
         result["session"] = None
         _reconnect_start = time.time()
+        # 等待文案按会话最近用户消息判定工作语言(续接消息回溯历史)
+        warning_text = status_text(
+            "prepare_env",
+            await resolve_session_working_language(self._uow_factory, session_id),
+        )
         # 进入等待立即发首条软警告(与_wait_for_task同因):
         # 刷新后心跳丢失,60s静默期界面无任何反馈
-        yield _make_heartbeat_warning(_TASK_CREATING_WARNING_TEXT)
+        yield _make_heartbeat_warning(warning_text)
         _reconnect_last_warning = 0.0
         while time.time() - _reconnect_start < remaining:
             await asyncio.sleep(_TASK_POLL_INTERVAL)
@@ -135,5 +140,5 @@ class ChatTaskWaitMixin:
                 break
             _rc_elapsed = time.time() - _reconnect_start
             if _rc_elapsed - _reconnect_last_warning >= _TASK_SOFT_WARNING_TIMEOUT:
-                yield _make_heartbeat_warning(_TASK_CREATING_WARNING_TEXT)
+                yield _make_heartbeat_warning(warning_text)
                 _reconnect_last_warning = _rc_elapsed

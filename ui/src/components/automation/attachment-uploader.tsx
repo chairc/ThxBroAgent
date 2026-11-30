@@ -10,6 +10,7 @@ import {FileText, Paperclip, XCircle, Loader2} from 'lucide-react'
 import {fileApi} from '@/lib/api/file'
 import type {FileInfo} from '@/lib/api/types'
 import {toast} from 'sonner'
+import {useI18n} from '@/i18n/provider'
 
 export type AttachmentUploaderProps = Readonly<{
   /** 当前附件ID列表(受控) */
@@ -51,6 +52,7 @@ export function AttachmentUploader({
   children,
   className,
 }: AttachmentUploaderProps) {
+  const { t, locale } = useI18n()
   /** 文件元数据缓存(id → FileInfo) */
   const [fileInfoMap, setFileInfoMap] = useState<Map<string, FileInfo>>(new Map())
   const [uploading, setUploading] = useState(false)
@@ -75,7 +77,7 @@ export function AttachmentUploader({
           setFileInfoMap((prev) =>
             new Map(prev).set(id, {
               id,
-              filename: `附件${id.slice(0, 8)}`,
+              filename: t('automation.uploader.attachmentFallback', { id: id.slice(0, 8) }),
               filepath: '',
               key: '',
               extension: '?',
@@ -91,7 +93,7 @@ export function AttachmentUploader({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value])
+  }, [value, t])
 
   /** 核心上传逻辑: 接收 File 数组, 校验并上传, 成功后通知父组件 */
   const uploadFiles = useCallback(
@@ -101,8 +103,10 @@ export function AttachmentUploader({
       // 客户端文件大小校验(超限文件直接拦截, 避免无效上传)
       const oversizedFiles = files.filter((f) => f.size > MAX_FILE_SIZE)
       if (oversizedFiles.length > 0) {
-        const names = oversizedFiles.map((f) => `「${f.name}」`).join('、')
-        toast.error(`文件超出50MB限制: ${names}`)
+        const names = oversizedFiles
+          .map((f) => (locale === 'zh-CN' ? `「${f.name}」` : `"${f.name}"`))
+          .join(locale === 'zh-CN' ? '、' : ', ')
+        toast.error(t('automation.uploader.oversize', { names }))
         return
       }
 
@@ -116,8 +120,8 @@ export function AttachmentUploader({
             })
             return fileInfo
           } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : '上传失败'
-            toast.error(`文件「${file.name}」上传失败: ${errorMessage}`)
+            const errorMessage = error instanceof Error ? error.message : t('automation.uploader.uploadFailed')
+            toast.error(t('automation.uploader.fileUploadFailed', { name: file.name, error: errorMessage }))
             return null
           }
         })
@@ -135,15 +139,15 @@ export function AttachmentUploader({
           })
           // 通知父组件
           onChange([...value, ...uploadedFiles.map((f) => f.id)])
-          toast.success(`成功上传 ${uploadedFiles.length} 个文件`)
+          toast.success(t('automation.uploader.uploadSuccess', { count: uploadedFiles.length }))
         }
       } catch {
-        toast.error('文件上传过程中发生错误')
+        toast.error(t('automation.uploader.uploadError'))
       } finally {
         setUploading(false)
       }
     },
-    [value, onChange, sessionId],
+    [value, onChange, sessionId, t, locale],
   )
 
   /** 文件选择按钮触发 */
@@ -249,11 +253,11 @@ export function AttachmentUploader({
                     {/* 文件信息 */}
                     <ItemContent className="gap-0 min-w-[120px] max-w-[200px]">
                       <ItemTitle className="text-sm text-foreground truncate">
-                        {info?.filename ?? '加载中...'}
+                        {info?.filename ?? t('common.loading')}
                       </ItemTitle>
                       <ItemDescription className="text-xs">
                         {info
-                          ? `${info.extension || '?'} · ${info.size > 0 ? formatFileSize(info.size) : '未知大小'}`
+                          ? `${info.extension || '?'} · ${info.size > 0 ? formatFileSize(info.size) : t('automation.uploader.unknownSize')}`
                           : '...'}
                       </ItemDescription>
                     </ItemContent>

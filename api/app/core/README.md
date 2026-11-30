@@ -12,6 +12,7 @@ core/
 ├── security.py  # JWT令牌生成/验证 + 密码哈希 + Token黑名单 + 用户身份校验
 ├── system_settings.py  # 系统设置运行时覆盖层(DB > config.yaml > core/config.py)
 ├── timeutil.py  # 时间基准工具
+├── i18n/  # 接口文案本地化（语言解析 / 词典 / 消息键）
 └── metrics/  # Prometheus 指标定义与观测函数（SSE/运行时/沙箱/LLM/MCP/Agent/自动化）。
 ```
 
@@ -20,7 +21,7 @@ core/
 | 文件 | 职责 |
 | --- | --- |
 | `config.py` | 进程级配置定义。 |
-| `features.py` | 运行时功能开关 |
+| `features.py` | 运行时功能开关（含 i18n 开关 `I18N_MODE`、回复语言开关 `REPLY_LANGUAGE_MODE` / `REPLY_LANGUAGE_GUARD_ENABLED`） |
 | `security.py` | JWT令牌生成/验证 + 密码哈希 + Token黑名单 + 用户身份校验 |
 | `system_settings.py` | 系统设置运行时覆盖层(DB > config.yaml > core/config.py) |
 | `timeutil.py` | 时间基准工具 |
@@ -29,6 +30,7 @@ core/
 
 | 子包 | 职责 |
 | --- | --- |
+| [`i18n/`](./i18n/README.md) | 接口文案本地化：请求语言解析、英文源翻译、结构化消息键与词典数据。 |
 | [`metrics/`](./metrics/README.md) | Prometheus 指标定义与观测函数（SSE/运行时/沙箱/LLM/MCP/Agent/自动化）。 |
 
 ## 依赖与边界

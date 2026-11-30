@@ -17,6 +17,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { scheduledTaskApi } from '@/lib/api'
 import type { ScheduledTask } from '@/lib/api/types'
 import { useMotion } from '@/providers/motion-provider'
+import { useI18n } from '@/i18n/provider'
 import { ScheduledTaskFormDialog } from './scheduled-task-form-dialog'
 import { scheduleDesc, formatDateTime } from './schedule-desc'
 
@@ -28,6 +29,7 @@ import { scheduleDesc, formatDateTime } from './schedule-desc'
 export function ScheduledTaskList() {
   const router = useRouter()
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
   const [tasks, setTasks] = useState<ScheduledTask[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -42,11 +44,11 @@ export function ScheduledTaskList() {
       const data = await scheduledTaskApi.list()
       setTasks(data.tasks || [])
     } catch {
-      toast.error('加载定时任务列表失败')
+      toast.error(t('automation.taskList.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     deferTask(fetchTasks)
@@ -56,30 +58,30 @@ export function ScheduledTaskList() {
     try {
       if (task.enabled) {
         await scheduledTaskApi.disable(task.task_id)
-        toast.success(`已停用「${task.name}」`)
+        toast.success(t('automation.taskList.disabled', { name: task.name }))
       } else {
         await scheduledTaskApi.enable(task.task_id)
-        toast.success(`已启用「${task.name}」`)
+        toast.success(t('automation.taskList.enabled', { name: task.name }))
       }
       fetchTasks()
     } catch {
-      toast.error('操作失败')
+      toast.error(t('automation.common.operationFailed'))
     }
   }
 
   const handleTrigger = async (task: ScheduledTask) => {
     try {
-      toast.info(`正在触发「${task.name}」...`)
+      toast.info(t('automation.taskList.triggering', { name: task.name }))
       const result = await scheduledTaskApi.trigger(task.task_id)
       if (result.session_id) {
-        toast.success('任务已触发, 正在跳转会话页')
+        toast.success(t('automation.taskList.triggered'))
         router.push(`/sessions/${result.session_id}`)
       } else {
-        toast.warning('任务触发但未创建会话')
+        toast.warning(t('automation.taskList.noSession'))
         fetchTasks()
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '触发失败')
+      toast.error(err instanceof Error ? err.message : t('automation.common.triggerFailed'))
     }
   }
 
@@ -94,10 +96,10 @@ export function ScheduledTaskList() {
     setDeleting(true)
     try {
       await scheduledTaskApi.delete(deleteTarget.task_id)
-      toast.success('删除成功')
+      toast.success(t('automation.common.deleteSuccess'))
       fetchTasks()
     } catch {
-      toast.error('删除失败')
+      toast.error(t('automation.common.deleteFailed'))
     } finally {
       setDeleting(false)
       setDeleteTarget(null)
@@ -118,18 +120,18 @@ export function ScheduledTaskList() {
     <div className="space-y-3">
       <div className="flex justify-between items-center">
         <p className="text-sm text-muted-foreground">
-          {loading ? '加载中...' : `共 ${tasks.length} 个定时任务`}
+          {loading ? t('common.loading') : t('automation.taskList.total', { count: tasks.length })}
         </p>
         <Button size="sm" onClick={handleCreate}>
           <Plus className="h-4 w-4" />
-          新建任务
+          {t('automation.taskList.create')}
         </Button>
       </div>
 
       {tasks.length === 0 && !loading ? (
         <div className={`text-center py-16 text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
-          <p>暂无定时任务</p>
-          <p className="text-xs mt-1">点击右上角「新建任务」创建第一个定时任务</p>
+          <p>{t('automation.taskList.empty')}</p>
+          <p className="text-xs mt-1">{t('automation.taskList.emptyHint')}</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -148,17 +150,17 @@ export function ScheduledTaskList() {
                   <span className="font-medium text-sm truncate">{task.name}</span>
                   {task.execution_env === 'local_node' && (
                     <span className="shrink-0 text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary">
-                      本机
+                      {t('automation.taskList.localBadge')}
                     </span>
                   )}
                   {!task.enabled && (
                     <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                      已停用
+                      {t('automation.taskList.disabledBadge')}
                     </span>
                   )}
                   {task.routine_id && (
                     <span className="shrink-0 text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary">
-                      例程
+                      {t('automation.taskList.routineBadge')}
                     </span>
                   )}
                 </div>
@@ -168,31 +170,30 @@ export function ScheduledTaskList() {
                 {task.schedule_type === 'webhook' && task.webhook_secret && (
                   <div className="mt-1.5 rounded border bg-muted/40 p-2 text-xs leading-relaxed">
                     <div className="break-all">
-                      <span className="text-muted-foreground">Webhook入口:</span>{' '}
+                      <span className="text-muted-foreground">{t('automation.taskList.webhookUrl')}</span>{' '}
                       <code className="text-[11px]">{task.webhook_url}</code>
                     </div>
                     <div className="break-all mt-0.5">
-                      <span className="text-muted-foreground">签名密钥:</span>{' '}
+                      <span className="text-muted-foreground">{t('automation.taskList.webhookSecret')}</span>{' '}
                       <code className="text-[11px]">{task.webhook_secret}</code>
                     </div>
                     <div className="text-muted-foreground mt-0.5">
-                      调用方式: POST以上入口, 头部 X-Webhook-Timestamp=当前unix秒,
-                      X-Webhook-Signature=hex(HMAC-SHA256(请求体, 密钥))
+                      {t('automation.taskList.webhookUsage')}
                     </div>
                     {task.webhook_direct_session_id && (
                       <div className="break-all mt-0.5">
-                        <span className="text-muted-foreground">直通会话:</span>{' '}
+                        <span className="text-muted-foreground">{t('automation.taskList.directSession')}</span>{' '}
                         <code className="text-[11px]">{task.webhook_direct_session_id}</code>
                         <span className="text-muted-foreground">
-                          {' '}(事件注入该会话续接, 不新建会话)
+                          {' '}{t('automation.taskList.directSessionNote')}
                         </span>
                       </div>
                     )}
                   </div>
                 )}
                 <div className="text-xs text-muted-foreground mt-0.5">
-                  下次执行: {formatDateTime(task.next_run_at)}
-                  {task.last_run_at && ` | 上次: ${formatDateTime(task.last_run_at)}`}
+                  {t('automation.taskList.nextRun', { time: formatDateTime(task.next_run_at) })}
+                  {task.last_run_at && ` | ${t('automation.taskList.lastRun', { time: formatDateTime(task.last_run_at) })}`}
                 </div>
               </div>
 
@@ -210,18 +211,18 @@ export function ScheduledTaskList() {
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => handleTrigger(task)} className="cursor-pointer">
                       <Play className="h-4 w-4 mr-2" />
-                      立即执行
+                      {t('automation.taskList.runNow')}
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleEdit(task)} className="cursor-pointer">
                       <Pencil className="h-4 w-4 mr-2" />
-                      编辑
+                      {t('automation.common.edit')}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() => handleDeleteClick(task)}
                       className="cursor-pointer text-destructive"
                     >
                       <Trash2 className="h-4 w-4 mr-2" />
-                      删除
+                      {t('common.delete')}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -242,7 +243,7 @@ export function ScheduledTaskList() {
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        description={<>确定删除定时任务「{deleteTarget?.name}」吗? 执行历史将一并删除。</>}
+        description={t('automation.taskList.deleteConfirm', { name: deleteTarget?.name ?? '' })}
         loading={deleting}
         onConfirm={handleDelete}
       />

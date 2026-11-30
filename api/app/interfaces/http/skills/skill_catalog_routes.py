@@ -459,7 +459,7 @@ async def _parse_upload(files: List[UploadFile], paths: Optional[str], service: 
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     if not markdown:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="技能包缺少 SKILL.md")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The skill package is missing SKILL.md")
     return service.parse_package(markdown, entries), entries
 
 

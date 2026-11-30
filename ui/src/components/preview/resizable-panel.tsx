@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useI18n } from '@/i18n/provider'
 import { cn } from '@/lib/utils'
 
 export type ResizablePanelProps = Readonly<{
@@ -34,6 +35,7 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffec
  *   React 状态并写入 localStorage
  */
 export function ResizablePanel({ children, className, storageKey = 'preview-panel-width' }: ResizablePanelProps) {
+  const { t } = useI18n()
   const [width, setWidth] = useState(DEFAULT_WIDTH)
   const panelRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef(false)
@@ -176,7 +178,7 @@ export function ResizablePanel({ children, className, storageKey = 'preview-pane
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="拖拽调整预览面板宽度"
+        aria-label={t('preview.resizable.handle')}
         onPointerDown={handlePointerDown}
         className={cn(
           'absolute left-0 top-0 z-20 h-full cursor-col-resize touch-none',

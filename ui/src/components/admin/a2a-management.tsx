@@ -24,6 +24,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { adminApi } from '@/lib/api'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { useAuth } from '@/providers/auth-provider'
 import type { A2AAuthScheme, AdminA2AServer } from '@/lib/api/types'
 
@@ -50,6 +52,7 @@ function a2aDisplayName(server: AdminA2AServer): string {
  */
 export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA2AServer[]; loading: boolean; onRefresh: () => Promise<void> }) {
   const { user } = useAuth()
+  const { t } = useI18n()
   const isSuperAdmin = user?.role === 'super_admin'
   const [searchQuery, setSearchQuery] = useState('')
   const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminA2AServer | null }>({
@@ -63,10 +66,14 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
   const handleToggleEnabled = async (server: AdminA2AServer) => {
     try {
       await adminApi.setA2AServerEnabled(server.id, !server.enabled)
-      toast.success(`已${server.enabled ? '禁用' : '启用'}「${a2aDisplayName(server)}」`)
+      toast.success(
+        server.enabled
+          ? t('admin.integrations.common.toastDisabled', { name: a2aDisplayName(server) })
+          : t('admin.integrations.common.toastEnabled', { name: a2aDisplayName(server) }),
+      )
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     }
   }
 
@@ -74,10 +81,17 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
     if (server.category === category) return
     try {
       await adminApi.updateA2AServer(server.id, { category })
-      toast.success(`已将「${a2aDisplayName(server)}」设置为${category === 'system' ? '系统' : '平台'}A2A`)
+      toast.success(
+        t(
+          category === 'system'
+            ? 'admin.integrations.a2a.toastCategorySystem'
+            : 'admin.integrations.a2a.toastCategoryPlatform',
+          { name: a2aDisplayName(server) },
+        ),
+      )
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     }
   }
 
@@ -92,10 +106,10 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
     setDeleting(true)
     try {
       await adminApi.deleteA2AServer(deleteTarget.id)
-      toast.success('删除成功')
+      toast.success(t('admin.integrations.common.deleteSuccess'))
       onRefresh()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '删除失败')
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.deleteFailed'))
     } finally {
       setDeleting(false)
       setDeleteTarget(null)
@@ -107,14 +121,14 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
       return (
         <Badge variant="secondary" className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
           <Lock className="h-3 w-3 mr-1" />
-          平台
+          {t('admin.integrations.common.platformBadge')}
         </Badge>
       )
     }
     return (
       <Badge variant="outline" className="bg-green-50 dark:bg-green-950/40 text-green-600 dark:text-green-400 border-green-200 dark:border-green-800">
         <Globe className="h-3 w-3 mr-1" />
-        系统
+        {t('admin.integrations.common.systemBadge')}
       </Badge>
     )
   }
@@ -139,7 +153,7 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="搜索名称/服务ID/URL..."
+            placeholder={t('admin.integrations.a2a.searchPlaceholder')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-8 h-9"
@@ -148,7 +162,7 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
         {isSuperAdmin && (
           <Button size="sm" onClick={() => setEditDialog({ open: true, server: null })}>
             <Plus className="h-4 w-4" />
-            新增服务
+            {t('admin.integrations.common.addService')}
           </Button>
         )}
       </div>
@@ -156,14 +170,23 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
       {/* 统计信息 */}
       <p className="text-sm text-muted-foreground">
         {loading
-          ? '加载中...'
-          : `共 ${filteredServers.length} 个A2A服务${searchQuery ? ` (从 ${servers.length} 个中过滤)` : ''}`}
+          ? t('common.loading')
+          : searchQuery
+            ? t('admin.integrations.a2a.countFiltered', {
+                count: filteredServers.length,
+                total: servers.length,
+              })
+            : t('admin.integrations.a2a.count', { count: filteredServers.length })}
       </p>
 
       {/* A2A列表 */}
       {filteredServers.length === 0 && !loading ? (
         <div className="text-center py-16 text-muted-foreground">
-          <p>{searchQuery ? '未找到匹配的A2A服务' : '暂无A2A服务'}</p>
+          <p>
+            {searchQuery
+              ? t('admin.integrations.a2a.emptySearch')
+              : t('admin.integrations.a2a.empty')}
+          </p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -182,21 +205,21 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
                     {renderCategoryBadge(server.category)}
                     {server.platform_name && (
                       <span className="text-xs text-muted-foreground">
-                        平台: {server.platform_name}
+                        {t('admin.integrations.common.platformLabel', { name: server.platform_name })}
                       </span>
                     )}
                     {!server.enabled && (
                       <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                        已停用
+                        {t('admin.integrations.common.disabledBadge')}
                       </span>
                     )}
                     {server.auth_configured ? (
                       <Badge variant="outline" className="bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800">
-                        已鉴权
+                        {t('admin.integrations.a2a.authConfigured')}
                       </Badge>
                     ) : (
                       <Badge variant="outline" className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800">
-                        未鉴权·禁止委派
+                        {t('admin.integrations.a2a.authNotConfigured')}
                       </Badge>
                     )}
                   </div>
@@ -229,21 +252,21 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
                             onClick={() => setEditDialog({ open: true, server })}
                             className="cursor-pointer"
                           >
-                            编辑配置
+                            {t('admin.integrations.a2a.menuEdit')}
                           </DropdownMenuItem>
                           {server.category === 'system' ? (
                             <DropdownMenuItem
                               onClick={() => handleSetCategory(server, 'platform')}
                               className="cursor-pointer"
                             >
-                              设为平台A2A
+                              {t('admin.integrations.a2a.menuSetPlatform')}
                             </DropdownMenuItem>
                           ) : (
                             <DropdownMenuItem
                               onClick={() => handleSetCategory(server, 'system')}
                               className="cursor-pointer"
                             >
-                              设为系统A2A
+                              {t('admin.integrations.a2a.menuSetSystem')}
                             </DropdownMenuItem>
                           )}
                           <DropdownMenuItem
@@ -251,7 +274,7 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
                             className="cursor-pointer text-destructive"
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
-                            删除
+                            {t('common.delete')}
                           </DropdownMenuItem>
                         </>
                       )}
@@ -276,9 +299,11 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
       <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
-            <DialogTitle className="text-lg font-semibold">确认删除</DialogTitle>
+            <DialogTitle className="text-lg font-semibold">{t('common.confirmDelete')}</DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-              确定删除A2A服务「{deleteTarget ? a2aDisplayName(deleteTarget) : ''}」吗? 此操作不可撤销。
+              {t('admin.integrations.a2a.deleteConfirm', {
+                name: deleteTarget ? a2aDisplayName(deleteTarget) : '',
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -288,14 +313,14 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
               onClick={() => setDeleteTarget(null)}
               disabled={deleting}
             >
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               className="cursor-pointer"
               onClick={confirmDelete}
               disabled={deleting}
             >
-              {deleting ? '删除中...' : '确认删除'}
+              {deleting ? t('admin.integrations.common.deleting') : t('common.confirmDelete')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -313,14 +338,15 @@ type A2aEditDialogProps = Readonly<{
   onSuccess: () => void
 }>
 
-const AUTH_SCHEME_OPTIONS: { value: A2AAuthScheme; label: string }[] = [
-  { value: 'none', label: '不鉴权(禁止委派)' },
-  { value: 'bearer_token', label: 'Bearer Token' },
-  { value: 'api_key', label: 'API Key' },
-  { value: 'static_headers', label: '自定义请求头' },
+const AUTH_SCHEME_OPTIONS: { value: A2AAuthScheme; label: MessageKey }[] = [
+  { value: 'none', label: 'admin.integrations.a2a.authSchemeNone' },
+  { value: 'bearer_token', label: 'admin.integrations.a2a.authSchemeBearerToken' },
+  { value: 'api_key', label: 'admin.integrations.a2a.authSchemeApiKey' },
+  { value: 'static_headers', label: 'admin.integrations.a2a.authSchemeStaticHeaders' },
 ]
 
 function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEditDialogProps) {
+  const { t } = useI18n()
   const [baseUrl, setBaseUrl] = useState('')
   const [category, setCategory] = useState<'system' | 'platform'>('system')
   const [platformName, setPlatformName] = useState('')
@@ -365,11 +391,11 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
 
   const handleSubmit = async () => {
     if (!baseUrl.trim()) {
-      toast.error('请填写Base URL')
+      toast.error(t('admin.integrations.a2a.form.urlRequired'))
       return
     }
     if (category === 'platform' && !platformName.trim()) {
-      toast.error('平台A2A必须填写平台名称')
+      toast.error(t('admin.integrations.a2a.form.platformNameRequired'))
       return
     }
 
@@ -380,13 +406,13 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
     if (shouldSendAuth) {
       if (authScheme === 'bearer_token') {
         if (!authToken.trim()) {
-          toast.error('bearer_token策略需填写Token')
+          toast.error(t('admin.integrations.a2a.form.bearerTokenRequired'))
           return
         }
         authConfig.token = authToken.trim()
       } else if (authScheme === 'api_key') {
         if (!apiKey.trim()) {
-          toast.error('api_key策略需填写API Key')
+          toast.error(t('admin.integrations.a2a.form.apiKeyRequired'))
           return
         }
         authConfig.api_key = apiKey.trim()
@@ -394,15 +420,19 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
         try {
           const parsed = JSON.parse(staticHeaders || '{}')
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            throw new Error('headers必须为JSON对象')
+            throw new Error(t('admin.integrations.a2a.form.headersNotObject'))
           }
           if (Object.keys(parsed).length === 0) {
-            toast.error('static_headers策略需填写至少一个请求头')
+            toast.error(t('admin.integrations.a2a.form.headersEmpty'))
             return
           }
           authConfig.headers = parsed
         } catch (err) {
-          toast.error(err instanceof Error ? `请求头JSON格式错误: ${err.message}` : '请求头JSON格式错误')
+          toast.error(
+            err instanceof Error
+              ? t('admin.integrations.a2a.form.headersInvalidJson', { message: err.message })
+              : t('admin.integrations.a2a.form.headersInvalidJsonBare'),
+          )
           return
         }
       }
@@ -425,7 +455,7 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
           // 未改动鉴权则省略字段,后端保持原凭证
           ...(shouldSendAuth ? authPayload : {}),
         })
-        toast.success('更新成功')
+        toast.success(t('admin.integrations.common.updateSuccess'))
       } else {
         await adminApi.createA2AServer({
           base_url: baseUrl,
@@ -434,12 +464,12 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
           enabled,
           ...authPayload,
         })
-        toast.success('新增成功')
+        toast.success(t('admin.integrations.common.createSuccess'))
       }
       onSuccess()
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -449,9 +479,13 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{editingServer ? '编辑A2A服务' : '新增A2A服务'}</DialogTitle>
+          <DialogTitle>
+            {editingServer
+              ? t('admin.integrations.a2a.editTitle')
+              : t('admin.integrations.a2a.createTitle')}
+          </DialogTitle>
           <DialogDescription>
-            配置A2A服务连接信息和权限分类
+            {t('admin.integrations.a2a.dialogDescription')}
           </DialogDescription>
         </DialogHeader>
 
@@ -465,7 +499,7 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
             />
           </div>
           <div className="flex items-center gap-4">
-            <Label>类型</Label>
+            <Label>{t('admin.integrations.common.categoryLabel')}</Label>
             <div className="flex gap-2">
               <Button
                 variant={category === 'system' ? 'default' : 'outline'}
@@ -473,7 +507,7 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
                 onClick={() => setCategory('system')}
                 className="cursor-pointer"
               >
-                系统(公共)
+                {t('admin.integrations.common.categorySystemOption')}
               </Button>
               <Button
                 variant={category === 'platform' ? 'default' : 'outline'}
@@ -481,37 +515,39 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
                 onClick={() => setCategory('platform')}
                 className="cursor-pointer"
               >
-                平台(权限控制)
+                {t('admin.integrations.common.categoryPlatformOption')}
               </Button>
             </div>
           </div>
           {category === 'platform' && (
             <div className="space-y-1.5">
-              <Label>平台名称</Label>
+              <Label>{t('admin.integrations.common.platformNameLabel')}</Label>
               <Input
                 value={platformName}
                 onChange={(e) => setPlatformName(e.target.value)}
-                placeholder="请填写平台名称"
+                placeholder={t('admin.integrations.common.platformNamePlaceholder')}
               />
             </div>
           )}
           <div className="flex items-center gap-4">
-            <Label>启用</Label>
+            <Label>{t('admin.integrations.common.enabledLabel')}</Label>
             <Switch checked={enabled} onCheckedChange={setEnabled} />
           </div>
 
           {/* 出站鉴权: 未配置鉴权的服务会被后端禁止委派 */}
           <div className="space-y-2 rounded-md border p-3">
             <div className="flex items-center justify-between">
-              <Label>出站鉴权</Label>
+              <Label>{t('admin.integrations.a2a.form.outboundAuthLabel')}</Label>
               {editingServer && (
                 <span className="text-xs text-muted-foreground">
-                  {editingServer.auth_configured ? '当前已配置(凭证不回显)' : '当前未配置'}
+                  {editingServer.auth_configured
+                    ? t('admin.integrations.a2a.form.authConfiguredHint')
+                    : t('admin.integrations.a2a.form.authNotConfiguredHint')}
                 </span>
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              未配置鉴权的A2A服务将被安全策略禁止委派
+              {t('admin.integrations.a2a.form.authHint')}
             </p>
             <div className="flex flex-wrap gap-2">
               {AUTH_SCHEME_OPTIONS.map((option) => (
@@ -526,7 +562,7 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
                     setAuthDirty(true)
                   }}
                 >
-                  {option.label}
+                  {t(option.label)}
                 </Button>
               ))}
             </div>
@@ -538,7 +574,11 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
                   setAuthToken(e.target.value)
                   setAuthDirty(true)
                 }}
-                placeholder={editingServer?.auth_configured ? '已配置,留空则保持不变' : 'Bearer Token'}
+                placeholder={
+                  editingServer?.auth_configured
+                    ? t('admin.integrations.a2a.form.credentialKeepPlaceholder')
+                    : t('admin.integrations.a2a.authSchemeBearerToken')
+                }
               />
             )}
             {authScheme === 'api_key' && (
@@ -550,7 +590,11 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
                     setApiKey(e.target.value)
                     setAuthDirty(true)
                   }}
-                  placeholder={editingServer?.auth_configured ? '已配置,留空则保持不变' : 'API Key'}
+                  placeholder={
+                    editingServer?.auth_configured
+                      ? t('admin.integrations.a2a.form.credentialKeepPlaceholder')
+                      : t('admin.integrations.a2a.authSchemeApiKey')
+                  }
                 />
                 <Input
                   value={authTokenHeader}
@@ -558,7 +602,7 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
                     setAuthTokenHeader(e.target.value)
                     setAuthDirty(true)
                   }}
-                  placeholder="令牌头名(可选,默认X-API-Key)"
+                  placeholder={t('admin.integrations.a2a.form.tokenHeaderPlaceholder')}
                 />
               </div>
             )}
@@ -578,10 +622,10 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '保存中...' : '保存'}
+            {submitting ? t('admin.integrations.common.saving') : t('common.save')}
           </Button>
         </DialogFooter>
       </DialogContent>

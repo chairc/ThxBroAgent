@@ -61,6 +61,8 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/auth-provider'
 import { useAppSettings } from '@/providers/app-settings-provider'
 import { useMotion } from '@/providers/motion-provider'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
 
 export type SessionDetailViewProps = Readonly<{
@@ -86,30 +88,30 @@ const SCROLL_BUTTON_THRESHOLD_PX = 80
 /** 空群成员快照: 引用稳定, 供开关关闭时直接派生 */
 const EMPTY_GROUP_MEMBERS: BotGroupMember[] = []
 
-/** 轮次状态徽标样式: 图标 + 文案 + 配色(执行中/等待输入/准备中/已完成) */
+/** 轮次状态徽标样式: 图标 + 文案键 + 配色(执行中/等待输入/准备中/已完成) */
 const ROUND_STATUS_META: Record<
   SessionStatus,
-  { label: string; className: string; icon: LucideIcon; spinning?: boolean }
+  { labelKey: MessageKey; className: string; icon: LucideIcon; spinning?: boolean }
 > = {
   pending: {
-    label: '准备中',
+    labelKey: 'chat.status.pending',
     className: 'border-border bg-muted text-muted-foreground',
     icon: Loader2,
     spinning: true,
   },
   running: {
-    label: '执行中',
+    labelKey: 'chat.status.running',
     className: 'border-primary/20 bg-primary/10 text-primary',
     icon: Loader2,
     spinning: true,
   },
   waiting: {
-    label: '等待输入',
+    labelKey: 'chat.status.waiting',
     className: 'border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400',
     icon: Clock,
   },
   completed: {
-    label: '已完成',
+    labelKey: 'chat.status.completed',
     className: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
     icon: CheckCircle2,
   },
@@ -142,8 +144,9 @@ function findLatestTool(timeline: TimelineItem[]): ToolEvent | null {
  * 底部指示器展示 spinner + 当前活动(如"正在准备运行环境"/"正在执行 xxx"),
  * 无活动信息时回退 fallbackText(默认"正在思考中..."),与 ThoughtBlock 互补。
  */
-function ThinkingIndicator({ activity, fallbackText = '正在思考中...' }: { activity?: string | null; fallbackText?: string }) {
+function ThinkingIndicator({ activity, fallbackText }: { activity?: string | null; fallbackText?: string }) {
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
   return (
     <div
       className={cn(
@@ -152,7 +155,7 @@ function ThinkingIndicator({ activity, fallbackText = '正在思考中...' }: { 
       )}
     >
       <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
-      <span className="truncate">{activity || fallbackText}</span>
+      <span className="truncate">{activity || fallbackText || t('chat.detail.thinking')}</span>
     </div>
   )
 }
@@ -161,6 +164,7 @@ function ThinkingIndicator({ activity, fallbackText = '正在思考中...' }: { 
 function RoundHeader({ status, duration }: { status?: SessionStatus | null; duration?: string | null }) {
   const { app_nickname: agentName, app_logo: appLogo, app_logo_dark: appLogoDark } = useAppSettings()
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
   const meta = status ? ROUND_STATUS_META[status] : null
   const StatusIcon = meta?.icon
   /** 未配置 LOGO 时的默认图标 */
@@ -211,7 +215,7 @@ function RoundHeader({ status, duration }: { status?: SessionStatus | null; dura
       <span className="text-sm font-medium">{agentName}</span>
       {meta && StatusIcon && (
         <span
-          key={meta.label}
+          key={meta.labelKey}
           className={cn(
             'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] leading-none',
             meta.className,
@@ -219,7 +223,7 @@ function RoundHeader({ status, duration }: { status?: SessionStatus | null; dura
           )}
         >
           <StatusIcon size={11} className={cn('shrink-0', meta.spinning && 'animate-spin')} />
-          {meta.label}
+          {t(meta.labelKey)}
         </span>
       )}
       {duration && (
@@ -340,6 +344,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   const isMobile = useIsMobile()
   // 动效总开关: 关闭时滚动直接到位, 且不追加任何入场类
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
   // 重新登录: 清本地登录态后由 AuthGuard 放行到 /login(仅跳转不清态会被弹回首页)
   const { logout } = useAuth()
   // 全局会话列表(由SessionsProvider通过SSE实时推送), 用于跨浏览器/跨标签页同步:
@@ -809,12 +814,12 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
           }, 100)
         })
         .catch((e) => {
-          toast.error(e instanceof Error ? e.message : '发送消息失败')
+          toast.error(e instanceof Error ? e.message : t('chat.detail.sendFailed'))
           // 同步异常(罕见): 重置标记允许下次effect触发重试
           initialMessageSentRef.current = false
         })
     }
-  }, [initialMessage, initialAttachments, initialLocalPrefs, initialSkillIds, session, loading, streaming, sendMessage, sessionId, router])
+  }, [initialMessage, initialAttachments, initialLocalPrefs, initialSkillIds, session, loading, streaming, sendMessage, sessionId, router, t])
 
   const handleSend = useCallback(
     async (message: string, uploadedFiles: FileInfo[], localPrefs?: LocalScopePrefs, skillIds?: string[]) => {
@@ -826,11 +831,11 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
         requestAnimationFrame(() => handleScrollToBottom())
         await pending
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : '发送失败，请重试')
+        toast.error(e instanceof Error ? e.message : t('chat.detail.sendRetry'))
         throw e
       }
     },
-    [sendMessage, handleScrollToBottom]
+    [sendMessage, handleScrollToBottom, t]
   )
 
   /** C1重试本轮: 取末轮用户消息原文重发(新轮次续跑, 不覆盖历史; 附件不随重试) */
@@ -841,16 +846,16 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
       const lastUser = [...scope].reverse().find((t) => t.kind === 'user')
       const text = lastUser && lastUser.kind === 'user' ? lastUser.data.message : ''
       if (!text) {
-        toast.error('未找到可重试的用户消息')
+        toast.error(t('chat.detail.noRetryMessage'))
         return
       }
       try {
         await sendMessage(text, [])
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : '重试失败，请稍后再试')
+        toast.error(e instanceof Error ? e.message : t('chat.detail.retryFailed'))
       }
     },
-    [timeline, sendMessage]
+    [timeline, sendMessage, t]
   )
 
   // U1: 末轮用户消息(失败卡片"换个方式"对话框预填)
@@ -863,9 +868,9 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   const handleChangeApproach = useCallback((text: string, approvalMode?: string) => {
     const prefs = approvalMode ? { local_approval_mode: approvalMode } : undefined
     void sendMessage(text, [], prefs).catch((e) => {
-      toast.error(e instanceof Error ? e.message : '重新发起失败，请稍后再试')
+      toast.error(e instanceof Error ? e.message : t('chat.detail.restartFailed'))
     })
-  }, [sendMessage])
+  }, [sendMessage, t])
 
   const handleViewAllFiles = useCallback(() => {
     refreshFiles()
@@ -950,11 +955,11 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     if (!session) return
     try {
       await stopSession()
-      toast.success('任务已停止')
+      toast.success(t('chat.detail.stopped'))
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '停止任务失败')
+      toast.error(error instanceof Error ? error.message : t('chat.detail.stopFailed'))
     }
-  }, [session, stopSession])
+  }, [session, stopSession, t])
 
   /**
    * 重命名会话标题
@@ -966,13 +971,13 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   const handleRename = useCallback(async (newTitle: string): Promise<boolean> => {
     const ok = await renameSession(sessionId, newTitle)
     if (!ok) {
-      toast.error('重命名失败，请重试')
+      toast.error(t('chat.detail.renameFailed'))
       return false
     }
-    toast.success('已重命名')
+    toast.success(t('chat.detail.renamed'))
     await refresh()
     return true
-  }, [renameSession, sessionId, refresh])
+  }, [renameSession, sessionId, refresh, t])
 
   /**
    * 分叉任务(S2): 从最后一轮用户消息之前复制历史生成新任务。
@@ -985,15 +990,15 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
         before_event_id: '@last_user_message',
         resume_message: resumeMessage || undefined,
       })
-      toast.success('分叉任务已创建')
+      toast.success(t('chat.detail.forkCreated'))
       router.push(`/sessions/${result.session_id}`)
       return true
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '未知错误'
-      toast.error(`分叉任务失败: ${msg}`)
+      const msg = err instanceof Error ? err.message : t('chat.detail.unknownError')
+      toast.error(t('chat.detail.forkFailed', { message: msg }))
       return false
     }
-  }, [sessionId, router])
+  }, [sessionId, router, t])
 
   // 分叉入口可见性(S2): 至少一轮用户消息才有"从最后一轮前重跑"的语义;
   // 只读模式(超管查看他人会话)不提供分叉(属主归原用户)
@@ -1025,7 +1030,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     }
     return (
       <div className="relative flex flex-col h-full flex-1 min-w-0 px-4 items-center justify-center">
-        <p className="text-sm text-muted-foreground">加载中...</p>
+        <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
       </div>
     )
   }
@@ -1041,15 +1046,15 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
             <CircleAlert className="size-5" />
           </span>
           <div className="space-y-1">
-            <p className="text-sm font-medium text-foreground">加载失败</p>
+            <p className="text-sm font-medium text-foreground">{t('chat.detail.loadFailed')}</p>
             <p className="text-xs leading-relaxed text-muted-foreground break-words">
-              {error.message || '网络连接失败，请检查网络设置'}
+              {error.message || t('chat.detail.networkError')}
             </p>
           </div>
           <div className="mt-1 flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => refresh()} className="gap-1.5">
               <RefreshCw className="size-3.5" />
-              重试
+              {t('common.retry')}
             </Button>
             <Button
               variant="outline"
@@ -1058,7 +1063,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
               className="gap-1.5"
             >
               <LogIn className="size-3.5" />
-              重新登录
+              {t('chat.detail.relogin')}
             </Button>
           </div>
         </div>
@@ -1069,7 +1074,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   if (!session) {
     return (
       <div className="relative flex flex-col h-full flex-1 min-w-0 px-4 items-center justify-center">
-        <p className="text-sm text-muted-foreground">未找到该任务</p>
+        <p className="text-sm text-muted-foreground">{t('chat.detail.sessionNotFound')}</p>
       </div>
     )
   }
@@ -1099,7 +1104,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
           ? () => handleRetry(item.id)
           : undefined}
         onResume={item.kind === 'error' && !readOnly && canFork
-          ? () => void handleFork('从上次中断处继续，不要重复已完成的工作。')
+          ? () => void handleFork(t('chat.detail.resumePrompt'))
           : undefined}
         onChangeApproach={item.kind === 'error' && !readOnly
           ? handleChangeApproach
@@ -1157,8 +1162,8 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                     <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
                       <MessageSquare size={18} />
                     </span>
-                    <p className="text-sm text-foreground">暂无对话记录</p>
-                    <p className="text-xs text-muted-foreground">在下方输入任务或提问，开始新的对话</p>
+                    <p className="text-sm text-foreground">{t('chat.detail.empty')}</p>
+                    <p className="text-xs text-muted-foreground">{t('chat.detail.emptyHint')}</p>
                   </div>
                 )}
                 {timelineUnits.map((unit) => {
@@ -1214,7 +1219,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                   || streaming || initialSendPending
                   // U2: 等待人类输入/后台任务时也展示原因(关闭开关时该条件恒 false=现状)
                   || (!!waitStatus && session?.status === 'waiting')) && (
-                  renderThinking(session?.status === 'pending' ? '正在准备运行环境...' : undefined)
+                  renderThinking(session?.status === 'pending' ? t('chat.detail.preparingEnv') : undefined)
                 )}
 
                 <div className="h-[140px]" />
@@ -1226,8 +1231,8 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
               <button
                 type="button"
                 onClick={handleScrollToBottom}
-                aria-label="回到底部"
-                title="回到底部"
+                aria-label={t('chat.detail.scrollToBottom')}
+                title={t('chat.detail.scrollToBottom')}
                 className="absolute bottom-4 right-4 z-20 inline-flex size-9 cursor-pointer items-center justify-center rounded-full border bg-background/95 text-foreground shadow-md backdrop-blur transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:right-6 motion-pop-in"
               >
                 <ArrowDown className="size-4" />
@@ -1242,7 +1247,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
               {readOnly ? (
                 <div className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 py-3 text-xs text-muted-foreground">
                   <Lock size={13} className="shrink-0" />
-                  只读模式 - 超管查看他人会话,不可发送消息或停止任务
+                  {t('chat.detail.readOnly')}
                 </div>
               ) : (
                 <>
@@ -1270,7 +1275,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                     onStop={handleStop}
                     // 队列关闭时回车必被 SESSION_BUSY 拒绝; 仅当存在派活入口时才拦下并指路
                     busyHintEnabled={uiFeatures.session_input_trigger && uiFeatures.parallel_dispatch}
-                    onBusyHint={() => toast.info('任务进行中：可「排到之后」或「新建会话」')}
+                    onBusyHint={() => toast.info(t('chat.detail.busyHint'))}
                   />
                 </>
               )}

@@ -12,6 +12,7 @@ from app.application.errors.exceptions import NotFoundError
 from app.domain.ports.storage.file_storage import FileStorage
 from app.domain.files.models.file import File
 from app.domain.ports.storage.uow import IUnitOfWork
+from app.core.i18n import localized
 
 
 class FileService:
@@ -45,7 +46,7 @@ class FileService:
         async with self._uow_factory() as uow:
             file = await uow.file.get_by_id(file_id)
         if not file:
-            raise NotFoundError(f"该文件[{file_id}]不存在")
+            raise NotFoundError(localized("The file [{file_id}] does not exist", file_id=file_id))
         return file
 
     async def download_file(self, file_id: str) -> Tuple[BinaryIO, File]:

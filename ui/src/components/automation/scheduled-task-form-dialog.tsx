@@ -9,31 +9,33 @@ import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { scheduledTaskApi, routineApi } from '@/lib/api'
 import type { ScheduledTask, ScheduleType, TaskExecutionEnv, CreateScheduledTaskParams, Routine } from '@/lib/api/types'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { AttachmentUploader } from './attachment-uploader'
 
-const WEEKDAY_OPTIONS = [
-  { value: 0, label: '周一' },
-  { value: 1, label: '周二' },
-  { value: 2, label: '周三' },
-  { value: 3, label: '周四' },
-  { value: 4, label: '周五' },
-  { value: 5, label: '周六' },
-  { value: 6, label: '周日' },
+const WEEKDAY_OPTIONS: { value: number; key: MessageKey }[] = [
+  { value: 0, key: 'common.weekday.mon' },
+  { value: 1, key: 'common.weekday.tue' },
+  { value: 2, key: 'common.weekday.wed' },
+  { value: 3, key: 'common.weekday.thu' },
+  { value: 4, key: 'common.weekday.fri' },
+  { value: 5, key: 'common.weekday.sat' },
+  { value: 6, key: 'common.weekday.sun' },
 ]
 
-const SCHEDULE_TYPES: { value: ScheduleType; label: string }[] = [
-  { value: 'once', label: '仅一次' },
-  { value: 'daily', label: '每天' },
-  { value: 'weekly', label: '每周' },
-  { value: 'monthly', label: '每月' },
-  { value: 'cron', label: '自定义cron' },
-  { value: 'webhook', label: '外部事件(Webhook)' },
-  { value: 'mcp_event', label: 'MCP服务事件' },
+const SCHEDULE_TYPES: { value: ScheduleType; key: MessageKey }[] = [
+  { value: 'once', key: 'automation.form.scheduleType.once' },
+  { value: 'daily', key: 'automation.form.scheduleType.daily' },
+  { value: 'weekly', key: 'automation.form.scheduleType.weekly' },
+  { value: 'monthly', key: 'automation.form.scheduleType.monthly' },
+  { value: 'cron', key: 'automation.form.scheduleType.cron' },
+  { value: 'webhook', key: 'automation.form.scheduleType.webhook' },
+  { value: 'mcp_event', key: 'automation.form.scheduleType.mcpEvent' },
 ]
 
-const EXECUTION_ENVS: { value: TaskExecutionEnv; label: string }[] = [
-  { value: 'auto', label: '云端执行' },
-  { value: 'local_node', label: '我的电脑' },
+const EXECUTION_ENVS: { value: TaskExecutionEnv; key: MessageKey }[] = [
+  { value: 'auto', key: 'automation.form.execEnv.auto' },
+  { value: 'local_node', key: 'automation.form.execEnv.localNode' },
 ]
 
 type ScheduledTaskFormDialogProps = Readonly<{
@@ -54,6 +56,7 @@ export function ScheduledTaskFormDialog({
   editingTask,
   onSuccess,
 }: ScheduledTaskFormDialogProps) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [message, setMessage] = useState('')
   const [scheduleType, setScheduleType] = useState<ScheduleType>('once')
@@ -159,32 +162,32 @@ export function ScheduledTaskFormDialog({
 
   const handleSubmit = async () => {
     if (!name.trim()) {
-      toast.error('请填写任务名称')
+      toast.error(t('automation.form.nameRequired'))
       return
     }
     if (!message.trim()) {
-      toast.error('请填写任务指令')
+      toast.error(t('automation.form.messageRequired'))
       return
     }
     // 调度策略必填字段前端校验(与后端_validate_schedule_fields对齐, 提前拦截减少无效请求)
     if (scheduleType === 'once' && !runAt) {
-      toast.error('一次性任务必须设置执行时间')
+      toast.error(t('automation.form.onceTimeRequired'))
       return
     }
     if (scheduleType === 'weekly' && weekdays.length === 0) {
-      toast.error('每周任务必须选择星期')
+      toast.error(t('automation.form.weeklyRequired'))
       return
     }
     if (scheduleType === 'cron' && !cronExpression.trim()) {
-      toast.error('cron任务必须填写cron表达式')
+      toast.error(t('automation.form.cronRequired'))
       return
     }
     if (scheduleType === 'mcp_event' && !mcpServerName.trim()) {
-      toast.error('MCP事件任务必须填写订阅的MCP服务名')
+      toast.error(t('automation.form.mcpServerRequired'))
       return
     }
     if (!!quietHoursStart.trim() !== !!quietHoursEnd.trim()) {
-      toast.error('静默时段需同时设置开始与结束时间')
+      toast.error(t('automation.form.quietHoursRequired'))
       return
     }
 
@@ -227,15 +230,15 @@ export function ScheduledTaskFormDialog({
 
       if (editingTask) {
         await scheduledTaskApi.update(editingTask.task_id, params)
-        toast.success('更新定时任务成功')
+        toast.success(t('automation.form.updateSuccess'))
       } else {
         await scheduledTaskApi.create(params)
-        toast.success('创建定时任务成功')
+        toast.success(t('automation.form.createSuccess'))
       }
       onSuccess()
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('automation.common.operationFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -245,33 +248,33 @@ export function ScheduledTaskFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[560px] max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{editingTask ? '编辑定时任务' : '新建定时任务'}</DialogTitle>
+          <DialogTitle>{editingTask ? t('automation.form.editTitle') : t('automation.form.createTitle')}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* 任务名称 */}
           <div className="space-y-1.5">
-            <Label>任务名称</Label>
+            <Label>{t('automation.form.name')}</Label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="如: 每日AI新闻简报"
+              placeholder={t('automation.form.namePlaceholder')}
               maxLength={50}
             />
           </div>
 
           {/* 触发时间 */}
           <div className="space-y-1.5">
-            <Label>触发频率</Label>
+            <Label>{t('automation.form.scheduleType')}</Label>
             <div className="flex gap-2 flex-wrap items-center">
               <select
                 className="border rounded px-2 py-1.5 text-sm bg-background"
                 value={scheduleType}
                 onChange={(e) => setScheduleType(e.target.value as ScheduleType)}
               >
-                {SCHEDULE_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
+                {SCHEDULE_TYPES.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {t(option.key)}
                   </option>
                 ))}
               </select>
@@ -302,7 +305,7 @@ export function ScheduledTaskFormDialog({
                 >
                   {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
                     <option key={d} value={d}>
-                      {d}日
+                      {t('automation.form.dayOption', { day: d })}
                     </option>
                   ))}
                 </select>
@@ -332,7 +335,7 @@ export function ScheduledTaskFormDialog({
                         : 'bg-background hover:bg-accent'
                     }`}
                   >
-                    {opt.label}
+                    {t(opt.key)}
                   </button>
                 ))}
               </div>
@@ -344,20 +347,20 @@ export function ScheduledTaskFormDialog({
                 <Input
                   value={mcpServerName}
                   onChange={(e) => setMcpServerName(e.target.value)}
-                  placeholder="订阅的MCP服务名(必填, 需与MCP配置中的服务名一致)"
+                  placeholder={t('automation.form.mcpServerNamePlaceholder')}
                   maxLength={255}
                   className="text-xs"
                 />
                 <Input
                   value={mcpEventMethods}
                   onChange={(e) => setMcpEventMethods(e.target.value)}
-                  placeholder="通知方法白名单(逗号分隔, 留空=该服务全部通知)"
+                  placeholder={t('automation.form.mcpMethodsPlaceholder')}
                   className="text-xs"
                 />
                 <Input
                   value={mcpEventKeyword}
                   onChange={(e) => setMcpEventKeyword(e.target.value)}
-                  placeholder="载荷关键词过滤(留空=不限制, 不区分大小写)"
+                  placeholder={t('automation.form.mcpKeywordPlaceholder')}
                   maxLength={255}
                   className="text-xs"
                 />
@@ -370,15 +373,15 @@ export function ScheduledTaskFormDialog({
                 <Input
                   value={webhookDirectSessionId}
                   onChange={(e) => setWebhookDirectSessionId(e.target.value)}
-                  placeholder="直通会话ID(可选): 触发事件注入该既有会话续接, 留空每次新建会话"
+                  placeholder={t('automation.form.directSessionPlaceholder')}
                   maxLength={64}
                   className="text-xs"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
                   {scheduleType === 'webhook'
-                    ? '保存后任务卡片将展示Webhook入口URL与签名密钥'
-                    : 'MCP服务推送的通知命中过滤条件后注入该会话续接'}
-                  ;会话ID从会话详情页地址栏获取(sessions/后的一串字符),须为本账号自己的会话
+                    ? t('automation.form.directSessionWebhookNote')
+                    : t('automation.form.directSessionMcpNote')}
+                  {t('automation.form.directSessionSuffix')}
                 </p>
               </div>
             )}
@@ -386,7 +389,7 @@ export function ScheduledTaskFormDialog({
             {/* Q4事件过滤: 静默时段/来源白名单(只影响事件触发, 不影响手动执行) */}
             {isEvent && (
               <div className="pt-1 space-y-2">
-                <Label className="text-xs">静默时段(可选)</Label>
+                <Label className="text-xs">{t('automation.form.quietHours')}</Label>
                 <div className="flex items-center gap-2 flex-wrap">
                   <Input
                     type="time"
@@ -394,7 +397,7 @@ export function ScheduledTaskFormDialog({
                     onChange={(e) => setQuietHoursStart(e.target.value)}
                     className="w-[120px]"
                   />
-                  <span className="text-xs text-muted-foreground">至</span>
+                  <span className="text-xs text-muted-foreground">{t('automation.form.quietHoursTo')}</span>
                   <Input
                     type="time"
                     value={quietHoursEnd}
@@ -402,14 +405,14 @@ export function ScheduledTaskFormDialog({
                     className="w-[120px]"
                   />
                   <span className="text-xs text-muted-foreground">
-                    支持跨零点;该时段内触发的事件跳过并记录为SKIPPED
+                    {t('automation.form.quietHoursHint')}
                   </span>
                 </div>
                 {scheduleType === 'webhook' && (
                   <Input
                     value={allowedCidrs}
                     onChange={(e) => setAllowedCidrs(e.target.value)}
-                    placeholder="来源IP白名单(CIDR, 逗号分隔, 留空=不限制)"
+                    placeholder={t('automation.form.cidrsPlaceholder')}
                     className="text-xs"
                   />
                 )}
@@ -419,7 +422,7 @@ export function ScheduledTaskFormDialog({
 
           {/* 执行环境(S4): local_node=本机任务, 触发时校验桌面端在线 */}
           <div className="space-y-1.5">
-            <Label>执行环境</Label>
+            <Label>{t('automation.form.execEnv')}</Label>
             <div className="flex gap-2 flex-wrap items-center">
               <select
                 className="border rounded px-2 py-1.5 text-sm bg-background"
@@ -428,21 +431,21 @@ export function ScheduledTaskFormDialog({
               >
                 {EXECUTION_ENVS.map((env) => (
                   <option key={env.value} value={env.value}>
-                    {env.label}
+                    {t(env.key)}
                   </option>
                 ))}
               </select>
               <span className="text-xs text-muted-foreground">
                 {executionEnv === 'local_node'
-                  ? '在您的电脑上执行, 需桌面连接器在线(离线时该次执行标记失败)'
-                  : '云端沙箱执行, 桌面连接器在线时自动附加本机文件能力'}
+                  ? t('automation.form.execEnv.localNodeHint')
+                  : t('automation.form.execEnv.cloudHint')}
               </span>
             </div>
           </div>
 
           {/* 任务指令 + 附件(合并为输入框, 参考 chat-input.tsx 布局) */}
           <div className="space-y-1.5">
-            <Label>任务指令</Label>
+            <Label>{t('automation.form.message')}</Label>
             <AttachmentUploader
               value={attachments}
               onChange={setAttachments}
@@ -454,7 +457,7 @@ export function ScheduledTaskFormDialog({
                   setMessage(e.target.value)
                   adjustTextareaHeight()
                 }}
-                placeholder="如: 请搜索今天的AI领域新闻并生成一份简报"
+                placeholder={t('automation.form.messagePlaceholder')}
                 rows={1}
                 className="scrollbar-hide outline-none w-full text-sm resize-none overflow-y-auto min-h-[40px]"
                 style={{maxHeight: '200px'}}
@@ -464,24 +467,24 @@ export function ScheduledTaskFormDialog({
 
           {/* Q5例程绑定: 触发时以例程模板渲染替代静态指令 */}
           <div className="space-y-1.5">
-            <Label>绑定例程(可选)</Label>
+            <Label>{t('automation.form.routine')}</Label>
             <div className="flex gap-2 flex-wrap items-center">
               <select
                 className="border rounded px-2 py-1.5 text-sm bg-background"
                 value={routineId}
                 onChange={(e) => setRoutineId(e.target.value)}
               >
-                <option value="">不绑定(使用下方静态指令)</option>
+                <option value="">{t('automation.form.routineNone')}</option>
                 {routines.map((r) => (
                   <option key={r.routine_id} value={r.routine_id}>
-                    {r.name}{r.slots.length > 0 ? `(${r.slots.length}槽位)` : ''}
+                    {r.name}{r.slots.length > 0 ? t('automation.form.routineSlots', { count: r.slots.length }) : ''}
                   </option>
                 ))}
               </select>
               <span className="text-xs text-muted-foreground">
                 {routineId
-                  ? '触发时以例程模板渲染(事件数据/日期填槽), 下方指令作为降级兜底'
-                  : '在「例程」页从成功会话创建可复用模板'}
+                  ? t('automation.form.routineBoundHint')
+                  : t('automation.form.routineUnboundHint')}
               </span>
             </div>
           </div>
@@ -490,17 +493,21 @@ export function ScheduledTaskFormDialog({
           <div className="flex items-center gap-2">
             <Switch checked={enabled} onCheckedChange={setEnabled} />
             <Label className="cursor-pointer" onClick={() => setEnabled(!enabled)}>
-              启用此任务
+              {t('automation.form.enabled')}
             </Label>
           </div>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '提交中...' : editingTask ? '保存' : '创建'}
+            {submitting
+              ? t('automation.common.submitting')
+              : editingTask
+                ? t('common.save')
+                : t('common.create')}
           </Button>
         </DialogFooter>
       </DialogContent>

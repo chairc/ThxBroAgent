@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { Brain, ChevronDown } from 'lucide-react'
 import { MarkdownContent } from '@/components/markdown-content'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
+import { useI18n } from '@/i18n/provider'
 import type { ChatMessage } from '@/lib/api/types'
 
 /**
@@ -41,6 +42,7 @@ export type ThoughtBlockProps = Readonly<{
 }>
 
 export function ThoughtBlock({ data, hasFollowingAction = false, isActive = false, headerLabel, processCompleted = false, executing = false, className }: ThoughtBlockProps) {
+  const { t } = useI18n()
   const segments = data
   // 流式判定: 以最后一段(最新段)为准——其仍在流式输出(is_streaming 且未收到
   // is_final)即视为流式中,据此驱动自动滚动与防折叠。
@@ -88,15 +90,15 @@ export function ThoughtBlock({ data, hasFollowingAction = false, isActive = fals
   }, [isStreaming, expanded, segments])
 
   // 标题文案: 缺省"已深度思考",会话状态行场景由父组件覆盖(流式状态仅通过旋转图标体现)
-  const headerText = headerLabel ?? '已深度思考'
+  const headerText = headerLabel ?? t('chat.thought.defaultHeader')
 
   // 字数显示: 超 1000 字显示 k 单位
   const charsLabel =
-    totalChars > 1000 ? `${(totalChars / 1000).toFixed(1)}k` : `${totalChars}字`
+    totalChars > 1000 ? `${(totalChars / 1000).toFixed(1)}k` : t('chat.thought.chars', { count: totalChars })
 
   // 紧凑的元信息: 段数 + 字数(仅完成态显示)
   const metaLabel = !isStreaming && totalChars > 0
-    ? segmentCount > 1 ? `${segmentCount}段 · ${charsLabel}` : charsLabel
+    ? segmentCount > 1 ? t('chat.thought.segmentMeta', { count: segmentCount, chars: charsLabel }) : charsLabel
     : null
 
   return (
@@ -160,7 +162,7 @@ export function ThoughtBlock({ data, hasFollowingAction = false, isActive = fals
                   className={cn(idx > 0 && 'mt-2 border-t border-border/50 pt-2')}
                 >
                   {segmentCount > 1 && (
-                    <div className="text-xs text-muted-foreground mb-1 select-none">第 {idx + 1} 段</div>
+                    <div className="text-xs text-muted-foreground mb-1 select-none">{t('chat.thought.segment', { index: idx + 1 })}</div>
                   )}
                   <MarkdownContent content={content}  muted={true}  className="italic" />
                 </div>

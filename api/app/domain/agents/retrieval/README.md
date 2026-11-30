@@ -20,6 +20,8 @@ retrieval/
 | `pipeline.py` | 检索语义化共用管道(C3): L1查询扩展 → L2宽召回 → L3 LLM重排 |
 | `query_expansion.py` | 检索语义化L1: 查询侧同义词/别名词典扩展(C3) |
 
+> 语言：`llm_rerank.py` 的重排提示词按查询语言选择 `_ZH` / `_EN`；`REPLY_LANGUAGE_MODE=off` 固定中文母版，行为与改造前一致。
+
 ## 依赖与边界
 
 - 依赖只能向内：不得 import `application` / `interfaces` / `infrastructure` / `bootstrap`。

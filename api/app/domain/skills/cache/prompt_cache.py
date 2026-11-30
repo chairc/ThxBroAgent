@@ -25,6 +25,7 @@ class SkillsPromptCache:
 
     _instance: Optional["SkillsPromptCache"] = None
     _base_prompt: str = ""
+    _base_prompt_en: str = ""
     _initialized: bool = False
     _skill_service: Optional[SkillService] = None
     _fingerprint: str = ""     # 基础提示词生成时的仓库stat指纹
@@ -45,6 +46,7 @@ class SkillsPromptCache:
         instance = cls()
         try:
             instance._base_prompt = await skill_service.generate_skills_prompt()
+            instance._base_prompt_en = await skill_service.generate_skills_prompt(language="en")
             instance._skill_service = skill_service
             instance._fingerprint = skill_service.stat_fingerprint()
             instance._initialized = True
@@ -52,26 +54,35 @@ class SkillsPromptCache:
         except Exception as e:
             logger.error(f"Skills提示词缓存初始化失败: {str(e)}")
             instance._base_prompt = ""
+            instance._base_prompt_en = ""
             instance._initialized = False
 
     @classmethod
-    def get_prompt(cls, session_id: Optional[str] = None) -> str:
+    def get_prompt(cls, session_id: Optional[str] = None, language: Optional[str] = None) -> str:
         """获取提示词，可选追加会话级最近使用信息
 
         Args:
             session_id: 会话 ID
+            language: 工作语言；``None``（开关关闭）保持中文原文
         """
         instance = cls()
-        if not instance._base_prompt:
+        english = language not in (None, "zh")
+        base_prompt = (instance._base_prompt_en or instance._base_prompt) if english \
+            else instance._base_prompt
+        if not base_prompt:
             return ""
         cls._maybe_schedule_rebuild(instance)
         if not session_id or not instance._skill_service:
-            return instance._base_prompt
+            return base_prompt
         recent = instance._skill_service.get_recent_skills(session_id)
         if not recent:
-            return instance._base_prompt
-        recent_block = f"\n## 最近使用的Skills\n本对话最近使用: {', '.join(f'`{s}`' for s in recent)}\n"
-        return instance._base_prompt.replace("</skills_index>", f"{recent_block}</skills_index>")
+            return base_prompt
+        names = ", ".join(f"`{s}`" for s in recent)
+        if not english:
+            recent_block = f"\n## 最近使用的Skills\n本对话最近使用: {names}\n"
+        else:
+            recent_block = f"\n## Recently used Skills\nUsed in this conversation: {names}\n"
+        return base_prompt.replace("</skills_index>", f"{recent_block}</skills_index>")
 
     @classmethod
     def _maybe_schedule_rebuild(cls, instance: "SkillsPromptCache") -> None:
@@ -126,6 +137,7 @@ class SkillsPromptCache:
         if cls._instance:
             instance = cls._instance
             instance._base_prompt = ""
+            instance._base_prompt_en = ""
             instance._initialized = False
             instance._skill_service = None
             instance._fingerprint = ""

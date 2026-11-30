@@ -10,6 +10,7 @@ from typing import Any, Coroutine, List, Optional
 from urllib.parse import urlparse
 
 from app.domain.ports.search.search import ContentFetcher, SearchEngine
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.search import SearchResultItem, SearchResults
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.query_refiner import QueryRefiner
@@ -139,10 +140,14 @@ class SearchTool(BaseTool):
                 self._budget_tracker.mark_exceeded("search_web")
                 return ToolResult(
                     success=False,
-                    message=(
+                    message=pick_localized(
                         f"search_web 调用次数已达会话上限({count}/{budget})。"
                         f"请基于已有搜索结果综合分析,或切换策略(如使用 deep_research、"
-                        f"browser_navigate 访问具体URL)。"
+                        f"browser_navigate 访问具体URL)。",
+                        f"search_web reached the per-session call limit ({count}/{budget}). "
+                        f"Analyze the existing search results, or switch strategy (e.g. "
+                        f"deep_research, browser_navigate to a specific URL).",
+                        active_language(),
                     ),
                 )
             # 立即预占名额(同步操作,无await间隙,避免并发竞态)
@@ -192,9 +197,12 @@ class SearchTool(BaseTool):
                 self._budget_tracker.decrement("search_web")
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"查询与历史查询过于相似(历史: '{similar}'),"
-                    f"请基于已有结果综合分析,或换用更具体的关键词。"
+                    f"请基于已有结果综合分析,或换用更具体的关键词。",
+                    f"The query is too similar to a previous one (previous: '{similar}'). "
+                    f"Analyze the existing results, or use more specific keywords.",
+                    active_language(),
                 ),
             )
         self._query_history.append(refined_query)

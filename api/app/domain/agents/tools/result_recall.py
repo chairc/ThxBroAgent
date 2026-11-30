@@ -13,6 +13,7 @@ import logging
 from typing import Optional
 
 from app.domain.ports.sandbox.sandbox import Sandbox
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.sessions.context.store import ContextStore
 from app.domain.agents.tools.base import BaseTool, tool
@@ -113,12 +114,18 @@ class ResultRecallTool(BaseTool):
 
         record = await self._context_store.get_record(handle)
         if record is None:
-            available = ", ".join(r.handle for r in records) or "无"
+            available = ", ".join(r.handle for r in records) or pick_localized(
+                "无", "(none)", active_language(),
+            )
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"句柄[{handle}]不存在或已过期(登记超上限/超TTL)。可用句柄: {available};"
-                    "若工具消息中带有归档路径,可直接用read_file按路径读取原文"
+                    "若工具消息中带有归档路径,可直接用read_file按路径读取原文",
+                    f"Handle [{handle}] does not exist or has expired (registry limit/TTL exceeded). "
+                    f"Available handles: {available}; if the tool message contains an archive path, "
+                    f"read the original with read_file.",
+                    active_language(),
                 ),
             )
 
@@ -139,12 +146,22 @@ class ResultRecallTool(BaseTool):
             )
             return ToolResult(
                 success=False,
-                message=f"归档文件读取失败({e});沙箱可能已过期,建议重新执行原工具[{record.tool_name}]获取数据",
+                message=pick_localized(
+                    f"归档文件读取失败({e});沙箱可能已过期,建议重新执行原工具[{record.tool_name}]获取数据",
+                    f"Failed to read the archived file ({e}); the sandbox may have expired. "
+                    f"Re-run the original tool [{record.tool_name}] to get the data again.",
+                    active_language(),
+                ),
             )
         if not read_result.success:
             return ToolResult(
                 success=False,
-                message=f"归档文件不可读({read_result.message});沙箱可能已过期,建议重新执行原工具[{record.tool_name}]",
+                message=pick_localized(
+                    f"归档文件不可读({read_result.message});沙箱可能已过期,建议重新执行原工具[{record.tool_name}]",
+                    f"The archived file is unreadable ({read_result.message}); the sandbox may have "
+                    f"expired. Re-run the original tool [{record.tool_name}].",
+                    active_language(),
+                ),
             )
 
         # 沙箱read_file返回{"filepath","content"}结构,需取content字段而非整个dict
@@ -161,9 +178,13 @@ class ResultRecallTool(BaseTool):
         if not content.strip():
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"句柄[{handle}]在行区间 {start}-{end} 无内容(可能超出文件末尾);"
-                    "请调整 start_line/end_line,或省略行参数从首段读回"
+                    "请调整 start_line/end_line,或省略行参数从首段读回",
+                    f"Handle [{handle}] has no content in line range {start}-{end} (possibly past "
+                    f"the end of file); adjust start_line/end_line, or omit them to read from the "
+                    f"beginning.",
+                    active_language(),
                 ),
             )
         data = {

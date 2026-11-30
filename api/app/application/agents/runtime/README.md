@@ -17,7 +17,7 @@ shared.py
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `coordination.py` | `SessionCoordinationMixin` | 会话协调 mixin：排队派发入口、会话级预算/共享上下文登记与轮次作用域 |
-| `shared.py` | `RuntimeStateMixin` | Agent 运行时共享层：常量、模块级工具函数与会话级运行时状态 |
+| `shared.py` | `RuntimeStateMixin` | Agent 运行时共享层：常量、模块级工具函数与会话级运行时状态；软警告心跳文案统一由 `app.domain.agents.language.status_text()` 提供 |
 
 ## 依赖
 

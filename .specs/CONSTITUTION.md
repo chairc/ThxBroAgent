@@ -48,7 +48,7 @@ L2 及以上改动（见 [README](./README.md) §4）必须先有 approved 的 `
 ### C5 测试是验收证据
 - 新逻辑必须有单测；修 bug 必须先有能复现的测试。
 - 契约相关改动必须有"开关开 / 开关关"两组断言。
-- 提示词变更必须同步 `api/tests/.../test_prompts.py`。
+- 提示词变更必须同步英文，并通过 `prompts.registry.manifest` 哈希门禁与中英一致性测试（见 §2.1）。
 - 不允许通过删除、跳过（`skip`）、放宽断言来"让测试通过"。
 
 ### C6 一单元一提交
@@ -109,7 +109,41 @@ README 与代码不一致视为"未完成"，与测试失败同等处理。
 - 工具（`domain/services/tools/`）新增必须：继承基类、有单测、有失败路径、注册到工具包且默认不影响全量注入。
 - 技能包（`api/skills/`）必须自包含、可单独启用/停用。
 - 长耗时或外部调用必须有超时与降级；不得无界重试。
+- 面向用户的错误文案以**英文为源**，`zh-CN` 等译文写入 `core/i18n/locales/`；动态文案统一用 `localized(英文模板, **参数)`（见 `core/i18n/`）；禁止以文案文本驱动业务分支；代码注释不参与翻译。Agent 提示词、运行期文案与工具 schema 的语言规则见 §2.1。
 - 热点文件（`agent_service.py`、`agents/core/agent_base.py`、`agents/orchestration/planner_react_flow.py`、`tools/mcp.py`）改动前必须先在规格里定位到函数与行号范围，禁止整文件重写。
+
+## 2.1 国际化（i18n）约束
+
+项目有三条独立但必须一致的 i18n 链路：接口/界面文案、Agent 提示词与回复语言、运行期文案与工具 schema。涉及任一链路的改动按 L2 处理，并在规格中写明语言矩阵与关闭态行为。
+
+### 命名与语言码
+
+- 语言资产（提示词、片段、运行期文案）统一使用语言码 `zh` / `en`：目录 `prompts/zh/`、`prompts/en/`，常量后缀 `_ZH` / `_EN`。禁止新增 `cn` 目录或 `_CN` 后缀。
+- `cn` 只允许出现在 locale 值/别名中（`zh-CN`、`zh_CN`，如接口 i18n、Docker、系统 locale）。
+- UI/接口 locale 使用 BCP 47：`en-US`（源）、`zh-CN`（译文）。
+
+### 链路 A：接口与界面文案
+
+- 后端面向用户的错误/提示文案：英文为源，译文放 `core/i18n/locales/`，动态文案统一 `localized(英文模板, **参数)`；HTTP/SSE 响应不得硬编码中文。
+- 前端文案统一来自 `@/i18n` 字典：先写 `en-US` 源，再补 `zh-CN` 译文；禁止组件内新增中文字面量，提交前跑 `pnpm lint:i18n`。
+- 禁止以文案文本驱动业务分支；错误分类看错误码（如 `ApiError.code`）。
+- 不翻译：代码注释与日志、用户内容、Agent 产物、接口数据。
+
+### 链路 B：Agent 提示词与回复语言
+
+- 中文是唯一母版：`prompts/zh/` 与全部 `_ZH` 片段为源文本；英文包 `prompts/en/` 与 `_EN` 片段按中文逐段改写，不增删规则。
+- 中文改动必须同提交同步英文，并执行 `python -m app.domain.agents.prompts.registry.manifest --sync` 刷新哈希基线；未同步时门禁失败。
+- 按工作语言选择提示词包/片段；`REPLY_LANGUAGE_MODE=off` 时固定中文包、不注入语言块，输出必须与改造前逐字一致。该开关缺省 `on` 为 `features/202611-reply-language/spec.md` §10 已批准的例外，新增同类开关仍按 C3 默认 `off`。
+- 机器契约标记（`[系统提示]`、`[执行面更新]`、`[附件技能提示: ]`、交付判据前缀等）保持中文原样，翻译即失效。
+- 新增语种遵循 `features/202611-reply-language/spec.md` §11：默认英文包 + 语言块；专属包需登记 `PROMPT_PACKS` 与 manifest。
+
+### 链路 C：运行期文案与工具 schema
+
+- 语言来源分层：流程文案取 `plan.language`；会话链路取 `resolve_session_working_language(...)`；工具层取 `active_language()`。
+- 新增用户可见的兜底/进度/错误文案必须同时提供中文母版与英文版本（`pick_localized` 或 `_ZH`/`_EN`），禁止只写中文；开关关闭或语言未判定时必须逐字中文。
+- 工具 schema：`@tool` 中文描述为母版，英文写入 `tools/schema_i18n.TOOL_SCHEMA_EN`；新增/修改工具必须同步英文并由覆盖门禁测试校验；`get_tools(language)` 负责选择中英 schema。
+- 与解析器强耦合的内部判定提示词就近维护 `_ZH`/`_EN`，按输入语言选择，不迁入 `fragments/`。
+- 例外：MCP 工具描述由外部服务提供，不本地翻译；A2A `_INBOUND_SUGGESTIONS` 为外部机器契约保持中文；技能条目的 `description` 属目录数据，不翻译。
 
 ## 3. 前端约束（`ui/`）
 
@@ -122,6 +156,7 @@ README 与代码不一致视为"未完成"，与测试失败同等处理。
 - 数据获取与 SSE 解析集中在 `@/lib/api/*`、`@/lib/*-events.ts`，组件内不直接拼 URL。
 - 新增交互必须有可访问性：按钮有 `aria-label`，点击区域 ≥ 32px，键盘可达。
 - 前端开关读取走 `use-ui-features`（模块级缓存、失败静默回落全 false，不 toast、不重试）。
+- 用户可见文案（含 `toast`、`placeholder`、`aria-label`、`title`、按钮与空状态）必须来自 `@/i18n` 字典；`en-US` 为源模板，新增文案先写英文再补 `zh-CN` 译文；组件内不得新增中文字面量，提交前跑 `pnpm lint:i18n`。
 
 技术栈版本、组件 / 样式 / 导入顺序细则与前端已消费的后端契约清单见 [FRONTEND_GUIDE.md](./FRONTEND_GUIDE.md)；与本节冲突时以本节为准。
 
@@ -130,7 +165,8 @@ README 与代码不一致视为"未完成"，与测试失败同等处理。
 | 改动面 | 必跑 |
 |---|---|
 | `api/` | `python -m pytest -q`（至少跑改动模块 + 关联模块） |
-| `ui/` | `pnpm test`、`pnpm exec tsc --noEmit`；涉及构建配置或路由时加 `pnpm build` |
+| `ui/` | `pnpm test`、`pnpm exec tsc --noEmit`、`pnpm lint:i18n`；涉及构建配置或路由时加 `pnpm build` |
+| 提示词 / i18n 文案 | `python -m app.domain.agents.prompts.registry.manifest` 校验；`REPLY_LANGUAGE_MODE=on` / `off` 各跑全量；涉及前端文案时 `pnpm lint:i18n` |
 | 契约 / SSE | 后端 payload 测试 + 前端解析测试 + 旧载荷兼容用例 |
 | 迁移 | `alembic current` 与 head 一致，`upgrade`/`downgrade` 各验一次 |
 | 桌面端 | `desktop/app` 构建 + 版本号 bump；涉及连接器时重打包并核对体积门禁 |
@@ -165,6 +201,7 @@ README 与代码不一致视为"未完成"，与测试失败同等处理。
 - [ ] 全量回归通过，数字记录在案
 - [ ] `tsc --noEmit` 无错误（涉及前端时）
 - [ ] 契约、迁移、开关、权限四项自查通过（见 `templates/checklist.md`）
+- [ ] i18n 自查通过（§2.1）：新增用户可见文案/提示词/工具 schema 已同步中英，命名符合 `zh`/`_ZH` 约定，关闭态断言与 manifest 门禁通过
 - [ ] 注释符合 Google Style；新增代码全部落在既有架构与目录内，无平行实现
 - [ ] 受影响目录的 README 已同步（新增目录已建 README），与代码结构一致
 - [ ] 本次改动造成的失效代码已清理（无未引用的方法 / 类 / 参数 / 导入 / 配置），保留项已写明理由

@@ -23,6 +23,7 @@ import {
   SegmentedControl,
   type SegmentedControlOption,
 } from '@/components/ui/segmented-control'
+import { useI18n } from '@/i18n/provider'
 import { knowledgeApi } from '@/lib/api/knowledge'
 import type { KnowledgePreviewChunk } from '@/lib/api/types'
 import {
@@ -41,9 +42,15 @@ const ICON_OPTIONS = ['📘', '📗', '📙', '📚', '🧠', '🗂️', '💡',
 
 /** 预处理规则 */
 const PREPROCESS_RULES = [
-  { value: 'remove_extra_spaces', label: '替换掉连续的空格、换行符和制表符' },
-  { value: 'remove_urls_emails', label: '删除所有 URL 和电子邮件地址' },
-]
+  {
+    value: 'remove_extra_spaces',
+    labelKey: 'knowledge.wizard.rules.removeSpaces',
+  },
+  {
+    value: 'remove_urls_emails',
+    labelKey: 'knowledge.wizard.rules.removeUrlsEmails',
+  },
+] as const
 
 /** 预览每页块数上限 */
 const PREVIEW_PAGE_SIZE = 20
@@ -117,6 +124,7 @@ export function KnowledgeCreateWizard({
   onCreated,
   onCancel,
 }: KnowledgeCreateWizardProps) {
+  const { t } = useI18n()
   const [step, setStep] = useState<Step>(1)
 
   // 步骤1: 文件
@@ -225,7 +233,7 @@ export function KnowledgeCreateWizard({
       setPreviewSignature(configSignature)
     } catch (error) {
       if (seq !== previewSeqRef.current) return
-      setPreviewError(error instanceof Error ? error.message : '预览失败')
+      setPreviewError(error instanceof Error ? error.message : t('knowledge.wizard.preview.failed'))
       setPreviewChunks([])
       setPreviewSignature(null)
     } finally {
@@ -254,11 +262,16 @@ export function KnowledgeCreateWizard({
       const isText = TEXT_EXTENSIONS.some((ext) => lower.endsWith(ext))
       const isBinary = BINARY_EXTENSIONS.some((ext) => lower.endsWith(ext))
       if (!isText && !isBinary) {
-        rejected.push(`${file.name}(格式不支持)`)
+        rejected.push(t('knowledge.wizard.rejected.unsupported', { name: file.name }))
         continue
       }
       if (isBinary && file.size > MAX_BINARY_BYTES) {
-        rejected.push(`${file.name}(超过${Math.floor(MAX_BINARY_BYTES / 1024 / 1024)}MB)`)
+        rejected.push(
+          t('knowledge.wizard.rejected.tooLarge', {
+            name: file.name,
+            limit: Math.floor(MAX_BINARY_BYTES / 1024 / 1024),
+          }),
+        )
         continue
       }
       try {
@@ -280,7 +293,7 @@ export function KnowledgeCreateWizard({
           })
         }
       } catch {
-        rejected.push(`${file.name}(读取失败)`)
+        rejected.push(t('knowledge.wizard.rejected.readFailed', { name: file.name }))
       }
     }
 
@@ -288,11 +301,11 @@ export function KnowledgeCreateWizard({
       setFiles((prev) => [...prev, ...accepted])
     }
     if (rejected.length > 0) {
-      setErrorText(`以下文件已跳过: ${rejected.join(', ')}`)
+      setErrorText(t('knowledge.wizard.rejected.summary', { list: rejected.join(', ') }))
     } else {
       setErrorText('')
     }
-  }, [])
+  }, [t])
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -366,7 +379,7 @@ export function KnowledgeCreateWizard({
                 ? {
                     ...p,
                     status: 'error',
-                    error: error instanceof Error ? error.message : '导入失败',
+                    error: error instanceof Error ? error.message : t('knowledge.wizard.import.failed'),
                   }
                 : p
             )
@@ -374,7 +387,7 @@ export function KnowledgeCreateWizard({
         }
       }
     } catch (error) {
-      setErrorText(error instanceof Error ? error.message : '创建知识库失败')
+      setErrorText(error instanceof Error ? error.message : t('knowledge.wizard.create.failed'))
     } finally {
       setProcessing(false)
     }
@@ -385,13 +398,13 @@ export function KnowledgeCreateWizard({
   }
 
   const CHUNK_MODE_OPTIONS: SegmentedControlOption<'general' | 'parent_child'>[] = [
-    { value: 'general', label: '通用' },
-    { value: 'parent_child', label: '父子分段' },
+    { value: 'general', label: t('knowledge.wizard.option.general') },
+    { value: 'parent_child', label: t('knowledge.wizard.option.parentChild') },
   ]
   const RETRIEVAL_OPTIONS: SegmentedControlOption<'vector' | 'fulltext' | 'hybrid'>[] = [
-    { value: 'vector', label: '向量检索' },
-    { value: 'fulltext', label: '全文检索' },
-    { value: 'hybrid', label: '混合检索' },
+    { value: 'vector', label: t('knowledge.common.retrieval.vector') },
+    { value: 'fulltext', label: t('knowledge.common.retrieval.fulltext') },
+    { value: 'hybrid', label: t('knowledge.common.retrieval.hybrid') },
   ]
 
   const succeededCount = progress.filter((p) => p.status === 'success').length
@@ -401,10 +414,10 @@ export function KnowledgeCreateWizard({
 
   const stepDescription =
     step === 1
-      ? '第 1 步 / 共 3 步 · 上传文件, 支持批量'
+      ? t('knowledge.wizard.step1')
       : step === 2
-        ? '第 2 步 / 共 3 步 · 文本分段与清洗'
-        : '第 3 步 / 共 3 步 · 处理并完成'
+        ? t('knowledge.wizard.step2')
+        : t('knowledge.wizard.step3')
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -413,14 +426,14 @@ export function KnowledgeCreateWizard({
         <div className="mx-auto w-full max-w-4xl">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-lg font-semibold">新建知识库</h1>
+              <h1 className="text-lg font-semibold">{t('knowledge.common.newKnowledgeBase')}</h1>
               <p className="mt-0.5 text-sm text-muted-foreground">{stepDescription}</p>
             </div>
             <Button
               size="icon-sm"
               variant="ghost"
               className="cursor-pointer"
-              title="取消创建"
+              title={t('knowledge.wizard.cancelTitle')}
               disabled={processing}
               onClick={onCancel}
             >
@@ -461,8 +474,8 @@ export function KnowledgeCreateWizard({
               onClick={() => fileInputRef.current?.click()}
             >
               <Upload className={`h-9 w-9 ${dragOver ? 'text-primary' : ''}`} />
-              <span>拖拽文件到此处，或点击选择文件</span>
-              <span className="text-xs">支持 PDF/Word/Excel/PPT/文本/代码/数据 等格式, 可多选</span>
+              <span>{t('knowledge.common.dropHint')}</span>
+              <span className="text-xs">{t('knowledge.wizard.supportedFormats')}</span>
             </div>
             <input
               ref={fileInputRef}
@@ -478,7 +491,7 @@ export function KnowledgeCreateWizard({
             {files.length > 0 && (
               <div className="overflow-hidden rounded-xl border bg-card">
                 <div className="flex items-center justify-between border-b px-3 py-2 text-sm font-medium">
-                  <span>已选择文件</span>
+                  <span>{t('knowledge.wizard.selectedFiles')}</span>
                   <Badge variant="secondary" className="text-xs">
                     {files.length}
                   </Badge>
@@ -519,29 +532,32 @@ export function KnowledgeCreateWizard({
           <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 md:h-full md:min-h-0 md:grid-cols-2 md:grid-rows-1">
             {/* 左: 配置(独立滚动) */}
             <div className="flex min-h-0 flex-col gap-3 md:overflow-y-auto md:pr-1">
-              <SectionCard icon={<Layers className="h-4 w-4" />} title="分段设置">
+              <SectionCard
+                icon={<Layers className="h-4 w-4" />}
+                title={t('knowledge.wizard.section.chunkSettings')}
+              >
                 <div className="flex flex-col gap-2">
-                  <Label>分段模式</Label>
+                  <Label>{t('knowledge.common.chunkModeLabel')}</Label>
                   <SegmentedControl
                     options={CHUNK_MODE_OPTIONS}
                     value={chunkMode}
                     onChange={setChunkMode}
-                    ariaLabel="分段模式"
+                    ariaLabel={t('knowledge.common.chunkModeLabel')}
                   />
                   {chunkMode === 'parent_child' && (
                     <>
                       <SegmentedControl
                         options={[
-                          { value: 'paragraph', label: '段落模式' },
-                          { value: 'fulltext', label: '全文模式' },
+                          { value: 'paragraph', label: t('knowledge.wizard.option.paragraph') },
+                          { value: 'fulltext', label: t('knowledge.wizard.option.fulltext') },
                         ]}
                         value={parentChildMode}
                         onChange={setParentChildMode}
-                        ariaLabel="父子分段模式"
+                        ariaLabel={t('knowledge.wizard.aria.parentChildMode')}
                       />
                       {parentChildMode === 'fulltext' && (
                         <p className="text-xs text-muted-foreground">
-                          整篇文档作为父块并直接检索, 超过 10000 tokens 自动截断。
+                          {t('knowledge.wizard.hint.fulltextParent')}
                         </p>
                       )}
                     </>
@@ -549,7 +565,7 @@ export function KnowledgeCreateWizard({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="wizard-delimiter">分段标识符</Label>
+                    <Label htmlFor="wizard-delimiter">{t('knowledge.wizard.label.delimiter')}</Label>
                     <Input
                       id="wizard-delimiter"
                       value={delimiter}
@@ -558,7 +574,7 @@ export function KnowledgeCreateWizard({
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="wizard-size">分段最大长度</Label>
+                    <Label htmlFor="wizard-size">{t('knowledge.wizard.label.maxChunkSize')}</Label>
                     <Input
                       id="wizard-size"
                       type="number"
@@ -570,7 +586,7 @@ export function KnowledgeCreateWizard({
                     />
                   </div>
                   <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="wizard-overlap">分段重叠长度</Label>
+                    <Label htmlFor="wizard-overlap">{t('knowledge.wizard.label.chunkOverlap')}</Label>
                     <Input
                       id="wizard-overlap"
                       type="number"
@@ -595,18 +611,20 @@ export function KnowledgeCreateWizard({
                     ) : (
                       <Eye />
                     )}
-                    {previewLoading ? '生成中...' : '预览块'}
+                    {previewLoading
+                      ? t('knowledge.wizard.preview.generating')
+                      : t('knowledge.wizard.preview.title')}
                   </Button>
                   <span className="text-xs text-muted-foreground">
-                    按当前配置生成预览, 每页最多 {PREVIEW_PAGE_SIZE} 块
+                    {t('knowledge.wizard.preview.hint', { count: PREVIEW_PAGE_SIZE })}
                   </span>
                 </div>
               </SectionCard>
 
               <SectionCard
                 icon={<Sparkles className="h-4 w-4" />}
-                title="文本处理规则"
-                description="导入时对文本做预处理, 可多选"
+                title={t('knowledge.wizard.rules.title')}
+                description={t('knowledge.wizard.rules.description')}
               >
                 <div className="flex flex-col gap-2">
                   {PREPROCESS_RULES.map((rule) => {
@@ -626,36 +644,52 @@ export function KnowledgeCreateWizard({
                           checked={checked}
                           onChange={() => toggleRule(rule.value)}
                         />
-                        <span>{rule.label}</span>
+                        <span>{t(rule.labelKey)}</span>
                       </label>
                     )
                   })}
                 </div>
               </SectionCard>
 
-              <SectionCard icon={<Database className="h-4 w-4" />} title="索引方式">
+              <SectionCard
+                icon={<Database className="h-4 w-4" />}
+                title={t('knowledge.wizard.index.title')}
+              >
                 <SegmentedControl
                   options={
                     chunkMode === 'parent_child'
-                      ? [{ value: 'high_quality' as const, label: '高质量' }]
+                      ? [
+                          {
+                            value: 'high_quality' as const,
+                            label: t('knowledge.wizard.index.highQualityShort'),
+                          },
+                        ]
                       : [
-                          { value: 'high_quality' as const, label: '高质量' },
-                          { value: 'economy' as const, label: '经济' },
+                          {
+                            value: 'high_quality' as const,
+                            label: t('knowledge.wizard.index.highQualityShort'),
+                          },
+                          {
+                            value: 'economy' as const,
+                            label: t('knowledge.wizard.index.economyShort'),
+                          },
                         ]
                   }
                   value={effectiveIndexMethod}
                   onChange={setIndexMethod}
-                  ariaLabel="索引方式"
+                  ariaLabel={t('knowledge.common.indexMethod')}
                 />
                 <p className="text-xs text-muted-foreground">
                   {effectiveIndexMethod === 'economy'
-                    ? '每个数据块提取 10 个关键词建立索引, 不消耗 token, 精度略有降低。'
-                    : '调用嵌入模型进行精确检索。'}
+                    ? t('knowledge.wizard.index.economyDesc')
+                    : t('knowledge.wizard.index.highQualityDesc')}
                 </p>
                 {effectiveIndexMethod === 'high_quality' && (
                   <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
                     <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="wizard-embed-base-url">Ollama 服务地址</Label>
+                      <Label htmlFor="wizard-embed-base-url">
+                        {t('knowledge.common.ollamaBaseUrl')}
+                      </Label>
                       <Input
                         id="wizard-embed-base-url"
                         value={embeddingBaseUrl}
@@ -663,21 +697,25 @@ export function KnowledgeCreateWizard({
                         onChange={(e) => setEmbeddingBaseUrl(e.target.value)}
                       />
                       <p className="text-xs text-muted-foreground">
-                        填写后可直连已有 Ollama 服务, 无需部署本地 ollama 镜像; 留空则使用全局嵌入服务。
+                        {t('knowledge.wizard.embedding.baseUrlHint')}
                       </p>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="wizard-embed-model">嵌入模型</Label>
+                        <Label htmlFor="wizard-embed-model">
+                          {t('knowledge.common.embeddingModel')}
+                        </Label>
                         <Input
                           id="wizard-embed-model"
                           value={embeddingModel}
-                          placeholder="留空=全局默认(bge-m3)"
+                          placeholder={t('knowledge.wizard.embedding.modelPlaceholder')}
                           onChange={(e) => setEmbeddingModel(e.target.value)}
                         />
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        <Label htmlFor="wizard-embed-dim">向量维度</Label>
+                        <Label htmlFor="wizard-embed-dim">
+                          {t('knowledge.common.embeddingDim')}
+                        </Label>
                         <Input
                           id="wizard-embed-dim"
                           type="number"
@@ -692,17 +730,20 @@ export function KnowledgeCreateWizard({
                 )}
               </SectionCard>
 
-              <SectionCard icon={<Search className="h-4 w-4" />} title="检索设置">
+              <SectionCard
+                icon={<Search className="h-4 w-4" />}
+                title={t('knowledge.wizard.retrieval.title')}
+              >
                 {effectiveIndexMethod === 'economy' ? (
                   <p className="text-xs text-muted-foreground">
-                    经济模式固定使用关键词检索。
+                    {t('knowledge.wizard.retrieval.economyFixed')}
                   </p>
                 ) : (
                   <SegmentedControl
                     options={RETRIEVAL_OPTIONS}
                     value={retrievalMode}
                     onChange={setRetrievalMode}
-                    ariaLabel="检索方式"
+                    ariaLabel={t('knowledge.common.retrievalMode')}
                   />
                 )}
                 <div className="grid grid-cols-2 gap-3">
@@ -719,7 +760,7 @@ export function KnowledgeCreateWizard({
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor="wizard-threshold">
-                      Score 阈值 ({threshold.toFixed(2)})
+                      {t('knowledge.wizard.retrieval.threshold', { value: threshold.toFixed(2) })}
                     </Label>
                     <Input
                       id="wizard-threshold"
@@ -733,17 +774,17 @@ export function KnowledgeCreateWizard({
                   </div>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="wizard-rerank">Rerank 模型</Label>
+                  <Label htmlFor="wizard-rerank">{t('knowledge.common.rerankModel')}</Label>
                   <Input
                     id="wizard-rerank"
                     value={rerankModel}
-                    placeholder="留空=不启用重排"
+                    placeholder={t('knowledge.wizard.rerank.placeholder')}
                     onChange={(e) => setRerankModel(e.target.value)}
                   />
                 </div>
                 {needsEmbedding && (
                   <span className="text-xs text-muted-foreground">
-                    嵌入能力需部署 Ollama 并配置 EMBEDDING_PROVIDER。
+                    {t('knowledge.wizard.retrieval.embeddingHint')}
                   </span>
                 )}
               </SectionCard>
@@ -755,38 +796,42 @@ export function KnowledgeCreateWizard({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-sm font-medium">
                     <Eye className="h-4 w-4 text-muted-foreground" />
-                    预览块
+                    {t('knowledge.wizard.preview.title')}
                   </div>
                   <p className="truncate text-xs text-muted-foreground" title={previewFile?.filename}>
-                    源文件: {previewFile?.filename ?? '-'}
+                    {t('knowledge.wizard.preview.sourceFile', { name: previewFile?.filename ?? '-' })}
                   </p>
                 </div>
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {previewLoading
-                    ? '生成中...'
+                    ? t('knowledge.wizard.preview.generating')
                     : previewChunks.length > 0
-                      ? `共 ${previewTotal} 块`
-                      : '未预览'}
+                      ? t('knowledge.wizard.preview.total', { count: previewTotal })
+                      : t('knowledge.wizard.preview.notGenerated')}
                 </span>
               </div>
 
               {previewStale && !previewLoading && (
                 <p className="shrink-0 border-b bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">
-                  配置已变更, 点击左侧「预览块」刷新预览
+                  {t('knowledge.wizard.preview.stale')}
                 </p>
               )}
 
               {previewChunks.length > 0 && (
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground">
                   <span>
-                    第 {previewPage} / {previewPages} 页 · 每页 {PREVIEW_PAGE_SIZE} 块
+                    {t('knowledge.wizard.preview.page', {
+                      page: previewPage,
+                      pages: previewPages,
+                      size: PREVIEW_PAGE_SIZE,
+                    })}
                   </span>
                   <div className="flex items-center gap-1">
                     <Button
                       size="icon-xs"
                       variant="outline"
                       className="cursor-pointer"
-                      title="上一页"
+                      title={t('knowledge.common.prevPage')}
                       disabled={previewPage <= 1}
                       onClick={() => setPreviewPage((p) => Math.max(1, p - 1))}
                     >
@@ -796,7 +841,7 @@ export function KnowledgeCreateWizard({
                       size="icon-xs"
                       variant="outline"
                       className="cursor-pointer"
-                      title="下一页"
+                      title={t('knowledge.common.nextPage')}
                       disabled={previewPage >= previewPages}
                       onClick={() => setPreviewPage((p) => Math.min(previewPages, p + 1))}
                     >
@@ -810,11 +855,13 @@ export function KnowledgeCreateWizard({
                 {previewError ? (
                   <p className="p-2 text-xs text-destructive">{previewError}</p>
                 ) : previewLoading ? (
-                  <p className="p-2 text-xs text-muted-foreground">正在生成预览...</p>
+                  <p className="p-2 text-xs text-muted-foreground">
+                    {t('knowledge.wizard.preview.generatingHint')}
+                  </p>
                 ) : previewChunks.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center gap-1 px-4 text-center text-xs text-muted-foreground">
                     <Eye className="h-6 w-6 opacity-40" />
-                    <p>点击左侧「预览块」按当前分段配置生成预览</p>
+                    <p>{t('knowledge.wizard.preview.empty')}</p>
                   </div>
                 ) : (
                   previewPageChunks.map((chunk) => (
@@ -823,7 +870,9 @@ export function KnowledgeCreateWizard({
                         <Badge variant="secondary" className="text-[10px]">
                           #{chunk.seq + 1}
                         </Badge>
-                        <span>{chunk.char_count} 字符</span>
+                        <span>
+                          {t('knowledge.common.charCount', { count: chunk.char_count })}
+                        </span>
                       </div>
                       <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">
                         {chunk.content}
@@ -831,7 +880,7 @@ export function KnowledgeCreateWizard({
                       {chunk.parent_content && chunk.parent_content !== chunk.content && (
                         <details className="mt-1">
                           <summary className="cursor-pointer text-[11px] text-muted-foreground">
-                            查看父块
+                            {t('knowledge.wizard.preview.viewParent')}
                           </summary>
                           <p className="mt-1 whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">
                             {chunk.parent_content}
@@ -854,7 +903,10 @@ export function KnowledgeCreateWizard({
 
               {previewTruncated && (
                 <p className="shrink-0 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-                  共 {previewTotal} 块, 仅展示前 {PREVIEW_FETCH_LIMIT} 块
+                  {t('knowledge.wizard.preview.truncated', {
+                    total: previewTotal,
+                    limit: PREVIEW_FETCH_LIMIT,
+                  })}
                 </p>
               )}
             </div>
@@ -867,22 +919,22 @@ export function KnowledgeCreateWizard({
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
           <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
             <section className="rounded-xl border bg-card p-4">
-              <h3 className="mb-3 text-sm font-medium">知识库信息</h3>
+              <h3 className="mb-3 text-sm font-medium">{t('knowledge.wizard.info.title')}</h3>
               <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="wizard-name">知识库名称</Label>
+                  <Label htmlFor="wizard-name">{t('knowledge.common.knowledgeBaseName')}</Label>
                   <Input
                     id="wizard-name"
                     value={name}
                     maxLength={50}
                     autoFocus
-                    placeholder="给知识库起个名字"
+                    placeholder={t('knowledge.wizard.info.namePlaceholder')}
                     onChange={(e) => setName(e.target.value)}
                     disabled={processing || !!createdKbId}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label>头像图标</Label>
+                  <Label>{t('knowledge.wizard.info.icon')}</Label>
                   <div className="flex flex-wrap items-center gap-1">
                     {ICON_OPTIONS.map((option) => (
                       <button
@@ -900,13 +952,13 @@ export function KnowledgeCreateWizard({
                   </div>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="wizard-desc">描述(可选)</Label>
+                  <Label htmlFor="wizard-desc">{t('knowledge.wizard.info.description')}</Label>
                   <Textarea
                     id="wizard-desc"
                     value={description}
                     maxLength={500}
                     rows={2}
-                    placeholder="简要描述该库用途, 便于Agent规划阶段识别何时检索"
+                    placeholder={t('knowledge.wizard.info.descriptionPlaceholder')}
                     onChange={(e) => setDescription(e.target.value)}
                     disabled={processing || !!createdKbId}
                   />
@@ -916,27 +968,38 @@ export function KnowledgeCreateWizard({
 
             {/* 配置摘要 */}
             <section className="rounded-xl border bg-card p-4">
-              <h3 className="mb-3 text-sm font-medium">配置摘要</h3>
+              <h3 className="mb-3 text-sm font-medium">{t('knowledge.wizard.summary.title')}</h3>
               <div className="flex flex-wrap gap-1 text-xs text-muted-foreground">
                 <Badge variant="outline">
-                  {chunkMode === 'parent_child' ? '父子分段' : '通用分段'}
-                  {chunkMode === 'parent_child' && (parentChildMode === 'fulltext' ? ' · 全文' : ' · 段落')}
+                  {chunkMode === 'parent_child'
+                    ? t('knowledge.wizard.summary.chunkParentChild')
+                    : t('knowledge.wizard.summary.chunkGeneral')}
+                  {chunkMode === 'parent_child' &&
+                    (parentChildMode === 'fulltext'
+                      ? t('knowledge.wizard.summary.fulltextSuffix')
+                      : t('knowledge.wizard.summary.paragraphSuffix'))}
                 </Badge>
                 <Badge variant="outline">
-                  {effectiveIndexMethod === 'economy' ? '经济模式' : '高质量模式'}
+                  {effectiveIndexMethod === 'economy'
+                    ? t('knowledge.common.index.economy')
+                    : t('knowledge.common.index.highQuality')}
                 </Badge>
                 <Badge variant="outline">
                   {effectiveRetrievalMode === 'vector'
-                    ? '向量检索'
+                    ? t('knowledge.common.retrieval.vector')
                     : effectiveRetrievalMode === 'fulltext'
-                      ? '全文检索'
+                      ? t('knowledge.common.retrieval.fulltext')
                       : effectiveRetrievalMode === 'keyword'
-                        ? '关键词检索'
-                        : '混合检索'}
+                        ? t('knowledge.common.retrieval.keyword')
+                        : t('knowledge.common.retrieval.hybrid')}
                 </Badge>
                 <Badge variant="outline">Top K {topK}</Badge>
-                <Badge variant="outline">阈值 {threshold.toFixed(2)}</Badge>
-                <Badge variant="outline">{files.length} 个文件</Badge>
+                <Badge variant="outline">
+                  {t('knowledge.wizard.summary.threshold', { value: threshold.toFixed(2) })}
+                </Badge>
+                <Badge variant="outline">
+                  {t('knowledge.common.fileCount', { count: files.length })}
+                </Badge>
               </div>
             </section>
 
@@ -944,9 +1007,14 @@ export function KnowledgeCreateWizard({
             {progress.length > 0 && (
               <section className="overflow-hidden rounded-xl border bg-card">
                 <div className="border-b px-4 py-2.5 text-sm font-medium">
-                  处理进度 {succeededCount}/{progress.length}
+                  {t('knowledge.wizard.progress.title', {
+                    done: succeededCount,
+                    total: progress.length,
+                  })}
                   {failedCount > 0 && (
-                    <span className="ml-2 text-xs text-destructive">失败 {failedCount}</span>
+                    <span className="ml-2 text-xs text-destructive">
+                      {t('knowledge.wizard.progress.failed', { count: failedCount })}
+                    </span>
                   )}
                 </div>
                 <div className="max-h-60 overflow-y-auto">
@@ -958,13 +1026,17 @@ export function KnowledgeCreateWizard({
                       <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1 truncate">{item.filename}</span>
                       {item.status === 'pending' && (
-                        <span className="text-xs text-muted-foreground">等待中</span>
+                        <span className="text-xs text-muted-foreground">
+                          {t('knowledge.wizard.progress.pending')}
+                        </span>
                       )}
                       {item.status === 'uploading' && (
                         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                       )}
                       {item.status === 'success' && (
-                        <span className="text-xs text-green-600">已完成</span>
+                        <span className="text-xs text-green-600">
+                          {t('knowledge.wizard.progress.success')}
+                        </span>
                       )}
                       {item.status === 'error' && (
                         <span
@@ -983,7 +1055,7 @@ export function KnowledgeCreateWizard({
             {errorText && <p className="text-xs text-destructive">{errorText}</p>}
             {allDone && (
               <p className="text-sm text-muted-foreground">
-                处理完成, 点击「完成」返回知识库详情。
+                {t('knowledge.wizard.progress.done')}
               </p>
             )}
           </div>
@@ -1002,7 +1074,7 @@ export function KnowledgeCreateWizard({
             }}
             disabled={processing}
           >
-            {step === 1 ? '取消' : '上一步'}
+            {step === 1 ? t('common.cancel') : t('knowledge.wizard.action.prev')}
           </Button>
 
           {step === 1 && (
@@ -1011,12 +1083,12 @@ export function KnowledgeCreateWizard({
               disabled={files.length === 0}
               onClick={() => setStep(2)}
             >
-              下一步
+              {t('knowledge.wizard.action.next')}
             </Button>
           )}
           {step === 2 && (
             <Button className="cursor-pointer" onClick={() => setStep(3)}>
-              下一步
+              {t('knowledge.wizard.action.next')}
             </Button>
           )}
           {step === 3 && !allDone && (
@@ -1028,16 +1100,16 @@ export function KnowledgeCreateWizard({
               {processing ? (
                 <>
                   <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-                  处理中...
+                  {t('knowledge.common.processing')}
                 </>
               ) : (
-                '开始处理'
+                t('knowledge.wizard.action.start')
               )}
             </Button>
           )}
           {step === 3 && allDone && (
             <Button className="cursor-pointer" onClick={() => void handleFinish()}>
-              完成
+              {t('knowledge.wizard.action.finish')}
             </Button>
           )}
         </div>

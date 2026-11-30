@@ -37,6 +37,7 @@ from app.domain.knowledge.retrieval.factory import (
     SearchContext,
     create_search_strategy,
 )
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +119,7 @@ class KnowledgeService:
             rerank_model: 重排模型
         """
         if not name or not name.strip():
-            raise BadRequestError("知识库名称不能为空")
+            raise BadRequestError("Knowledge base name cannot be empty")
         normalized_chunk_mode = self._normalize_chunk_mode(chunk_mode)
         kb = KnowledgeBase(
             user_id=user_id,
@@ -210,7 +211,7 @@ class KnowledgeService:
         kb = await self._get_owned_kb(user_id, kb_id)
         if name is not None:
             if not name.strip():
-                raise BadRequestError("知识库名称不能为空")
+                raise BadRequestError("Knowledge base name cannot be empty")
             kb.name = name.strip()
         if description is not None:
             kb.description = description.strip()
@@ -293,21 +294,21 @@ class KnowledgeService:
         if encoding == "base64":
             content = self._extract_binary_content(filename, content)
         elif encoding != "text":
-            raise BadRequestError(f"不支持的内容编码: {encoding}")
+            raise BadRequestError(localized("Unsupported content encoding: {encoding}", encoding=encoding))
 
         # 2.文本预处理(替换连续空白/删除URL与邮箱)
         content = preprocess_text(content, kb.preprocessing_rules)
         if not content or not content.strip():
-            raise BadRequestError("文档内容不能为空")
+            raise BadRequestError("Document content cannot be empty")
         if len(content) > MAX_CONTENT_CHARS:
             raise BadRequestError(
-                f"文档内容超过上限({len(content)}/{MAX_CONTENT_CHARS}字符), 请拆分后导入"
+                localized("Document content exceeds the limit ({len}/{MAX_CONTENT_CHARS} characters), please split it before importing", len=len(content), MAX_CONTENT_CHARS=MAX_CONTENT_CHARS)
             )
 
         # 3.按知识库配置分段(通用 / 父子分段)
         pieces = self._build_pieces(kb, content)
         if not pieces:
-            raise BadRequestError("文档无有效内容, 无法建立索引")
+            raise BadRequestError("The document has no usable content and cannot be indexed")
         doc = KnowledgeDocument(
             kb_id=kb_id,
             filename=filename.strip() or "未命名文档",
@@ -528,15 +529,15 @@ class KnowledgeService:
         if encoding == "base64":
             content = self._extract_binary_content(filename, content)
         elif encoding != "text":
-            raise BadRequestError(f"不支持的内容编码: {encoding}")
+            raise BadRequestError(localized("Unsupported content encoding: {encoding}", encoding=encoding))
 
         # 2.文本预处理
         cleaned = preprocess_text(content, preprocessing_rules)
         if not cleaned or not cleaned.strip():
-            raise BadRequestError("文档内容不能为空")
+            raise BadRequestError("Document content cannot be empty")
         if len(cleaned) > MAX_CONTENT_CHARS:
             raise BadRequestError(
-                f"文档内容超过上限({len(cleaned)}/{MAX_CONTENT_CHARS}字符), 请拆分后导入"
+                localized("Document content exceeds the limit ({len}/{MAX_CONTENT_CHARS} characters), please split it before importing", len=len(cleaned), MAX_CONTENT_CHARS=MAX_CONTENT_CHARS)
             )
 
         # 3.按请求配置分段(父子分段不支持经济模式, 归一化时自动修正)
@@ -854,15 +855,14 @@ class KnowledgeService:
         try:
             raw = base64.b64decode(content, validate=True)
         except (binascii.Error, ValueError):
-            raise BadRequestError("文档内容不是有效的base64编码")
+            raise BadRequestError("The document content is not valid base64")
         if len(raw) > MAX_RAW_BYTES:
             raise BadRequestError(
-                f"文件超过{MAX_RAW_BYTES // 1024 // 1024}MB上限, 请拆分后导入"
+                localized("The file exceeds the {value} MB limit, please split it before importing", value=MAX_RAW_BYTES // 1024 // 1024)
             )
         if not is_binary_extractable(filename):
             raise BadRequestError(
-                f"base64通道仅支持PDF/DOCX/XLSX/PPTX格式(收到: {filename}), "
-                f"文本类内容请使用纯文本通道导入"
+                localized("The base64 channel only supports PDF/DOCX/XLSX/PPTX (received: {filename}); use the plain text channel for text content", filename=filename)
             )
         try:
             return extract_text(filename, raw)
@@ -874,9 +874,9 @@ class KnowledgeService:
         async with self._uow_factory() as uow:
             kb = await uow.knowledge.get_knowledge_base_by_id(kb_id)
         if not kb:
-            raise NotFoundError(f"知识库[{kb_id}]不存在, 请核实后重试")
+            raise NotFoundError(localized("Knowledge base [{kb_id}] not found, please verify and try again", kb_id=kb_id))
         if kb.user_id != user_id:
-            raise BadRequestError("无权操作该知识库")
+            raise BadRequestError("You cannot operate on this knowledge base")
         return kb
 
     async def _get_owned_document(self, kb_id: str, doc_id: str) -> KnowledgeDocument:
@@ -884,9 +884,9 @@ class KnowledgeService:
         async with self._uow_factory() as uow:
             doc = await uow.knowledge.get_document_by_id(doc_id)
         if not doc:
-            raise NotFoundError(f"文档[{doc_id}]不存在, 请核实后重试")
+            raise NotFoundError(localized("Document [{doc_id}] not found, please verify and try again", doc_id=doc_id))
         if doc.kb_id != kb_id:
-            raise BadRequestError("文档不属于该知识库")
+            raise BadRequestError("The document does not belong to this knowledge base")
         return doc
 
     async def _get_owned_chunk(self, kb_id: str, chunk_id: str) -> KnowledgeChunk:
@@ -894,9 +894,9 @@ class KnowledgeService:
         async with self._uow_factory() as uow:
             chunk = await uow.knowledge.get_chunk_by_id(chunk_id)
         if not chunk:
-            raise NotFoundError(f"分块[{chunk_id}]不存在, 请核实后重试")
+            raise NotFoundError(localized("Chunk [{chunk_id}] not found, please verify and try again", chunk_id=chunk_id))
         if chunk.kb_id != kb_id:
-            raise BadRequestError("分块不属于该知识库")
+            raise BadRequestError("The chunk does not belong to this knowledge base")
         return chunk
 
     @staticmethod
@@ -904,10 +904,10 @@ class KnowledgeService:
         """校验分块内容(非空 + 长度护栏), 返回去除首尾空白后的正文"""
         text = (content or "").strip()
         if not text:
-            raise BadRequestError("分块内容不能为空")
+            raise BadRequestError("Chunk content cannot be empty")
         if len(text) > MAX_CHUNK_CHARS:
             raise BadRequestError(
-                f"分块内容超过上限({len(text)}/{MAX_CHUNK_CHARS}字符), 请拆分后保存"
+                localized("Chunk content exceeds the limit ({len}/{MAX_CHUNK_CHARS} characters), please split it before saving", len=len(text), MAX_CHUNK_CHARS=MAX_CHUNK_CHARS)
             )
         return text
 

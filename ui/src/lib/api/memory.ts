@@ -1,4 +1,7 @@
 import { del, get, post } from './fetch'
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
+import type { MessageKey } from '@/i18n/types'
 
 /**
  * 用户长期记忆模块 API（轨道三M1/L2）
@@ -29,14 +32,25 @@ export interface CreateUserMemoryParams {
   category: 'preference' | 'fact' | 'project'
 }
 
-/** 记忆类别展示配置(与后端 MemoryCategory 对齐) */
-export const MEMORY_CATEGORY_META: Record<
-  UserMemoryItem['category'],
-  { label: string; description: string }
-> = {
-  preference: { label: '偏好', description: '表达/流程/工具习惯' },
-  fact: { label: '事实', description: '身份/环境/稳定约束' },
-  project: { label: '项目', description: '长期项目关键背景' },
+/** 记忆类别字典键(与后端 MemoryCategory 对齐) */
+const MEMORY_CATEGORY_LABEL_KEYS: Record<UserMemoryItem['category'], MessageKey> = {
+  preference: 'memory.category.preference',
+  fact: 'memory.category.fact',
+  project: 'memory.category.project',
+}
+
+/**
+ * 记忆类别展示标签(未知类别回退原始值)
+ *
+ * Args:
+ *   category: 后端返回的记忆类别
+ *
+ * Returns:
+ *   本地化标签
+ */
+export function memoryCategoryLabel(category: string): string {
+  const key = MEMORY_CATEGORY_LABEL_KEYS[category as UserMemoryItem['category']]
+  return key ? translate(resolveClientLocale(), key) : category
 }
 
 export const memoryApi = {

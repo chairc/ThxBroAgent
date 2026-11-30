@@ -11,15 +11,19 @@ import type {LocalScopePrefs} from '@/lib/local-scope'
 import type {FileInfo} from '@/lib/api/types'
 import {useAppSettings} from '@/providers/app-settings-provider'
 import {useMotion} from '@/providers/motion-provider'
+import {useI18n} from '@/i18n/provider'
 import {toast} from 'sonner'
 
 export default function Page() {
   const {app_name: appName} = useAppSettings()
   const {enabled: motionEnabled} = useMotion()
+  const {t} = useI18n()
   const router = useRouter()
   const {refresh, prependSession} = useSessions()
   const chatInputRef = useRef<ChatInputRef>(null)
   const [sending, setSending] = useState(false)
+  /** 发起前预选的知识库挂载(空=全部启用库), 建会话后写入该会话挂载 */
+  const [kbIds, setKbIds] = useState<string[]>([])
   /**
    * 创建会话锁(同步ref,防止React异步状态更新窗口期重复创建)
    *
@@ -47,23 +51,34 @@ export default function Page() {
       // P7.1: 乐观插入侧边栏 —— 创建返回即置顶显示,不等REST/SSE对账
       prependSession(session)
 
-      // 2. REST 主动拉取一次列表对账(刷新乐观条目为服务器数据),
+      // 2. 应用发起前预选的知识库挂载(空=全部启用库, 无需额外调用)
+      //    失败不阻塞发起: 会话按默认范围继续
+      if (kbIds.length > 0) {
+        try {
+          await sessionApi.updateKnowledge(sessionId, kbIds)
+        } catch (error) {
+          const kbError = error instanceof Error ? error.message : t('chat.input.kbUpdateFailed')
+          toast.error(kbError)
+        }
+      }
+
+      // 3. REST 主动拉取一次列表对账(刷新乐观条目为服务器数据),
       //    不 await: 刷新与跳转并行,避免阻塞导航
       void refresh()
 
-      // 3. 将消息数据编码到 URL，在详情页发送
+      // 4. 将消息数据编码到 URL，在详情页发送
       //    localPrefs为发起前确认的本机作用域(Y2: 首页选择随首条消息提交)
       const attachments = files.map((file) => file.id)
       const payload = JSON.stringify({ message, attachments, localPrefs, skillIds })
       // 使用 Base64 编码避免 URL 特殊字符问题
       const encoded = btoa(encodeURIComponent(payload))
 
-      // 4. 跳转到详情页，携带编码后的初始消息
+      // 5. 跳转到详情页，携带编码后的初始消息
       //    注意: 不重置creatingRef,因为页面即将卸载,锁随组件销毁失效
       router.push(`/sessions/${sessionId}?init=${encoded}`)
 
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : '创建会话失败'
+      const errorMessage = error instanceof Error ? error.message : t('nav.sessions.createFailed')
       toast.error(errorMessage)
       creatingRef.current = false
       setSending(false)
@@ -84,13 +99,13 @@ export default function Page() {
               className={`text-balance text-[26px] font-semibold tracking-tight text-foreground sm:text-[34px] ${motionEnabled ? 'motion-fade-up' : ''}`}
               style={{'--motion-index': '0'} as CSSProperties}
             >
-              您好，我是{appName}
+              {t('common.home.greeting', { app: appName })}
             </h1>
             <p
               className={`mx-auto max-w-[560px] text-pretty text-sm leading-relaxed text-muted-foreground sm:mx-0 sm:text-base ${motionEnabled ? 'motion-fade-up' : ''}`}
               style={{'--motion-index': '1'} as CSSProperties}
             >
-              我可以帮您完成各种任务，也能自动执行工作流。今天想让我为您做些什么？
+              {t('common.home.subtitle')}
             </p>
           </div>
           {/* 对话框 */}
@@ -100,6 +115,8 @@ export default function Page() {
             style={{'--motion-index': '2'} as CSSProperties}
             onSend={handleSend}
             disabled={sending}
+            kbIds={kbIds}
+            onKbIdsChange={setKbIds}
           />
           {/* 推荐对话内容 */}
           <SuggestedQuestions

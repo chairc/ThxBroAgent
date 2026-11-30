@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Briefcase, Globe2, History, Pencil, RefreshCw, Search, Server, UserRound } from 'lucide-react'
 
@@ -16,31 +16,58 @@ import { useAuth } from '@/providers/auth-provider'
 import { adminApi } from '@/lib/api'
 import { skillCenterApi, type SkillAssetItem, type SkillItem } from '@/lib/api/skill-center'
 import { withMinDuration } from '@/lib/utils'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import type { SkillUsageStatItem } from '@/lib/api/types'
 import { AdminSectionLayout, type AdminSectionTab } from './admin-section-layout'
 
 /** 技能作用域(与管理端四个纵向选项卡一致) */
 type SkillScope = 'personal' | 'system' | 'public' | 'workspace'
 
-/** 纵向选项卡配置 */
-const SCOPE_TABS: AdminSectionTab<SkillScope>[] = [
-  { value: 'personal', label: '个人技能', hint: '用户自建与对话沉淀，按属主隔离', icon: UserRound },
-  { value: 'system', label: '系统技能', hint: '内置能力，全局生效，可启停与调整正文', icon: Server },
-  { value: 'public', label: '公共技能', hint: '面向所有用户共享的技能', icon: Globe2 },
-  { value: 'workspace', label: '工作空间技能', hint: '工作空间内共享的技能', icon: Briefcase },
+/** 纵向选项卡配置(标签文案按当前语言渲染) */
+const SCOPE_TABS: {
+  value: SkillScope
+  labelKey: MessageKey
+  hintKey: MessageKey
+  icon: AdminSectionTab<SkillScope>['icon']
+}[] = [
+  {
+    value: 'personal',
+    labelKey: 'admin.skills.scope.personal.label',
+    hintKey: 'admin.skills.scope.personal.hint',
+    icon: UserRound,
+  },
+  {
+    value: 'system',
+    labelKey: 'admin.skills.scope.system.label',
+    hintKey: 'admin.skills.scope.system.hint',
+    icon: Server,
+  },
+  {
+    value: 'public',
+    labelKey: 'admin.skills.scope.public.label',
+    hintKey: 'admin.skills.scope.public.hint',
+    icon: Globe2,
+  },
+  {
+    value: 'workspace',
+    labelKey: 'admin.skills.scope.workspace.label',
+    hintKey: 'admin.skills.scope.workspace.hint',
+    icon: Briefcase,
+  },
 ]
 
-const SOURCE_LABELS: Record<string, string> = {
-  builtin: '内置',
-  user_created: '自建',
-  conversation_summary: '对话沉淀',
-  imported: '导入',
+const SOURCE_LABEL_KEYS: Record<string, MessageKey> = {
+  builtin: 'admin.skills.source.builtin',
+  user_created: 'admin.skills.source.userCreated',
+  conversation_summary: 'admin.skills.source.conversationSummary',
+  imported: 'admin.skills.source.imported',
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  draft: '草稿',
-  published: '已发布',
-  archived: '已归档',
+const STATUS_LABEL_KEYS: Record<string, MessageKey> = {
+  draft: 'admin.skills.status.draft',
+  published: 'admin.skills.status.published',
+  archived: 'admin.skills.status.archived',
 }
 
 /** 编辑对话框状态(打开时按需拉取数据库中的正文) */
@@ -79,6 +106,7 @@ const PAGE_SIZE = 12
  * - 启停仅系统技能由管理员治理；个人/公共/工作空间技能仅属主可改
  */
 export function SkillManagement() {
+  const { t } = useI18n()
   const { user } = useAuth()
   const [scope, setScope] = useState<SkillScope>('personal')
   const [skills, setSkills] = useState<SkillItem[]>([])
@@ -109,7 +137,27 @@ export function SkillManagement() {
   const [report, setReport] = useState<Record<string, unknown> | null>(null)
   const [reportLoading, setReportLoading] = useState(false)
 
-  const activeTab = SCOPE_TABS.find((tab) => tab.value === scope) ?? SCOPE_TABS[0]
+  const scopeTabs = useMemo<AdminSectionTab<SkillScope>[]>(
+    () =>
+      SCOPE_TABS.map((tab) => ({
+        value: tab.value,
+        label: t(tab.labelKey),
+        hint: t(tab.hintKey),
+        icon: tab.icon,
+      })),
+    [t],
+  )
+  const activeTab = scopeTabs.find((tab) => tab.value === scope) ?? scopeTabs[0]
+
+  const sourceLabel = (value: string) => {
+    const key = SOURCE_LABEL_KEYS[value]
+    return key ? t(key) : value
+  }
+
+  const statusLabel = (value: string) => {
+    const key = STATUS_LABEL_KEYS[value]
+    return key ? t(key) : value
+  }
 
   const loadAll = useCallback(async (withFeedback = false) => {
     try {
@@ -122,13 +170,13 @@ export function SkillManagement() {
       setSkills(skillData.skills || [])
       setTotal(skillData.total || 0)
       setStats(statData.stats || [])
-      if (withFeedback) toast.success('已刷新')
+      if (withFeedback) toast.success(t('admin.skills.toast.refreshed'))
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '加载技能失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.management.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [scope, page, q])
+  }, [scope, page, q, t])
 
   // 搜索防抖: 输入变化后回到第 1 页
   useEffect(() => {
@@ -160,10 +208,10 @@ export function SkillManagement() {
     try {
       setToggling(skill.skill_id)
       await skillCenterApi.setEnabled(skill.skill_id, !skill.enabled)
-      toast.success(`${skill.enabled ? '已停用' : '已启用'}「${skill.name}」`)
+      toast.success(t(skill.enabled ? 'admin.skills.management.toast.disabled' : 'admin.skills.management.toast.enabled', { name: skill.name }))
       await loadAll()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '操作失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.management.toast.actionFailed'))
     } finally {
       setToggling(null)
     }
@@ -196,7 +244,7 @@ export function SkillManagement() {
         content: data.content || '',
       })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '读取技能详情失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.management.toast.detailLoadFailed'))
       setEditing(null)
     } finally {
       setEditLoading(false)
@@ -219,7 +267,7 @@ export function SkillManagement() {
       setDetail(data)
       setDetailAssets(assetData.assets || [])
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '读取技能详情失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.management.toast.detailLoadFailed'))
       setDetailTarget(null)
     } finally {
       setDetailLoading(false)
@@ -229,11 +277,11 @@ export function SkillManagement() {
   const handleSaveEdit = async () => {
     if (!editing) return
     if (!editing.description.trim()) {
-      toast.error('描述不能为空')
+      toast.error(t('admin.skills.edit.toast.descriptionRequired'))
       return
     }
     if (!editing.content.trim()) {
-      toast.error('正文不能为空')
+      toast.error(t('admin.skills.edit.toast.contentRequired'))
       return
     }
     try {
@@ -246,11 +294,11 @@ export function SkillManagement() {
         content: editing.content,
         change_note: '管理端编辑技能',
       })
-      toast.success(`技能「${editing.name}」已更新（保存为新版本）`)
+      toast.success(t('admin.skills.edit.toast.saved', { name: editing.name }))
       setEditing(null)
       await loadAll()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '保存失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.edit.toast.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -268,7 +316,7 @@ export function SkillManagement() {
       const data = await adminApi.listSystemSkillVersions(skill.skill_id)
       setVersions(data.versions || [])
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '读取版本历史失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.versions.toast.loadFailed'))
     } finally {
       setVersionLoading(false)
     }
@@ -280,7 +328,7 @@ export function SkillManagement() {
       const data = await adminApi.getSystemSkillVersion(versionTarget.skill_id, versionId)
       setVersionContent((prev) => ({ ...prev, [versionId]: data.content }))
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '读取版本内容失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.versions.toast.contentFailed'))
     }
   }
 
@@ -288,10 +336,10 @@ export function SkillManagement() {
     if (!versionTarget?.skill_id) return
     try {
       await adminApi.publishSystemSkill(versionTarget.skill_id)
-      toast.success(`已发布「${versionTarget.name}」`)
+      toast.success(t('admin.skills.versions.toast.published', { name: versionTarget.name }))
       await loadAll()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '发布失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.versions.toast.publishFailed'))
     }
   }
 
@@ -299,11 +347,11 @@ export function SkillManagement() {
     if (!versionTarget?.skill_id) return
     try {
       const result = await adminApi.rollbackSystemSkill(versionTarget.skill_id, versionId)
-      toast.success(`已生成新版本 v${result.version_no}`)
+      toast.success(t('admin.skills.versions.toast.rolledBack', { version: result.version_no }))
       await adminApi.listSystemSkillVersions(versionTarget.skill_id).then((data) => setVersions(data.versions || []))
       await loadAll()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '回滚失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.versions.toast.rollbackFailed'))
     }
   }
 
@@ -312,7 +360,7 @@ export function SkillManagement() {
     try {
       setReport(await adminApi.getSkillImportReport())
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '读取迁移报告失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.report.toast.loadFailed'))
     } finally {
       setReportLoading(false)
     }
@@ -336,18 +384,18 @@ export function SkillManagement() {
   return (
     <>
       <AdminSectionLayout
-        ariaLabel="技能作用域"
-        tabs={SCOPE_TABS}
+        ariaLabel={t('admin.skills.management.aria.scopeTabs')}
+        tabs={scopeTabs}
         value={scope}
         onChange={handleScopeChange}
         actions={
           <>
             <Button size="sm" variant="outline" onClick={() => void handleOpenReport()} disabled={reportLoading}>
-              导入报告
+              {t('admin.skills.management.action.importReport')}
             </Button>
             <Button size="sm" variant="outline" onClick={() => void loadAll(true)} disabled={loading}>
               <RefreshCw className={`mr-1 h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-              刷新
+              {t('admin.skills.action.refresh')}
             </Button>
           </>
         }
@@ -357,7 +405,7 @@ export function SkillManagement() {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`搜索${activeTab.label}名称/描述/分类`}
+            placeholder={t('admin.skills.management.searchPlaceholder', { label: activeTab.label })}
             className="pl-9"
           />
         </div>
@@ -368,12 +416,18 @@ export function SkillManagement() {
           contentClassName="flex min-h-0 flex-1 flex-col"
         >
           {loading && skills.length === 0 ? (
-            <div className="flex-1 py-16 text-center text-muted-foreground">加载中...</div>
+            <div className="flex-1 py-16 text-center text-muted-foreground">{t('common.loading')}</div>
           ) : skills.length === 0 ? (
             <div className="flex-1 py-16 text-center text-muted-foreground">
-              <p>{q ? `未匹配到${activeTab.label}` : `暂无${activeTab.label}`}</p>
+              <p>
+                {q
+                  ? t('admin.skills.management.empty.noMatch', { label: activeTab.label })
+                  : t('admin.skills.management.empty.none', { label: activeTab.label })}
+              </p>
               <p className="mt-1 text-xs">
-                {q ? '请调整关键词后重试' : '技能会随创建、导入或对话沉淀自动出现在这里'}
+                {q
+                  ? t('admin.skills.management.empty.adjustQuery')
+                  : t('admin.skills.management.empty.hint')}
               </p>
             </div>
           ) : (
@@ -404,7 +458,7 @@ export function SkillManagement() {
                       type="button"
                       onClick={() => void handleOpenDetail(skill)}
                       className="mt-3 cursor-pointer break-all text-left text-sm font-medium hover:text-primary hover:underline"
-                      title={`查看「${skill.name}」详情`}
+                      title={t('admin.skills.management.detailTitle', { name: skill.name })}
                     >
                       {skill.name}
                     </button>
@@ -421,25 +475,25 @@ export function SkillManagement() {
                       )}
                       {skill.status !== 'published' && (
                         <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                          {STATUS_LABELS[skill.status] || skill.status}
+                          {statusLabel(skill.status)}
                         </span>
                       )}
                       {skill.source_type && (
                         <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-                          {SOURCE_LABELS[skill.source_type] || skill.source_type}
+                          {sourceLabel(skill.source_type)}
                         </span>
                       )}
                       {!skill.enabled && (
                         <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive">
-                          已停用
+                          {t('admin.skills.status.disabled')}
                         </span>
                       )}
                       {skill.owner_user_id && (scope === 'personal' || scope === 'workspace') && (
                         <span
                           className="max-w-full truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
-                          title={`属主: ${skill.owner_user_id}`}
+                          title={t('admin.skills.management.owner.title', { owner: skill.owner_user_id })}
                         >
-                          属主 {skill.owner_user_id.slice(0, 8)}
+                          {t('admin.skills.management.owner.short', { id: skill.owner_user_id.slice(0, 8) })}
                         </span>
                       )}
                     </div>
@@ -448,18 +502,21 @@ export function SkillManagement() {
                     <div className="mt-auto flex items-center justify-between gap-2 pt-3">
                       <span className="truncate text-xs text-muted-foreground">
                         {stat && stat.uses > 0
-                          ? `使用${stat.uses}次 · 成功率${Math.round(stat.tool_success_rate * 100)}%`
-                          : `v${skill.current_version_no} · 暂无使用记录`}
+                          ? t('admin.skills.management.usage', {
+                              uses: stat.uses,
+                              rate: Math.round(stat.tool_success_rate * 100),
+                            })
+                          : t('admin.skills.management.noUsage', { version: skill.current_version_no })}
                       </span>
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={() => void handleOpenVersions(skill)}
                         className="h-7 shrink-0 cursor-pointer px-2"
-                        title="版本历史"
+                        title={t('admin.skills.management.action.versionsTitle')}
                       >
                         <History className="mr-1 h-3.5 w-3.5" />
-                        版本
+                        {t('admin.skills.management.action.versions')}
                       </Button>
                       {canManageSkill(skill) && (
                         <Button
@@ -469,7 +526,7 @@ export function SkillManagement() {
                           className="h-7 shrink-0 cursor-pointer px-2"
                         >
                           <Pencil className="mr-1 h-3.5 w-3.5" />
-                          编辑
+                          {t('admin.skills.management.action.edit')}
                         </Button>
                       )}
                     </div>
@@ -484,7 +541,7 @@ export function SkillManagement() {
         {/* 分页固定在内容区底部: 不随技能卡片数量与列表滚动位置移动 */}
         {totalPages > 1 && (
           <nav
-            aria-label="技能分页"
+            aria-label={t('admin.skills.management.paginationAria')}
             className="flex shrink-0 items-center justify-center gap-3 border-t pt-3"
           >
             <Button
@@ -493,10 +550,10 @@ export function SkillManagement() {
               disabled={loading || page <= 1}
               onClick={() => setPage(Math.max(1, page - 1))}
             >
-              上一页
+              {t('admin.skills.pagination.prev')}
             </Button>
             <span className="text-sm text-muted-foreground">
-              第 {page} / {totalPages} 页 (共 {total} 个)
+              {t('admin.skills.pagination.page', { page, totalPages, total })}
             </span>
             <Button
               variant="outline"
@@ -504,7 +561,7 @@ export function SkillManagement() {
               disabled={loading || page >= totalPages}
               onClick={() => setPage(Math.min(totalPages, page + 1))}
             >
-              下一页
+              {t('admin.skills.pagination.next')}
             </Button>
           </nav>
         )}
@@ -513,17 +570,17 @@ export function SkillManagement() {
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
         <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] flex-col p-4 sm:max-w-none sm:p-6 lg:w-1/2">
           <DialogHeader>
-            <DialogTitle>编辑技能 - {editing?.name}</DialogTitle>
+            <DialogTitle>{t('admin.skills.edit.title', { name: editing?.name ?? '' })}</DialogTitle>
           </DialogHeader>
           {editLoading ? (
             <div className="flex h-[420px] items-center justify-center text-muted-foreground">
-              读取技能详情...
+              {t('admin.skills.edit.loading')}
             </div>
           ) : (
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-2 pr-1">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label>描述</Label>
+                  <Label>{t('admin.skills.edit.description')}</Label>
                   <Input
                     value={editing?.description ?? ''}
                     maxLength={60}
@@ -533,7 +590,7 @@ export function SkillManagement() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>分类</Label>
+                  <Label>{t('admin.skills.edit.category')}</Label>
                   <Input
                     value={editing?.category ?? ''}
                     onChange={(e) =>
@@ -542,7 +599,7 @@ export function SkillManagement() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>关键词（逗号分隔）</Label>
+                  <Label>{t('admin.skills.edit.keywords')}</Label>
                   <Input
                     value={editing?.keywords ?? ''}
                     onChange={(e) =>
@@ -551,7 +608,7 @@ export function SkillManagement() {
                   />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label>文件扩展名（逗号分隔）</Label>
+                  <Label>{t('admin.skills.edit.fileExtensions')}</Label>
                   <Input
                     value={editing?.fileExtensions ?? ''}
                     onChange={(e) =>
@@ -562,7 +619,7 @@ export function SkillManagement() {
               </div>
               <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                 <div className="flex min-h-0 flex-col space-y-1.5">
-                  <Label>SKILL.md 正文（Markdown 代码）</Label>
+                  <Label>{t('admin.skills.edit.content')}</Label>
                   <textarea
                     value={editing?.content ?? ''}
                     onChange={(e) =>
@@ -573,29 +630,33 @@ export function SkillManagement() {
                   />
                 </div>
                 <div className="flex min-h-0 flex-col space-y-1.5">
-                  <Label>渲染预览</Label>
+                  <Label>{t('admin.skills.edit.preview')}</Label>
                   <div className="h-[240px] overflow-y-auto rounded border bg-muted/30 p-3 sm:h-[320px] lg:h-[420px]">
                     {editing?.content.trim() ? (
                       <MarkdownContent content={editing.content} />
                     ) : (
-                      <p className="text-xs text-muted-foreground">（无内容）</p>
+                      <p className="text-xs text-muted-foreground">{t('admin.skills.edit.noContent')}</p>
                     )}
                   </div>
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
-                {editing?.scope && `作用域: ${SCOPE_TABS.find((t) => t.value === editing.scope)?.label || editing.scope}；`}
-                {editing?.ownerUserId && `属主: ${editing.ownerUserId}；`}
-                保存会写入数据库并生成新版本，历史版本可在「版本」中查看与回滚。
+                {editing?.scope &&
+                  t('admin.skills.edit.metaScope', {
+                    scope:
+                      scopeTabs.find((tab) => tab.value === editing.scope)?.label || editing.scope,
+                  })}
+                {editing?.ownerUserId && t('admin.skills.edit.metaOwner', { owner: editing.ownerUserId })}
+                {t('admin.skills.edit.note')}
               </p>
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditing(null)}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button onClick={handleSaveEdit} disabled={saving || editLoading || !editing?.content.trim()}>
-              {saving ? '保存中...' : '保存'}
+              {saving ? t('admin.skills.edit.saving') : t('common.save')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -608,23 +669,25 @@ export function SkillManagement() {
             <DialogTitle className="break-all font-mono">{detailTarget?.name}</DialogTitle>
           </DialogHeader>
           {detailLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">加载中...</p>
+            <p className="py-8 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
           ) : detail ? (
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-2 pr-1">
-              <p className="text-sm text-muted-foreground">{detail.description || '（无描述）'}</p>
+              <p className="text-sm text-muted-foreground">
+                {detail.description || t('admin.skills.common.noDescription')}
+              </p>
               <div className="flex flex-wrap gap-1.5 text-xs">
                 <span className="rounded bg-muted px-1.5 py-0.5">
-                  {SCOPE_TABS.find((t) => t.value === detail.scope)?.label || detail.scope}
+                  {scopeTabs.find((tab) => tab.value === detail.scope)?.label || detail.scope}
                 </span>
                 <span className="rounded bg-muted px-1.5 py-0.5">
-                  {SOURCE_LABELS[detail.source_type] || detail.source_type}
+                  {sourceLabel(detail.source_type)}
                 </span>
                 <span className="rounded bg-muted px-1.5 py-0.5">v{detail.current_version_no}</span>
                 <span className="rounded bg-muted px-1.5 py-0.5">
-                  {STATUS_LABELS[detail.status] || detail.status}
+                  {statusLabel(detail.status)}
                 </span>
                 <span className="rounded bg-muted px-1.5 py-0.5">
-                  {detail.enabled ? '已启用' : '已停用'}
+                  {detail.enabled ? t('admin.skills.status.enabled') : t('admin.skills.status.disabled')}
                 </span>
                 {detail.category && (
                   <span className="rounded bg-muted px-1.5 py-0.5">{detail.category}</span>
@@ -632,37 +695,45 @@ export function SkillManagement() {
               </div>
               <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-2">
                 <div className="flex min-w-0 gap-1">
-                  <dt className="shrink-0 text-muted-foreground">关键词：</dt>
-                  <dd className="break-all">{detail.keywords?.length ? detail.keywords.join('、') : '—'}</dd>
-                </div>
-                <div className="flex min-w-0 gap-1">
-                  <dt className="shrink-0 text-muted-foreground">文件扩展名：</dt>
+                  <dt className="shrink-0 text-muted-foreground">{t('admin.skills.detail.keywords')}</dt>
                   <dd className="break-all">
-                    {detail.file_extensions?.length ? detail.file_extensions.join('、') : '—'}
+                    {detail.keywords?.length
+                      ? detail.keywords.join(t('admin.skills.detail.listSeparator'))
+                      : '—'}
                   </dd>
                 </div>
                 <div className="flex min-w-0 gap-1">
-                  <dt className="shrink-0 text-muted-foreground">属主：</dt>
+                  <dt className="shrink-0 text-muted-foreground">{t('admin.skills.detail.fileExtensions')}</dt>
+                  <dd className="break-all">
+                    {detail.file_extensions?.length
+                      ? detail.file_extensions.join(t('admin.skills.detail.listSeparator'))
+                      : '—'}
+                  </dd>
+                </div>
+                <div className="flex min-w-0 gap-1">
+                  <dt className="shrink-0 text-muted-foreground">{t('admin.skills.detail.owner')}</dt>
                   <dd className="break-all font-mono">{detail.owner_user_id || '—'}</dd>
                 </div>
                 <div className="flex min-w-0 gap-1">
-                  <dt className="shrink-0 text-muted-foreground">更新时间：</dt>
+                  <dt className="shrink-0 text-muted-foreground">{t('admin.skills.detail.updatedAt')}</dt>
                   <dd>{detail.updated_at ? new Date(detail.updated_at).toLocaleString('zh-CN') : '—'}</dd>
                 </div>
               </dl>
               <div>
-                <p className="mb-1 text-sm font-medium">技能正文</p>
+                <p className="mb-1 text-sm font-medium">{t('admin.skills.detail.contentTitle')}</p>
                 <div className="max-h-[320px] overflow-y-auto rounded border bg-muted/30 p-3">
                   {detail.content ? (
                     <MarkdownContent content={detail.content} />
                   ) : (
-                    <p className="text-xs text-muted-foreground">（无正文）</p>
+                    <p className="text-xs text-muted-foreground">{t('admin.skills.detail.noContent')}</p>
                   )}
                 </div>
               </div>
               {detailAssets.length > 0 && (
                 <div>
-                  <p className="mb-1 text-sm font-medium">资源清单（{detailAssets.length}）</p>
+                  <p className="mb-1 text-sm font-medium">
+                    {t('admin.skills.detail.assets', { count: detailAssets.length })}
+                  </p>
                   <ul className="space-y-1 text-xs text-muted-foreground">
                     {detailAssets.map((asset) => (
                       <li key={asset.relative_path} className="break-all font-mono">
@@ -676,7 +747,7 @@ export function SkillManagement() {
           ) : null}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDetailTarget(null)}>
-              关闭
+              {t('admin.skills.action.close')}
             </Button>
             {detail && canManageSkill(detail) && (
               <Button
@@ -686,7 +757,7 @@ export function SkillManagement() {
                   if (target) void handleOpenEdit(target)
                 }}
               >
-                编辑
+                {t('admin.skills.management.action.edit')}
               </Button>
             )}
           </DialogFooter>
@@ -697,13 +768,13 @@ export function SkillManagement() {
       <Dialog open={versionTarget !== null} onOpenChange={(open) => !open && setVersionTarget(null)}>
         <DialogContent className="max-h-[85vh] max-w-[720px] flex flex-col">
           <DialogHeader>
-            <DialogTitle>版本历史 - {versionTarget?.name}</DialogTitle>
+            <DialogTitle>{t('admin.skills.versions.title', { name: versionTarget?.name ?? '' })}</DialogTitle>
           </DialogHeader>
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto py-2">
             {versionLoading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">加载中...</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
             ) : versions.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">暂无版本记录</p>
+              <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.versions.empty')}</p>
             ) : (
               versions.map((v) => (
                 <div key={v.version_id} className="rounded-md border p-2 text-xs">
@@ -720,7 +791,7 @@ export function SkillManagement() {
                     className="mt-1 h-6 px-2 text-xs"
                     onClick={() => void handleViewVersion(v.version_id)}
                   >
-                    查看内容
+                    {t('admin.skills.versions.viewContent')}
                   </Button>
                   {versionTarget && canManageSkill(versionTarget) && (
                     <Button
@@ -729,7 +800,7 @@ export function SkillManagement() {
                       className="mt-1 h-6 px-2 text-xs"
                       onClick={() => void handleRollbackVersion(v.version_id)}
                     >
-                      设为当前版本
+                      {t('admin.skills.versions.setCurrent')}
                     </Button>
                   )}
                   {versionContent[v.version_id] && (
@@ -742,9 +813,11 @@ export function SkillManagement() {
             )}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setVersionTarget(null)}>关闭</Button>
+            <Button variant="outline" onClick={() => setVersionTarget(null)}>
+              {t('admin.skills.action.close')}
+            </Button>
             {versionTarget && canManageSkill(versionTarget) && (
-              <Button onClick={() => void handlePublish()}>发布当前技能</Button>
+              <Button onClick={() => void handlePublish()}>{t('admin.skills.versions.publish')}</Button>
             )}
           </DialogFooter>
         </DialogContent>
@@ -754,13 +827,15 @@ export function SkillManagement() {
       <Dialog open={report !== null} onOpenChange={(open) => !open && setReport(null)}>
         <DialogContent className="max-h-[85vh] max-w-[820px] flex flex-col">
           <DialogHeader>
-            <DialogTitle>技能迁移导入报告</DialogTitle>
+            <DialogTitle>{t('admin.skills.report.title')}</DialogTitle>
           </DialogHeader>
           <pre className="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded bg-muted p-3 text-xs">
             {report ? JSON.stringify(report, null, 2) : ''}
           </pre>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReport(null)}>关闭</Button>
+            <Button variant="outline" onClick={() => setReport(null)}>
+              {t('admin.skills.action.close')}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

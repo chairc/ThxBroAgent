@@ -81,6 +81,19 @@
 5. 类型定义
 6. 样式文件
 
+### 国际化（i18n）
+
+- 源语言 `en-US`：字典模板与类型基准；`zh-CN` 为译文，`satisfies Messages` 保证键集合一致。
+- 目录：`src/i18n/`（`config` / `types` / `translate` / `format` / `client` / `server` / `provider`），字典按域拆分在 `src/i18n/messages/{en-US,zh-CN}/`。
+- 用法：组件内 `const { t } = useI18n()`；纯逻辑用 `translate(resolveClientLocale(), key, params)`；日期/数字/时长走 `i18n/format.ts` 的 `Intl` 封装。
+- 键命名 `域.组件.语义`（如 `nav.sessions.newSession`）；占位符 `{name}` 中英同名；复数统一 `{count}` 模板。
+- 新增文案：先写 `en-US` 英文源，再补 `zh-CN` 逐字中文；缺键或多键会在 `tsc` 阶段失败。
+- 语言派生：`i18n_enabled=false` → 强制 `zh-CN`；否则 Cookie `NEXT_LOCALE` → `/app-config/ui.default_locale` → `en-US`。
+- 请求语言由 `lib/api/fetch.ts` 统一注入 `X-Locale` / `Accept-Language`，组件内不拼 header。
+- 不翻译：代码注释与日志、用户内容、Agent 产物、接口数据；禁止以文案文本做业务分支（错误分类看 `ApiError.code`）。
+- 界面语言 ≠ Agent 回复语言：前端 locale（`NEXT_LOCALE`）只影响 UI 文案；Agent 回复跟随用户提问语言（后端 `REPLY_LANGUAGE_MODE`），前端不注入、不改写 Agent 内容。
+- 门禁：`pnpm lint:i18n`（`ui/scripts/check-i18n.mjs`，零依赖）扫描中文残留，白名单须写理由；`pnpm test` 含 parity / source 一致性测试。
+
 ### 性能
 
 - 依赖 Next.js 自动代码分割。
@@ -89,7 +102,6 @@
 - 避免无必要的客户端组件。
 
 ## 3. 后端接口契约（前端消费视角）
-
 - **Base URL**：`http://localhost:8000/api`
 - **OpenAPI**：`http://localhost:8000/openapi.json`
 - **统一响应体**：`{ code: number, msg: string, data: T | null }`

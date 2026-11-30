@@ -24,6 +24,7 @@ from app.interfaces.http.admin.admin_routes import require_admin
 from app.interfaces.schemas import Response
 from app.bootstrap.wiring.files import get_file_service
 from app.infrastructure.storage.postgres import get_uow
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/desktop", tags=["桌面端版本"])
@@ -110,12 +111,12 @@ async def upload_desktop_release(
     if not _VERSION_PATTERN.match(version):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="版本号格式须为 x.y.z 三段数字(如 0.3.24)",
+            detail="The version must be three numeric segments in x.y.z form (e.g. 0.3.24)",
         )
     if not (file.filename or "").lower().endswith(".exe"):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="仅支持上传 .exe 安装包",
+            detail="Only .exe installers can be uploaded",
         )
 
     # 2.唯一性预检: 同版本号已存在直接409(免上传后回滚OSS)
@@ -124,7 +125,7 @@ async def upload_desktop_release(
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"版本 {version} 已发布过, 请更换版本号或先删除旧记录",
+            detail=localized("Version {version} has already been released, change the version number or delete the existing record first", version=version),
         )
 
     # 3.安装包上传对象存储(files表登记, key为对象键, 读取时现签下载URL)
@@ -181,7 +182,7 @@ async def delete_desktop_release(
         if existing is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"发布记录[{release_id}]不存在",
+                detail=localized("Release record [{release_id}] not found", release_id=release_id),
             )
         deleted = await uow.desktop_release.delete(release_id)
     logger.info(f"管理端删除桌面端发布记录[{existing.version}]({release_id}), 删除行数={deleted}")

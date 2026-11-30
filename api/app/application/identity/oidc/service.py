@@ -17,6 +17,7 @@ from app.domain.identity.models.oidc import OidcUserClaims
 from app.domain.identity.models.user import User
 from app.domain.identity.oidc_context import generate_pkce_pair, resolve_oidc_context
 from app.domain.ports.runtime.providers import get_oidc_client, get_redis
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ class OidcLoginService:
         """
         settings = self._config
         if not settings.is_oidc_configured:
-            raise ServiceUnavailableError("单点登录未配置")
+            raise ServiceUnavailableError("Single sign-on is not configured")
 
         try:
             callback, issuer = resolve_oidc_context(
@@ -92,7 +93,7 @@ class OidcLoginService:
             discovery = await self._oidc_client.discover(issuer)
         except ValueError as e:
             logger.error(f"OIDC 登录配置构建失败: {e}")
-            raise ServiceUnavailableError("单点登录服务暂不可用,请稍后重试")
+            raise ServiceUnavailableError("Single sign-on is temporarily unavailable, please try again later")
 
         state = secrets.token_urlsafe(32)
         nonce = secrets.token_urlsafe(32)
@@ -111,7 +112,7 @@ class OidcLoginService:
             )
         except Exception as e:
             logger.error(f"OIDC 登录 state 持久化失败: {e}")
-            raise ServiceUnavailableError("登录服务暂不可用,请稍后重试")
+            raise ServiceUnavailableError("The sign-in service is temporarily unavailable, please try again later")
 
         authorize_url = self._oidc_client.build_authorize_url(
             discovery, callback, state, nonce, code_challenge,
@@ -134,11 +135,11 @@ class OidcLoginService:
             ServiceUnavailableError: Redis 不可用
         """
         if not state:
-            raise BadRequestError("缺少登录状态")
+            raise BadRequestError("Missing sign-in state")
 
         payload = await self._consume_state(state)
         if payload is None:
-            raise BadRequestError("登录状态已失效,请重新登录")
+            raise BadRequestError("Your sign-in has expired, please sign in again")
 
         issuer = str(payload.get("issuer") or "")
         redirect_uri = str(payload.get("redirect_uri") or "")
@@ -154,10 +155,10 @@ class OidcLoginService:
             )
         except ValueError as e:
             logger.warning(f"OIDC 授权码交换失败: {e}")
-            raise BadRequestError(f"单点登录失败: {e}")
+            raise BadRequestError(localized("Single sign-on failed: {e}", e=e))
 
         if not tokens.id_token:
-            raise BadRequestError("单点登录校验失败,请重新登录")
+            raise BadRequestError("Single sign-on verification failed, please sign in again")
 
         try:
             claims = await self._oidc_client.verify_id_token(
@@ -165,7 +166,7 @@ class OidcLoginService:
             )
         except ValueError as e:
             logger.warning(f"OIDC ID Token 校验失败: {e}")
-            raise BadRequestError("单点登录校验失败,请重新登录")
+            raise BadRequestError("Single sign-on verification failed, please sign in again")
 
         claims = await self._enrich_claims(claims, tokens.access_token, issuer)
         user_claims = self._map_claims(claims, issuer)
@@ -194,7 +195,7 @@ class OidcLoginService:
                 await client.delete(key)
         except Exception as e:
             logger.error(f"OIDC 登录 state 读取失败: {e}")
-            raise ServiceUnavailableError("登录服务暂不可用,请稍后重试")
+            raise ServiceUnavailableError("The sign-in service is temporarily unavailable, please try again later")
 
         if not raw:
             return None
@@ -257,7 +258,7 @@ class OidcLoginService:
         settings = self._config
         subject = claims.get("sub")
         if not subject:
-            raise BadRequestError("单点登录校验失败,请重新登录")
+            raise BadRequestError("Single sign-on verification failed, please sign in again")
 
         username = (
             claims.get(settings.oidc_claim_username)

@@ -91,7 +91,7 @@ class ExecutionQueryMixin:
         async with self._uow_factory() as uow:
             execution = await uow.task_execution.get_by_id(execution_id)
             if execution is None or execution.user_id != user_id:
-                raise NotFoundError("执行记录不存在")
+                raise NotFoundError("Execution record not found")
             await uow.task_execution.delete_by_id(execution_id)
 
     async def get_execution(self, user_id: str, execution_id: str) -> TaskExecution:
@@ -104,5 +104,5 @@ class ExecutionQueryMixin:
         async with self._uow_factory() as uow:
             execution = await uow.task_execution.get_by_id(execution_id)
         if execution is None or execution.user_id != user_id:
-            raise NotFoundError("执行记录不存在")
+            raise NotFoundError("Execution record not found")
         return execution

@@ -16,7 +16,10 @@ import re
 from datetime import datetime
 from typing import Iterable, List, Optional, Tuple
 
+from app.core.features import is_reply_language_enabled
 from app.domain.ports.llm.llm import LLM
+from app.domain.agents.language import resolve_working_language
+from app.domain.agents.prompts.registry.packs import localize_assistive_prompt
 from app.domain.skills.models.skill_catalog import (
     SKILL_REVIEW_APPROVED,
     SKILL_REVIEW_PENDING,
@@ -152,11 +155,10 @@ class SkillCatalogService:
     ) -> SkillRecord:
         skill = await uow.skill_catalog.get_skill(skill_id, include_content=include_content)
         if skill is None or skill.status == SKILL_STATUS_ARCHIVED:
-            raise SkillAccessError("技能不存在或已归档")
+            raise SkillAccessError("The skill does not exist or has been archived")
         if not self.can_view(skill, user_id, is_admin):
             raise SkillAccessError(
-                "无权访问该技能：该技能可能属于他人的个人技能或尚未通过公开审核；"
-                "如需使用，请联系属主提交公开审核或联系管理员"
+                "You cannot access this skill: it may be someone's personal skill or has not passed public review; to use it, ask the owner to submit it for public review or contact an administrator"
             )
         return skill
 
@@ -248,7 +250,7 @@ class SkillCatalogService:
             await self._get_visible(uow, skill_id, user_id, is_admin, include_content=False)
             version = await uow.skill_catalog.get_version(version_id)
         if version is None or version.skill_id != skill_id:
-            raise SkillAccessError("版本不存在")
+            raise SkillAccessError("Version not found")
         return version
 
     async def list_assets(self, user_id: str, skill_id: str, is_admin: bool = False,
@@ -496,7 +498,7 @@ class SkillCatalogService:
             skill = await self._get_visible(uow, skill_id, user_id, is_admin)
             if not self.can_manage(skill, user_id, is_admin):
                 raise SkillForbiddenError(
-                    "无权修改该技能：仅技能属主可修改；如需协作或交接，请联系超级管理员转移所有权"
+                    "You cannot modify this skill: only the skill owner can; for collaboration or handover, contact a super administrator to transfer ownership"
                 )
             new_description = (description if description is not None else skill.description).strip()
             new_body = (content if content is not None else skill.content).strip()[:_MAX_BODY_CHARS]
@@ -564,11 +566,11 @@ class SkillCatalogService:
             skill = await self._get_visible(uow, skill_id, user_id, is_admin)
             if not self.can_manage(skill, user_id, is_admin):
                 raise SkillForbiddenError(
-                    "无权回滚该技能：仅技能属主可回滚版本；如需旧版本内容，请让属主操作"
+                    "You cannot roll back this skill: only the skill owner can roll back versions; ask the owner for old version content"
                 )
             old = await uow.skill_catalog.get_version(version_id)
             if old is None or old.skill_id != skill_id:
-                raise SkillAccessError("版本不存在")
+                raise SkillAccessError("Version not found")
             old_assets = await uow.skill_catalog.list_assets(skill_id, version_id)
             version = await uow.skill_catalog.create_version(
                 skill_id,
@@ -615,7 +617,7 @@ class SkillCatalogService:
             skill = await self._get_visible(uow, skill_id, user_id, is_admin, include_content=False)
             if not self.can_archive(skill, user_id, is_admin):
                 raise SkillForbiddenError(
-                    "无权删除该技能：仅技能属主可删除；管理员如需治理，请在管理端技能管理中归档"
+                    "You cannot delete this skill: only the skill owner can; administrators can archive it in the admin skill management page"
                 )
             archived = await uow.skill_catalog.archive_skill(skill_id)
         await self._refresh_runtime()
@@ -635,7 +637,7 @@ class SkillCatalogService:
             skill = await self._get_visible(uow, skill_id, user_id, is_admin, include_content=False)
             if not self.can_manage(skill, user_id, is_admin):
                 raise SkillForbiddenError(
-                    "无权启停该技能：仅技能属主可启停；管理员如需治理，请在管理端停用"
+                    "You cannot enable or disable this skill: only the skill owner can; administrators can disable it in the admin page"
                 )
             updated = await uow.skill_catalog.update_skill_fields(skill_id, enabled=enabled)
         await self._refresh_runtime()
@@ -653,7 +655,7 @@ class SkillCatalogService:
             skill = await self._get_visible(uow, skill_id, user_id, is_admin, include_content=False)
             if not self.can_manage(skill, user_id, is_admin):
                 raise SkillForbiddenError(
-                    "无权发布该技能：仅技能属主可发布；如需他人可用，请由属主提交公开审核"
+                    "You cannot publish this skill: only the skill owner can; to make it available to others, ask the owner to submit it for public review"
                 )
             updated = await uow.skill_catalog.update_skill_fields(
                 skill_id, status=SKILL_STATUS_PUBLISHED, enabled=True,
@@ -689,7 +691,7 @@ class SkillCatalogService:
         async with self._uow_factory() as uow:
             skill = await self._get_visible(uow, skill_id, user_id, False)
             if skill.owner_user_id != user_id:
-                raise SkillForbiddenError("仅技能属主可提交审核")
+                raise SkillForbiddenError("Only the skill owner can submit it for review")
             if skill.review_status == SKILL_REVIEW_PENDING:
                 raise ValueError("该技能已在审核中，请等待管理员处理")
             if skill.scope != SKILL_SCOPE_PERSONAL:
@@ -724,7 +726,7 @@ class SkillCatalogService:
         async with self._uow_factory() as uow:
             skill = await uow.skill_catalog.get_skill(skill_id, include_content=False)
             if skill is None or skill.status == SKILL_STATUS_ARCHIVED:
-                raise SkillAccessError("技能不存在或已归档")
+                raise SkillAccessError("The skill does not exist or has been archived")
             if skill.review_status != SKILL_REVIEW_PENDING:
                 raise ValueError("该技能不在待审状态，无法审核")
             now = datetime.now()
@@ -953,9 +955,9 @@ class SkillCatalogService:
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if session is None:
-            raise SkillAccessError("会话不存在")
+            raise SkillAccessError("Session not found")
         if session.user_id and session.user_id != user_id:
-            raise SkillAccessError("无权读取该会话")
+            raise SkillAccessError("You cannot read this session")
         return session
 
     async def _find_same_name_skill(self, user_id: str, name: str) -> Optional[SkillRecord]:
@@ -975,13 +977,25 @@ class SkillCatalogService:
         """LLM结构化提炼回答为技能草稿;逐档升级重试,全档失败返回None降级模板"""
         if not self._llm_chain:
             return None
-        from app.domain.agents.prompts.fragments import SKILL_EXTRACTION_PROMPT
+        from app.domain.agents.prompts.fragments import (
+            SKILL_EXTRACTION_PROMPT_ZH,
+            SKILL_EXTRACTION_PROMPT_EN,
+        )
+        # 提炼提示词按素材语言选择；开关关闭或中文素材沿用中文母版
+        source_text = f"{question or title}\n{answer}"
+        language = resolve_working_language(source_text) if is_reply_language_enabled() else None
+        template = (
+            SKILL_EXTRACTION_PROMPT_ZH
+            if language in (None, "zh")
+            else SKILL_EXTRACTION_PROMPT_EN
+        )
         # replace渲染(非format): 内容含花括号时format会抛错或误替换
         prompt = (
-            SKILL_EXTRACTION_PROMPT
+            template
             .replace("{question}", question or f"（会话标题：{title}）")
             .replace("{answer}", answer)
         )
+        prompt = localize_assistive_prompt(prompt, source_text)
         last_error: Optional[Exception] = None
         for tier, llm in enumerate(self._llm_chain):
             try:

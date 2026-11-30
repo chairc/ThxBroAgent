@@ -10,6 +10,7 @@
 import logging
 from typing import TYPE_CHECKING, Dict, List, Optional
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.retrieval import LLMReranker, rerankable_search
 from app.domain.agents.tools.base import BaseTool, tool
@@ -92,10 +93,16 @@ class SessionRecallTool(BaseTool):
         if not self._recall_service or not self._user_id:
             return ToolResult(
                 success=False,
-                message="跨会话召回服务未启用,无法检索历史会话",
+                message=pick_localized(
+                    "跨会话召回服务未启用,无法检索历史会话",
+                    "Cross-session recall is disabled; cannot search past sessions",
+                    active_language(),
+                ),
             )
         if not query or not query.strip():
-            return ToolResult(success=False, message="检索关键词不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "检索关键词不能为空", "Search keywords cannot be empty", active_language(),
+            ))
 
         exclude = None if include_current else self._current_session_id
         try:
@@ -120,17 +127,31 @@ class SessionRecallTool(BaseTool):
             )
         except Exception as e:
             logger.warning(f"跨会话召回检索失败(用户[{self._user_id}]): {e}")
-            return ToolResult(success=False, message=f"跨会话召回失败: {e}")
+            return ToolResult(success=False, message=pick_localized(
+                f"跨会话召回失败: {e}",
+                f"Cross-session recall failed: {e}",
+                active_language(),
+            ))
         if not hits:
             return ToolResult(
                 success=True,
-                message="未在历史会话中检索到相关内容",
+                message=pick_localized(
+                    "未在历史会话中检索到相关内容",
+                    "No relevant content was found in past sessions",
+                    active_language(),
+                ),
                 data={"total": 0, "hits": []},
             )
 
-        lines = [f"共召回{len(hits)}条历史会话消息(按相关度排序):"]
+        lines = [pick_localized(
+            f"共召回{len(hits)}条历史会话消息(按相关度排序):",
+            f"{len(hits)} past session messages recalled (sorted by relevance):",
+            active_language(),
+        )]
         for i, hit in enumerate(hits, start=1):
-            time_label = hit.created_at.strftime("%Y-%m-%d %H:%M") if hit.created_at else "时间未知"
+            time_label = hit.created_at.strftime("%Y-%m-%d %H:%M") if hit.created_at else pick_localized(
+                "时间未知", "unknown time", active_language(),
+            )
             lines.append(
                 f"{i}. [{hit.title}] {hit.role} @ {time_label} (session_id={hit.session_id})\n"
                 f"   {hit.message}"

@@ -44,14 +44,17 @@ import {
 import { SessionList } from '@/components/sessions/session-list'
 import { ProjectList } from '@/components/projects/project-list'
 import { ThemeModeMenuItems, ThemeToggle } from '@/components/theme-toggle'
+import { LocaleMenuItems } from '@/components/locale-toggle'
 import { MotionToggle } from '@/components/motion-toggle'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
+import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
 import { useProjects } from '@/providers/projects-provider'
 import { useSessions } from '@/hooks/use-sessions'
 import { useAppLogoUrl, useAppSettings } from '@/providers/app-settings-provider'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { sessionApi } from '@/lib/api'
+import { ApiError } from '@/lib/api/fetch'
 import { toast } from 'sonner'
 
 /** 基础功能条条目 */
@@ -127,6 +130,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
  */
 export function LeftPanel() {
   const router = useRouter()
+  const { t } = useI18n()
   const { user, logout, isAdmin, isAuthenticated } = useAuth()
   const {
     app_name: appName,
@@ -214,13 +218,13 @@ export function LeftPanel() {
       prependSession(created)
       router.push(`/sessions/${created.session_id}`)
     } catch (error) {
-      const message = error instanceof Error ? error.message : '创建会话失败'
-      if (message.includes('上限')) {
-        toast.error('活跃会话数已达上限，请先停止或删除部分任务', {
-          action: { label: '去任务总览', onClick: () => router.push('/tasks') },
+      // 按结构化的 429 判定配额超限, 不解析 msg 文本(文案随请求语言变化)
+      if (error instanceof ApiError && error.code === 429) {
+        toast.error(t('nav.sessions.limitReached'), {
+          action: { label: t('nav.sessions.goToLedger'), onClick: () => router.push('/tasks') },
         })
       } else {
-        toast.error(message)
+        toast.error(error instanceof Error ? error.message : t('nav.sessions.createFailed'))
       }
     } finally {
       quickCreateLockRef.current = false
@@ -229,28 +233,28 @@ export function LeftPanel() {
 
   const taskLedgerEntry: EntryItem = {
     key: 'task-ledger',
-    label: '任务总览',
+    label: t('nav.taskLedger'),
     icon: ListChecks,
     onClick: () => router.push('/tasks'),
     hotkey: 't',
-    hint: '任务总览（进行中 / 最近完成 / 工作产物）',
+    hint: t('nav.taskLedger.hint'),
   }
 
   // 基础功能: 知识库/技能/插件显隐由后台「通用配置」控制(DB > config.yaml > 代码默认值)
   // 快捷键统一 Alt+字母: 避开浏览器默认键(Firefox菜单F/E/V/S/B/T/H、Chrome的Alt+D/E/F/方向键)
   // 与 Windows 输入法切换(Alt+Shift/Ctrl+Shift)
   const legacyEntryItems: EntryItem[] = [
-    { key: 'new-task', label: '新建任务', icon: Plus, onClick: () => router.push('/'), hotkey: 'n' },
+    { key: 'new-task', label: t('nav.newTask'), icon: Plus, onClick: () => router.push('/'), hotkey: 'n' },
     ...(taskLedgerEnabled ? [taskLedgerEntry] : []),
-    { key: 'automation', label: '自动化任务', icon: CalendarClock, onClick: () => router.push('/automation'), hotkey: 'a' },
+    { key: 'automation', label: t('nav.automation'), icon: CalendarClock, onClick: () => router.push('/automation'), hotkey: 'a' },
     ...(nav.knowledge
-      ? [{ key: 'knowledge', label: '知识库', icon: BookOpen, onClick: () => router.push('/knowledge'), hotkey: 'k' }]
+      ? [{ key: 'knowledge', label: t('nav.knowledge'), icon: BookOpen, onClick: () => router.push('/knowledge'), hotkey: 'k' }]
       : []),
     ...(nav.skills
-      ? [{ key: 'skill', label: '技能', icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
+      ? [{ key: 'skill', label: t('nav.skills'), icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
       : []),
-    { key: 'bot-group', label: 'Bot 群聊', icon: Users, onClick: () => router.push('/bots'), hotkey: 'b' },
-    ...(nav.plugins ? [{ key: 'plugin', label: '插件', icon: Puzzle, hotkey: 'p' }] : []),
+    { key: 'bot-group', label: t('nav.bots'), icon: Users, onClick: () => router.push('/bots'), hotkey: 'b' },
+    ...(nav.plugins ? [{ key: 'plugin', label: t('nav.plugins'), icon: Puzzle, hotkey: 'p' }] : []),
   ]
 
   // 基础功能: 按"工作区 / 协作"分组, 让 Bot 群聊与我的服务不再藏在"更多"里
@@ -258,46 +262,46 @@ export function LeftPanel() {
   // 与 Windows 输入法切换(Alt+Shift/Ctrl+Shift)
   const groupedEntryGroups: Array<{ title: string; items: EntryItem[] }> = [
     {
-      title: '工作区',
+      title: t('nav.groups.workspace'),
       items: [
-        { key: 'new-task', label: '新建任务', icon: Plus, onClick: () => router.push('/'), hotkey: 'n' },
+        { key: 'new-task', label: t('nav.newTask'), icon: Plus, onClick: () => router.push('/'), hotkey: 'n' },
         ...(taskLedgerEnabled ? [taskLedgerEntry] : []),
         {
           key: 'automation',
-          label: '自动化任务',
+          label: t('nav.automation'),
           icon: CalendarClock,
           onClick: () => router.push('/automation'),
           hotkey: 'a',
-          hint: '自动化任务（含例程、任务模板与执行历史）',
+          hint: t('nav.automation.hint'),
         },
         ...(nav.knowledge
-          ? [{ key: 'knowledge', label: '知识库', icon: BookOpen, onClick: () => router.push('/knowledge'), hotkey: 'k' }]
+          ? [{ key: 'knowledge', label: t('nav.knowledge'), icon: BookOpen, onClick: () => router.push('/knowledge'), hotkey: 'k' }]
           : []),
         ...(nav.skills
-          ? [{ key: 'skill', label: '技能', icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
+          ? [{ key: 'skill', label: t('nav.skills'), icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
           : []),
       ],
     },
     {
-      title: '协作',
+      title: t('nav.groups.collaboration'),
       items: [
         {
           key: 'bot-group',
-          label: 'Bot 群聊',
+          label: t('nav.bots'),
           icon: Users,
           onClick: () => router.push('/bots'),
           hotkey: 'b',
-          hint: 'Bot 群聊与入站协议（Alt+B）',
+          hint: t('nav.bots.hint'),
         },
         {
           key: 'services',
-          label: '我的服务',
+          label: t('nav.services'),
           icon: Server,
           onClick: () => router.push('/services'),
-          hint: '我的服务（MCP/A2A 接入）',
+          hint: t('nav.services.hint'),
         },
         ...(nav.more_items.memory
-          ? [{ key: 'memory', label: '我的记忆', icon: Brain, onClick: () => router.push('/memory') }]
+          ? [{ key: 'memory', label: t('nav.memory'), icon: Brain, onClick: () => router.push('/memory') }]
           : []),
       ],
     },
@@ -455,7 +459,7 @@ export function LeftPanel() {
                 <button
                   key={item.key}
                   type="button"
-                  title={item.hint || (item.onClick ? item.label : `${item.label}(暂未开放)`)}
+                  title={item.hint || (item.onClick ? item.label : t('nav.unavailable', { label: item.label }))}
                   onClick={item.onClick}
                   className={ENTRY_BAR_CLASS}
                 >
@@ -496,7 +500,7 @@ export function LeftPanel() {
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <MoreHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    <span className="truncate">更多</span>
+                    <span className="truncate">{t('nav.more')}</span>
                   </span>
                   <Kbd className="ml-auto shrink-0 opacity-0 transition-opacity group-hover/entry:opacity-100">
                     {formatHotkey(HOTKEY_MORE)}
@@ -513,18 +517,18 @@ export function LeftPanel() {
                   <>
                     {nav.more_items.memory && (
                       <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/memory')}>
-                        我的记忆
+                        {t('nav.more.memory')}
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/services')}>
-                      我的服务(MCP/A2A)
+                      {t('nav.more.services')}
                     </DropdownMenuItem>
                   </>
                 )}
                 {discoveryEnabled && nav.plugins && (
-                  <DropdownMenuItem disabled>插件（暂未开放）</DropdownMenuItem>
+                  <DropdownMenuItem disabled>{t('nav.more.pluginUnavailable')}</DropdownMenuItem>
                 )}
-                <DropdownMenuItem disabled>更多能力敬请期待</DropdownMenuItem>
+                <DropdownMenuItem disabled>{t('nav.more.comingSoon')}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -538,7 +542,7 @@ export function LeftPanel() {
           <div className="flex items-center justify-between px-2 mb-1 shrink-0">
             <button
               type="button"
-              title={tasksCollapsed ? '展开任务' : '收起任务'}
+              title={tasksCollapsed ? t('nav.sessions.expand') : t('nav.sessions.collapse')}
               onClick={() => setTasksCollapsed((v) => !v)}
               className="flex items-center gap-1 min-w-0 text-sm font-medium text-muted-foreground hover:text-foreground cursor-pointer"
             >
@@ -546,7 +550,7 @@ export function LeftPanel() {
                 className={`h-3 w-3 shrink-0 transition-transform ${tasksCollapsed ? '' : 'rotate-90'}`}
               />
               <span className="truncate">
-                任务
+                 {t('nav.sessions.title')}
                 {activeProject ? ` · ${activeProject.name}` : ''}
                 <span className="ml-1 text-muted-foreground">{visibleTaskCount}</span>
               </span>
@@ -556,8 +560,8 @@ export function LeftPanel() {
                 <button
                   type="button"
                   data-testid="new-session-quick"
-                  title="新建会话（不影响正在执行的任务）"
-                  aria-label="新建会话"
+                  title={t('nav.sessions.newSession')}
+                  aria-label={t('nav.sessions.newSessionAria')}
                   onClick={() => void handleQuickNewSession()}
                   className="flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground cursor-pointer"
                 >
@@ -567,12 +571,12 @@ export function LeftPanel() {
               {activeProject && (
                 <button
                   type="button"
-                  title="清除项目筛选"
+                  title={t('nav.sessions.clearFilter')}
                   onClick={() => setActiveProjectId(null)}
                   className="flex items-center gap-0.5 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                 >
                   <X className="h-3 w-3" />
-                  清除
+                  {t('nav.sessions.clear')}
                 </button>
               )}
             </div>
@@ -604,10 +608,10 @@ export function LeftPanel() {
                 </Avatar>
                 <div className="flex flex-col min-w-0 text-left">
                   <span className="text-sm font-medium truncate">
-                    {isAuthenticated ? user?.username || '用户' : '未登录'}
+                    {isAuthenticated ? user?.username || t('nav.user.fallbackName') : t('nav.user.signedOut')}
                   </span>
                   <span className="text-xs text-muted-foreground truncate">
-                    {isAuthenticated ? user?.phone || '' : '请登录后使用'}
+                    {isAuthenticated ? user?.phone || '' : t('nav.user.signInHint')}
                   </span>
                 </div>
               </div>
@@ -622,17 +626,19 @@ export function LeftPanel() {
             {isAdmin && (
               <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/admin')}>
                 <Settings />
-                系统设置
+                {t('nav.menu.systemSettings')}
               </DropdownMenuItem>
             )}
-            {/* 外观设置: 与系统设置/登录退出同级的菜单项, 鼠标移入右侧弹出三态主题子菜单 */}
+            {/* 外观设置: 与系统设置/登录退出同级的菜单项, 鼠标移入右侧弹出主题与语言子菜单 */}
             <DropdownMenuSub>
               <DropdownMenuSubTrigger className="cursor-pointer">
                 <SunMoon />
-                外观设置
+                {t('nav.menu.appearance')}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <ThemeModeMenuItems />
+                <DropdownMenuSeparator />
+                <LocaleMenuItems />
                 <DropdownMenuSeparator />
                 <MotionToggle className="cursor-default" />
               </DropdownMenuSubContent>
@@ -642,7 +648,7 @@ export function LeftPanel() {
             <DropdownMenuSub>
               <DropdownMenuSubTrigger className="cursor-pointer">
                 <CircleHelp />
-                帮助与更多
+                {t('nav.menu.help')}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuItem asChild className="cursor-pointer">
@@ -652,7 +658,7 @@ export function LeftPanel() {
                     rel="noopener noreferrer"
                   >
                     <Github />
-                    官方仓库
+                    {t('nav.menu.repository')}
                   </a>
                 </DropdownMenuItem>
               </DropdownMenuSubContent>
@@ -665,12 +671,12 @@ export function LeftPanel() {
                 onClick={() => void logout()}
               >
                 <LogOut />
-                退出登录
+                {t('nav.menu.signOut')}
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/login')}>
                 <LogIn />
-                登录
+                {t('nav.menu.signIn')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

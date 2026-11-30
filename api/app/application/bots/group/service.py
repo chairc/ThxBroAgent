@@ -42,6 +42,7 @@ from app.domain.bots.routing.mention import (
     resolve_mention,
     strip_mentions,
 )
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 audit_logger = logging.getLogger("bot.audit")
@@ -341,13 +342,13 @@ class BotGroupService:
         """
         ordered = self._normalize_member_ids(member_bot_ids)
         if len(ordered) < 2:
-            raise BadRequestError("群聊至少需要 2 个 Bot 成员")
+            raise BadRequestError("A group chat requires at least 2 Bot members")
         if len(ordered) > MAX_GROUP_MEMBERS:
-            raise BadRequestError(f"群聊最多支持 {MAX_GROUP_MEMBERS} 个 Bot 成员")
+            raise BadRequestError(localized("A group chat supports at most {MAX_GROUP_MEMBERS} Bot members", MAX_GROUP_MEMBERS=MAX_GROUP_MEMBERS))
 
         coordinator_id = (coordinator_bot_id or ordered[0]).strip()
         if coordinator_id not in ordered:
-            raise BadRequestError("协调者必须是群成员之一")
+            raise BadRequestError("The coordinator must be one of the group members")
 
         validated: Dict[str, Tuple[BotDescriptor, BotVersionSnapshot]] = {}
         async with self._uow_factory() as uow:
@@ -420,14 +421,14 @@ class BotGroupService:
         """
         target = (bot_id or "").strip()
         if not target:
-            raise BadRequestError("bot_id 不能为空")
+            raise BadRequestError("bot_id cannot be empty")
         async with self._uow_factory() as uow:
             await self._load_group_session(uow, user, session_id)
             members = await uow.bot.list_session_members(session_id)
             if any(member.bot_id == target for member in members):
                 return await self._build_member_views(uow, members)
             if len(members) >= MAX_GROUP_MEMBERS:
-                raise BadRequestError(f"群聊最多支持 {MAX_GROUP_MEMBERS} 个 Bot 成员")
+                raise BadRequestError(localized("A group chat supports at most {MAX_GROUP_MEMBERS} Bot members", MAX_GROUP_MEMBERS=MAX_GROUP_MEMBERS))
             bot, version = await self._load_usable_bot(uow, user, target)
             await uow.bot.add_session_member(
                 session_id=session_id,
@@ -461,11 +462,11 @@ class BotGroupService:
             members = await uow.bot.list_session_members(session_id)
             member = next((m for m in members if m.bot_id == target), None)
             if member is None:
-                raise NotFoundError("该 Bot 不在群成员中")
+                raise NotFoundError("The Bot is not a member of this group")
             if member.role == _COORDINATOR_ROLE:
-                raise BadRequestError("协调者不能移出群聊，请更换协调者后再操作")
+                raise BadRequestError("The coordinator cannot be removed from the group, please change the coordinator first")
             if len(members) <= 1:
-                raise BadRequestError("群聊至少保留 1 个 Bot 成员")
+                raise BadRequestError("A group chat must keep at least 1 Bot member")
             await uow.bot.remove_session_member(session_id, target)
             await uow.commit()
             members = await uow.bot.list_session_members(session_id)
@@ -530,26 +531,26 @@ class BotGroupService:
         # 目标存在性与运行态显式校验（执行期与创建期同一口径）
         if bot is None:
             raise BadRequestError(
-                f"Bot「{hit.member.slug}」已被删除，无法在本群直呼"
+                localized("Bot \"{slug}\" has been deleted and cannot be mentioned in this group", slug=hit.member.slug)
             )
         if bot.transport is not BotTransport.LOCAL:
             raise BadRequestError(
-                f"Bot「{bot.name}」不是本地 Bot，无法在群内直呼"
+                localized("Bot \"{name}\" is not a local Bot and cannot be mentioned in this group", name=bot.name)
             )
         if bot.status is not BotStatus.ACTIVE:
             raise BadRequestError(
-                f"Bot「{bot.name}」已停用，无法在本群直呼"
+                localized("Bot \"{name}\" is disabled and cannot be mentioned in this group", name=bot.name)
             )
         if version is None or version.status != _PINNABLE_VERSION_STATUS:
             raise BadRequestError(
-                f"Bot「{bot.name}」的固定版本已撤回，无法直呼"
+                localized("The pinned version of Bot \"{name}\" has been revoked and it cannot be mentioned", name=bot.name)
             )
         if not can_use_bot(
                 bot, user.id, _role_value(user), grants.get(bot.id) or [],
                 is_admin=is_admin(user),
         ):
             raise BadRequestError(
-                f"无权使用 Bot「{bot.name}」，无法在本群直呼"
+                localized("You are not allowed to use Bot \"{name}\" and cannot mention it in this group", name=bot.name)
             )
 
         cleaned = strip_mentions(message, hit.member)
@@ -569,8 +570,7 @@ class BotGroupService:
         token = getattr(exc, "token", "")
         if reason in ("not_found", "not_member"):
             raise BadRequestError(
-                f"@ 的 Bot「{token}」不在本群成员中，可用成员："
-                f"{format_candidates(members)}"
+                localized("The @-mentioned Bot \"{token}\" is not a member of this group; available members: {format_candidates}", token=token, format_candidates=format_candidates(members))
             ) from exc
         message = getattr(exc, "message", None) or str(exc)
         raise BadRequestError(message) from exc
@@ -594,21 +594,21 @@ class BotGroupService:
         """加载并校验可加入群聊的本地 Bot（固定其 active 已发布版本）"""
         bot = await uow.bot.get_any(bot_id)
         if bot is None:
-            raise NotFoundError(f"Bot 不存在: {bot_id}")
+            raise NotFoundError(localized("Bot not found: {bot_id}", bot_id=bot_id))
         if bot.transport is not BotTransport.LOCAL:
-            raise BadRequestError(f"Bot「{bot.name}」不是本地 Bot，无法加入群聊")
+            raise BadRequestError(localized("Bot \"{name}\" is not a local Bot and cannot join the group chat", name=bot.name))
         if bot.status is not BotStatus.ACTIVE:
-            raise BadRequestError(f"Bot「{bot.name}」未启用，无法加入群聊")
+            raise BadRequestError(localized("Bot \"{name}\" is not enabled and cannot join the group chat", name=bot.name))
         if not bot.active_version_id:
-            raise BadRequestError(f"Bot「{bot.name}」没有已发布版本，无法加入群聊")
+            raise BadRequestError(localized("Bot \"{name}\" has no published version and cannot join the group chat", name=bot.name))
         version = await uow.bot.get_version(bot.active_version_id)
         if version is None or version.status != _PINNABLE_VERSION_STATUS:
-            raise BadRequestError(f"Bot「{bot.name}」的当前版本未发布，无法加入群聊")
+            raise BadRequestError(localized("The current version of Bot \"{name}\" is not published and it cannot join the group chat", name=bot.name))
         grants = await uow.bot.list_grants(bot.id)
         if not can_use_bot(
                 bot, user.id, _role_value(user), grants, is_admin=is_admin(user),
         ):
-            raise ForbiddenError(f"无权使用 Bot「{bot.name}」")
+            raise ForbiddenError(localized("You are not allowed to use Bot \"{name}\"", name=bot.name))
         return bot, version
 
     @staticmethod
@@ -620,11 +620,11 @@ class BotGroupService:
         """加载群会话并校验归属（创建者或管理员）"""
         session = await uow.session.get_by_id(session_id)
         if session is None:
-            raise NotFoundError("会话不存在")
+            raise NotFoundError("Session not found")
         if session.bot_mode != "group":
-            raise BadRequestError("该会话不是群聊会话")
+            raise BadRequestError("The session is not a group chat session")
         if not is_admin(user) and session.user_id != user.id:
-            raise ForbiddenError("无权管理该群聊会话")
+            raise ForbiddenError("You cannot manage this group chat session")
         return session
 
     @staticmethod

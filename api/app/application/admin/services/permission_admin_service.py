@@ -7,6 +7,7 @@ from app.domain.identity.models.user import User, UserRole
 from app.domain.ports.runtime.providers import invalidate_user_tool_config
 from typing import Dict, List, Optional
 from app.application.admin.base import AdminSubService
+from app.core.i18n import localized
 
 
 class PermissionAdminService(AdminSubService):
@@ -54,14 +55,14 @@ class PermissionAdminService(AdminSubService):
             # 校验用户存在
             user = await uow.user.get_by_id(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
 
             if actor_scope is not None:
                 # 平台管理员受限模式: 授权保持现状,仅处理scope服务的密钥
                 current = await uow.permission.get_user_mcp_permissions(user_id)
                 if actor_scope not in current:
                     raise BadRequestError(
-                        f"用户未授权平台服务[{actor_scope}],请先由超级管理员分配"
+                        localized("The user is not authorized for platform service [{actor_scope}], a super administrator must assign it first", actor_scope=actor_scope)
                     )
                 key_value = (api_keys or {}).get(actor_scope)
                 if key_value:
@@ -76,9 +77,9 @@ class PermissionAdminService(AdminSubService):
                 for name in mcp_server_names:
                     cfg = await uow.mcp_server.get_by_name(name)
                     if not cfg:
-                        raise BadRequestError(f"MCP服务[{name}]不存在")
+                        raise BadRequestError(localized("MCP service [{name}] not found", name=name))
                     if cfg.category != "platform":
-                        raise BadRequestError(f"MCP服务[{name}]不是平台类型,无需授权")
+                        raise BadRequestError(localized("MCP service [{name}] is not a platform service, no authorization is needed", name=name))
                 await uow.permission.set_user_mcp_permissions(user_id, mcp_server_names)
                 # 个人密钥增量更新(仅处理请求中出现的键)
                 if api_keys:
@@ -86,7 +87,7 @@ class PermissionAdminService(AdminSubService):
                     for server_name, key_value in api_keys.items():
                         if server_name not in authorized:
                             raise BadRequestError(
-                                f"MCP服务[{server_name}]未授权给该用户,不能配置密钥"
+                                localized("MCP service [{server_name}] is not authorized to this user, the key cannot be configured", server_name=server_name)
                             )
                         if key_value:
                             await uow.permission.upsert_user_mcp_api_key(
@@ -116,13 +117,13 @@ class PermissionAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             for sid in a2a_server_ids:
                 cfg = await uow.a2a_server.get_by_id(sid)
                 if not cfg:
-                    raise BadRequestError(f"A2A服务[{sid}]不存在")
+                    raise BadRequestError(localized("A2A service [{sid}] not found", sid=sid))
                 if cfg.category != "platform":
-                    raise BadRequestError(f"A2A服务[{sid}]不是平台类型,无需授权")
+                    raise BadRequestError(localized("A2A service [{sid}] is not a platform service, no authorization is needed", sid=sid))
             await uow.permission.set_user_a2a_permissions(user_id, a2a_server_ids)
         # 权限变更仅影响该用户的工具快照
         await invalidate_user_tool_config(user_id)

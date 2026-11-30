@@ -38,7 +38,7 @@ def require_task_ledger_enabled() -> None:
     if not is_task_ledger_enabled():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="任务账本未启用",
+            detail="The task ledger is not enabled",
         )
 
 

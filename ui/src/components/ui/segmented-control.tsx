@@ -4,6 +4,7 @@ import * as React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n/provider'
 
 export interface SegmentedControlOption<T extends string> {
   value: T
@@ -35,6 +36,7 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   className,
 }: SegmentedControlProps<T>) {
+  const { t } = useI18n()
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [overflowing, setOverflowing] = React.useState(false)
   const [canScrollLeft, setCanScrollLeft] = React.useState(false)
@@ -96,8 +98,8 @@ export function SegmentedControl<T extends string>({
       {overflowing && (
         <button
           type="button"
-          aria-label="向左滚动"
-          title="向左滚动"
+          aria-label={t('ui.segmented.scrollLeft')}
+          title={t('ui.segmented.scrollLeft')}
           disabled={!canScrollLeft}
           onClick={() => handleScrollBy('left')}
           className={scrollButtonClass}
@@ -140,8 +142,8 @@ export function SegmentedControl<T extends string>({
       {overflowing && (
         <button
           type="button"
-          aria-label="向右滚动"
-          title="向右滚动"
+          aria-label={t('ui.segmented.scrollRight')}
+          title={t('ui.segmented.scrollRight')}
           disabled={!canScrollRight}
           onClick={() => handleScrollBy('right')}
           className={scrollButtonClass}

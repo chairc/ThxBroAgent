@@ -15,7 +15,9 @@ import logging
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from app.core.features import is_reply_language_enabled
 from app.core.metrics import observe_worker_session
+from app.domain.agents.language import pick_localized, resolve_working_language
 from app.domain.sessions.models.event import ErrorEvent, MessageEvent
 from app.domain.sessions.models.session import Session
 
@@ -34,6 +36,7 @@ def build_worker_report(
         summary: str,
         files: List[Dict[str, Any]],
         session_id: str,
+        language: str | None = None,
 ) -> str:
     """构建Worker终态结构化汇报(注入Coordinator上下文的摘要文本)
 
@@ -47,8 +50,10 @@ def build_worker_report(
         summary: 摘要
         files: 文件列表
         session_id: 会话 ID
+        language: 工作语言;``None``(开关关闭)保持中文原样
     """
-    status_line = "✓ 完成" if success else "✗ 失败"
+    status_line = pick_localized("✓ 完成", "✓ completed", language) if success \
+        else pick_localized("✗ 失败", "✗ failed", language)
     report = f"[Worker{status_line}] {instruction[:80]}\n{summary[:_SUMMARY_MAX_CHARS]}"
     if files:
         file_lines = []
@@ -57,18 +62,39 @@ def build_worker_report(
                 continue
             copied = f.get("parent_path")
             if copied:
-                file_lines.append(
-                    f"- {f['filename']}(已复制到主沙箱: {copied},可直接读取/整合)"
-                )
+                if language is None or language == "zh":
+                    file_lines.append(
+                        f"- {f['filename']}(已复制到主沙箱: {copied},可直接读取/整合)"
+                    )
+                else:
+                    file_lines.append(
+                        f"- {f['filename']} (copied to the parent sandbox: {copied}; "
+                        "readable and ready to integrate)"
+                    )
             else:
-                file_lines.append(
-                    f"- {f['filename']}(已同步OSS, key={f.get('key', '')})"
-                )
+                if language is None or language == "zh":
+                    file_lines.append(
+                        f"- {f['filename']}(已同步OSS, key={f.get('key', '')})"
+                    )
+                else:
+                    file_lines.append(
+                        f"- {f['filename']} (synced to OSS, key={f.get('key', '')})"
+                    )
         if file_lines:
-            report += "\n交付物:\n" + "\n".join(file_lines)
+            report += pick_localized("\n交付物:\n", "\nDeliverables:\n", language) + \
+                "\n".join(file_lines)
     if not success:
-        report += "\n(该子任务未完成,请基于失败原因决策: 重试委派/主会话接管/调整方案)"
-    report += f"\n(Worker会话ID: {session_id})"
+        report += pick_localized(
+            "\n(该子任务未完成,请基于失败原因决策: 重试委派/主会话接管/调整方案)",
+            "\n(This subtask is incomplete. Decide based on the failure reason: "
+            "retry the delegation, take over in the main session, or adjust the plan.)",
+            language,
+        )
+    report += pick_localized(
+        f"\n(Worker会话ID: {session_id})",
+        f"\n(Worker session ID: {session_id})",
+        language,
+    )
     return report
 
 
@@ -108,6 +134,8 @@ class WorkerSessionService:
             summary含失败原因(超时/执行错误/会话创建失败)
         """
         observe_worker_session("spawned")
+        # Worker汇报与进度文案跟随委派指令语言(开关关闭时为None,保持中文原文)
+        language = resolve_working_language(instruction) if is_reply_language_enabled() else None
         try:
             worker_session = await self._create_worker_session(
                 parent_session_id, user_id, instruction,
@@ -117,7 +145,11 @@ class WorkerSessionService:
             logger.warning(f"Worker会话创建失败(父会话[{parent_session_id}]): {e}")
             return {
                 "success": False,
-                "summary": f"Worker会话创建失败: {e}",
+                "summary": pick_localized(
+                    f"Worker会话创建失败: {e}",
+                    f"Failed to create the worker session: {e}",
+                    language,
+                ),
                 "files": [],
                 "session_id": "",
             }
@@ -147,7 +179,7 @@ class WorkerSessionService:
                 apply_shared(session_id, shared_block)
         try:
             summary_text, success = await asyncio.wait_for(
-                self._run_worker_chat(session_id, instruction, progress),
+                self._run_worker_chat(session_id, instruction, progress, language),
                 timeout=timeout_seconds,
             )
             event = "completed" if success else "failed"
@@ -157,7 +189,11 @@ class WorkerSessionService:
             )
             await self._stop_worker_session(session_id)
             event = "timeout"
-            summary_text = f"Worker执行超时({timeout_seconds}秒),会话已停止"
+            summary_text = pick_localized(
+                f"Worker执行超时({timeout_seconds}秒),会话已停止",
+                f"Worker execution timed out after {timeout_seconds}s; the session was stopped",
+                language,
+            )
             success = False
         except asyncio.CancelledError:
             # 主会话取消传播: 停止Worker防孤儿会话空转后重抛
@@ -179,7 +215,7 @@ class WorkerSessionService:
         return {
             "success": success,
             "summary": build_worker_report(
-                instruction, success, summary_text, files, session_id,
+                instruction, success, summary_text, files, session_id, language,
             ),
             "files": files,
             "session_id": session_id,
@@ -218,11 +254,18 @@ class WorkerSessionService:
             session_id: str,
             instruction: str,
             progress: Optional[Callable[[str], Any]],
+            language: str | None = None,
     ) -> tuple[str, bool]:
         """消费Worker会话chat流至终态,返回(最终消息, 是否成功)
 
         事件持久化由chat管道既有逻辑完成;此处只跟踪最终答案与ErrorEvent。
         等待期间按墙钟节流发布进度心跳(防父会话300s无事件看门狗误杀)。
+
+        Args:
+            session_id: Worker会话 ID
+            instruction: 委派指令
+            progress: 进度发布回调
+            language: 工作语言;``None``(开关关闭)保持中文原文
         """
         final_message = ""
         last_progress_at = 0.0
@@ -236,7 +279,11 @@ class WorkerSessionService:
                 return
             last_progress_at = now
             try:
-                result = progress(f"Worker执行中: {instruction[:40]}")
+                result = progress(pick_localized(
+                    f"Worker执行中: {instruction[:40]}",
+                    f"Worker running: {instruction[:40]}",
+                    language,
+                ))
                 if asyncio.iscoroutine(result):
                     await result
             except Exception as e:
@@ -250,9 +297,17 @@ class WorkerSessionService:
                 final_message = event.message or ""
             elif isinstance(event, ErrorEvent):
                 await _publish_progress()
-                return f"Worker执行错误: {event.error}", False
+                return pick_localized(
+                    f"Worker执行错误: {event.error}",
+                    f"Worker execution error: {event.error}",
+                    language,
+                ), False
             await _publish_progress()
-        return final_message or "(Worker未产出最终消息)", bool(final_message)
+        return final_message or pick_localized(
+            "(Worker未产出最终消息)",
+            "(Worker produced no final message)",
+            language,
+        ), bool(final_message)
 
     async def _stop_worker_session(self, session_id: str) -> None:
         """停止Worker会话(超时/取消路径;失败仅告警)"""

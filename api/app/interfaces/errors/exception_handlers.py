@@ -2,19 +2,50 @@
 # -*- coding: utf-8 -*-
 """全局异常处理器。
 
-把业务异常与未捕获异常映射为统一响应体，并记录必要日志。
+把业务异常与未捕获异常映射为统一响应体，并记录必要日志；
+响应体中的 `msg` 按请求语言渲染，关闭态恒为 legacy 中文。
 """
 import logging
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.application.errors.exceptions import AppException
+from app.core.i18n import localize_message, resolve_request_locale
 from app.domain.agents.errors import DomainError
 from app.interfaces.schemas import Response
 
 logger = logging.getLogger(__name__)
+
+# 未捕获异常的兜底文案（英文源）
+_SERVER_ERROR_MESSAGE = "Server error, please try again later"
+
+
+def _request_locale(req: Request) -> str:
+    """解析本次请求应使用的语言
+
+    Args:
+        req: 请求对象
+
+    Returns:
+        受支持语言
+    """
+    return resolve_request_locale(req.headers.get("X-Locale"), req.headers.get("Accept-Language"))
+
+
+def _localize(message: Any, req: Request) -> str:
+    """按请求语言渲染异常文案
+
+    Args:
+        message: 异常文案，可为普通字符串或 `TranslatedText`
+        req: 请求对象
+
+    Returns:
+        目标语言文案
+    """
+    return localize_message(message, _request_locale(req))
 
 
 def register_exception_handlers(app: FastAPI) -> None:
@@ -37,7 +68,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=e.status_code,
             content=Response(
                 code=e.status_code,
-                msg=e.msg,
+                msg=_localize(e.msg, req),
                 data={}
             ).model_dump(),
         )
@@ -55,7 +86,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=e.status_code,
             content=Response(
                 code=e.code,
-                msg=e.msg,
+                msg=_localize(e.msg, req),
                 data={}
             ).model_dump(),
         )
@@ -69,11 +100,12 @@ def register_exception_handlers(app: FastAPI) -> None:
             e: 异常对象
         """
         logger.error(f"HTTPException: {e.detail}")
+        detail = e.detail if isinstance(e.detail, str) else str(e.detail)
         return JSONResponse(
             status_code=e.status_code,
             content=Response(
                 code=e.status_code,
-                msg=e.detail,
+                msg=_localize(detail, req),
                 data={}
             ).model_dump(),
         )
@@ -91,7 +123,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=500,
             content=Response(
                 code=500,
-                msg="服务器出现异常请稍后重试",
+                msg=_localize(_SERVER_ERROR_MESSAGE, req),
                 data={},
             ).model_dump()
         )

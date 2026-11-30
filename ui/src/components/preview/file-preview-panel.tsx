@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useI18n } from '@/i18n/provider'
 import { fileApi } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Download, FileText, X } from 'lucide-react'
@@ -48,6 +49,7 @@ function cellTooltip(value: string): string | undefined {
 }
 
 export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
+  const { t } = useI18n()
   const [content, setContent] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -146,10 +148,10 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
       }
     })
     if (result.length === 0) {
-      throw new Error('工作簿不含任何工作表')
+      throw new Error(t('preview.xlsx.emptyWorkbook'))
     }
     return result
-  }, [])
+  }, [t])
 
   /** 渲染pptx到容器(依赖pptx-preview,由调用方确保容器已挂载且已布局) */
   const renderPptx = useCallback(async (fileId: string, container: HTMLDivElement) => {
@@ -234,12 +236,12 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
       } else if (type === 'docx') {
         // docx渲染需容器已挂载,延后到effect中执行(此处仅慢文档提示)
         if (fileSize > PREVIEW_LIMITS.DOCX_SLOW_HINT_BYTES) {
-          toast.info('文档较大，渲染可能需要数秒，请稍候')
+          toast.info(t('preview.docx.slowHint'))
         }
       } else if (type === 'pptx') {
         // pptx渲染需容器已挂载,延后到effect中执行(此处仅慢演示文稿提示)
         if (fileSize > PREVIEW_LIMITS.PPTX_SLOW_HINT_BYTES) {
-          toast.info('演示文稿较大，渲染可能需要数秒，请稍候')
+          toast.info(t('preview.pptx.slowHint'))
         }
       } else if (type === 'xlsx') {
         const result = await parseXlsx(fileId)
@@ -249,7 +251,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
       }
     } catch (err) {
       if (!isCurrent()) return
-      const msg = err instanceof Error ? err.message : '加载文件内容失败'
+      const msg = err instanceof Error ? err.message : t('preview.error.loadFailed')
       setError(msg)
       toast.error(msg)
     } finally {
@@ -257,7 +259,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
         setLoading(false)
       }
     }
-  }, [fileSize, isMobile, buildTypedBlobUrl, parseXlsx, resolveUrl])
+  }, [fileSize, isMobile, buildTypedBlobUrl, parseXlsx, resolveUrl, t])
 
   // 下载文件
   const handleDownload = useCallback(async () => {
@@ -274,7 +276,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
         document.body.appendChild(a)
         a.click()
         document.body.removeChild(a)
-        toast.success(`已下载「${file.filename}」`)
+        toast.success(t('preview.download.success', { filename: file.filename }))
         return
       } catch {
         // 直链不可用(同步中/URL乱码): 回退代理下载
@@ -289,12 +291,12 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
-      toast.success(`已下载「${file.filename}」`)
+      toast.success(t('preview.download.success', { filename: file.filename }))
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '下载失败'
-      toast.error(`下载失败: ${msg}`)
+      const msg = err instanceof Error ? err.message : t('preview.download.failed')
+      toast.error(t('preview.download.failedWithDetail', { message: msg }))
     }
-  }, [file])
+  }, [file, t])
 
   // 记录当前文件id供异步渲染校验(先于内容加载effect执行)
   useEffect(() => {
@@ -333,11 +335,11 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
     docxRenderedRef.current = { container, fileId: file.id }
     renderDocx(file.id, container).catch((err) => {
       if (currentFileIdRef.current !== file.id) return
-      const msg = err instanceof Error ? err.message : '文档渲染失败'
+      const msg = err instanceof Error ? err.message : t('preview.docx.renderFailed')
       setError(msg)
       toast.error(msg)
     })
-  }, [kind, blockedBySize, loading, error, file, renderDocx])
+  }, [kind, blockedBySize, loading, error, file, renderDocx, t])
 
   // 清理函数：关闭时释放资源(直链URL非blob对象,revoke为静默no-op,统一调用无害)
   useEffect(() => {
@@ -360,11 +362,11 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
     pptxRenderedRef.current = { container, fileId: file.id }
     renderPptx(file.id, container).catch((err) => {
       if (currentFileIdRef.current !== file.id) return
-      const msg = err instanceof Error ? err.message : '演示文稿渲染失败'
+      const msg = err instanceof Error ? err.message : t('preview.pptx.renderFailed')
       setError(msg)
       toast.error(msg)
     })
-  }, [kind, blockedBySize, loading, error, file, renderPptx])
+  }, [kind, blockedBySize, loading, error, file, renderPptx, t])
 
   // 关闭/卸载时释放pptx渲染器(库内部注册了echarts实例与全局回调)
   useEffect(() => {
@@ -398,7 +400,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
             variant="ghost"
             size="icon-sm"
             onClick={handleDownload}
-            aria-label="下载文件"
+            aria-label={t('preview.header.download')}
             className="cursor-pointer"
           >
             <Download size={16} />
@@ -407,7 +409,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
             variant="ghost"
             size="icon-sm"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={t('preview.header.close')}
             className="cursor-pointer"
           >
             <X size={16} />
@@ -438,7 +440,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
       <div className="flex-1 overflow-hidden">
         {loading && (
           <div className="flex items-center justify-center h-full">
-            <p className="text-sm text-muted-foreground">加载中...</p>
+            <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
           </div>
         )}
 
@@ -455,9 +457,13 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
             </div>
             <div className="text-center">
               <p className="text-sm text-foreground font-medium">
-                {blockedBySize ? '文件较大，不适合在线预览' : '暂不支持预览此文件类型'}
+                {blockedBySize
+                  ? t('preview.unsupported.tooLarge')
+                  : t('preview.unsupported.hint')}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">您可以下载文件后查看</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {t('preview.unsupported.downloadHint')}
+              </p>
             </div>
             <Button
               variant="outline"
@@ -466,7 +472,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
               className="gap-2"
             >
               <Download size={16} />
-              下载文件
+              {t('preview.unsupported.downloadAction')}
             </Button>
           </div>
         ) : null}
@@ -546,8 +552,10 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
               </table>
               {sheets[activeSheet].truncated && (
                 <p className="mt-3 mb-1 text-xs text-muted-foreground">
-                  表格共 {sheets[activeSheet].totalRows.toLocaleString()} 行，在线预览仅显示前{' '}
-                  {PREVIEW_LIMITS.XLSX_MAX_RENDER_ROWS} 行，下载可查看完整数据
+                  {t('preview.xlsx.truncated', {
+                    total: sheets[activeSheet].totalRows.toLocaleString(),
+                    limit: PREVIEW_LIMITS.XLSX_MAX_RENDER_ROWS,
+                  })}
                 </p>
               )}
             </div>
@@ -579,7 +587,9 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
             )}
             {textTruncated && (
               <p className="px-4 pb-4 text-xs text-muted-foreground">
-                文件较大，仅加载前 {Math.round(PREVIEW_LIMITS.TEXT_MAX_BYTES / 1024)} KB 内容，下载可查看全文
+                {t('preview.text.truncated', {
+                  limit: Math.round(PREVIEW_LIMITS.TEXT_MAX_BYTES / 1024),
+                })}
               </p>
             )}
             {/* markdown宽表格/长代码行常超出面板宽度,需横向滚动条(否则右侧内容被裁剪) */}

@@ -1,4 +1,6 @@
 import { get, post, createSSEStream, parseSSEStream } from "./fetch";
+import { resolveClientLocale } from "@/i18n/client";
+import { translate } from "@/i18n/translate";
 import type {
   Session,
   SessionDetail,
@@ -98,12 +100,12 @@ export const sessionApi = {
 
         // 流正常结束（服务端关闭连接），通知上层以便重连
         if (!controller.signal.aborted && onError) {
-          onError(new Error("SSE 流已结束"));
+          onError(new Error(translate(resolveClientLocale(), "errors.sseStreamEnded")));
         }
       } catch (error) {
         if (!controller.signal.aborted && onError) {
           onError(
-            error instanceof Error ? error : new Error("SSE 连接失败")
+            error instanceof Error ? error : new Error(translate(resolveClientLocale(), "errors.sseConnectFailed"))
           );
         }
       }
@@ -212,7 +214,7 @@ export const sessionApi = {
         }
         if (!controller.signal.aborted && onError) {
           onError(
-            error instanceof Error ? error : new Error("启动聊天流失败")
+            error instanceof Error ? error : new Error(translate(resolveClientLocale(), "errors.chatStreamStartFailed"))
           );
         }
       }

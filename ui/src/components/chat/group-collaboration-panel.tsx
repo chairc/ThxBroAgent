@@ -3,18 +3,20 @@
 import { useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, Loader2, Users } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import type {
   GroupCollaboration,
   GroupMemberRun,
   GroupMemberRunStatus,
 } from '@/lib/group-collaboration'
 
-const STATUS_LABEL: Record<GroupMemberRunStatus, string> = {
-  idle: '待命',
-  running: '执行中',
-  completed: '已完成',
-  failed: '失败',
-  unfinished: '未返回',
+const STATUS_LABEL_KEY: Record<GroupMemberRunStatus, MessageKey> = {
+  idle: 'chat.status.idle',
+  running: 'chat.status.running',
+  completed: 'chat.status.completed',
+  failed: 'chat.status.failed',
+  unfinished: 'chat.status.unfinished',
 }
 
 const STATUS_VARIANT: Record<
@@ -39,6 +41,7 @@ function StatusIcon({ status }: { status: GroupMemberRunStatus }) {
 }
 
 function MemberRow({ member }: { member: GroupMemberRun }) {
+  const { t } = useI18n()
   const failed = member.status === 'failed'
   return (
     <div className="flex items-start gap-2 px-3 py-2">
@@ -46,11 +49,13 @@ function MemberRow({ member }: { member: GroupMemberRun }) {
         <div className="flex flex-wrap items-center gap-1.5 text-sm">
           <span className="font-medium">{member.name}</span>
           <span className="text-xs text-muted-foreground">
-            {member.role === 'coordinator' ? '协调者' : '成员'}
+            {member.role === 'coordinator'
+              ? t('chat.group.role.coordinator')
+              : t('chat.group.role.member')}
           </span>
           <Badge variant={STATUS_VARIANT[member.status]} className="gap-1">
             <StatusIcon status={member.status} />
-            {STATUS_LABEL[member.status]}
+            {t(STATUS_LABEL_KEY[member.status])}
           </Badge>
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">{member.reason}</p>
@@ -58,10 +63,10 @@ function MemberRow({ member }: { member: GroupMemberRun }) {
           <div className="mt-1.5 rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive">
             <div className="flex items-center gap-1 font-medium">
               <AlertTriangle className="h-3.5 w-3.5" />
-              失败原因
+              {t('chat.group.failureReason')}
             </div>
             <p className="mt-1 whitespace-pre-wrap break-words text-destructive/80">
-              {member.error || '该 Bot 执行失败，但未返回具体原因'}
+              {member.error || t('chat.group.failureFallback')}
             </p>
           </div>
         )}
@@ -85,6 +90,7 @@ export function GroupCollaborationPanel({
   collaboration: GroupCollaboration
 }) {
   const [open, setOpen] = useState(true)
+  const { t } = useI18n()
 
   if (collaboration.members.length === 0) return null
 
@@ -106,7 +112,7 @@ export function GroupCollaborationPanel({
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         )}
         <Users className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-medium">群 Bot 协作</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{t('chat.group.title')}</span>
         <span
           className={`shrink-0 text-xs ${
             hasProblem ? 'text-destructive' : 'text-muted-foreground'

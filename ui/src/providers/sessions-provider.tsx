@@ -15,6 +15,8 @@ import {
 } from '@/lib/session-completion'
 import {notifySessionEnd} from '@/lib/web-notify'
 import {useUiFeatures} from '@/hooks/use-ui-features'
+import {resolveClientLocale} from '@/i18n/client'
+import {translate} from '@/i18n/translate'
 
 /** 重连配置 */
 const RETRY_CONFIG = {
@@ -124,11 +126,12 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
     // 先记账再提示: 即使 toast 因组件卸载错过, 左栏圆点依然保留
     addUnseenSessionIds(done.map((s) => s.session_id))
     done.slice(0, 3).forEach((session) => {
-      const title = session.title || '未命名任务'
+      const locale = resolveClientLocale()
+      const title = session.title || translate(locale, 'sessions.notify.untitled')
       notifySessionEnd('done', title)
-      toast.success(`${title} 已完成`, {
+      toast.success(translate(locale, 'sessions.notify.completedInline', { title }), {
         action: {
-          label: '查看',
+          label: translate(locale, 'sessions.notify.view'),
           onClick: () => routerRef.current.push(`/sessions/${session.session_id}`),
         },
       })
@@ -183,7 +186,7 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
       setSessionsFromServer(normalizeSessions(raw))
     } catch (err) {
       console.error('[Sessions] REST 获取失败:', err)
-      setError(err instanceof Error ? err.message : '获取会话列表失败')
+      setError(err instanceof Error ? err.message : translate(resolveClientLocale(), 'sessions.loadListFailed'))
     } finally {
       setLoading(false)
     }
@@ -206,7 +209,7 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
       })
       .catch((err) => {
         console.error('[Sessions] 初始获取失败:', err)
-        setError(err instanceof Error ? err.message : '获取会话列表失败')
+        setError(err instanceof Error ? err.message : translate(resolveClientLocale(), 'sessions.loadListFailed'))
         setLoading(false)
       })
     // setSessionsFromServer为稳定引用(useCallback空依赖),不触发重复执行

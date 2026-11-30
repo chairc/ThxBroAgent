@@ -34,7 +34,7 @@ browser/
 | `playwright_browser_dialog.py` | 原生对话框状态读取与响应 |
 | `playwright_browser_support.py` | URL识别和适配器级共享配置 |
 | `playwright_browser_fun.py` | 工业级DOM浏览器JS注入函数 - Shadow DOM穿透、语义化元素定位、SPA适配、阻塞元素检测 |
-| `visual_click.py` | 视觉路径点击兜底 - 当常规选择器/ref/text定位全部失败时，调用多模态LLM分析截图， |
+| `visual_click.py` | 视觉路径点击兜底 - 当常规选择器/ref/text定位全部失败时，调用多模态LLM分析截图；提示词按目标描述语言中英选择 | |
 
 ## 依赖与边界
 

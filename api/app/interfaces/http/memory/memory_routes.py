@@ -118,7 +118,7 @@ async def delete_memory(
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="记忆不存在或无权操作",
+            detail="Memory not found or you are not allowed to operate on it",
         )
     return Response.success(
         msg="记忆已删除",

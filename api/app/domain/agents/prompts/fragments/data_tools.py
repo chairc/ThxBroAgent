@@ -4,7 +4,7 @@
 
 # ============================================================
 # matplotlib 中文图表规范(根治 LLM 硬编码 SimHei 导致中文乱码)
-# 被 EXECUTION_PROMPT 引用(CN/EN)
+# 被 EXECUTION_PROMPT 引用(ZH/EN)
 #
 # 设计动机: LLM 训练数据中大量中文 matplotlib 教程使用
 # `plt.rcParams['font.sans-serif'] = ['SimHei']`,但 SimHei 是
@@ -14,7 +14,7 @@
 # 覆盖字体设置,直接使用 matplotlib 即可。
 # ============================================================
 
-MATPLOTLIB_CHINESE_FONT_CN = """- **matplotlib 中文图表规范（重要,避免中文乱码）**：沙箱已预配置中文字体(WenQuanYi Micro Hei),Python 启动时通过 sitecustomize.py 自动加载,直接使用 matplotlib 即可正常显示中文标题/标签/图例。
+MATPLOTLIB_CHINESE_FONT_ZH = """- **matplotlib 中文图表规范（重要,避免中文乱码）**：沙箱已预配置中文字体(WenQuanYi Micro Hei),Python 启动时通过 sitecustomize.py 自动加载,直接使用 matplotlib 即可正常显示中文标题/标签/图例。
   - **严禁手动覆盖字体设置**: 不要写 `plt.rcParams['font.sans-serif'] = ['SimHei']` 或 `plt.rcParams['font.family'] = 'SimHei'` —— SimHei 是 Windows 字体,沙箱无此字体,会导致中文显示为方块
   - **直接使用即可**: 无需任何字体配置代码,`plt.title("每日出入库趋势")`、`plt.xlabel("日期")`、`plt.ylabel("数量(吨)")` 均可正常显示
   - **如必须指定字体**: 仅使用 `WenQuanYi Micro Hei` 或 `Noto Sans CJK JP`(沙箱已安装);严禁使用 SimHei/SimSun/Microsoft YaHei/KaiTi 等 Windows/macOS 字体名
@@ -62,8 +62,8 @@ MATPLOTLIB_CHINESE_FONT_EN = """- **matplotlib Chinese chart specification (impo
 
 # ============================================================
 # 数据源完整性校验与告知(根治业务数据源不完整时未告知用户+冗余重新导出)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: 会话实测发现,用户要求"某月全部业务数据",智能体导出参数
 # 正确(请求了完整月份范围),但业务系统数据实际只到月中某日。智能体在
@@ -77,7 +77,7 @@ MATPLOTLIB_CHINESE_FONT_EN = """- **matplotlib Chinese chart specification (impo
 # 修复: 新增数据源完整性校验约束,引导LLM前置校验+显式标注+主动告知
 # ============================================================
 
-DATA_SOURCE_INTEGRITY_CN = """- **数据源完整性校验与告知（重要,避免基于不完整数据误导决策）**：导出批量数据（如查询结果/报表/导出文件等）后,必须立即校验数据完整性,并在交付物中显式标注数据覆盖范围:
+DATA_SOURCE_INTEGRITY_ZH = """- **数据源完整性校验与告知（重要,避免基于不完整数据误导决策）**：导出批量数据（如查询结果/报表/导出文件等）后,必须立即校验数据完整性,并在交付物中显式标注数据覆盖范围:
   - **导出后立即校验（前置化,避免分析后才发现）**：批量数据导出/下载完成后,在进入分析前必须用 `shell_execute` 校验数据覆盖范围: 检查时间/序号字段的范围是否达到请求范围、记录数是否合理、关键字段是否缺失,并将校验结果写入中间文件供后续步骤引用
   - **区分根因（重要,避免冗余重新导出）**：发现数据不完整时,必须区分两种根因:
     - **数据源本身不完整**: 导出参数(范围/筛选)正确,但数据源本身只到某节点(如请求完整范围但数据只到部分)。此时**严禁重新导出**(参数已正确,重新导出得相同结果,属冗余)。应识别为数据源限制,直接进入告知流程
@@ -109,8 +109,8 @@ DATA_SOURCE_INTEGRITY_EN = """- **Data source integrity verification and disclos
 
 # ============================================================
 # 输出截断应对策略(根治 LLM 识别到截断后陷入低效读取循环)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: 会话实测发现,智能体在分析阶段读取中间结果文件时,
 # read_file 返回"(content truncated)",shell_execute 输出也被截断。
@@ -120,7 +120,7 @@ DATA_SOURCE_INTEGRITY_EN = """- **Data source integrity verification and disclos
 # 的约束。修复: 新增截断识别与应对策略片段。
 # ============================================================
 
-OUTPUT_TRUNCATION_STRATEGY_CN = """- **输出截断应对策略（重要,避免低效读取循环浪费工具调用）**：当工具返回内容出现截断标记时,必须识别为"上下文压缩"而非工具错误,并停止反复读取:
+OUTPUT_TRUNCATION_STRATEGY_ZH = """- **输出截断应对策略（重要,避免低效读取循环浪费工具调用）**：当工具返回内容出现截断标记时,必须识别为"上下文压缩"而非工具错误,并停止反复读取:
   - **识别截断信号**：以下标记表示输出被上下文压缩截断(非工具故障):
     - `...(content truncated)` / `(file: ..., content truncated, original N chars, ...)` — read_file 返回内容过长被截断
     - `...(file content truncated, original N chars, this is context compression not tool error, ...)` — 文件内容被压缩截断
@@ -155,8 +155,8 @@ OUTPUT_TRUNCATION_STRATEGY_EN = """- **Output truncation response strategy (impo
 
 # ============================================================
 # 上下文压缩恢复引导(根治 emergency_compact 后丢步重执)
-# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(CN/EN)
-# 修改时只需改此处,CN/EN 同步更新
+# 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用(ZH/EN)
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机: 会话实测发现,上下文压缩(尤其 emergency_compact)后,
 # 智能体丢失"哪些步骤已完成"的记录,重新执行已完成的
@@ -167,7 +167,7 @@ OUTPUT_TRUNCATION_STRATEGY_EN = """- **Output truncation response strategy (impo
 #   2. 提示词层: 本片段引导 LLM 压缩后优先检查已有交付物和步骤完成状态
 # ============================================================
 
-CONTEXT_COMPRESSION_RECOVERY_CN = """- **上下文压缩恢复引导（重要,避免压缩后重复执行已完成步骤）**：当系统提示中出现"[会话进展摘要]"或"[step_completed]"关键事实时,表明上下文已被压缩,你必须先恢复对已完成工作的认知再继续:
+CONTEXT_COMPRESSION_RECOVERY_ZH = """- **上下文压缩恢复引导（重要,避免压缩后重复执行已完成步骤）**：当系统提示中出现"[会话进展摘要]"或"[step_completed]"关键事实时,表明上下文已被压缩,你必须先恢复对已完成工作的认知再继续:
   - **优先检查已有交付物（压缩后第一步）**：上下文压缩后,首先用 `shell_execute("ls -la /home/ubuntu/")` 检查根目录已生成的交付物文件,并核对"[会话进展摘要]"中记录的步骤转移(→步骤: xxx)。已生成的文件可直接复用,严禁重新生成
   - **核对步骤完成状态（重要,防丢步重执）**：系统注入的"[之前操作的关键记录]"中若含 `[step_completed]` 条目,表示对应步骤已完成。**严禁重新执行这些步骤**:
     - 已完成的MCP工具调用不再重复(导出/查询/下载等,文件已生成,用 `ls` 确认后直接复用)
@@ -190,7 +190,7 @@ CONTEXT_COMPRESSION_RECOVERY_EN = """- **Context compression recovery guide (imp
 # ============================================================
 # 独立动作同轮并行(正向并行引导,与语义去重约束互补)
 # 被 REACT_SYSTEM_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(对标 WorkBuddy 会话实证): 首步即并行发出"工具加载+运价
 # 检索"两个独立动作,全程14次工具调用完成跨境物流方案大任务。现有
@@ -198,7 +198,7 @@ CONTEXT_COMPRESSION_RECOVERY_EN = """- **Context compression recovery guide (imp
 # LLM 默认串行逐个调用,独立的信息获取动作白白多耗轮次与等待时间。
 # ============================================================
 
-PARALLEL_INDEPENDENT_ACTIONS_CN = """- **独立动作同轮并行（重要,减少串行等待轮次）**：互不依赖的动作应在同一轮并行发起 tool_calls,而非串行逐个调用:
+PARALLEL_INDEPENDENT_ACTIONS_ZH = """- **独立动作同轮并行（重要,减少串行等待轮次）**：互不依赖的动作应在同一轮并行发起 tool_calls,而非串行逐个调用:
   - 适用: 多路独立检索（不同信息维度）、工具结果获取+无关数据读取、多文件独立读取、多个MCP查询（不同业务系统的只读查询）
   - 不适用: 后续动作依赖前序结果（先解析地址再规划路线）、写操作与读取该写入的操作、同一MCP服务的连续有状态调用
   - 判定法: 动作B的参数或决策是否依赖动作A的返回——不依赖即并行
@@ -213,7 +213,7 @@ PARALLEL_INDEPENDENT_ACTIONS_EN = """- **Parallel independent actions in the sam
 # ============================================================
 # 工具失败根因分类与降级路径(停后去哪,与既有熔断条款互补)
 # 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(对标 WorkBuddy 会话实证): geocoder 连续4次返回空值后,
 # WorkBuddy 判定"服务端异常而非输入问题",立即改用已知坐标直接调
@@ -222,7 +222,7 @@ PARALLEL_INDEPENDENT_ACTIONS_EN = """- **Parallel independent actions in the sam
 # 缺少停止后的降级路径指引: 按根因分类,选择修参或换等价手段。
 # ============================================================
 
-TOOL_FAILURE_ESCALATION_CN = """- **工具失败根因分类与降级（重要,停止重试后立即换路径）**：工具调用失败时,先分类根因再决定动作,严禁不分类就机械重试:
+TOOL_FAILURE_ESCALATION_ZH = """- **工具失败根因分类与降级（重要,停止重试后立即换路径）**：工具调用失败时,先分类根因再决定动作,严禁不分类就机械重试:
   - **输入错误**（参数格式/必填缺失/取值非法,通常返回4xx类业务错误）: 修正参数后重试一次;仍失败则换手段
   - **服务端异常**（返回空值/无响应/超时/5xx,与输入无关）: 同一工具重试不超过2次,判定该路径暂不可用,立即降级到等价替代手段——地址解析失败→用已知坐标或检索获取坐标后直接调用下游工具;数据源A不可达→换数据源B获取同类数据;API工具失败→用浏览器检索/内置工具组合完成等价目标
   - 降级决策与结果在 result 中一句话说明（如"地图解析接口异常,已改用已知坐标完成规划"）;降级获得的结果同样须通过数据交叉验证再进交付物"""
@@ -235,7 +235,7 @@ TOOL_FAILURE_ESCALATION_EN = """- **Tool failure root-cause classification and d
 # ============================================================
 # 多源数据交叉验证与区间判读(数值类交付物的数据质量纪律)
 # 被 REACT_SYSTEM_PROMPT / EXECUTION_PROMPT 引用
-# 修改时只需改此处,CN/EN 同步更新
+# 修改时只需改此处,ZH/EN 同步更新
 #
 # 设计动机(对标 WorkBuddy 会话实证): 同航线40HQ运价报价离散近3倍
 # (USD1350-3800),WorkBuddy 逐条比对口径(报价月份/直航与否/是否含
@@ -245,7 +245,7 @@ TOOL_FAILURE_ESCALATION_EN = """- **Tool failure root-cause classification and d
 # 纪律(口径归因→区间化→时效标注)与自建模型的独立渠道反推验证。
 # ============================================================
 
-DATA_TRIANGULATION_CN = """- **多源数据交叉验证与区间判读（重要,数值类交付物的数据质量纪律）**：关键数值（价格/费率/时效/统计指标）进入交付物前必须:
+DATA_TRIANGULATION_ZH = """- **多源数据交叉验证与区间判读（重要,数值类交付物的数据质量纪律）**：关键数值（价格/费率/时效/统计指标）进入交付物前必须:
   - **双源起步**: 至少2个独立来源交叉验证;单源数据须在交付物中标注"单一来源,未经交叉验证"
   - **离散先归因**: 来源间差异大时（如超过2倍）,先逐条比对口径（数据时点/统计范围/是否含费/币种）找离散原因,剔除口径不可比项,再取可比口径的区间（常用中位区间）,严禁直接平均不可比数据
   - **时效显式标注**: 报价/费率类数据必须在交付物中标注数据时点与有效期（如"2026-11报价,有效期2-3周,订舱前须重新核价"）

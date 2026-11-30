@@ -109,11 +109,11 @@ def _is_on(env_key: str) -> bool:
 
 
 def _is_projection_on(env_key: str) -> bool:
-    """读取只读投影类开关：缺省开启，仅显式 off/false/0/no 关闭
+    """读取只读投影/展示类开关：缺省开启，仅显式 off/false/0/no 关闭
 
-    默认值纪律：只读投影（只影响展示/聚合，不改变执行、并发或写入）默认开，
-    避免"入口默认可见、内容却永远不可用"的组合；执行/并发/写入类开关仍用
-    `_is_on`（默认关），关闭态与改动前逐项一致。
+    默认值纪律：只读投影与文案渲染（只影响展示/聚合，不改变执行、并发或写入）
+    默认开，避免"入口默认可见、内容却永远不可用"的组合；执行/并发/写入类开关
+    仍用 `_is_on`（默认关），关闭态与改动前逐项一致。
     """
     raw = os.getenv(env_key, "").strip().lower()
     if not raw or raw in _ON_VALUES:
@@ -276,3 +276,36 @@ def is_quick_start_enabled() -> bool:
     开启时默认只显示输入框与"高级"摘要，展开后才出现双下拉。
     """
     return _is_on("QUICK_START_ENABLED")
+
+
+# ==================== 国际化开关（默认开启，显式关闭即回退） ====================
+
+
+def is_i18n_enabled() -> bool:
+    """国际化：默认开启，按 `X-Locale` > `Accept-Language` > 默认 `en-US` 解析请求语言
+
+    只影响文案渲染，不改变执行、并发与写入，按展示类开关纪律缺省开启；
+    显式设置 `I18N_MODE=off` 时接口文案恒为 legacy 中文，与改造前逐字节一致。
+    """
+    return _is_projection_on("I18N_MODE")
+
+
+# ==================== 回复语言与提示词包开关 ====================
+
+
+def is_reply_language_enabled() -> bool:
+    """回复语言统一：按用户消息语言选择中英提示词包并注入语言块
+
+    只影响提示词与文案渲染，不改变执行、并发与写入，按展示类开关纪律缺省开启；
+    显式设置 `REPLY_LANGUAGE_MODE=off` 时固定中文提示词包、不注入语言块，
+    与改造前逐字一致。
+    """
+    return _is_projection_on("REPLY_LANGUAGE_MODE")
+
+
+def is_reply_language_guard_enabled() -> bool:
+    """最终回复语言纠偏：默认关闭，开启后语言不符时重写一次（额外一次 LLM 调用）
+
+    属于行为增强而非展示投影，按执行类开关纪律缺省关闭。
+    """
+    return _is_on("REPLY_LANGUAGE_GUARD_ENABLED")

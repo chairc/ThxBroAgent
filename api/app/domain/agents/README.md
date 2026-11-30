@@ -13,14 +13,21 @@ agents/
 ├── delivery/        # 交付防线：完成核对、交付验收、JSON 清洗、失败指引
 ├── context/         # 上下文：前序步骤上下文、轮次信号
 ├── models/          # 领域模型：工具结果、检索结果、深度研究、审计留痕
-├── prompts/         # 提示词：系统 / Planner / ReAct 及公共片段
+├── prompts/         # 提示词：中英双包（中文母版 + 英文改写）、公共片段与同步门禁
 ├── repositories/    # 仓储协议：工具审计留痕
 ├── retrieval/       # 检索增强：查询扩展、LLM 重排、共用检索管道
+├── language.py      # 工作语言判定：语言登记表、脚本识别、语言块、过程状态文案与回复校验
 ├── errors.py        # 领域异常：工具/服务失败的统一异常类型
 └── tools/           # 工具实现：搜索、文件、Shell、浏览器、MCP、A2A 等
 ```
 
 ## 模块职责
+
+### 根模块
+
+| 模块 | 职责 |
+| --- | --- |
+| `language.py` | 工作语言判定：登记表 `LANGUAGE_PROFILES`、`detect_message_language`、`resolve_working_language`、`resolve_session_working_language`（按会话历史补判）、`build_language_block`、`status_text`（用户可见过程状态文案中英表）、`pick_localized`（中英二选一）、`active_language`/`set_active_language`（工具层当前步骤语言）、`check_reply_language` |
 
 ### errors
 
@@ -155,7 +162,7 @@ AgentService.chat
 | 新增上下文构建或事件信号派生 | `context/` |
 | 新增工具 | `tools/`，继承 `BaseTool`、使用 `@tool`，并注册到 `pack_registry.TOOL_PACKS` |
 | 新增跨层数据结构 | `models/` |
-| 新增提示词 | `prompts/`，公共片段放 `prompts/fragments/` 对应类别模块 |
+| 新增提示词 | `prompts/`，公共片段放 `prompts/fragments/` 对应类别模块；改中文母版必须同步 `prompts/en/` 并刷新 `manifest --sync` |
 
 ## 验证
 

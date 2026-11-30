@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { skillCenterApi, type ExtractDraft, type SkillItem } from '@/lib/api/skill-center'
+import { useI18n } from '@/i18n/provider'
 
 type ExtractSkillDialogProps = Readonly<{
   open: boolean
@@ -33,6 +34,7 @@ export function ExtractSkillDialog({
   onSaved,
 }: ExtractSkillDialogProps) {
   const router = useRouter()
+  const { t } = useI18n()
   const [draft, setDraft] = useState<ExtractDraft | null>(null)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -47,11 +49,11 @@ export function ExtractSkillDialog({
       const data = await skillCenterApi.extractDraft(sessionId, messageId)
       setDraft(data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : '生成技能草稿失败')
+      setError(e instanceof Error ? e.message : t('chat.extractSkill.draftFailed'))
     } finally {
       setLoading(false)
     }
-  }, [sessionId, messageId])
+  }, [sessionId, messageId, t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 打开弹窗时按需拉取草稿(外部请求回调更新状态)
@@ -61,7 +63,7 @@ export function ExtractSkillDialog({
   const handleSave = async () => {
     if (!draft) return
     if (!draft.name.trim() || !draft.description.trim() || !draft.content.trim()) {
-      toast.error('请补全技能名称、描述和正文')
+      toast.error(t('chat.extractSkill.incomplete'))
       return
     }
     setSaving(true)
@@ -73,13 +75,13 @@ export function ExtractSkillDialog({
         description: draft.description.trim(),
         content: draft.content,
       })
-      toast.success('技能已保存到「我创建的」', {
-        action: { label: '打开技能中心', onClick: () => router.push('/skills') },
+      toast.success(t('chat.extractSkill.savedToast'), {
+        action: { label: t('chat.extractSkill.openCenter'), onClick: () => router.push('/skills') },
       })
       onSaved?.(skill)
       onOpenChange(false)
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '保存失败')
+      toast.error(e instanceof Error ? e.message : t('chat.extractSkill.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -89,14 +91,14 @@ export function ExtractSkillDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[88vh] max-w-[720px] flex-col">
         <DialogHeader>
-          <DialogTitle>提炼为技能</DialogTitle>
+          <DialogTitle>{t('chat.extractSkill.title')}</DialogTitle>
         </DialogHeader>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-          {loading && <p className="py-8 text-center text-sm text-muted-foreground">正在整理技能草稿…</p>}
+          {loading && <p className="py-8 text-center text-sm text-muted-foreground">{t('chat.extractSkill.preparing')}</p>}
           {!loading && error && (
             <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
               <p>{error}</p>
-              <p className="mt-1 text-xs">内容不足时不会自动入库，可换一条更完整的回答再试。</p>
+              <p className="mt-1 text-xs">{t('chat.extractSkill.notEnoughContent')}</p>
             </div>
           )}
           {draft && (
@@ -104,13 +106,13 @@ export function ExtractSkillDialog({
               <Input
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                placeholder="技能名（小写字母/数字/连字符）"
+                placeholder={t('chat.extractSkill.namePlaceholder')}
                 maxLength={64}
               />
               <Input
                 value={draft.description}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                placeholder="一句话描述（60字符内）"
+                placeholder={t('chat.extractSkill.descriptionPlaceholder')}
                 maxLength={60}
               />
               <Textarea
@@ -128,9 +130,9 @@ export function ExtractSkillDialog({
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button onClick={() => void handleSave()} disabled={!draft || saving || loading}>
-            {saving ? '保存中…' : '确认保存'}
+            {saving ? t('chat.extractSkill.saving') : t('chat.extractSkill.save')}
           </Button>
         </DialogFooter>
       </DialogContent>

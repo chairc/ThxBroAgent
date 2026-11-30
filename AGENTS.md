@@ -42,4 +42,6 @@ pnpm test && pnpm exec tsc --noEmit
 ## 注意
 
 - `docs/` 被 `.gitignore` 屏蔽，只作参考文档；新规格一律写到 `.specs/`。
+- `.specs/features/*` 为本地工作产物，**不入库**（`.gitignore` 已屏蔽，仅保留 `.gitkeep`）：spec、tasks 与偏差记录只在本地维护，不要误以为文件丢失或尝试提交。入版本库的仅为长期规约，见下一条。
+- 长期规约入库：`.specs/CONSTITUTION.md`、`.specs/README.md`、`.specs/FRONTEND_GUIDE.md`、`.specs/APPLICATION_LAYOUT.md`、`.specs/INFRASTRUCTURE_LAYOUT.md`、`.specs/ASSESSMENT.md` 与 `.specs/templates/`。
 - 前端细则见 `.specs/FRONTEND_GUIDE.md`（CONSTITUTION 为其上位约束）。

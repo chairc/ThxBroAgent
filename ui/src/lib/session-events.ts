@@ -17,6 +17,8 @@ import type {
   SessionFile,
   QueuedEventPayload,
 } from "@/lib/api/types";
+import { resolveClientLocale } from "@/i18n/client";
+import { translate } from "@/i18n/translate";
 
 /** 后端返回的原始事件（可能用 event 或 type 表示类型） */
 type RawEvent = { event?: string; type?: string; data?: unknown };
@@ -175,19 +177,26 @@ function isEchoOfLocalEvent(local: SSEEventData, server: SSEEventData): boolean 
 }
 
 /**
- * 秒数格式化为人类可读时长(如 45秒 / 3分20秒 / 2小时5分)。
+ * 秒数格式化为人类可读时长(如 45秒 / 3分20秒 / 2小时5分), 按当前界面语言输出。
  * 供会话头/思考块标题的耗时展示使用。
  */
 export function formatDuration(totalSeconds: number): string {
-  if (totalSeconds < 60) return `${totalSeconds}秒`;
+  const locale = resolveClientLocale();
+  if (totalSeconds < 60) {
+    return translate(locale, "common.duration.seconds", { value: totalSeconds });
+  }
   const minutes = Math.floor(totalSeconds / 60);
   if (minutes < 60) {
     const seconds = totalSeconds % 60;
-    return seconds > 0 ? `${minutes}分${seconds}秒` : `${minutes}分钟`;
+    return seconds > 0
+      ? translate(locale, "common.duration.minutesSeconds", { minutes, seconds })
+      : translate(locale, "common.duration.minutes", { minutes });
   }
   const hours = Math.floor(minutes / 60);
   const restMinutes = minutes % 60;
-  return restMinutes > 0 ? `${hours}小时${restMinutes}分` : `${hours}小时`;
+  return restMinutes > 0
+    ? translate(locale, "common.duration.hoursMinutes", { hours, minutes: restMinutes })
+    : translate(locale, "common.duration.hours", { hours });
 }
 
 /**
@@ -229,11 +238,12 @@ export function buildLocalUserMessageEvent(message: string): SSEEventData {
  * position 非法(缺字段/0/负数/非数字)时回落为不带位次的表述。
  */
 export function describeQueuedEvent(data: QueuedEventPayload | null | undefined): string {
+  const locale = resolveClientLocale()
   const position = Number(data?.position)
   if (Number.isInteger(position) && position >= 1) {
-    return `已排到当前任务之后（第 ${position} 位）`
+    return translate(locale, 'sessions.queued.position', { position })
   }
-  return '已排到当前任务之后'
+  return translate(locale, 'sessions.queued')
 }
 
 /**
@@ -300,8 +310,9 @@ export function getLatestActivityText(events: SSEEventData[]): string | null {
     }
     if (ev.type === "tool") {
       const tool = ev.data as ToolEvent;
-      const name = tool.function || "工具";
-      return `正在执行 ${name}`;
+      const locale = resolveClientLocale();
+      const name = tool.function || translate(locale, "common.toolFallback");
+      return translate(locale, "common.runningTool", { name });
     }
   }
   return null;
@@ -504,7 +515,7 @@ function stableId(prefix: string, index: number, suffix: string): string {
   return `${prefix}-${index}-${suffix}`;
 }
 
-/** 将时间戳格式化为相对时间，如 2天前、刚刚 */
+/** 将时间戳格式化为相对时间(按当前界面语言: 刚刚 / 2分钟前 / 昨天 ...) */
 function formatTimeLabel(ts: number | string | undefined): string | undefined {
   if (ts === undefined || ts === null) return undefined;
   let t = typeof ts === "string" ? parseInt(ts, 10) : ts;
@@ -515,15 +526,24 @@ function formatTimeLabel(ts: number | string | undefined): string | undefined {
     t = t * 1000;
   }
   
+  const locale = resolveClientLocale();
   const now = Date.now();
   const diff = now - t;
-  if (diff < 0) return "刚刚";
-  if (diff < 60 * 1000) return "刚刚";
-  if (diff < 60 * 60 * 1000) return `${Math.floor(diff / (60 * 1000))}分钟前`;
-  if (diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / (60 * 60 * 1000))}小时前`;
-  if (diff < 2 * 24 * 60 * 60 * 1000) return "昨天";
-  if (diff < 7 * 24 * 60 * 60 * 1000) return `${Math.floor(diff / (24 * 60 * 60 * 1000))}天前`;
-  if (diff < 30 * 24 * 60 * 60 * 1000) return `${Math.floor(diff / (7 * 24 * 60 * 60 * 1000))}周前`;
+  if (diff < 0) return translate(locale, "common.justNow");
+  if (diff < 60 * 1000) return translate(locale, "common.justNow");
+  if (diff < 60 * 60 * 1000) {
+    return translate(locale, "common.minutesAgo", { count: Math.floor(diff / (60 * 1000)) });
+  }
+  if (diff < 24 * 60 * 60 * 1000) {
+    return translate(locale, "common.hoursAgo", { count: Math.floor(diff / (60 * 60 * 1000)) });
+  }
+  if (diff < 2 * 24 * 60 * 60 * 1000) return translate(locale, "common.yesterday");
+  if (diff < 7 * 24 * 60 * 60 * 1000) {
+    return translate(locale, "common.daysAgo", { count: Math.floor(diff / (24 * 60 * 60 * 1000)) });
+  }
+  if (diff < 30 * 24 * 60 * 60 * 1000) {
+    return translate(locale, "common.weeksAgo", { count: Math.floor(diff / (7 * 24 * 60 * 60 * 1000)) });
+  }
   return undefined;
 }
 

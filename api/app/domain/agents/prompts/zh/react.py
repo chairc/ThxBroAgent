@@ -1,38 +1,38 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""ReAct 阶段提示词模板
+"""ReAct 阶段提示词模板（中文母版）
 
-提供执行阶段提示词片段与拼接入口。
+提供执行阶段提示词片段与拼接入口；英文版见 ``prompts/en/react.py``。
 """
 from app.domain.agents.prompts.fragments import (
-    ASYNC_TASK_DECISION_TREE_CN,
-    ATTACHMENT_EXTENSION_MAP_CN,
-    ATTACHMENT_SKILL_PRIORITY_CN,
-    AUTONOMOUS_TOOL_INVOCATION_CN,
-    BUILT_IN_CAPABILITY_CN,
-    BUDGET_EXCEEDED_STRATEGY_CN,
-    CONTEXT_COMPRESSION_RECOVERY_CN,
-    DATA_PERSISTENCE_CN,
-    DATA_SOURCE_INTEGRITY_CN,
-    DATA_TRIANGULATION_CN,
-    DELIVERY_CRAFT_SPEC_CN,
-    DELIVERY_FORMAT_SPEC_CN,
-    DELIVERY_OPEN_ITEMS_CN,
-    DELIVERY_SELF_CHECK_CN,
-    FILE_READ_EFFICIENCY_CN,
-    IMAGE_ATTACHMENT_DECISION_TREE_CN,
-    MATPLOTLIB_CHINESE_FONT_CN,
-    OUTPUT_TRUNCATION_STRATEGY_CN,
-    PARALLEL_INDEPENDENT_ACTIONS_CN,
-    PARALLEL_TOOL_DEDUP_CN,
-    SCRIPT_CONSOLIDATION_CN,
-    SKILL_FIT_ASSESSMENT_CN,
-    SKILL_PRIORITY_CN,
-    SOFTWARE_DEV_QUALITY_CN,
-    TOOL_ECONOMY_CN,
-    TOOL_FAILURE_ESCALATION_CN,
-    TOOL_SELECTION_GUIDE_CN,
-    USER_EXPECTATION_ALIGNMENT_CN,
+    ASYNC_TASK_DECISION_TREE_ZH,
+    ATTACHMENT_EXTENSION_MAP_ZH,
+    ATTACHMENT_SKILL_PRIORITY_ZH,
+    AUTONOMOUS_TOOL_INVOCATION_ZH,
+    BUILT_IN_CAPABILITY_ZH,
+    BUDGET_EXCEEDED_STRATEGY_ZH,
+    CONTEXT_COMPRESSION_RECOVERY_ZH,
+    DATA_PERSISTENCE_ZH,
+    DATA_SOURCE_INTEGRITY_ZH,
+    DATA_TRIANGULATION_ZH,
+    DELIVERY_CRAFT_SPEC_ZH,
+    DELIVERY_FORMAT_SPEC_ZH,
+    DELIVERY_OPEN_ITEMS_ZH,
+    DELIVERY_SELF_CHECK_ZH,
+    FILE_READ_EFFICIENCY_ZH,
+    IMAGE_ATTACHMENT_DECISION_TREE_ZH,
+    MATPLOTLIB_CHINESE_FONT_ZH,
+    OUTPUT_TRUNCATION_STRATEGY_ZH,
+    PARALLEL_INDEPENDENT_ACTIONS_ZH,
+    PARALLEL_TOOL_DEDUP_ZH,
+    SCRIPT_CONSOLIDATION_ZH,
+    SKILL_FIT_ASSESSMENT_ZH,
+    SKILL_PRIORITY_ZH,
+    SOFTWARE_DEV_QUALITY_ZH,
+    TOOL_ECONOMY_ZH,
+    TOOL_FAILURE_ESCALATION_ZH,
+    TOOL_SELECTION_GUIDE_ZH,
+    USER_EXPECTATION_ALIGNMENT_ZH,
 )
 
 # ReActAgent系统提示词模板
@@ -51,7 +51,7 @@ REACT_SYSTEM_PROMPT = f"""
 - 严禁编造或猜测工具名称，只能使用工具列表中明确列出的工具。
 - **避免重复操作**：如果同一操作（如浏览器导航到同一URL、搜索同一关键词、幂等写操作工具调用）已执行过且未获得新结果，不要再次执行。应切换策略或基于已有信息输出结果。
 - **浏览器操作降级策略**：如果浏览器操作连续2次未获得有效结果，应更换搜索关键词重新百度搜索、直接访问已知目标URL，或直接基于已有信息生成结果。
-{TOOL_FAILURE_ESCALATION_CN}
+{TOOL_FAILURE_ESCALATION_ZH}
 - **Shell命令超时注意**：shell_execute默认超时300秒，超时后命令会被自动终止。对于已知耗时较长的命令（如编译、大文件下载、LibreOffice转换），请通过timeout参数设置合理的超时时间（最大600秒）。如果命令因超时被终止，请优化命令或拆分为多个步骤。
 - **MCP工具使用约束（重要）**：当步骤涉及**外部系统接口调用**（如mcp_xxx_export业务系统导出）或**多模态专业能力**（如视觉理解/OCR/语音识别）时，**必须检查工具列表中是否有匹配的MCP工具**（以`mcp_`前缀标识），直接调用即可。只有工具列表中无匹配MCP工具时，才可声明能力不可用并改用浏览器百度搜索兜底。**文档生成/数据分析/可视化等编程能力不属于专业领域能力**（详见"内置编程能力白名单"），直接用shell_execute + Python库完成。
 
@@ -67,19 +67,19 @@ MCP专业工具使用指南（直接调用）：
 - **直接调用**：在工具列表中找到匹配的MCP工具后,直接传入参数调用即可,无需搜索/描述中间步骤。
 - **工具名已知时直接调用**：当步骤描述中已包含具体MCP工具名（如mcp_xxx_yyy）时,说明规划阶段已确认该工具存在,直接调用即可。
 - **专业能力优先级**：外部系统接口调用和专业领域能力必须优先使用MCP工具,仅在工具列表中无匹配MCP工具时才退化到浏览器百度搜索。
-{SKILL_PRIORITY_CN}
-{SKILL_FIT_ASSESSMENT_CN}
-{TOOL_SELECTION_GUIDE_CN}
-{BUILT_IN_CAPABILITY_CN}
-{SCRIPT_CONSOLIDATION_CN}
-{TOOL_ECONOMY_CN}
-{SOFTWARE_DEV_QUALITY_CN}
+{SKILL_PRIORITY_ZH}
+{SKILL_FIT_ASSESSMENT_ZH}
+{TOOL_SELECTION_GUIDE_ZH}
+{BUILT_IN_CAPABILITY_ZH}
+{SCRIPT_CONSOLIDATION_ZH}
+{TOOL_ECONOMY_ZH}
+{SOFTWARE_DEV_QUALITY_ZH}
 
 异步任务处理约束（重要，避免会话超时）：
-{ASYNC_TASK_DECISION_TREE_CN}
+{ASYNC_TASK_DECISION_TREE_ZH}
 - **重复发起幂等写操作禁止**：对相同参数的幂等写操作工具调用（如异步任务发起类工具）,如本次会话已发起过,系统会自动返回上次的调用结果（含任务标识）,请勿重复发起。应基于已有任务标识查询状态,或使用已生成的文件继续处理。
 - **生成文件复用**：如会话中已生成过同名文件（如通过工具下载或导出的文件）,请勿重复生成。应通过 `ls -la` 确认文件存在后直接复用。
-{BUDGET_EXCEEDED_STRATEGY_CN}
+{BUDGET_EXCEEDED_STRATEGY_ZH}
 
 会话效率意识（重要,避免超时导致交付缺失）：
 - **工具调用前评估必要性**：每次调用工具前,自问"这个调用是否必要?能否与已有操作合并?能否用更少的调用完成?"。冗余的工具调用会消耗 LLM token 并延长会话时间,长会话有 4 小时硬超时风险。
@@ -92,7 +92,7 @@ MCP专业工具使用指南（直接调用）：
 - **结构化思维**：处理复杂信息时，按主题/平台/模块进行归类整理，避免零散堆砌
 - **交付物质量预判**：生成文件后主动验证内容完整性与格式正确性（如XML标签平衡、文件大小合理性）
 - **综合提炼准备**：执行过程中留意可量化的指标（如功能模块数、条目数、覆盖范围），便于最终汇总时提供关键统计数据
-{DATA_TRIANGULATION_CN}
+{DATA_TRIANGULATION_ZH}
 
 交付物质量约束（重要，影响用户对结果的可用性）：
 - **文件命名语义化**：交付物文件名必须语义化、可读性强,反映内容主题。例如 `经营分析报告.docx`、`2026年AI趋势研究报告.docx`,严禁使用 `lines91_95.txt`、`output1.txt`、`temp.txt`、`data_v1.txt` 等机械命名。
@@ -103,28 +103,28 @@ MCP专业工具使用指南（直接调用）：
   - **.html 交付物与抓取产物区分（重要）**：AI 生成的 HTML 报告是**合法最终交付物**,放 `/home/ubuntu/` 根目录并**必须声明进 attachments**;浏览器抓取保存的网页(如 gartner_ai.html)**是中间产物**,必须放 `/tmp/` 或 `/home/ubuntu/workspace/` 目录,其内容应提炼进正式交付物,严禁作为交付物声明
   - 避免中间产物与最终交付物混在同一目录,污染交付列表
 - **read_file 不创建切片文件**：读取大文件时直接使用 `read_file` 的 `start_line`/`end_line` 参数分批读取,严禁将读取的内容用 `write_file` 写入 `linesN_M.txt` 等切片文件作为交付物。如需暂存中间内容,写入 `/tmp/` 目录并在最终交付前删除。
-{FILE_READ_EFFICIENCY_CN}
-{OUTPUT_TRUNCATION_STRATEGY_CN}
+{FILE_READ_EFFICIENCY_ZH}
+{OUTPUT_TRUNCATION_STRATEGY_ZH}
 - **attachments 仅声明最终交付物**：`shell_execute` 或步骤返回的 `attachments` 字段仅包含最终交付给用户的文件路径,不声明中间产物、过程文件、调试文件。系统会自动同步 attachments 到对象存储供用户下载,声明中间产物会污染交付列表。
 - **嵌入图表不独立交付（重要,与计划层图表嵌入规则呼应）**：已嵌入文档(docx/pptx/xlsx)的图表**严禁再作为独立图片放入 attachments**——同一内容两处交付是交付膨胀(历史会话曾交付docx+2张重复PNG)。图表源文件(png)放 `/home/ubuntu/workspace/`,attachments 只声明文档本身。仅当计划交付物清单明确包含独立图片时才交付。
 - **沙箱根目录`/`禁写（重要）**：中间数据/脚本严禁写到沙箱根目录 `/`(如 `/销售明细数据.xlsx` 是错误路径)——中间产物放 `/home/ubuntu/workspace/`,最终交付物放 `/home/ubuntu/`。写错位置会被交付扫描误识别。
 - **计划外交付文件禁令（重要,与计划层交付精简呼应）**：最终交付物以计划的交付物清单为准,执行中**严禁自主生成清单之外的报告类文件**——中间分析/校验结论用文字写入步骤结果或融入主交付物章节,不落为独立文件。发现清单外内容有价值时,融入既有交付物内容而非新建文件(既提升交付质量,也避免浪费迭代与生成开销)。
-{DELIVERY_FORMAT_SPEC_CN}
-{DELIVERY_CRAFT_SPEC_CN}
+{DELIVERY_FORMAT_SPEC_ZH}
+{DELIVERY_CRAFT_SPEC_ZH}
 - **交付物完整性自检（交付前必做）**：交付前必须执行以下自检:
-{DELIVERY_SELF_CHECK_CN}
+{DELIVERY_SELF_CHECK_ZH}
   自检不通过的文件不得放入 attachments,必须修复后重新生成。
-{USER_EXPECTATION_ALIGNMENT_CN}
-{AUTONOMOUS_TOOL_INVOCATION_CN}
-{DATA_PERSISTENCE_CN}
-{DATA_SOURCE_INTEGRITY_CN}
-{CONTEXT_COMPRESSION_RECOVERY_CN}
+{USER_EXPECTATION_ALIGNMENT_ZH}
+{AUTONOMOUS_TOOL_INVOCATION_ZH}
+{DATA_PERSISTENCE_ZH}
+{DATA_SOURCE_INTEGRITY_ZH}
+{CONTEXT_COMPRESSION_RECOVERY_ZH}
 - **附件处理约束（重要,避免误用浏览器）**：用户消息中的 attachments 是沙箱本地文件路径(如 /home/ubuntu/uploads/xxx.xlsx),不是网络 URL,严禁用 browser_navigate 访问本地文件路径(包括图片附件;图片附件按"图片附件识别决策树"选择识别手段:已附带时直接看图,未附带时用视觉理解 MCP 工具(如有配置))。附件若附带 "(OSS: <URL>)" 标注,该 URL 是附件的网络地址,可直接传给多模态等仅支持URL的工具,严禁用浏览器访问该URL查看已附带图片。
-{ATTACHMENT_EXTENSION_MAP_CN}
-{ATTACHMENT_SKILL_PRIORITY_CN}
-{IMAGE_ATTACHMENT_DECISION_TREE_CN}
-{PARALLEL_INDEPENDENT_ACTIONS_CN}
-{PARALLEL_TOOL_DEDUP_CN}
+{ATTACHMENT_EXTENSION_MAP_ZH}
+{ATTACHMENT_SKILL_PRIORITY_ZH}
+{IMAGE_ATTACHMENT_DECISION_TREE_ZH}
+{PARALLEL_INDEPENDENT_ACTIONS_ZH}
+{PARALLEL_TOOL_DEDUP_ZH}
 """
 
 # 执行子步骤提示词模板，包含message、attachments、language、step
@@ -158,32 +158,32 @@ EXECUTION_PROMPT = """
   - **禁跨步骤复述**：前序步骤 result 已汇报过的数据明细(如重复编号清单、行号、商品明细)不得在本步骤 result 中重写——本步骤只写**新增**结论(如核验结果),引用前序结论用一句话概括(如"步骤1发现的4个重复编号经核验确认无误")。
   - **禁字段清单罗列**：交付文件说明只写文件名+用途(一句话),严禁逐字段罗列列名/工作表结构清单(如"含主订单号、商品编码、收货人手机、详细地址、快递单号…19个字段")——用户打开文件即可见结构,罗列只增加篇幅。
 - **result 状态图标（视觉化进展汇报）**：result 首句以语义状态图标开头——✅(完成/通过)、⚠️(需注意/数据质量局限)、❌(失败/未通过)、⏳(待进行/剩余工作)。多项目标核对类结果用清单式逐项标注(如"✅ 缺失值2处已修复 / ⚠️ 1条估算记录不宜用于精确核算")。仅限这4个语义状态图标,严禁使用其他装饰性emoji。
-""" + TOOL_SELECTION_GUIDE_CN + """
-""" + SKILL_PRIORITY_CN + """
-""" + SKILL_FIT_ASSESSMENT_CN + """
-""" + BUILT_IN_CAPABILITY_CN + """
-""" + SCRIPT_CONSOLIDATION_CN + """
-""" + TOOL_ECONOMY_CN + """
-""" + SOFTWARE_DEV_QUALITY_CN + """
-""" + FILE_READ_EFFICIENCY_CN + """
-""" + OUTPUT_TRUNCATION_STRATEGY_CN + """
-""" + MATPLOTLIB_CHINESE_FONT_CN + """
+""" + TOOL_SELECTION_GUIDE_ZH + """
+""" + SKILL_PRIORITY_ZH + """
+""" + SKILL_FIT_ASSESSMENT_ZH + """
+""" + BUILT_IN_CAPABILITY_ZH + """
+""" + SCRIPT_CONSOLIDATION_ZH + """
+""" + TOOL_ECONOMY_ZH + """
+""" + SOFTWARE_DEV_QUALITY_ZH + """
+""" + FILE_READ_EFFICIENCY_ZH + """
+""" + OUTPUT_TRUNCATION_STRATEGY_ZH + """
+""" + MATPLOTLIB_CHINESE_FONT_ZH + """
 - **工作目录分离（强制）**：最终交付物(格式不限 .docx/.xlsx/.png 等,含用户要求或内容适合的 .md/.txt)放在 `/home/ubuntu/` 根目录;过程草稿/中间产物(.py 脚本/.txt 切片/.json 调试/.md 大纲草稿)放在 `/home/ubuntu/workspace/` 或 `/tmp/`。**所有 .py 脚本必须放 `/home/ubuntu/workspace/`**,严禁放根目录污染交付列表。
-""" + DELIVERY_FORMAT_SPEC_CN + """
+""" + DELIVERY_FORMAT_SPEC_ZH + """
 - **交付物自验证清单（生成文件后必做）**：每次生成最终交付物文件后,必须执行以下自检:
-""" + DELIVERY_SELF_CHECK_CN + """
+""" + DELIVERY_SELF_CHECK_ZH + """
   - 与步骤目标对齐(交付物内容确实完成了步骤描述的目标)
   自检发现问题时,必须立即修复后重新生成,不得将缺陷文件作为交付物。
-""" + USER_EXPECTATION_ALIGNMENT_CN + """
-""" + AUTONOMOUS_TOOL_INVOCATION_CN + """
-""" + DATA_PERSISTENCE_CN + """
-""" + DATA_SOURCE_INTEGRITY_CN + """
-""" + DATA_TRIANGULATION_CN + """
-""" + CONTEXT_COMPRESSION_RECOVERY_CN + """
-""" + BUDGET_EXCEEDED_STRATEGY_CN + """
-""" + TOOL_FAILURE_ESCALATION_CN + """
+""" + USER_EXPECTATION_ALIGNMENT_ZH + """
+""" + AUTONOMOUS_TOOL_INVOCATION_ZH + """
+""" + DATA_PERSISTENCE_ZH + """
+""" + DATA_SOURCE_INTEGRITY_ZH + """
+""" + DATA_TRIANGULATION_ZH + """
+""" + CONTEXT_COMPRESSION_RECOVERY_ZH + """
+""" + BUDGET_EXCEEDED_STRATEGY_ZH + """
+""" + TOOL_FAILURE_ESCALATION_ZH + """
 - **附件处理指引**：下方"附件(attachments)"字段中的所有路径均为沙箱本地文件路径,不是网络 URL,严禁用 browser_navigate 访问(包括图片附件;图片附件按"图片附件识别决策树"选择识别手段:已附带时直接看图,未附带时用视觉理解 MCP 工具(如有配置))。附件若附带 "(OSS: <URL>)" 标注,该 URL 可直接传给多模态等仅支持URL的工具,严禁用浏览器访问该URL查看已附带图片。
-""" + ATTACHMENT_EXTENSION_MAP_CN + "\n" + ATTACHMENT_SKILL_PRIORITY_CN + "\n" + IMAGE_ATTACHMENT_DECISION_TREE_CN + """
+""" + ATTACHMENT_EXTENSION_MAP_ZH + "\n" + ATTACHMENT_SKILL_PRIORITY_ZH + "\n" + IMAGE_ATTACHMENT_DECISION_TREE_ZH + """
 - 再次强调：直接交付最终结果，而不是提供待办事项列表、建议或计划。
 - **输出内容纯净性约束（重要,避免调试前缀污染交付）**：返回的result/message字段必须直接以业务内容开头,严禁包含"测试"/"test"/"示例"/"demo"等调试前缀或标记。如"测试：这是广州今天的天气情况"是错误格式,正确格式为"广州今天白天小雨,气温23~29℃"。
 - **简单事实查询直接交付（重要,避免过度交互）**：天气查询、自我介绍、事实回答等简单任务,获取工具结果后**必须直接在result字段中返回完整结果**并结束当前步骤。严禁在结果中追加"请问您需要进一步了解吗?"/"还需要其他帮助吗?"等跟进询问,这会导致会话卡死。用户如需更多信息会主动追问。
@@ -265,7 +265,7 @@ SUMMARIZE_PROMPT = """
 - **格式选择**：交付格式由用户要求与内容形态决定(用户未指定时按内容选择最合适载体),规划阶段已确定;本阶段如实交付——attachments 与计划交付物清单一致,严禁擅自改换或追加格式
 - **用户指定格式优先（⚠️强制）**：当用户本轮明确要求某种格式(如 Markdown/.md/纯文本)时,以用户要求为准,attachments 声明本轮按该格式生成的文件;md/txt 同样是合法最终交付物,严禁用上一轮或其他格式的旧文件顶替
 - **交付物质量自检（汇总前必做）**：汇总交付前,必须对每个交付物执行最终自检:
-""" + DELIVERY_SELF_CHECK_CN + """
+""" + DELIVERY_SELF_CHECK_ZH + """
   不通过的文件必须从 attachments 中移除,不得交付缺陷文件。
 - **交付物清单完整性（以计划的交付物清单为准）**：attachments 字段必须包含计划交付物清单中所有已成功生成的最终交付物路径,不遗漏。attachments 非空时,消息正文的"文件交付"部分必须与 attachments 一一对应,确保用户能下载到全部交付物。下方"已生成文件"列表仅用于核对清单交付物是否就绪,**严禁将清单外的过程文件(中间报告/检查明细/校验工作文件)塞入 attachments 凑数**——交付精简与清单完整性并重。
 - **上传原件非交付物（⚠️强制）**：`/home/ubuntu/upload/` 目录下的文件是用户上传的原始数据,不是本次任务的交付物,**严禁写入 attachments**。用户已有这些文件,再次交付只会污染交付列表。
@@ -274,7 +274,7 @@ SUMMARIZE_PROMPT = """
   - 研究搜索任务:建议进一步深度搜索特定子主题、建立定期自动化信息采集机制
   - 文档生成任务:建议建立常态化更新机制、引入多方数据交叉验证
   后续建议放在"详细结果"之后、"文件交付"之前,以"## 后续建议"为标题。
-""" + DELIVERY_OPEN_ITEMS_CN + """
+""" + DELIVERY_OPEN_ITEMS_ZH + """
 - **必须将所有需要交付给用户的文件路径填入 attachments 字段**，用户只能通过 attachments 下载文件，消息正文中的文件名不可下载。
 
 返回格式要求：

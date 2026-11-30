@@ -9,12 +9,15 @@
  *   (选择器仅新建任务页渲染, 详情页不可见不可改)
  */
 
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
+import type { MessageKey } from '@/i18n/types'
+
 /** 随消息提交的作用域(API形态, 缺省字段=节点面板默认行为) */
 export type LocalScopePrefs = {
   local_approval_mode?: string
   local_workspace_dirs?: string[]
 }
-
 /** 选择器UI态(workspace='all'=全部授权目录; mode空串=默认权限) */
 export type LocalScopeState = { workspace: string; mode: string }
 
@@ -33,16 +36,16 @@ export const isDesktopClient = (): boolean =>
 /** 权限选项严格度(AA: 面板模式为底线, 会话只收紧不放宽) */
 const MODE_STRICTNESS: Record<string, number> = { auto: 0, confirm: 1, readonly: 2 }
 
-/** 审批模式中文标签(与桌面连接器面板/托盘文案同源, 三端口径一致) */
-export const APPROVAL_MODE_LABELS: Record<string, string> = {
-  auto: '自动放行',
-  confirm: '逐条审批',
-  readonly: '只读',
+/** 审批模式字典键(与桌面连接器面板/托盘文案同源, 三端口径一致) */
+const APPROVAL_MODE_KEYS: Record<string, MessageKey> = {
+  auto: 'common.approval.auto',
+  confirm: 'common.approval.confirm',
+  readonly: 'common.approval.readonly',
 }
 
-/** 审批模式中文标签(未知值回退"默认"占位) */
+/** 审批模式标签(未知值回退"默认"占位; 按当前界面语言输出) */
 export const approvalModeLabel = (mode?: string | null): string =>
-  APPROVAL_MODE_LABELS[mode || ''] || '默认'
+  translate(resolveClientLocale(), APPROVAL_MODE_KEYS[mode || ''] ?? 'common.approval.default')
 
 /** 会话权限选项是否可选(AA): 宽于连接器面板模式的选项禁用(节点侧兜底裁决) */
 export const isModeSelectable = (

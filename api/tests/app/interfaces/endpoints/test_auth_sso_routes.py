@@ -64,6 +64,7 @@ async def test_callback_is_forbidden_when_sso_disabled():
         request=SSOCallbackRequest(code="c", state="s"),
         oidc_login_service=FakeOidcLoginService(),
         app_config_service=FakeAppConfigService(sso_enabled=False),
+        locale="zh-CN",
     )
     assert isinstance(response, JSONResponse)
     assert response.status_code == 403
@@ -75,6 +76,7 @@ async def test_callback_success_shape_and_missing_state_error():
         request=SSOCallbackRequest(code="c", state="s"),
         oidc_login_service=FakeOidcLoginService(),
         app_config_service=FakeAppConfigService(),
+        locale="zh-CN",
     )
     data = response.data.model_dump()
     assert set(data.keys()) == {
@@ -89,4 +91,5 @@ async def test_callback_success_shape_and_missing_state_error():
             request=SSOCallbackRequest(code="c", state=None),
             oidc_login_service=service,
             app_config_service=FakeAppConfigService(),
+            locale="zh-CN",
         )

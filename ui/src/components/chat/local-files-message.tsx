@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { FileText, FolderOpen } from 'lucide-react'
 import { toast } from 'sonner'
 import { isDesktopClient } from '@/lib/local-scope'
+import { useI18n } from '@/i18n/provider'
 import type { LocalFileRef } from '@/lib/session-events'
 
 export type LocalFilesMessageProps = Readonly<{
@@ -22,20 +23,21 @@ const CARD_HEIGHT = 72
  * 能力时提示升级(对齐AF pickFolder兜底)。
  */
 export function LocalFilesMessage({ className, files }: LocalFilesMessageProps) {
+  const { t } = useI18n()
   if (!isDesktopClient() || files.length === 0) return null
 
   const openLocalFile = async (path: string) => {
     if (!window.appWeb?.openLocalFile) {
-      toast.error('当前桌面客户端版本过旧, 请安装/升级 0.3.22+ 后使用"打开本机文件"')
+      toast.error(t('chat.localFiles.desktopOutdated'))
       return
     }
     try {
       const res = await window.appWeb.openLocalFile(path)
       if (!res?.ok) {
-        toast.error(res?.error || '文件打开失败, 请确认文件仍在原位置')
+        toast.error(res?.error || t('chat.localFiles.openFailedCheck'))
       }
     } catch {
-      toast.error('文件打开失败, 请重试')
+      toast.error(t('chat.localFiles.openFailedRetry'))
     }
   }
 
@@ -47,8 +49,8 @@ export function LocalFilesMessage({ className, files }: LocalFilesMessageProps) 
             key={f.path}
             type="button"
             onClick={() => void openLocalFile(f.path)}
-            title={`${f.path}\n点击用系统默认程序打开`}
-            aria-label={`打开本机文件 ${f.filename}`}
+            title={t('chat.localFiles.openTitle', { path: f.path })}
+            aria-label={t('chat.localFiles.openAria', { name: f.filename })}
             className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 flex-shrink-0 cursor-pointer hover:bg-accent transition-colors text-left"
             style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
           >
@@ -58,7 +60,7 @@ export function LocalFilesMessage({ className, files }: LocalFilesMessageProps) 
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-foreground truncate">{f.filename}</p>
               <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                本机文件 · 点击打开
+                {t('chat.localFiles.cardHint')}
               </p>
             </div>
             <FolderOpen size={16} className="shrink-0 text-muted-foreground" />

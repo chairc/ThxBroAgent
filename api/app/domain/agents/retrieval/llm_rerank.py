@@ -12,6 +12,8 @@ import asyncio
 import logging
 from typing import Any, Callable, List, Optional
 
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
 from app.domain.ports.llm.json_parser import JSONParser
 from app.domain.ports.llm.llm import LLM
 
@@ -26,12 +28,20 @@ _MAX_QUERY_CHARS = 120
 # 重排超时(秒): 检索是交互路径, 超时降级原序优于阻塞
 _RERANK_TIMEOUT_SECONDS = 8
 
-_RERANK_PROMPT = (
+_RERANK_PROMPT_ZH = (
     "你是检索结果重排器。根据查询对候选文本按相关度降序排序。\n"
     "查询: {query}\n"
     "候选(编号: 文本):\n{candidates}\n"
     "仅输出JSON对象: {{\"order\": [编号, 编号, ...]}}"
     "(包含全部候选编号, 最相关的在前, 不要输出其他内容)"
+)
+
+_RERANK_PROMPT_EN = (
+    "You are a retrieval result re-ranker. Sort the candidate texts by relevance to the query in descending order.\n"
+    "Query: {query}\n"
+    "Candidates (index: text):\n{candidates}\n"
+    "Output only a JSON object: {{\"order\": [index, index, ...]}}"
+    "(include every candidate index, most relevant first, nothing else)"
 )
 
 
@@ -88,7 +98,10 @@ class LLMReranker:
             f"[{idx}] {text_getter(item)[:_MAX_ITEM_CHARS]}"
             for idx, item in enumerate(candidates)
         ]
-        prompt = _RERANK_PROMPT.format(
+        # 重排提示词按查询语言选择；开关关闭或中文查询沿用中文母版
+        language = resolve_working_language(query) if is_reply_language_enabled() else None
+        template = pick_localized(_RERANK_PROMPT_ZH, _RERANK_PROMPT_EN, language)
+        prompt = template.format(
             query=query[:_MAX_QUERY_CHARS],
             candidates="\n".join(lines),
         )

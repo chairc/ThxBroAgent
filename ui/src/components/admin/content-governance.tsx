@@ -11,19 +11,21 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { adminApi } from '@/lib/api'
 import { withMinDuration } from '@/lib/utils'
-import { MEMORY_CATEGORY_META } from '@/lib/api/memory'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
+import { memoryCategoryLabel } from '@/lib/api/memory'
 import type { AdminMemoryItem, AdminPersonalSkillItem } from '@/lib/api/types'
 
 /** 记忆状态展示(与后端 user_memories.status 对齐) */
-export const MEMORY_STATUS_META: Record<AdminMemoryItem['status'], { label: string; tone: string }> = {
-  active: { label: '生效中', tone: 'bg-emerald-500/10 text-emerald-600' },
-  archived: { label: '已归档', tone: 'bg-muted text-muted-foreground' },
+export const MEMORY_STATUS_META: Record<AdminMemoryItem['status'], { labelKey: MessageKey; tone: string }> = {
+  active: { labelKey: 'admin.skills.governance.memoryStatus.active', tone: 'bg-emerald-500/10 text-emerald-600' },
+  archived: { labelKey: 'admin.skills.governance.memoryStatus.archived', tone: 'bg-muted text-muted-foreground' },
 }
 
 /** 技能状态展示(与后端 personal skill status 对齐) */
-export const PERSONAL_SKILL_STATUS_META: Record<AdminPersonalSkillItem['status'], { label: string; tone: string }> = {
-  enabled: { label: '生效中', tone: 'bg-emerald-500/10 text-emerald-600' },
-  disabled: { label: '已禁用', tone: 'bg-muted text-muted-foreground' },
+export const PERSONAL_SKILL_STATUS_META: Record<AdminPersonalSkillItem['status'], { labelKey: MessageKey; tone: string }> = {
+  enabled: { labelKey: 'admin.skills.governance.skillStatus.enabled', tone: 'bg-emerald-500/10 text-emerald-600' },
+  disabled: { labelKey: 'admin.skills.governance.skillStatus.disabled', tone: 'bg-muted text-muted-foreground' },
 }
 
 /** 处置确认弹窗待办(记忆归档/技能归档共用, 判别联合) */
@@ -39,6 +41,7 @@ type PendingDispose =
  * 列表为后端最近更新优先, 前端支持"仅生效中"过滤聚焦待治理项。
  */
 export function ContentGovernance() {
+  const { t } = useI18n()
   const [section, setSection] = useState<'memories' | 'skills'>('memories')
   const [memories, setMemories] = useState<AdminMemoryItem[]>([])
   const [skills, setSkills] = useState<AdminPersonalSkillItem[]>([])
@@ -59,13 +62,13 @@ export function ContentGovernance() {
       const [memoryData, skillData] = withFeedback ? await withMinDuration(request) : await request
       setMemories(memoryData.memories || [])
       setSkills(skillData.skills || [])
-      if (withFeedback) toast.success('已刷新')
+      if (withFeedback) toast.success(t('admin.skills.toast.refreshed'))
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '加载治理数据失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.governance.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 首次挂载拉取治理总览
@@ -78,15 +81,15 @@ export function ContentGovernance() {
     try {
       if (pendingDispose.kind === 'memory') {
         await adminApi.archiveMemory(pendingDispose.item.memory_id)
-        toast.success('记忆已归档')
+        toast.success(t('admin.skills.governance.toast.memoryArchived'))
       } else {
         await adminApi.archivePersonalSkill(pendingDispose.item.skill_id)
-        toast.success('技能已归档')
+        toast.success(t('admin.skills.governance.toast.skillArchived'))
       }
       setPendingDispose(null)
       await loadAll()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : '处置失败')
+      toast.error(e instanceof Error ? e.message : t('admin.skills.governance.toast.disposeFailed'))
     } finally {
       setDisposing(false)
     }
@@ -96,8 +99,18 @@ export function ContentGovernance() {
   const visibleSkills = activeOnly ? skills.filter((s) => s.status === 'enabled') : skills
 
   const sectionOptions = [
-    { value: 'memories' as const, label: `用户记忆 (${activeOnly ? visibleMemories.length : memories.length})` },
-    { value: 'skills' as const, label: `个人技能 (${activeOnly ? visibleSkills.length : skills.length})` },
+    {
+      value: 'memories' as const,
+      label: t('admin.skills.governance.section.memories', {
+        count: activeOnly ? visibleMemories.length : memories.length,
+      }),
+    },
+    {
+      value: 'skills' as const,
+      label: t('admin.skills.governance.section.skills', {
+        count: activeOnly ? visibleSkills.length : skills.length,
+      }),
+    },
   ]
 
   return (
@@ -108,7 +121,7 @@ export function ContentGovernance() {
           options={sectionOptions}
           value={section}
           onChange={setSection}
-          ariaLabel="内容治理分区"
+          ariaLabel={t('admin.skills.governance.aria.sections')}
         />
         <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground">
           <input
@@ -117,11 +130,11 @@ export function ContentGovernance() {
             onChange={(e) => setActiveOnly(e.target.checked)}
             className="size-3.5 cursor-pointer accent-primary"
           />
-          仅生效中
+          {t('admin.skills.governance.filter.activeOnly')}
         </label>
         <Button variant="outline" size="sm" onClick={() => void loadAll(true)} disabled={loading}>
           <RefreshCw className={`size-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-          刷新
+          {t('admin.skills.action.refresh')}
         </Button>
       </div>
 
@@ -129,27 +142,32 @@ export function ContentGovernance() {
         refreshing={loading && (memories.length > 0 || skills.length > 0)}
       >
         {loading && memories.length === 0 && skills.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">加载中…</p>
+        <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.loading')}</p>
       ) : section === 'memories' ? (
         visibleMemories.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">暂无生效中的用户记忆</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.empty.memories')}</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {visibleMemories.map((m) => (
               <li key={m.memory_id} className="rounded-lg border bg-card px-4 py-3 flex items-start gap-3">
                 <span className="mt-0.5 shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
-                  {MEMORY_CATEGORY_META[m.category]?.label ?? m.category}
+                  {memoryCategoryLabel(m.category)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm leading-relaxed break-words">{m.content}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    用户 {m.user_id.slice(0, 8)}… · {m.source_session_id ? '对话沉淀' : '手动添加'} ·{' '}
-                    {m.updated_at ? new Date(m.updated_at).toLocaleString('zh-CN') : ''}
+                    {t('admin.skills.governance.userLine', {
+                      id: m.user_id.slice(0, 8),
+                      source: m.source_session_id
+                        ? t('admin.skills.source.conversationSummary')
+                        : t('admin.skills.governance.source.manual'),
+                      time: m.updated_at ? new Date(m.updated_at).toLocaleString('zh-CN') : '',
+                    })}
                   </p>
                 </div>
                 {!activeOnly && (
                   <Badge variant="secondary" className={`shrink-0 border-0 ${MEMORY_STATUS_META[m.status].tone}`}>
-                    {MEMORY_STATUS_META[m.status].label}
+                    {t(MEMORY_STATUS_META[m.status].labelKey)}
                   </Badge>
                 )}
                 {m.status === 'active' && (
@@ -160,7 +178,7 @@ export function ContentGovernance() {
                     onClick={() => setPendingDispose({ kind: 'memory', item: m })}
                   >
                     <Archive className="size-3.5" />
-                    归档
+                    {t('admin.skills.governance.action.archive')}
                   </Button>
                 )}
               </li>
@@ -168,7 +186,7 @@ export function ContentGovernance() {
           </ul>
         )
       ) : visibleSkills.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">暂无生效中的个人技能</p>
+        <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.empty.skills')}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {visibleSkills.map((s) => (
@@ -179,13 +197,18 @@ export function ContentGovernance() {
                   <p className="mt-0.5 text-sm text-muted-foreground break-words">{s.description}</p>
                 )}
                 <p className="mt-1 text-xs text-muted-foreground">
-                  用户 {s.user_id.slice(0, 8)}… · {s.source_session_id ? '对话沉淀' : '手动添加'} ·{' '}
-                  {s.updated_at ? new Date(s.updated_at).toLocaleString('zh-CN') : ''}
+                  {t('admin.skills.governance.userLine', {
+                    id: s.user_id.slice(0, 8),
+                    source: s.source_session_id
+                      ? t('admin.skills.source.conversationSummary')
+                      : t('admin.skills.governance.source.manual'),
+                    time: s.updated_at ? new Date(s.updated_at).toLocaleString('zh-CN') : '',
+                  })}
                 </p>
               </div>
               {!activeOnly && (
                 <Badge variant="secondary" className={`shrink-0 border-0 ${PERSONAL_SKILL_STATUS_META[s.status].tone}`}>
-                  {PERSONAL_SKILL_STATUS_META[s.status].label}
+                  {t(PERSONAL_SKILL_STATUS_META[s.status].labelKey)}
                 </Badge>
               )}
               {s.status === 'enabled' && (
@@ -196,7 +219,7 @@ export function ContentGovernance() {
                     onClick={() => setPendingDispose({ kind: 'skill', item: s })}
                   >
                   <Ban className="size-3.5" />
-                  归档
+                  {t('admin.skills.governance.action.archive')}
                 </Button>
               )}
             </li>
@@ -211,13 +234,13 @@ export function ContentGovernance() {
         description={
           pendingDispose?.kind === 'memory' ? (
             <>
-              确定归档该记忆吗？归档后该用户的会话将不再注入或检索此内容。
+              {t('admin.skills.governance.confirm.memory')}
               <br />
               <span className="text-xs">{pendingDispose.item.content}</span>
             </>
           ) : pendingDispose ? (
             <>
-              确定归档该个人技能吗？归档后同名指南不再生效，命中时回退系统技能。
+              {t('admin.skills.governance.confirm.skill')}
               <br />
               <span className="text-xs">{pendingDispose.item.name}</span>
             </>

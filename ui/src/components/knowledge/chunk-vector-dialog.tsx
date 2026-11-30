@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { useI18n } from '@/i18n/provider'
 import type { KnowledgeChunk } from '@/lib/api/types'
 
 type ChunkVectorDialogProps = Readonly<{
@@ -37,6 +38,7 @@ export function ChunkVectorDialog({
   chunk,
   onSubmit,
 }: ChunkVectorDialogProps) {
+  const { t } = useI18n()
   const [vector, setVector] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -64,15 +66,17 @@ export function ChunkVectorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle className="text-lg font-semibold">编辑检索向量</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">
+            {t('knowledge.vector.title')}
+          </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            向量决定该分块能被哪些查询命中, 词元以空格或标点分隔; 留空保存将删除向量。
+            {t('knowledge.vector.description')}
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-w-0 flex-col gap-3">
           {chunk && (
             <div className="flex min-w-0 flex-col gap-1.5">
-              <Label>分块正文(参考)</Label>
+              <Label>{t('knowledge.vector.sourceLabel')}</Label>
               <div className="max-h-32 overflow-y-auto rounded-md border bg-muted px-3 py-2 text-xs text-muted-foreground">
                 <pre className="whitespace-pre-wrap break-words font-mono">
                   {chunk.content}
@@ -81,13 +85,13 @@ export function ChunkVectorDialog({
             </div>
           )}
           <div className="flex min-w-0 flex-col gap-1.5">
-            <Label htmlFor="chunk-vector">检索词元</Label>
+            <Label htmlFor="chunk-vector">{t('knowledge.vector.label')}</Label>
             <Textarea
               id="chunk-vector"
               value={vector}
               rows={6}
               autoFocus
-              placeholder="如: 产品 手册 安装 步骤"
+              placeholder={t('knowledge.vector.placeholder')}
               onChange={(e) => setVector(e.target.value)}
               className="max-h-48 min-h-24 overflow-y-auto field-sizing-fixed font-mono text-xs"
             />
@@ -100,14 +104,14 @@ export function ChunkVectorDialog({
             onClick={() => onOpenChange(false)}
             disabled={submitting}
           >
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             className="cursor-pointer"
             onClick={() => void handleSubmit()}
             disabled={submitting}
           >
-            {submitting ? '保存中...' : '保存'}
+            {submitting ? t('knowledge.common.saving') : t('common.save')}
           </Button>
         </DialogFooter>
       </DialogContent>

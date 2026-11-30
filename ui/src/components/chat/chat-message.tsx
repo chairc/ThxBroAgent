@@ -15,6 +15,7 @@ import { CollapsibleBlock } from '@/components/chat/collapsible-block'
 import { toast } from 'sonner'
 import { copyTextToClipboard } from '@/lib/clipboard'
 import { useMotion } from '@/providers/motion-provider'
+import { useI18n } from '@/i18n/provider'
 import type { ToolEvent, SessionFile } from '@/lib/api/types'
 import { type TimelineItem, type AttachmentFile, eventTsToMs, getToolTimeLabel, resolveAttachmentStatus } from '@/lib/session-events'
 import { sanitizeSandboxPathDisplay } from '@/lib/sandbox-path'
@@ -43,6 +44,7 @@ function MessageFooter({
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
+  const { t } = useI18n()
   // 连续点击时后一次需取消前一次的复位定时器
   const resetTimerRef = useRef<number | null>(null)
 
@@ -52,13 +54,13 @@ function MessageFooter({
   const handleCopy = useCallback(async () => {
     const ok = await copyTextToClipboard(text)
     if (!ok) {
-      toast.error('复制失败,请手动选择文本复制')
+      toast.error(t('chat.message.copyFailed'))
       return
     }
     setCopied(true)
     if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current)
     resetTimerRef.current = window.setTimeout(() => setCopied(false), 1500)
-  }, [text])
+  }, [text, t])
 
   return (
     <div className={cn('flex h-6 items-center gap-1 text-xs text-muted-foreground', className)}>
@@ -66,8 +68,8 @@ function MessageFooter({
       <button
         type="button"
         onClick={handleCopy}
-        aria-label={copied ? '已复制' : '复制内容'}
-        title={copied ? '已复制' : '复制'}
+        aria-label={copied ? t('chat.message.copied') : t('chat.message.copyContent')}
+        title={copied ? t('chat.message.copied') : t('chat.message.copy')}
         className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none transition-colors hover:bg-accent hover:text-foreground"
       >
         {copied ? <CheckIcon size={13} /> : <Copy size={13} />}
@@ -120,6 +122,7 @@ function ToolRow({
   children: React.ReactNode
 }) {
   const [hovered, setHovered] = useState(false)
+  const { t } = useI18n()
   return (
     <div
       className={cn(
@@ -136,7 +139,7 @@ function ToolRow({
           hovered ? 'opacity-100' : 'opacity-0'
         )}
       >
-        {timeLabel ?? '刚刚'}
+        {timeLabel ?? t('common.justNow')}
       </span>
     </div>
   )
@@ -162,6 +165,7 @@ export function ChatMessage({
   onExtractSkill,
 }: ChatMessageProps) {
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
 
   if (item.kind === 'user') {
     return (
@@ -179,7 +183,7 @@ export function ChatMessage({
             {item.usedSkills && item.usedSkills.length > 0 && (
               <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-border/60 pt-2 text-xs text-muted-foreground">
                 <Sparkles size={12} className="shrink-0 text-primary" />
-                <span>使用技能</span>
+                <span>{t('chat.message.usedSkills')}</span>
                 {item.usedSkills.map((name) => (
                   <span
                     key={name}
@@ -210,7 +214,7 @@ export function ChatMessage({
     const botFailed = item.data.bot_status === 'failed'
     const botError = typeof item.data.bot_error === 'string' ? item.data.bot_error.trim() : ''
     const messageText = item.data.message ?? ''
-    const displayText = botFailed ? (botError || messageText || '成员执行失败（未返回原因）') : messageText
+    const displayText = botFailed ? (botError || messageText || t('chat.message.memberFailedNoReason')) : messageText
     return (
       <div
         className={cn(
@@ -242,7 +246,7 @@ export function ChatMessage({
               <span>{botName}</span>
               {botFailed && (
                 <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
-                  执行失败
+                  {t('chat.message.executionFailed')}
                 </span>
               )}
             </div>
@@ -254,7 +258,7 @@ export function ChatMessage({
             className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
           >
             <div className="mb-1 font-medium">
-              {botName ? `成员「${botName}」执行失败` : '成员执行失败'}
+              {botName ? t('chat.message.memberFailedNamed', { name: botName }) : t('chat.message.memberFailed')}
             </div>
             <div className="whitespace-pre-wrap break-words">{displayText}</div>
           </div>
@@ -273,20 +277,20 @@ export function ChatMessage({
               <Sparkles size={15} />
             </span>
             <div className="min-w-0 flex-1 text-xs">
-              <p className="font-medium text-foreground">本轮回答已完成</p>
+              <p className="font-medium text-foreground">{t('chat.message.answerComplete')}</p>
               <p className="mt-0.5 leading-relaxed text-muted-foreground">
-                是否把它提炼为技能，方便下次直接复用？
+                {t('chat.message.extractSuggestion')}
               </p>
             </div>
             <button
               type="button"
               onClick={() => onExtractSkill(item)}
-              aria-label="提炼为技能"
-              title="从该回答提炼为技能草稿"
+              aria-label={t('chat.message.extractSkillAria')}
+              title={t('chat.message.extractSkillTitle')}
               className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-primary/30 bg-background px-2.5 text-xs font-medium text-primary outline-none transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Sparkles size={13} />
-              提炼为技能
+              {t('chat.message.extractSkill')}
             </button>
           </div>
         )}
@@ -300,12 +304,12 @@ export function ChatMessage({
               <button
                 type="button"
                 onClick={() => onExtractSkill(item)}
-                aria-label="存为技能"
-                title="自动判定未触发，可手动把本轮回答整理为技能草稿"
+                aria-label={t('chat.message.saveAsSkillAria')}
+                title={t('chat.message.saveAsSkillTitle')}
                 className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-border/70 px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Sparkles size={12} />
-                存为技能
+                {t('chat.message.saveAsSkill')}
               </button>
             </div>
           )}
@@ -410,7 +414,7 @@ export function ChatMessage({
           <MarkdownContent content={displayText} />
           {item.userMessage && item.userMessage !== item.error && (
             <details className="mt-2 text-xs text-destructive/70">
-              <summary className="cursor-pointer select-none">技术详情</summary>
+              <summary className="cursor-pointer select-none">{t('chat.message.technicalDetails')}</summary>
               <div className="mt-1 whitespace-pre-wrap break-words">{item.error}</div>
             </details>
           )}
@@ -421,7 +425,7 @@ export function ChatMessage({
             onClick={onRetry}
             className="self-start rounded-md border px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
           >
-            重试本轮
+            {t('chat.message.retryTurn')}
           </button>
         )}
         {/* 错误回答同属回答侧: 时间与复制常显 */}
@@ -456,6 +460,7 @@ function StepBlock({
 }) {
   const { data, tools } = stepItem
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
   const isFailed = data.status === 'failed'
   const isCompleted = data.status === 'completed' || isFailed
   // 执行过程默认折叠: 运行中也收起, 由用户手动展开; 完成后自动收起
@@ -470,7 +475,7 @@ function StepBlock({
   // 空描述兜底: 后端可能下发空description的step,显示默认文案让折叠按钮可识别
   // 沙箱路径净化: 剥离/home/ubuntu等绝对前缀,向用户展示相对路径(会话5d1d1967)
   const description = sanitizeSandboxPathDisplay(
-    data.description || (isCompleted ? '已完成步骤' : '执行中步骤'),
+    data.description || (isCompleted ? t('chat.message.stepCompleted') : t('chat.message.stepRunning')),
   )
 
   return (
@@ -560,8 +565,8 @@ function StepBlock({
                       {/* U1: 工具失败内联卡(受 failure_card 开关; 失败不得渲染成空态) */}
                       {showToolFailureCard && tool.status === 'called' && tool.success === false && (
                         <ErrorCard
-                          error={`${getFriendlyToolLabel(tool)} 调用未成功`}
-                          hint="工具没有跑通，可能是网络波动、参数不合适或权限不足。可以重试本轮，或换个方式描述任务。"
+                          error={t('chat.message.toolCallFailed', { tool: getFriendlyToolLabel(tool) })}
+                          hint={t('chat.message.toolFailureHint')}
                           actions={[
                             { action: 'retry_turn' },
                             { action: 'copy_diagnostics' },

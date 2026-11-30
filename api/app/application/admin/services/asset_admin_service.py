@@ -12,6 +12,7 @@ from datetime import timedelta
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
 from app.application.admin.base import AdminSubService, logger
+from app.core.i18n import localized
 
 
 class AssetAdminService(AdminSubService):
@@ -41,7 +42,7 @@ class AssetAdminService(AdminSubService):
         if not (archive_assets or force_public or revoke_inbound):
             return disposed
         if (archive_assets or force_public) and not operator_id:
-            raise BadRequestError("缺少操作者,无法转交资产")
+            raise BadRequestError("Missing operator, assets cannot be handed over")
 
         # 凭证吊销必须先于Bot改属: 批量吊销按 Bot 当前 owner 匹配
         if archive_assets or revoke_inbound:
@@ -113,7 +114,7 @@ class AssetAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
-                raise NotFoundError(f"用户[{user_id}]不存在")
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             return await self.collect_asset_impact(uow, user_id)
 
     async def collect_asset_impact(
@@ -339,9 +340,9 @@ class AssetAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             bot = await uow.bot.get_any(bot_id)
             if bot is None:
-                raise NotFoundError(f"Bot[{bot_id}]不存在")
+                raise NotFoundError(localized("Bot [{bot_id}] not found", bot_id=bot_id))
             if not bot.owner_user_id:
-                raise BadRequestError("平台/系统 Bot 无个人属主,不支持转移")
+                raise BadRequestError("Platform/system Bots have no personal owner and cannot be transferred")
             await self.validate_transfer_target(
                 uow, to_user_id, bot.owner_user_id, "Bot",
             )
@@ -349,11 +350,10 @@ class AssetAdminService(AdminSubService):
                 a2a = await uow.a2a_server.get_by_id(bot.a2a_server_id)
                 if a2a and a2a.owner_user_id and a2a.owner_user_id != to_user_id:
                     raise BadRequestError(
-                        f"Bot 绑定的 A2A 服务[{bot.a2a_server_id}]属于其他用户,"
-                        "请先转移该 A2A 服务后再转移 Bot",
+                        localized("The A2A service [{a2a_server_id}] bound to this Bot belongs to another user, transfer that A2A service before transferring the Bot", a2a_server_id=bot.a2a_server_id),
                     )
             if not await uow.bot.update_bot(bot_id, {"owner_user_id": to_user_id}):
-                raise NotFoundError(f"Bot[{bot_id}]不存在")
+                raise NotFoundError(localized("Bot [{bot_id}] not found", bot_id=bot_id))
             previous_owner = bot.owner_user_id
 
         logger.info(
@@ -382,15 +382,15 @@ class AssetAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             config = await uow.mcp_server.get_by_name(server_name)
             if not config:
-                raise NotFoundError(f"MCP服务[{server_name}]不存在")
+                raise NotFoundError(localized("MCP service [{server_name}] not found", server_name=server_name))
             if not config.owner_user_id:
-                raise BadRequestError("平台服务请使用原管理接口")
+                raise BadRequestError("Use the original admin endpoints for platform services")
             await self.validate_transfer_target(
                 uow, to_user_id, config.owner_user_id, "MCP服务",
             )
             previous_owner = config.owner_user_id
             if not await uow.mcp_server.transfer_owner(server_name, to_user_id):
-                raise NotFoundError(f"MCP服务[{server_name}]不存在")
+                raise NotFoundError(localized("MCP service [{server_name}] not found", server_name=server_name))
             display_name = config.description or server_name
 
         # 新旧属主的工具快照都要失效(旧属主不再加载, 新属主立即可见)
@@ -424,15 +424,15 @@ class AssetAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             config = await uow.a2a_server.get_by_id(server_id)
             if not config:
-                raise NotFoundError(f"A2A服务[{server_id}]不存在")
+                raise NotFoundError(localized("A2A service [{server_id}] not found", server_id=server_id))
             if not config.owner_user_id:
-                raise BadRequestError("平台服务请使用原管理接口")
+                raise BadRequestError("Use the original admin endpoints for platform services")
             await self.validate_transfer_target(
                 uow, to_user_id, config.owner_user_id, "A2A服务",
             )
             previous_owner = config.owner_user_id
             if not await uow.a2a_server.transfer_owner(server_id, to_user_id):
-                raise NotFoundError(f"A2A服务[{server_id}]不存在")
+                raise NotFoundError(localized("A2A service [{server_id}] not found", server_id=server_id))
             display_name = urlparse(config.base_url).hostname or server_id
 
         await invalidate_user_tool_config(previous_owner)
@@ -457,11 +457,11 @@ class AssetAdminService(AdminSubService):
         """转移接收人校验: 必须存在、启用, 且不同于当前属主"""
         target = await uow.user.get_by_id(to_user_id)
         if not target:
-            raise BadRequestError(f"接收人[{to_user_id}]不存在")
+            raise BadRequestError(localized("Recipient [{to_user_id}] not found", to_user_id=to_user_id))
         if not target.is_active:
-            raise BadRequestError(f"接收人[{to_user_id}]已被禁用,不能接收资产")
+            raise BadRequestError(localized("Recipient [{to_user_id}] has been disabled and cannot receive assets", to_user_id=to_user_id))
         if current_owner and current_owner == to_user_id:
-            raise BadRequestError(f"{label}已属于该用户,无需转移")
+            raise BadRequestError(localized("{label} already belongs to this user, no transfer is needed", label=label))
 
     # ==================== 孤儿资产报告与清理(管理端, 仅超管) ====================
 

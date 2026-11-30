@@ -17,6 +17,7 @@ from app.domain.sessions.models.session import FileReadResponse, Session, ShellR
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.ports.runtime.providers import get_session_list_cache
 from app.core.config import get_settings
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 
@@ -88,7 +89,7 @@ class SessionService:
                     f"用户[{user_id}]活跃会话数[{active_count}]已达上限[{max_active}],拒绝创建"
                 )
                 raise TooManyRequestsError(
-                    f"活跃会话数已达上限({max_active}),请先停止或删除部分会话后再试"
+                    localized("The active session limit ({max_active}) has been reached, stop or delete some sessions and try again", max_active=max_active)
                 )
 
         session = Session(
@@ -247,7 +248,7 @@ class SessionService:
             session = await uow.session.get_by_id(session_id)
         if not session:
             logger.error(f"会话[{session_id}]不存在, 删除失败")
-            raise NotFoundError(f"会话[{session_id}]不存在, 删除失败")
+            raise NotFoundError(localized("Session [{session_id}] not found, deletion failed", session_id=session_id))
 
         # 2pre. 队列表无外键约束, 删除会话时先取消其未开始的排队行,
         # 避免残留行继续占用 queue_max_per_user/max_total 配额直到重试耗尽
@@ -311,12 +312,12 @@ class SessionService:
 
         if not sessions:
             logger.warning(f"自动化任务[{automation_task_id}]无关联会话")
-            raise NotFoundError(f"自动化任务[{automation_task_id}]无关联会话")
+            raise NotFoundError(localized("Automation task [{automation_task_id}] has no associated session", automation_task_id=automation_task_id))
 
         # 2.归属校验: 任一会话不属于当前用户则拒绝(安全防线)
         for s in sessions:
             if s.user_id and s.user_id != user_id:
-                raise BadRequestError("无权删除该任务的会话")
+                raise BadRequestError("You cannot delete sessions of this task")
 
         # 3.收集会话id与沙箱id(用于路由层资源清理)
         session_ids = [s.id for s in sessions]
@@ -408,10 +409,10 @@ class SessionService:
 
         # 2.根据沙箱id获取沙箱并判断是否存在
         if not session.sandbox_id:
-            raise NotFoundError("当前会话无沙箱环境")
+            raise NotFoundError("The current session has no sandbox environment")
         sandbox = await self._sandbox_cls.get(session.sandbox_id)
         if not sandbox:
-            raise NotFoundError("当前会话沙箱不存在或已销毁")
+            raise NotFoundError("The current session sandbox does not exist or has been destroyed")
 
         # 3.调用沙箱读取文件内容
         result = await sandbox.read_file(filepath)
@@ -436,10 +437,10 @@ class SessionService:
 
         # 2.根据沙箱id获取沙箱并判断是否存在
         if not session.sandbox_id:
-            raise NotFoundError("当前会话无沙箱环境")
+            raise NotFoundError("The current session has no sandbox environment")
         sandbox = await self._sandbox_cls.get(session.sandbox_id)
         if not sandbox:
-            raise NotFoundError("当前会话沙箱不存在或已销毁")
+            raise NotFoundError("The current session sandbox does not exist or has been destroyed")
 
         # 3.调用沙箱查看shell内容
         result = await sandbox.read_shell_output(session_id=shell_session_id, console=True)
@@ -463,10 +464,10 @@ class SessionService:
 
         # 2.根据沙箱id获取沙箱并判断是否存在
         if not session.sandbox_id:
-            raise NotFoundError("当前会话无沙箱环境")
+            raise NotFoundError("The current session has no sandbox environment")
         sandbox = await self._sandbox_cls.get(session.sandbox_id)
         if not sandbox:
-            raise NotFoundError("当前会话沙箱不存在或已销毁")
+            raise NotFoundError("The current session sandbox does not exist or has been destroyed")
 
         return sandbox.vnc_url
 

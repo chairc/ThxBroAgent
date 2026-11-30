@@ -1,0 +1,40 @@
+/**
+ * 登录页文案(zh-CN 译文)
+ *
+ * 文案逐字复制改造前的中文字面量, 保证关闭态输出与现状一致。
+ */
+export const auth = {
+  'auth.tab.sso': '统一身份认证',
+  'auth.tab.password': '手机号登录',
+  'auth.tab.aria': '登录方式',
+  'auth.processing': '正在完成登录...',
+  'auth.loggedOut': '您已成功登出，请选择登录方式重新登录',
+  'auth.sso.description': '使用企业统一身份认证（OIDC）登录，已完成认证时将自动返回系统。',
+  'auth.sso.redirecting': '正在跳转...',
+  'auth.sso.submit': '统一身份认证登录',
+  'auth.sso.recommended': '推荐使用，无需额外记忆系统密码',
+  'auth.password.phoneLabel': '手机号',
+  'auth.password.phonePlaceholder': '请输入11位手机号',
+  'auth.password.passwordLabel': '密码',
+  'auth.password.passwordPlaceholder': '请输入登录密码',
+  'auth.password.show': '显示密码',
+  'auth.password.hide': '隐藏密码',
+  'auth.password.submit': '登录',
+  'auth.password.submitting': '登录中...',
+  'auth.password.hint': '密码由管理员初始化，忘记密码请联系系统管理员',
+  'auth.noMethod': '当前未启用任何登录方式，请联系超级管理员配置',
+  'auth.terms': '登录即表示您已阅读并同意平台使用规范',
+  'auth.error.invalidPhone': '请输入正确的11位手机号',
+  'auth.error.passwordRequired': '请输入登录密码',
+  'auth.error.generic': '登录失败, 请稍后重试',
+  'auth.error.ssoFailed': '跳转统一身份认证登录页失败, 请检查网络或稍后重试',
+  'auth.error.ssoFailedDetail': '跳转统一身份认证登录页失败: {detail}',
+  'auth.error.ssoCallback': 'SSO登录失败',
+  'auth.callback.success': '登录成功',
+  'auth.callback.failedTitle': '登录失败',
+  'auth.callback.missingCode': '未收到授权码, 请重新登录',
+  'auth.callback.signInAgain': '重新登录',
+  'auth.expired.title': '登录已过期',
+  'auth.expired.description': '长时间未操作, 系统已自动登出。请重新登录后继续使用。',
+  'auth.error.ssoNotConfigured': 'SSO未配置: 后端未返回授权页地址',
+} as const

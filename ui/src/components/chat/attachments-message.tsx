@@ -4,6 +4,7 @@ import { cn, formatFileSize } from '@/lib/utils'
 import { AlertCircle, FileSearch, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { getSyncBadge } from '@/lib/sync-status'
+import { useI18n } from '@/i18n/provider'
 import type { AttachmentFile } from '@/lib/session-events'
 
 export type AttachmentsMessageProps = Readonly<{
@@ -29,6 +30,7 @@ function FileCard({
   role: 'user' | 'assistant'
   onClick?: () => void
 }) {
+  const { t } = useI18n()
   const badge = getSyncBadge(file)
   const lost = file.sync_status === 'LOST' || file.sync_status === 'FAILED'
   return (
@@ -48,7 +50,7 @@ function FileCard({
           onClick?.()
         }
       }}
-      title={lost ? (file.last_error || '文件已随环境回收,无法恢复') : undefined}
+      title={lost ? (file.last_error || t('chat.attachments.fileReclaimed')) : undefined}
     >
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
         {lost ? <AlertCircle size={18} /> : <FileText size={18} />}
@@ -83,6 +85,7 @@ export function AttachmentsMessage({
   onViewAllFiles,
   onFileClick,
 }: AttachmentsMessageProps) {
+  const { t } = useI18n()
   const sizeLabel = (f: AttachmentFile) =>
     f.sizeLabel ?? formatFileSize(f.size)
 
@@ -135,7 +138,7 @@ export function AttachmentsMessage({
           >
             <FileSearch size={18} className="shrink-0" />
             <span className="text-sm whitespace-nowrap">
-              查看此任务中所有的文件
+              {t('chat.attachments.viewAll')}
             </span>
           </Button>
         )}

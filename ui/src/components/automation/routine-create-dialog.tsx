@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { routineApi } from '@/lib/api'
+import { useI18n } from '@/i18n/provider'
 
 type RoutineCreateDialogProps = Readonly<{
   open: boolean
@@ -21,6 +22,7 @@ type RoutineCreateDialogProps = Readonly<{
  * + 例程名称。后端读取会话末段轨迹经轻量LLM泛化为参数化模板({{槽位}})。
  */
 export function RoutineCreateDialog({ open, onOpenChange, onSuccess }: RoutineCreateDialogProps) {
+  const { t } = useI18n()
   const [sessionId, setSessionId] = useState('')
   const [name, setName] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -37,11 +39,11 @@ export function RoutineCreateDialog({ open, onOpenChange, onSuccess }: RoutineCr
 
   const handleSubmit = async () => {
     if (!sessionId.trim()) {
-      toast.error('请填写来源会话ID')
+      toast.error(t('automation.routineCreate.sessionRequired'))
       return
     }
     if (!name.trim()) {
-      toast.error('请填写例程名称')
+      toast.error(t('automation.routineCreate.nameRequired'))
       return
     }
     setSubmitting(true)
@@ -50,11 +52,11 @@ export function RoutineCreateDialog({ open, onOpenChange, onSuccess }: RoutineCr
         session_id: sessionId.trim(),
         name: name.trim(),
       })
-      toast.success('例程创建成功(可在卡片中查看蒸馏出的模板与槽位)')
+      toast.success(t('automation.routineCreate.success'))
       onSuccess()
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '创建失败')
+      toast.error(err instanceof Error ? err.message : t('automation.common.createFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -64,28 +66,28 @@ export function RoutineCreateDialog({ open, onOpenChange, onSuccess }: RoutineCr
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>从会话创建例程</DialogTitle>
+          <DialogTitle>{t('automation.routineCreate.title')}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label>来源会话ID</Label>
+            <Label>{t('automation.routineCreate.sessionId')}</Label>
             <Input
               value={sessionId}
               onChange={(e) => setSessionId(e.target.value)}
-              placeholder="从会话详情页地址栏复制(sessions/后的一串字符)"
+              placeholder={t('automation.routineCreate.sessionPlaceholder')}
               maxLength={64}
             />
             <p className="text-xs text-muted-foreground">
-              系统读取该会话的成功轨迹, 自动泛化为参数化任务模板(易变值抽为槽位)
+              {t('automation.routineCreate.sessionHint')}
             </p>
           </div>
           <div className="space-y-1.5">
-            <Label>例程名称</Label>
+            <Label>{t('automation.routineCreate.name')}</Label>
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="如: 出库数据日报"
+              placeholder={t('automation.routineCreate.namePlaceholder')}
               maxLength={50}
             />
           </div>
@@ -93,10 +95,10 @@ export function RoutineCreateDialog({ open, onOpenChange, onSuccess }: RoutineCr
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '蒸馏中...' : '创建'}
+            {submitting ? t('automation.routineCreate.submitting') : t('common.create')}
           </Button>
         </DialogFooter>
       </DialogContent>

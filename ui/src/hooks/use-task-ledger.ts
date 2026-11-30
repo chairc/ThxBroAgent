@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ApiError, taskLedgerApi, type TaskLedgerData } from '@/lib/api'
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
 
 /**
  * 任务账本共享订阅 hook
@@ -171,7 +173,7 @@ export function useTaskLedger(options: UseTaskLedgerOptions = {}) {
     enabled = true,
     intervalMs = 10_000,
     pollWhenIdle = false,
-    errorMessage = '加载任务状态失败',
+    errorMessage = translate(resolveClientLocale(), 'lib.taskLedger.loadFailed'),
   } = options
 
   const [state, setState] = useState<TaskLedgerState>(EMPTY_STATE)

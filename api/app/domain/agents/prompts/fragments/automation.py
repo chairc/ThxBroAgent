@@ -12,7 +12,7 @@
 # 输出契约: 仅两个词之一——行动 / 忽略(关键词判定见过滤器常量)。
 # ============================================================
 
-WEBHOOK_SEMANTIC_FILTER_PROMPT = """你是自动化任务的事件过滤判定器。
+WEBHOOK_SEMANTIC_FILTER_PROMPT_ZH = """你是自动化任务的事件过滤判定器。
 
 定时任务名称: {task_name}
 任务指令: {task_message}
@@ -23,6 +23,19 @@ WEBHOOK_SEMANTIC_FILTER_PROMPT = """你是自动化任务的事件过滤判定�
 请判断: 该事件内容是否真的需要执行上述任务(如产生了新数据/异常告警/用户动作等待处理),还是属于无需行动的噪音(如心跳保活/周期巡检正常完成/状态无变化/重复通知)?
 
 只回答一个词: 行动(需要执行任务) 或 忽略(无需执行,属噪音事件)。不要输出其他内容。"""
+
+WEBHOOK_SEMANTIC_FILTER_PROMPT_EN = """You are the event filter for automation tasks.
+
+Scheduled task name: {task_name}
+Task instruction: {task_message}
+
+An external system just pushed a trigger event with the following data:
+{payload}
+
+Decide whether this event really requires running the task above (for example new data, an anomaly alert, or a user action waiting to be handled), or whether it is noise that needs no action (for example heartbeat keep-alive, a periodic check that finished normally, no state change, or a duplicate notification).
+
+Answer with exactly one word: act (the task should run) or ignore (no action needed, noise event). Output nothing else."""
+
 
 # ============================================================
 # Q5例程蒸馏提示词(会话轨迹→可调度任务模板)
@@ -35,7 +48,7 @@ WEBHOOK_SEMANTIC_FILTER_PROMPT = """你是自动化任务的事件过滤判定�
 # 输出契约: 严格JSON(template/slots/steps_digest/description)。
 # ============================================================
 
-ROUTINE_EXTRACTION_PROMPT = """你是例程蒸馏助手。以下是一次成功完成的智能体会话轨迹, 请将其泛化为可被定时/事件触发复用的"任务模板"。
+ROUTINE_EXTRACTION_PROMPT_ZH = """你是例程蒸馏助手。以下是一次成功完成的智能体会话轨迹, 请将其泛化为可被定时/事件触发复用的"任务模板"。
 
 会话轨迹:
 {trajectory}
@@ -48,3 +61,18 @@ ROUTINE_EXTRACTION_PROMPT = """你是例程蒸馏助手。以下是一次成功�
 
 仅输出JSON(无其他文字):
 {{"template": "...", "slots": [{{"name": "...", "description": "...", "default_value": ""}}], "steps_digest": "...", "description": "..."}}"""
+
+ROUTINE_EXTRACTION_PROMPT_EN = """You are a routine distillation assistant. The following is the trajectory of a successfully completed agent session; generalize it into a reusable "task template" that can be triggered by schedules or events.
+
+Session trajectory:
+{trajectory}
+
+Distillation requirements:
+- template: a parameterized task instruction. Replace values that change between runs (dates, time ranges, data object names, count thresholds, and so on) with placeholders. Placeholders must use double braces (wrong: {row_count} with single braces; correct: {{row_count}} with double braces). Keep the stable workflow and requirements intact (including output format and delivery requirements). For date-related needs, prefer the built-in placeholders {{date}} / {{weekday}}.
+- slots: array of placeholder definitions (name must match the placeholder in template and use lowercase English with underscores; description explains the value semantics; provide default_value when the trajectory has an obvious customary value)
+- steps_digest: summarize the key step sequence of the source session in 1-5 lines (in English, for human review)
+- description: one sentence describing the purpose of this routine (at most 60 characters)
+
+Output JSON only (no other text):
+{{"template": "...", "slots": [{{"name": "...", "description": "...", "default_value": ""}}], "steps_digest": "...", "description": "..."}}"""
+

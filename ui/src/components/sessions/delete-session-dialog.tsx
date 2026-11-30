@@ -10,14 +10,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {Button} from '@/components/ui/button'
+import {useI18n} from '@/i18n/provider'
 
 type DeleteSessionDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: () => Promise<void>
-  /** 弹窗标题(默认"要删除任务信息吗？") */
+  /** 弹窗标题(缺省按字典) */
   title?: string
-  /** 弹窗描述(默认单条删除提示) */
+  /** 弹窗描述(缺省按字典) */
   description?: string
 }
 
@@ -30,9 +31,10 @@ export function DeleteSessionDialog({
   open,
   onOpenChange,
   onConfirm,
-  title = '要删除任务信息吗？',
-  description = '删除任务信息后，该任务下的所有聊天记录将被永远删除，无法找回，所上传的文件与生成文件均无法查看&下载。',
+  title,
+  description,
 }: DeleteSessionDialogProps) {
+  const {t} = useI18n()
   const [deleting, setDeleting] = useState(false)
 
   const handleConfirm = async () => {
@@ -49,10 +51,10 @@ export function DeleteSessionDialog({
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold">
-            {title}
+            {title ?? t('sessions.delete.title')}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-            {description}
+            {description ?? t('sessions.delete.description')}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -62,14 +64,14 @@ export function DeleteSessionDialog({
             onClick={() => onOpenChange(false)}
             disabled={deleting}
           >
-            取消
+            {t('common.cancel')}
           </Button>
           <Button
             className="cursor-pointer"
             onClick={handleConfirm}
             disabled={deleting}
           >
-            {deleting ? '删除中...' : '确认'}
+            {deleting ? t('sessions.delete.deleting') : t('common.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

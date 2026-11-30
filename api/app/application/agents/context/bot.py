@@ -167,7 +167,7 @@ class BotOrchestrationMixin:
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(session.user_id) if session.user_id else None
         if user is None:
-            raise BotUnavailableError("当前用户已失效，无法使用群聊", reason="permission_revoked")
+            raise BotUnavailableError("The current user is no longer valid and cannot use group chats", reason="permission_revoked")
         return user
 
     def _build_bot_llm(self, bot_profile):

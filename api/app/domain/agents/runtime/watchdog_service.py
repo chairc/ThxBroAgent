@@ -23,6 +23,7 @@ from difflib import SequenceMatcher
 from typing import List, Optional, Tuple
 
 from app.domain.ports.llm.llm import LLM
+from app.domain.agents.language import status_text
 
 logger = logging.getLogger(__name__)
 
@@ -84,39 +85,49 @@ class WatchdogService:
     # ---------------- 规则层 ----------------
 
     @staticmethod
-    def _check_step_repetition(recent_descriptions: List[str]) -> Optional[str]:
+    def _check_step_repetition(
+            recent_descriptions: List[str], language: Optional[str] = None,
+    ) -> Optional[str]:
         """R1 步骤重复: 最近两个完结步骤描述相似度过高"""
         if len(recent_descriptions) < 2:
             return None
         prev_desc, curr_desc = recent_descriptions[-2], recent_descriptions[-1]
         ratio = SequenceMatcher(None, prev_desc, curr_desc).ratio()
         if ratio >= _STEP_SIMILARITY_THRESHOLD:
-            return f"连续步骤描述相似度{ratio:.2f}(疑似重复执行同类动作)"
+            return status_text("watchdog_reason_step_repetition", language, ratio=ratio)
         return None
 
     @staticmethod
-    def _check_tool_repetition(recent_calls: List[Tuple[str, str]]) -> Optional[str]:
+    def _check_tool_repetition(
+            recent_calls: List[Tuple[str, str]], language: Optional[str] = None,
+    ) -> Optional[str]:
         """R2 工具重复: 窗口内同名同参调用连续出现"""
         if len(recent_calls) < _TOOL_REPEAT_WINDOW:
             return None
         window = recent_calls[-_TOOL_REPEAT_WINDOW:]
         if len({(name, args) for name, args in window}) == 1:
             name = window[0][0]
-            return f"最近{_TOOL_REPEAT_WINDOW}次工具调用完全相同(工具[{name}]疑似空转)"
+            return status_text(
+                "watchdog_reason_tool_repetition", language, count=_TOOL_REPEAT_WINDOW, name=name,
+            )
         return None
 
     @staticmethod
-    def _check_consecutive_failures(statuses: List[str]) -> Optional[str]:
+    def _check_consecutive_failures(
+            statuses: List[str], language: Optional[str] = None,
+    ) -> Optional[str]:
         """R3 连续失败: 最近两个完结步骤均失败"""
         if len(statuses) < 2:
             return None
         if statuses[-1] == "failed" and statuses[-2] == "failed":
-            return "连续2个步骤失败(疑似陷入不可恢复路径)"
+            return status_text("watchdog_reason_consecutive_failures", language)
         return None
 
     # ---------------- 语义层 ----------------
 
-    async def _semantic_classify(self, trajectory_text: str) -> str:
+    async def _semantic_classify(
+            self, trajectory_text: str, language: Optional[str] = None,
+    ) -> str:
         """语义层三分类(fast档): progressing/drifted/stalled,异常降级stalled保守介入
 
         对齐task_type_classifier轻量调用范式(invoke纯文本+关键词判定+超时降级),
@@ -124,15 +135,22 @@ class WatchdogService:
 
         Args:
             trajectory_text: 最近步骤轨迹摘要文本
+            language: 工作语言(评估提示词按此选择;None=中文母版)
 
         Returns:
             三分类判定;LLM不可用/超时/解析失败返回"stalled"(保守触发reprompt)
         """
         if self._fast_llm is None:
             return "stalled"
-        from app.domain.agents.prompts.fragments import WATCHDOG_ASSESS_PROMPT
+        from app.domain.agents.prompts.fragments import (
+            WATCHDOG_ASSESS_PROMPT_ZH,
+            WATCHDOG_ASSESS_PROMPT_EN,
+        )
+        template = (
+            WATCHDOG_ASSESS_PROMPT_ZH if language in (None, "zh") else WATCHDOG_ASSESS_PROMPT_EN
+        )
         try:
-            prompt = WATCHDOG_ASSESS_PROMPT.format(trajectory=trajectory_text)
+            prompt = template.format(trajectory=trajectory_text)
             response = await asyncio.wait_for(
                 self._fast_llm.invoke(
                     messages=[{"role": "user", "content": prompt}],
@@ -157,12 +175,14 @@ class WatchdogService:
             self,
             done_step_digests: List[Tuple[str, str, str]],   # [(status, description, result摘要)]
             recent_tool_calls: List[Tuple[str, str]],         # [(function_name, args_json)]
+            language: Optional[str] = None,
     ) -> WatchdogAssessment:
         """两级评估入口: 规则层未命中直接none;命中后语义层复核定级
 
         Args:
             done_step_digests: 已完结步骤摘要(status: completed/failed)
             recent_tool_calls: 最近工具调用(时间序)
+            language: 工作语言(用户可见原因与说明按此渲染;None=中文)
 
         Returns:
             评估结果(level=reprompt时调用方按模式决定是否注入修正提示)
@@ -173,13 +193,13 @@ class WatchdogService:
 
             rule_hits: List[str] = []
             reasons: List[str] = []
-            hit = self._check_step_repetition([d[1] or "" for d in window])
+            hit = self._check_step_repetition([d[1] or "" for d in window], language)
             if hit:
                 rule_hits.append("R1_step_repetition"); reasons.append(hit)
-            hit = self._check_tool_repetition(recent_tool_calls)
+            hit = self._check_tool_repetition(recent_tool_calls, language)
             if hit:
                 rule_hits.append("R2_tool_repetition"); reasons.append(hit)
-            hit = self._check_consecutive_failures(statuses)
+            hit = self._check_consecutive_failures(statuses, language)
             if hit:
                 rule_hits.append("R3_consecutive_failures"); reasons.append(hit)
 
@@ -194,7 +214,7 @@ class WatchdogService:
             trajectory_text = "\n".join(
                 f"- [{st}] {desc[:80]} => {res[:60]}" for st, desc, res in window
             )
-            verdict = await self._semantic_classify(trajectory_text)
+            verdict = await self._semantic_classify(trajectory_text, language)
             if verdict == "progressing":
                 self._stalled_streak = 0
                 level = "none"
@@ -251,35 +271,47 @@ class WatchdogService:
         return self.decide_action(assessment) == "reprompt"
 
     @staticmethod
-    def build_correction_hint(assessment: WatchdogAssessment) -> str:
+    def build_correction_hint(
+            assessment: WatchdogAssessment, language: Optional[str] = None,
+    ) -> str:
         """构造注入提示: 一二级为修正提示,其中force_replan要求强制重排计划
 
         Args:
             assessment: 评估结果
+            language: 工作语言(注入提示按此选择;None=中文母版)
         """
         from app.domain.agents.prompts.fragments import (
-            WATCHDOG_CORRECTION_TEMPLATE,
-            WATCHDOG_REPLAN_TEMPLATE,
+            WATCHDOG_CORRECTION_TEMPLATE_ZH,
+            WATCHDOG_CORRECTION_TEMPLATE_EN,
+            WATCHDOG_REPLAN_TEMPLATE_ZH,
+            WATCHDOG_REPLAN_TEMPLATE_EN,
         )
         if assessment.level == "force_replan":
-            return WATCHDOG_REPLAN_TEMPLATE.format(reason=assessment.reason)
-        return WATCHDOG_CORRECTION_TEMPLATE.format(reason=assessment.reason)
+            template = (
+                WATCHDOG_REPLAN_TEMPLATE_ZH if language in (None, "zh")
+                else WATCHDOG_REPLAN_TEMPLATE_EN
+            )
+            return template.format(reason=assessment.reason)
+        template = (
+            WATCHDOG_CORRECTION_TEMPLATE_ZH if language in (None, "zh")
+            else WATCHDOG_CORRECTION_TEMPLATE_EN
+        )
+        return template.format(reason=assessment.reason)
 
     @staticmethod
-    def build_user_notice(assessment: WatchdogAssessment) -> str:
+    def build_user_notice(
+            assessment: WatchdogAssessment, language: Optional[str] = None,
+    ) -> str:
         """构造用户可见说明(三级降级交付/四级终止),一二级无用户可见文案
 
         Args:
             assessment: 评估结果
+            language: 工作语言(用户可见说明按此渲染;None=中文)
         """
-        from app.domain.agents.prompts.fragments import (
-            WATCHDOG_DEGRADE_NOTICE,
-            WATCHDOG_TERMINATE_NOTICE,
-        )
         if assessment.level == "degrade_delivery":
-            return WATCHDOG_DEGRADE_NOTICE.format(reason=assessment.reason)
+            return status_text("watchdog_degrade_notice", language, reason=assessment.reason)
         if assessment.level == "terminate":
-            return WATCHDOG_TERMINATE_NOTICE.format(reason=assessment.reason)
+            return status_text("watchdog_terminate_notice", language, reason=assessment.reason)
         return ""
 
     @staticmethod

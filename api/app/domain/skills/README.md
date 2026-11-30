@@ -33,7 +33,7 @@ skills/
 
 | 模块 | 职责 |
 | --- | --- |
-| `prompt_cache.py` | `SkillsPromptCache`：启动时预生成技能索引提示词，运行时按会话注入；支持跨副本指纹感知与异步重建 |
+| `prompt_cache.py` | `SkillsPromptCache`：启动时预生成技能索引提示词（中英两版），运行时按会话注入；`get_prompt(session_id, language)` 选择基础索引与“最近使用”块；支持跨副本指纹感知与异步重建 |
 
 ### models
 

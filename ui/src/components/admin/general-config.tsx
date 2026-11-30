@@ -18,6 +18,8 @@ import { Bot, Palette, PanelLeft, ShieldCheck } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { configApi, systemSettingsApi } from '@/lib/api'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { useAuth } from '@/providers/auth-provider'
 import { useAppSettings } from '@/providers/app-settings-provider'
 import type { AgentConfig, AuthConfig } from '@/lib/api/types'
@@ -34,19 +36,19 @@ import { AdminSectionLayout } from './admin-section-layout'
 const MAX_LOGO_BYTES = 512 * 1024
 
 /** 侧边栏标题样式选项 */
-const HEADER_MODE_OPTIONS: { value: AppHeaderMode; label: string }[] = [
-  { value: 'icon', label: '图标 + 文字' },
-  { value: 'banner', label: 'Banner 图片' },
+const HEADER_MODE_OPTIONS: { value: AppHeaderMode; labelKey: MessageKey }[] = [
+  { value: 'icon', labelKey: 'admin.system.brand.headerModeIcon' },
+  { value: 'banner', labelKey: 'admin.system.brand.headerModeBanner' },
 ]
 
 /** 可上传的图片字段(LOGO/Banner 的浅色与深色版本) */
 type BrandImageKey = 'app_logo' | 'app_logo_dark' | 'app_banner' | 'app_banner_dark'
 
 /** 登录页标语行样式选项与展示名 */
-const LOGIN_LINE_STYLE_OPTIONS: { value: LoginBrandLineStyle; label: string }[] = [
-  { value: 'default', label: '常规' },
-  { value: 'subtle', label: '弱化' },
-  { value: 'accent', label: '强调' },
+const LOGIN_LINE_STYLE_OPTIONS: { value: LoginBrandLineStyle; labelKey: MessageKey }[] = [
+  { value: 'default', labelKey: 'admin.system.brand.lineStyleDefault' },
+  { value: 'subtle', labelKey: 'admin.system.brand.lineStyleSubtle' },
+  { value: 'accent', labelKey: 'admin.system.brand.lineStyleAccent' },
 ]
 
 /** 登录页标语最大行数(与后端校验一致) */
@@ -55,16 +57,16 @@ const LOGIN_BRAND_LINES_MAX = 6
 /** 对话提炼为技能的模式 */
 type SkillExtractionMode = 'off' | 'auto' | 'manual'
 
-const SKILL_EXTRACTION_OPTIONS: { value: SkillExtractionMode; label: string }[] = [
-  { value: 'off', label: '关闭' },
-  { value: 'auto', label: '自动' },
-  { value: 'manual', label: '手动' },
+const SKILL_EXTRACTION_OPTIONS: { value: SkillExtractionMode; labelKey: MessageKey }[] = [
+  { value: 'off', labelKey: 'admin.system.agent.skillExtractionOff' },
+  { value: 'auto', labelKey: 'admin.system.agent.skillExtractionAuto' },
+  { value: 'manual', labelKey: 'admin.system.agent.skillExtractionManual' },
 ]
 
-const SKILL_EXTRACTION_HINTS: Record<SkillExtractionMode, string> = {
-  off: '不自动判定，也不在回答下方展示手动提炼入口',
-  auto: '由模型判断回答是否值得沉淀，值得时自动提示提炼，并保留手动入口',
-  manual: '不做自动判定，仅在回答下方保留「存为技能」入口，由用户主动触发',
+const SKILL_EXTRACTION_HINTS: Record<SkillExtractionMode, MessageKey> = {
+  off: 'admin.system.agent.skillExtractionOffHint',
+  auto: 'admin.system.agent.skillExtractionAutoHint',
+  manual: 'admin.system.agent.skillExtractionManualHint',
 }
 
 /**
@@ -80,35 +82,63 @@ type NavToggle =
 
 /** 侧边栏显示分组(与 left-panel 的新结构一一对应; 无 toggle 的条目为常驻入口) */
 const NAV_GROUPS: {
-  title: string
-  items: { label: string; desc: string; toggle?: NavToggle }[]
+  titleKey: MessageKey
+  items: { labelKey: MessageKey; descKey: MessageKey; toggle?: NavToggle }[]
 }[] = [
   {
-    title: '工作区',
+    titleKey: 'admin.system.nav.group.workspace',
     items: [
-      { label: '新建任务', desc: '回到首页发起新任务' },
-      { label: '自动化任务', desc: '例程、任务模板与执行历史' },
-      { label: '知识库', desc: '知识库管理与检索入口', toggle: { scope: 'nav', key: 'knowledge' } },
-      { label: '技能', desc: '技能中心入口', toggle: { scope: 'nav', key: 'skills' } },
+      {
+        labelKey: 'admin.system.nav.newTask',
+        descKey: 'admin.system.nav.newTaskDesc',
+      },
+      {
+        labelKey: 'admin.system.nav.automation',
+        descKey: 'admin.system.nav.automationDesc',
+      },
+      {
+        labelKey: 'admin.system.nav.knowledge',
+        descKey: 'admin.system.nav.knowledgeDesc',
+        toggle: { scope: 'nav', key: 'knowledge' },
+      },
+      {
+        labelKey: 'admin.system.nav.skills',
+        descKey: 'admin.system.nav.skillsDesc',
+        toggle: { scope: 'nav', key: 'skills' },
+      },
     ],
   },
   {
-    title: '协作',
+    titleKey: 'admin.system.nav.group.collaboration',
     items: [
-      { label: 'Bot 群聊', desc: 'Bot 群聊与入站协议' },
-      { label: '我的服务', desc: '我的服务（MCP/A2A 接入）' },
       {
-        label: '我的记忆',
-        desc: '记忆入口（旧版布局下位于「更多」菜单）',
+        labelKey: 'admin.system.nav.botGroups',
+        descKey: 'admin.system.nav.botGroupsDesc',
+      },
+      {
+        labelKey: 'admin.system.nav.myServices',
+        descKey: 'admin.system.nav.myServicesDesc',
+      },
+      {
+        labelKey: 'admin.system.nav.memory',
+        descKey: 'admin.system.nav.memoryDesc',
         toggle: { scope: 'more', key: 'memory' },
       },
     ],
   },
   {
-    title: '更多',
+    titleKey: 'admin.system.nav.group.more',
     items: [
-      { label: '更多入口', desc: '控制「更多」菜单整体显隐', toggle: { scope: 'nav', key: 'more' } },
-      { label: '插件', desc: '插件入口（暂未开放页面）', toggle: { scope: 'nav', key: 'plugins' } },
+      {
+        labelKey: 'admin.system.nav.moreEntry',
+        descKey: 'admin.system.nav.moreEntryDesc',
+        toggle: { scope: 'nav', key: 'more' },
+      },
+      {
+        labelKey: 'admin.system.nav.plugins',
+        descKey: 'admin.system.nav.pluginsDesc',
+        toggle: { scope: 'nav', key: 'plugins' },
+      },
     ],
   },
 ]
@@ -116,29 +146,34 @@ const NAV_GROUPS: {
 /** 通用配置左侧标签页 */
 type ConfigTabKey = 'brand' | 'nav' | 'auth' | 'agent'
 
-const CONFIG_TABS: { key: ConfigTabKey; label: string; hint: string; icon: LucideIcon }[] = [
+const CONFIG_TABS: {
+  key: ConfigTabKey
+  labelKey: MessageKey
+  hintKey: MessageKey
+  icon: LucideIcon
+}[] = [
   {
     key: 'brand',
-    label: '平台品牌',
-    hint: '平台名称、智能体昵称与 LOGO 同步用于登录页、侧边栏、首页与智能体身份提示词',
+    labelKey: 'admin.system.tabs.brandLabel',
+    hintKey: 'admin.system.tabs.brandHint',
     icon: Palette,
   },
   {
     key: 'nav',
-    label: '侧边栏显示',
-    hint: '控制左侧功能入口的显示与隐藏(对所有用户生效), 分组与侧边栏实际结构保持一致',
+    labelKey: 'admin.system.tabs.navLabel',
+    hintKey: 'admin.system.tabs.navHint',
     icon: PanelLeft,
   },
   {
     key: 'auth',
-    label: '登录方式',
-    hint: '控制登录页可用的登录方式,关闭后前端隐藏入口且后端拒绝该方式的登录请求',
+    labelKey: 'admin.system.tabs.authLabel',
+    hintKey: 'admin.system.tabs.authHint',
     icon: ShieldCheck,
   },
   {
     key: 'agent',
-    label: 'Agent 通用配置',
-    hint: '配置智能体的运行参数,影响所有会话的任务执行行为',
+    labelKey: 'admin.system.tabs.agentLabel',
+    hintKey: 'admin.system.tabs.agentHint',
     icon: Bot,
   },
 ]
@@ -151,6 +186,7 @@ const CONFIG_TABS: { key: ConfigTabKey; label: string; hint: string; icon: Lucid
  * 复用现有 configApi.getAgentConfig() / configApi.updateAgentConfig() / configApi.*AuthConfig()
  */
 export function GeneralConfig() {
+  const { t } = useI18n()
   const { user } = useAuth()
   const { refresh: refreshAppSettings } = useAppSettings()
   const isSuperAdmin = user?.role === 'super_admin'
@@ -183,11 +219,11 @@ export function GeneralConfig() {
         if (settings?.effective) setBrand(settings.effective)
       }
     } catch {
-      toast.error('加载通用配置失败')
+      toast.error(t('admin.system.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [isSuperAdmin])
+  }, [isSuperAdmin, t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 初始化加载配置是合法的一次性同步
@@ -198,9 +234,9 @@ export function GeneralConfig() {
     setSaving(true)
     try {
       await configApi.updateAgentConfig(config)
-      toast.success('配置已保存')
+      toast.success(t('admin.system.agent.saved'))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '保存失败')
+      toast.error(err instanceof Error ? err.message : t('admin.system.agent.saveFailed'))
     } finally {
       setSaving(false)
     }
@@ -211,9 +247,9 @@ export function GeneralConfig() {
     try {
       const updated = await configApi.updateAuthConfig(authConfig)
       if (updated) setAuthConfig(updated)
-      toast.success('登录方式已保存')
+      toast.success(t('admin.system.auth.saved'))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '保存登录方式失败')
+      toast.error(err instanceof Error ? err.message : t('admin.system.auth.saveFailed'))
     } finally {
       setSavingAuth(false)
     }
@@ -286,11 +322,11 @@ export function GeneralConfig() {
     event.target.value = ''
     if (!file) return
     if (!file.type.startsWith('image/')) {
-      toast.error('请选择图片文件')
+      toast.error(t('admin.system.brand.invalidImage'))
       return
     }
     if (file.size > MAX_LOGO_BYTES) {
-      toast.error(`${label}图片不能超过 512KB`)
+      toast.error(t('admin.system.brand.imageTooLarge', { label }))
       return
     }
     const reader = new FileReader()
@@ -298,7 +334,7 @@ export function GeneralConfig() {
       const result = typeof reader.result === 'string' ? reader.result : ''
       setBrand((prev) => (prev ? { ...prev, [key]: result } : prev))
     }
-    reader.onerror = () => toast.error(`读取${label}图片失败`)
+    reader.onerror = () => toast.error(t('admin.system.brand.imageReadFailed', { label }))
     reader.readAsDataURL(file)
   }
 
@@ -313,7 +349,7 @@ export function GeneralConfig() {
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={value}
-              alt={`${label} 预览`}
+              alt={t('admin.system.brand.imagePreview', { label })}
               className={`shrink-0 border ${
                 variant === 'logo'
                   ? 'size-14 rounded-xl object-cover'
@@ -326,7 +362,7 @@ export function GeneralConfig() {
                 variant === 'logo' ? 'size-14 rounded-xl' : 'h-14 w-40 rounded-lg'
               }`}
             >
-              未上传
+              {t('admin.system.brand.notUploaded')}
             </div>
           )}
           <div className="flex items-center gap-2">
@@ -341,7 +377,7 @@ export function GeneralConfig() {
                 variant="ghost"
                 onClick={() => setBrand((prev) => (prev ? { ...prev, [key]: '' } : prev))}
               >
-                清除
+                {t('admin.system.brand.clear')}
               </Button>
             )}
           </div>
@@ -372,25 +408,25 @@ export function GeneralConfig() {
       })
       if (updated?.effective) setBrand(updated.effective)
       await refreshAppSettings()
-      toast.success('平台设置已保存')
+      toast.success(t('admin.system.brand.saved'))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '保存平台设置失败')
+      toast.error(err instanceof Error ? err.message : t('admin.system.brand.saveFailed'))
     } finally {
       setSavingBrand(false)
     }
   }
 
   if (loading) {
-    return <div className="text-center py-16 text-muted-foreground">加载中...</div>
+    return <div className="text-center py-16 text-muted-foreground">{t('common.loading')}</div>
   }
 
   return (
     <AdminSectionLayout
-      ariaLabel="通用配置分类"
+      ariaLabel={t('admin.system.tabs.ariaLabel')}
       tabs={visibleTabs.map((tab) => ({
         value: tab.key,
-        label: tab.label,
-        hint: tab.hint,
+        label: t(tab.labelKey),
+        hint: t(tab.hintKey),
         icon: tab.icon,
       }))}
       value={currentTab}
@@ -402,64 +438,64 @@ export function GeneralConfig() {
         <div className="space-y-4">
           <div className="space-y-4 rounded-lg border p-6">
             <div className="space-y-1.5">
-              <Label htmlFor="platform-name">平台名称</Label>
+              <Label htmlFor="platform-name">{t('admin.system.brand.name')}</Label>
               <Input
                 id="platform-name"
                 value={brand.app_name}
                 maxLength={64}
                 onChange={(e) => updateBrandField('app_name', e.target.value)}
-                placeholder="如: 项目名称"
+                placeholder={t('admin.system.brand.namePlaceholder')}
               />
               <p className="text-xs text-muted-foreground">
-                留空保存将回退到 config.yaml / APP_NAME 默认值
+                {t('admin.system.brand.nameHint')}
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="agent-nickname">智能体昵称</Label>
+              <Label htmlFor="agent-nickname">{t('admin.system.brand.nickname')}</Label>
               <Input
                 id="agent-nickname"
                 value={brand.app_nickname}
                 maxLength={64}
                 onChange={(e) => updateBrandField('app_nickname', e.target.value)}
-                placeholder="如: 项目名称简写"
+                placeholder={t('admin.system.brand.nicknamePlaceholder')}
               />
               <p className="text-xs text-muted-foreground">
-                对话回复标题行展示的智能体名称, 留空回退到 config.yaml / APP_NICKNAME 默认值
+                {t('admin.system.brand.nicknameHint')}
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="platform-creator">创建方名称</Label>
+              <Label htmlFor="platform-creator">{t('admin.system.brand.creator')}</Label>
               <Input
                 id="platform-creator"
                 value={brand.app_creator}
                 maxLength={64}
                 onChange={(e) => updateBrandField('app_creator', e.target.value)}
-                placeholder="如: ICtrlCV"
+                placeholder={t('admin.system.brand.creatorPlaceholder')}
               />
-              <p className="text-xs text-muted-foreground">用于系统提示词中的身份来源说明</p>
+              <p className="text-xs text-muted-foreground">{t('admin.system.brand.creatorHint')}</p>
             </div>
 
             {renderImagePicker(
               'app_logo',
-              '浅色模式 LOGO',
-              '支持 PNG/JPG/SVG/WebP,建议正方形,大小不超过 512KB',
+              t('admin.system.brand.logoLight'),
+              t('admin.system.brand.logoLightHint'),
               'logo'
             )}
 
             {renderImagePicker(
               'app_logo_dark',
-              '深色模式 LOGO（可选）',
-              '深色外观下自动切换使用, 未上传时沿用浅色 LOGO',
+              t('admin.system.brand.logoDark'),
+              t('admin.system.brand.logoDarkHint'),
               'logo'
             )}
 
             <div className="space-y-3 border-t pt-4">
               <div className="space-y-1">
-                <Label>登录页标语</Label>
+                <Label>{t('admin.system.brand.loginLines')}</Label>
                 <p className="text-xs text-muted-foreground">
-                  展示在登录页平台名称下方, 每行一段; 可选择常规/弱化/强调样式, 最多 {LOGIN_BRAND_LINES_MAX} 行
+                  {t('admin.system.brand.loginLinesHint', { max: LOGIN_BRAND_LINES_MAX })}
                 </p>
               </div>
 
@@ -469,7 +505,7 @@ export function GeneralConfig() {
                     <Input
                       value={line.text}
                       maxLength={200}
-                      placeholder="请输入标语内容"
+                      placeholder={t('admin.system.brand.loginLinePlaceholder')}
                       onChange={(e) => updateBrandLine(index, { text: e.target.value })}
                       className="flex-1"
                     />
@@ -481,16 +517,16 @@ export function GeneralConfig() {
                     >
                       <SelectTrigger className="w-[110px]">
                         <SelectValue
-                          placeholder={
-                            LOGIN_LINE_STYLE_OPTIONS.find((o) => o.value === line.style)?.label ??
-                            '样式'
-                          }
+                          placeholder={t(
+                            LOGIN_LINE_STYLE_OPTIONS.find((o) => o.value === line.style)?.labelKey ??
+                              'admin.system.brand.lineStylePlaceholder',
+                          )}
                         />
                       </SelectTrigger>
                       <SelectContent>
                         {LOGIN_LINE_STYLE_OPTIONS.map((option) => (
                           <SelectItem key={option.value} value={option.value}>
-                            {option.label}
+                            {t(option.labelKey)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -500,7 +536,7 @@ export function GeneralConfig() {
                       onClick={() => removeBrandLine(index)}
                       disabled={brand.login_brand_lines.length <= 1}
                     >
-                      删除
+                      {t('common.delete')}
                     </Button>
                   </div>
                 ))}
@@ -511,22 +547,25 @@ export function GeneralConfig() {
                 onClick={addBrandLine}
                 disabled={brand.login_brand_lines.length >= LOGIN_BRAND_LINES_MAX}
               >
-                添加一行
+                {t('admin.system.brand.addLine')}
               </Button>
             </div>
 
             <div className="space-y-2 border-t pt-4">
-              <Label>侧边栏标题样式</Label>
+              <Label>{t('admin.system.brand.headerMode')}</Label>
               <SegmentedControl
-                options={HEADER_MODE_OPTIONS}
+                options={HEADER_MODE_OPTIONS.map((option) => ({
+                  value: option.value,
+                  label: t(option.labelKey),
+                }))}
                 value={brand.app_header_mode}
                 onChange={(value) => setBrand((prev) => (prev ? { ...prev, app_header_mode: value } : prev))}
-                ariaLabel="侧边栏标题样式"
+                ariaLabel={t('admin.system.brand.headerMode')}
               />
               <p className="text-xs text-muted-foreground">
                 {brand.app_header_mode === 'banner'
-                  ? '展示单张 Banner 图片, 按图片原始宽高比自适应标题栏'
-                  : '展示平台 LOGO 与平台名称'}
+                  ? t('admin.system.brand.headerModeBannerHint')
+                  : t('admin.system.brand.headerModeIconHint')}
               </p>
             </div>
 
@@ -534,15 +573,15 @@ export function GeneralConfig() {
               <div className="space-y-4 border-t pt-4">
                 {renderImagePicker(
                   'app_banner',
-                  '浅色模式 Banner',
-                  '建议使用横向图片(如 4:1), 未上传时回退为图标 + 文字, 大小不超过 512KB',
+                  t('admin.system.brand.bannerLight'),
+                  t('admin.system.brand.bannerLightHint'),
                   'banner'
                 )}
 
                 {renderImagePicker(
                   'app_banner_dark',
-                  '深色模式 Banner（可选）',
-                  '深色外观下自动切换使用, 未上传时沿用浅色 Banner',
+                  t('admin.system.brand.bannerDark'),
+                  t('admin.system.brand.bannerDarkHint'),
                   'banner'
                 )}
               </div>
@@ -551,7 +590,9 @@ export function GeneralConfig() {
 
           <div className="flex justify-end">
             <Button onClick={handleSaveBrand} disabled={savingBrand}>
-              {savingBrand ? '保存中...' : '保存平台设置'}
+              {savingBrand
+                ? t('admin.system.saving')
+                : t('admin.system.brand.save')}
             </Button>
           </div>
         </div>
@@ -561,17 +602,17 @@ export function GeneralConfig() {
         <div className="space-y-4">
           <div className="space-y-6 rounded-lg border p-6">
             {NAV_GROUPS.map((group) => (
-              <div key={group.title} className="space-y-4">
+              <div key={group.titleKey} className="space-y-4">
                 <h4 className="text-xs font-medium tracking-wide text-muted-foreground">
-                  {group.title}
+                  {t(group.titleKey)}
                 </h4>
                 {group.items.map((item) => {
                   const toggle = item.toggle
                   return (
-                    <div key={item.label} className="flex items-start justify-between gap-4">
+                    <div key={item.labelKey} className="flex items-start justify-between gap-4">
                       <div className="space-y-1">
-                        <Label>{item.label}</Label>
-                        <p className="text-xs text-muted-foreground">{item.desc}</p>
+                        <Label>{t(item.labelKey)}</Label>
+                        <p className="text-xs text-muted-foreground">{t(item.descKey)}</p>
                       </div>
                       {toggle ? (
                         <Switch
@@ -588,7 +629,7 @@ export function GeneralConfig() {
                         />
                       ) : (
                         <span className="shrink-0 pt-1 text-xs text-muted-foreground">
-                          常驻显示
+                          {t('admin.system.nav.alwaysVisible')}
                         </span>
                       )}
                     </div>
@@ -600,7 +641,9 @@ export function GeneralConfig() {
 
           <div className="flex justify-end">
             <Button onClick={handleSaveBrand} disabled={savingBrand}>
-              {savingBrand ? '保存中...' : '保存侧边栏设置'}
+              {savingBrand
+                ? t('admin.system.saving')
+                : t('admin.system.nav.save')}
             </Button>
           </div>
         </div>
@@ -611,9 +654,9 @@ export function GeneralConfig() {
           <div className="space-y-4 rounded-lg border p-6">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
-                <Label htmlFor="login-sso">统一身份认证</Label>
+                <Label htmlFor="login-sso">{t('admin.system.auth.sso')}</Label>
                 <p className="text-xs text-muted-foreground">
-                  统一身份认证(OIDC) SSO 登录
+                  {t('admin.system.auth.ssoHint')}
                 </p>
               </div>
               <Switch
@@ -626,9 +669,9 @@ export function GeneralConfig() {
 
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
-                <Label htmlFor="login-password">手机号密码登录</Label>
+                <Label htmlFor="login-password">{t('admin.system.auth.password')}</Label>
                 <p className="text-xs text-muted-foreground">
-                  使用手机号+密码登录(需管理员预先初始化密码)
+                  {t('admin.system.auth.passwordHint')}
                 </p>
               </div>
               <Switch
@@ -640,13 +683,15 @@ export function GeneralConfig() {
             </div>
 
             <p className="text-xs text-muted-foreground">
-              至少需保留一种登录方式;关闭某种方式前请确认仍有可用入口
+              {t('admin.system.auth.keepOne')}
             </p>
           </div>
 
           <div className="flex justify-end">
             <Button onClick={handleSaveAuth} disabled={savingAuth}>
-              {savingAuth ? '保存中...' : '保存登录方式'}
+              {savingAuth
+                ? t('admin.system.saving')
+                : t('admin.system.auth.save')}
             </Button>
           </div>
         </div>
@@ -654,61 +699,68 @@ export function GeneralConfig() {
 
       <div className={currentTab === 'agent' ? 'space-y-4 rounded-lg border p-6' : 'hidden'}>
         <div className="space-y-1.5">
-          <Label>最大迭代次数 (max_iterations)</Label>
+          <Label>{t('admin.system.agent.maxIterations')}</Label>
           <Input
             type="number"
             value={config.max_iterations ?? ''}
             onChange={(e) => updateField('max_iterations', Number(e.target.value))}
-            placeholder="如: 10"
+            placeholder={t('admin.system.agent.maxIterationsPlaceholder')}
           />
           <p className="text-xs text-muted-foreground">
-            智能体单次任务的最大思考-执行循环次数
+            {t('admin.system.agent.maxIterationsHint')}
           </p>
         </div>
 
         <div className="space-y-1.5">
-          <Label>最大重试次数 (max_retries)</Label>
+          <Label>{t('admin.system.agent.maxRetries')}</Label>
           <Input
             type="number"
             value={config.max_retries ?? ''}
             onChange={(e) => updateField('max_retries', Number(e.target.value))}
-            placeholder="如: 3"
+            placeholder={t('admin.system.agent.maxRetriesPlaceholder')}
           />
           <p className="text-xs text-muted-foreground">
-            工具调用失败后的重试次数上限
+            {t('admin.system.agent.maxRetriesHint')}
           </p>
         </div>
 
         <div className="space-y-1.5">
-          <Label>最大搜索结果数 (max_search_results)</Label>
+          <Label>{t('admin.system.agent.maxSearchResults')}</Label>
           <Input
             type="number"
             value={config.max_search_results ?? ''}
             onChange={(e) => updateField('max_search_results', Number(e.target.value))}
-            placeholder="如: 5"
+            placeholder={t('admin.system.agent.maxSearchResultsPlaceholder')}
           />
           <p className="text-xs text-muted-foreground">
-            搜索类工具单次返回的结果数量上限
+            {t('admin.system.agent.maxSearchResultsHint')}
           </p>
         </div>
 
         <div className="space-y-2 border-t pt-4">
-          <Label>对话提炼为技能 (skill_extraction_mode)</Label>
+          <Label>{t('admin.system.agent.skillExtraction')}</Label>
           <SegmentedControl
-            options={SKILL_EXTRACTION_OPTIONS}
+            options={SKILL_EXTRACTION_OPTIONS.map((option) => ({
+              value: option.value,
+              label: t(option.labelKey),
+            }))}
             value={(config.skill_extraction_mode as SkillExtractionMode) || 'auto'}
             onChange={(value) => updateField('skill_extraction_mode', value)}
-            ariaLabel="对话提炼为技能模式"
+            ariaLabel={t('admin.system.agent.skillExtractionAria')}
           />
           <p className="text-xs text-muted-foreground">
-            {SKILL_EXTRACTION_HINTS[(config.skill_extraction_mode as SkillExtractionMode) || 'auto']}
+            {t(
+              SKILL_EXTRACTION_HINTS[
+                (config.skill_extraction_mode as SkillExtractionMode) || 'auto'
+              ],
+            )}
           </p>
         </div>
       </div>
 
       <div className={currentTab === 'agent' ? 'flex justify-end' : 'hidden'}>
         <Button onClick={handleSave} disabled={saving}>
-          {saving ? '保存中...' : '保存配置'}
+          {saving ? t('admin.system.saving') : t('admin.system.agent.save')}
         </Button>
       </div>
       </div>

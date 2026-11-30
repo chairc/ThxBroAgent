@@ -29,6 +29,7 @@ tools/
 ├── pack_registry.py  # S3插件描述符与工具包注册表(注册层元数据,工具协议与执行器零改动)
 ├── query_refiner.py  # 搜索查询精简器 - 确定性约束关键词数量，提升搜索引擎召回质量
 ├── result_recall.py  # 溢出结果召回工具包(E4 Inline & Spill): 按句柄读回归档的超长工具结果
+├── schema_i18n.py  # 工具 schema 英文描述目录(按工具名覆盖 function/参数描述)
 ├── search.py  # 联网搜索工具。
 ├── session_recall.py  # 跨会话召回工具包: Agent会话内检索当前用户的历史会话消息(L3全文召回)
 ├── shell.py  # 沙箱 Shell 工具。
@@ -70,6 +71,7 @@ tools/
 | `pack_registry.py` | S3插件描述符与工具包注册表(注册层元数据,工具协议与执行器零改动) |
 | `query_refiner.py` | 搜索查询精简器 - 确定性约束关键词数量，提升搜索引擎召回质量 |
 | `result_recall.py` | 溢出结果召回工具包(E4 Inline & Spill): 按句柄读回归档的超长工具结果 |
+| `schema_i18n.py` | 工具 schema 英文描述目录：`BaseTool.get_tools(language)` 按工具名覆盖 function/参数描述，未登记项回退中文 |
 | `search.py` | 联网搜索工具。 |
 | `session_recall.py` | 跨会话召回工具包: Agent会话内检索当前用户的历史会话消息(L3全文召回) |
 | `shell.py` | 沙箱 Shell 工具。 |
@@ -83,6 +85,8 @@ tools/
 | `user_memory.py` | 用户长期记忆工具包(L2, 双形态升级方案轨道三M1) |
 | `worker_budget.py` | S1 Coordinator-Worker: 子预算切分策略。 |
 | `worker_delegate.py` | S1 Coordinator-Worker: 本地Worker委派工具(delegate_workers) |
+
+> 语言：工具返回给 LLM 的运行期提示与错误引导（MCP 连接/熔断/超时/登录失效、A2A 调用与委派校验、技能列表/匹配/指南/沉淀、知识库、长期记忆、跨会话召回、结果归档、浏览器操作与预算、本机文件/应用操作、Shell 与 task_wait 心跳/超时/取消、审批拦截等）经 `app.domain.agents.language.active_language()` 取当前步骤工作语言，中英渲染。工具 schema（function/参数描述）由 `schema_i18n.TOOL_SCHEMA_EN` 覆盖，`get_tools(language)` 选择中英版本；MCP 工具描述由外部服务提供，不参与本地覆盖；`_INBOUND_SUGGESTIONS` 为 A2A 外部机器契约，保持中文。
 
 ## 依赖与边界
 

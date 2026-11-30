@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n/provider'
 
 /**
  * 通用确认弹窗
@@ -21,13 +22,13 @@ type ConfirmDialogProps = Readonly<{
   open: boolean
   /** 开关回调(关闭时传false) */
   onOpenChange: (open: boolean) => void
-  /** 标题(默认"确认删除") */
+  /** 标题(缺省按字典) */
   title?: string
   /** 描述内容(支持ReactNode以嵌入动态文本) */
   description: React.ReactNode
-  /** 确认按钮文案(默认"确认删除") */
+  /** 确认按钮文案(缺省按字典) */
   confirmText?: string
-  /** 取消按钮文案(默认"取消") */
+  /** 取消按钮文案(缺省按字典) */
   cancelText?: string
   /** 确认按钮是否为危险样式(默认true, 红色) */
   destructive?: boolean
@@ -42,20 +43,25 @@ type ConfirmDialogProps = Readonly<{
 export function ConfirmDialog({
   open,
   onOpenChange,
-  title = '确认删除',
+  title,
   description,
-  confirmText = '确认删除',
-  cancelText = '取消',
+  confirmText,
+  cancelText,
   destructive = true,
   loading = false,
   children,
   onConfirm,
 }: ConfirmDialogProps) {
+  const { t } = useI18n()
+  const resolvedTitle = title ?? t('ui.confirm.title')
+  const resolvedConfirmText = confirmText ?? t('common.confirmDelete')
+  const resolvedCancelText = cancelText ?? t('common.cancel')
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
-          <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
+          <DialogTitle className="text-lg font-semibold">{resolvedTitle}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
             {description}
           </DialogDescription>
@@ -68,7 +74,7 @@ export function ConfirmDialog({
             onClick={() => onOpenChange(false)}
             disabled={loading}
           >
-            {cancelText}
+            {resolvedCancelText}
           </Button>
           <Button
             variant={destructive ? 'destructive' : 'default'}
@@ -76,7 +82,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={loading}
           >
-            {loading ? '处理中...' : confirmText}
+            {loading ? t('ui.confirm.processing') : resolvedConfirmText}
           </Button>
         </DialogFooter>
       </DialogContent>

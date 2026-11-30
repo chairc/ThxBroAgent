@@ -1,5 +1,7 @@
 import { get, post, getToken, API_CONFIG, triggerAuthExpired } from "./fetch";
 import type { FileInfo, FileUploadParams } from "./types";
+import { resolveClientLocale } from "@/i18n/client";
+import { translate } from "@/i18n/translate";
 
 /**
  * 文件模块 API
@@ -50,11 +52,13 @@ export const fileApi = {
     // 401 认证失败: 触发登出跳转SSO登录页(与 request 封装行为一致)
     if (response.status === 401) {
       triggerAuthExpired();
-      throw new Error("登录已过期，请重新登录");
+      throw new Error(translate(resolveClientLocale(), "errors.sessionExpired"));
     }
 
     if (!response.ok) {
-      throw new Error(`下载失败: ${response.statusText}`);
+      throw new Error(
+        translate(resolveClientLocale(), "errors.downloadFailed", { detail: response.statusText }),
+      );
     }
 
     return response.blob();

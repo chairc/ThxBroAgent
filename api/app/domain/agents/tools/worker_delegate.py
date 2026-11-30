@@ -21,6 +21,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, Field
 
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.base import BaseTool, tool
 from app.domain.agents.tools.worker_budget import split_worker_budgets
@@ -179,16 +180,34 @@ class WorkerDelegateTool(BaseTool):
             (规范化任务列表, 错误消息);错误消息非None时调用方直接返回失败结果
         """
         if not isinstance(tasks, list) or not tasks:
-            return [], "tasks必须为非空数组,每项含instruction字段"
+            return [], pick_localized(
+                "tasks必须为非空数组,每项含instruction字段",
+                "tasks must be a non-empty array; each item needs an instruction field",
+                active_language(),
+            )
         if len(tasks) > _MAX_DELEGATE_TASKS:
-            return [], f"单次委派任务数超上限({len(tasks)}>{_MAX_DELEGATE_TASKS}),请拆分多轮委派"
+            return [], pick_localized(
+                f"单次委派任务数超上限({len(tasks)}>{_MAX_DELEGATE_TASKS}),请拆分多轮委派",
+                f"Too many tasks in one delegation ({len(tasks)}>{_MAX_DELEGATE_TASKS}); "
+                "split them into several rounds",
+                active_language(),
+            )
         validated: List[WorkerTask] = []
         for i, item in enumerate(tasks):
             if not isinstance(item, dict):
-                return [], f"第{i + 1}项任务必须为对象(含instruction字段)"
+                return [], pick_localized(
+                    f"第{i + 1}项任务必须为对象(含instruction字段)",
+                    f"Task #{i + 1} must be an object with an instruction field",
+                    active_language(),
+                )
             instruction = str(item.get("instruction", "") or "").strip()
             if not instruction:
-                return [], f"第{i + 1}项任务缺少instruction(Worker要执行的完整任务指令)"
+                return [], pick_localized(
+                    f"第{i + 1}项任务缺少instruction(Worker要执行的完整任务指令)",
+                    f"Task #{i + 1} is missing instruction "
+                    "(the full self-contained task for the Worker)",
+                    active_language(),
+                )
             role = str(item.get("role", "") or "").strip() or None
             validated.append(WorkerTask(instruction=instruction, role=role))
         return validated, None
@@ -206,7 +225,11 @@ class WorkerDelegateTool(BaseTool):
             try:
                 if target_bot:
                     return await self._delegate_remote(task, target_bot)
-                self._notify_progress(f"Worker派生执行中: {task.instruction[:30]}")
+                self._notify_progress(pick_localized(
+                    f"Worker派生执行中: {task.instruction[:30]}",
+                    f"Worker spawned and running: {task.instruction[:30]}",
+                    active_language(),
+                ))
                 spawn_kwargs: Dict[str, Any] = {}
                 if child_budgets:
                     spawn_kwargs["budgets"] = child_budgets
@@ -228,7 +251,11 @@ class WorkerDelegateTool(BaseTool):
                 return {
                     "instruction": task.instruction,
                     "success": False,
-                    "summary": f"Worker执行异常: {e}",
+                    "summary": pick_localized(
+                        f"Worker执行异常: {e}",
+                        f"Worker execution error: {e}",
+                        active_language(),
+                    ),
                     "files": [],
                     "session_id": "",
                     "routed_to": target_bot or local_bot_id,
@@ -240,13 +267,21 @@ class WorkerDelegateTool(BaseTool):
         远端失败按该项失败聚合,不抛异常、不污染兄弟项;远程Bot不产生本地会话,
         session_id保持空,交付物由远端自述(无本地文件回流)。
         """
-        self._notify_progress(f"子任务已路由至Bot[{target_bot}]: {task.instruction[:30]}")
+        self._notify_progress(pick_localized(
+            f"子任务已路由至Bot[{target_bot}]: {task.instruction[:30]}",
+            f"Subtask routed to Bot [{target_bot}]: {task.instruction[:30]}",
+            active_language(),
+        ))
         delegate = self._remote_delegate
         if delegate is None:
             return {
                 "instruction": task.instruction,
                 "success": False,
-                "summary": f"命中Bot[{target_bot}]但远程委派通道未就绪",
+                "summary": pick_localized(
+                    f"命中Bot[{target_bot}]但远程委派通道未就绪",
+                    f"Bot [{target_bot}] was matched but the remote delegation channel is not ready",
+                    active_language(),
+                ),
                 "files": [],
                 "session_id": "",
                 "routed_to": target_bot,
@@ -334,15 +369,27 @@ class WorkerDelegateTool(BaseTool):
         succeeded = [r for r in results if r.get("success")]
         failed = [r for r in results if not r.get("success")]
         if not succeeded:
-            summary = f"Worker委派全部失败({len(failed)}/{len(results)}),详见逐项结果"
+            summary = pick_localized(
+                f"Worker委派全部失败({len(failed)}/{len(results)}),详见逐项结果",
+                f"All Worker delegations failed ({len(failed)}/{len(results)}); see each item.",
+                active_language(),
+            )
         elif failed:
-            summary = (
+            summary = pick_localized(
                 f"Worker委派部分完成: 成功{len(succeeded)}/{len(results)}, "
                 f"失败项指令: {[r['instruction'][:30] for r in failed]}"
-                "(结果中已标注,不可声明全部完成)"
+                "(结果中已标注,不可声明全部完成)",
+                f"Worker delegation partially completed: {len(succeeded)}/{len(results)} "
+                f"succeeded; failed instructions: {[r['instruction'][:30] for r in failed]} "
+                f"(marked in the result; do not claim full completion)",
+                active_language(),
             )
         else:
-            summary = f"Worker委派全部成功({len(succeeded)}/{len(results)})"
+            summary = pick_localized(
+                f"Worker委派全部成功({len(succeeded)}/{len(results)})",
+                f"All Worker delegations succeeded ({len(succeeded)}/{len(results)}).",
+                active_language(),
+            )
 
         return ToolResult(
             success=bool(succeeded),

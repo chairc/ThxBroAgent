@@ -12,7 +12,9 @@ import { useUiFeatures } from '@/hooks/use-ui-features'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { deferTask } from '@/lib/defer'
 import { botApi, botGroupApi, type AdminBot } from '@/lib/api/bots'
+import { ApiError } from '@/lib/api/fetch'
 import { useMotion } from '@/providers/motion-provider'
+import { useI18n } from '@/i18n/provider'
 
 /** U6 首次使用引导关闭状态（localStorage 记忆，避免每次进入都出现） */
 const GUIDE_DISMISSED_KEY = 'bots-discovery-guide-dismissed'
@@ -32,6 +34,7 @@ function isUsable(bot: AdminBot): boolean {
 export default function BotGroupPage() {
   const router = useRouter()
   const { enabled: motionEnabled } = useMotion()
+  const { t } = useI18n()
   // U6: 开关关闭时保持改动前行为（无页签、无引导）
   const uiFeatures = useUiFeatures()
   const showDiscovery = uiFeatures.discovery_guide
@@ -54,20 +57,20 @@ export default function BotGroupPage() {
       setDisabled(false)
     } catch (error) {
       if (seq !== loadSeqRef.current) return
-      // 注册表/运行时开关关闭时后端按不存在返回 404
-      const message = error instanceof Error ? error.message : ''
-      if (message.includes('404') || message.includes('未启用')) {
+      // 注册表/运行时开关关闭时后端按不存在返回 404(按结构化 code 判定, 不解析文案)
+      if (error instanceof ApiError && error.code === 404) {
         setDisabled(true)
       } else {
-        toast.error('加载 Bot 目录失败', {
-          description: message || '请稍后重试',
+        const message = error instanceof Error ? error.message : ''
+        toast.error(t('bots.page.toast.loadFailed'), {
+          description: message || t('bots.page.retryLater'),
         })
       }
       setBots([])
     } finally {
       if (seq === loadSeqRef.current) setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     deferTask(loadBots)
@@ -118,15 +121,15 @@ export default function BotGroupPage() {
         member_bot_ids: selected,
         coordinator_bot_id: coordinator ?? selected[0],
       })
-      toast.success('群聊已创建')
+      toast.success(t('bots.page.toast.created'))
       router.push(`/sessions/${group.session_id}`)
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
-      if (message.includes('404') || message.includes('未启用')) {
+      if (error instanceof ApiError && error.code === 404) {
         setDisabled(true)
       }
-      toast.error('创建群聊失败', {
-        description: message || '请稍后重试',
+      toast.error(t('bots.page.toast.createFailed'), {
+        description: message || t('bots.page.retryLater'),
       })
     } finally {
       setCreating(false)
@@ -144,10 +147,10 @@ export default function BotGroupPage() {
             Bot
           </h1>
           {showDiscovery && (
-            <div className="flex items-center gap-1" role="tablist" aria-label="Bot 能力">
+            <div className="flex items-center gap-1" role="tablist" aria-label={t('bots.page.tabAria')}>
               {[
-                { key: 'group', label: '群聊' },
-                { key: 'inbound', label: '入站协议' },
+                { key: 'group', label: t('bots.page.tab.group') },
+                { key: 'inbound', label: t('bots.page.tab.inbound') },
               ].map((item) => (
                 <button
                   key={item.key}
@@ -173,7 +176,7 @@ export default function BotGroupPage() {
             size="icon-xs"
             variant="ghost"
             className="cursor-pointer"
-            title={loading ? '刷新中' : '刷新'}
+            title={loading ? t('bots.page.refreshing') : t('bots.page.refresh')}
             disabled={loading}
             onClick={() => void loadBots()}
           >
@@ -187,7 +190,7 @@ export default function BotGroupPage() {
               onClick={() => void createGroup()}
             >
               <Users className="h-4 w-4" />
-              {creating ? '创建中...' : `创建群聊（${selected.length}）`}
+              {creating ? t('bots.page.creating') : t('bots.page.createGroup', { count: selected.length })}
             </Button>
           )}
         </div>
@@ -198,15 +201,15 @@ export default function BotGroupPage() {
           <>
             {disabled && (
               <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-                Bot 能力未启用。请联系管理员开启 Bot 注册表与运行时开关后重试。
+                {t('bots.page.disabled')}
               </div>
             )}
             {!disabled && loading && bots.length === 0 && (
-              <p className="text-sm text-muted-foreground">加载中...</p>
+              <p className="text-sm text-muted-foreground">{t('bots.page.loading')}</p>
             )}
             {!disabled && !loading && bots.length === 0 && (
               <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-                暂无可用 Bot。请先在 Bot 管理中创建并发布 Bot 版本。
+                {t('bots.page.empty')}
               </div>
             )}
             {!disabled && bots.length > 0 && <BotInboundPanel bots={bots} />}
@@ -216,18 +219,16 @@ export default function BotGroupPage() {
         {guideVisible && (
           <div className="mb-4 flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
             <div className="min-w-0 flex-1">
-              <div className="font-medium">Bot 能力速览</div>
+              <div className="font-medium">{t('bots.page.tour.title')}</div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                任意页面按 Alt+B 可回到这里：勾选 2 个以上 Bot 创建群聊；
-                「入站协议」页签查看 Bot 对外地址、凭证状态与调用示例；
-                「例程」在左侧「自动化任务」页的「例程」标签下。
+                {t('bots.page.tour.body')}
               </p>
             </div>
             <Button
               size="icon-xs"
               variant="ghost"
               className="shrink-0 cursor-pointer"
-              title="不再显示"
+              title={t('bots.page.tour.dismiss')}
               onClick={dismissGuide}
             >
               <X />
@@ -236,29 +237,29 @@ export default function BotGroupPage() {
         )}
 
         <p className="mb-4 text-sm text-muted-foreground">
-          勾选 2 个及以上可用 Bot 创建群聊；首个勾选的 Bot 作为协调者，负责分派任务与汇总结果。
+          {t('bots.page.intro')}
         </p>
 
         {disabled && (
           <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-            Bot 群聊未启用。请联系管理员开启 Bot 运行时开关后重试。
+            {t('bots.page.groupDisabled')}
           </div>
         )}
 
         {!disabled && loading && bots.length === 0 && (
-          <p className="text-sm text-muted-foreground">加载中...</p>
+          <p className="text-sm text-muted-foreground">{t('bots.page.loading')}</p>
         )}
 
         {!disabled && !loading && bots.length === 0 && (
           <div className={`rounded-lg border border-dashed p-6 text-sm text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
-            暂无可用的 Bot。请先在 Bot 管理中创建并发布 Bot 版本。
+            {t('bots.page.empty')}
           </div>
         )}
 
         {!disabled && bots.length > 0 && (
           <>
             <div className="mb-2 text-xs text-muted-foreground">
-              可用 {usableCount} / {bots.length}
+              {t('bots.page.availableCount', { usable: usableCount, total: bots.length })}
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {bots.map((bot, index) => {
@@ -309,15 +310,15 @@ export default function BotGroupPage() {
                       </span>
                     </div>
                     <p className="line-clamp-2 min-h-8 text-xs text-muted-foreground">
-                      {bot.description || '暂无描述'}
+                      {bot.description || t('bots.page.noDescription')}
                     </p>
                     <div className="flex items-center gap-2">
                       {usable ? (
-                        <Badge variant="secondary">可用</Badge>
+                        <Badge variant="secondary">{t('bots.page.badge.available')}</Badge>
                       ) : (
-                        <Badge variant="outline">不可用</Badge>
+                        <Badge variant="outline">{t('bots.page.badge.unavailable')}</Badge>
                       )}
-                      {isCoordinator && <Badge>协调者</Badge>}
+                      {isCoordinator && <Badge>{t('bots.page.badge.coordinator')}</Badge>}
                     </div>
                   </button>
                 )

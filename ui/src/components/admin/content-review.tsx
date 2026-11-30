@@ -1,7 +1,9 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { AdminSectionLayout, type AdminSectionTab } from './admin-section-layout'
 import { SkillReviewQueue } from './skill-review-queue'
 
@@ -9,11 +11,16 @@ import { SkillReviewQueue } from './skill-review-queue'
 type ContentReviewTabKey = 'skills'
 
 /** 左侧竖向标签页配置(新增审核类型时在此追加) */
-const CONTENT_REVIEW_TABS: AdminSectionTab<ContentReviewTabKey>[] = [
+const CONTENT_REVIEW_TABS: {
+  value: ContentReviewTabKey
+  labelKey: MessageKey
+  hintKey: MessageKey
+  icon: AdminSectionTab<ContentReviewTabKey>['icon']
+}[] = [
   {
     value: 'skills',
-    label: '技能审核',
-    hint: '属主提交转公开的技能审核队列, 通过后其他用户才可见',
+    labelKey: 'admin.skills.contentReview.tab.skills.label',
+    hintKey: 'admin.skills.contentReview.tab.skills.hint',
     icon: ShieldCheck,
   },
 ]
@@ -25,12 +32,23 @@ const CONTENT_REVIEW_TABS: AdminSectionTab<ContentReviewTabKey>[] = [
  * 后续新增审核类型时在 CONTENT_REVIEW_TABS 追加标签即可。
  */
 export function ContentReview() {
+  const { t } = useI18n()
   const [activeTab, setActiveTab] = useState<ContentReviewTabKey>('skills')
+  const tabs = useMemo<AdminSectionTab<ContentReviewTabKey>[]>(
+    () =>
+      CONTENT_REVIEW_TABS.map((tab) => ({
+        value: tab.value,
+        label: t(tab.labelKey),
+        hint: t(tab.hintKey),
+        icon: tab.icon,
+      })),
+    [t],
+  )
 
   return (
     <AdminSectionLayout
-      ariaLabel="内容审核分类"
-      tabs={CONTENT_REVIEW_TABS}
+      ariaLabel={t('admin.skills.contentReview.aria.tabs')}
+      tabs={tabs}
       value={activeTab}
       onChange={setActiveTab}
     >

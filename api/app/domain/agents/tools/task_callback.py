@@ -22,6 +22,7 @@ import time
 from typing import Awaitable, Callable, Optional, TYPE_CHECKING
 
 from app.domain.ports.task.callback import TaskCallbackManager
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.async_handle import build_suspend_tool_result
 from app.domain.agents.tools.base import BaseTool, tool
@@ -140,9 +141,11 @@ class TaskCallbackTool(BaseTool):
         if self._progress_notifier is None:
             return
         try:
-            await self._progress_notifier(
-                f"异步任务[{task_id}]仍在执行中(已等待{elapsed_seconds}秒),请稍候..."
-            )
+            await self._progress_notifier(pick_localized(
+                f"异步任务[{task_id}]仍在执行中(已等待{elapsed_seconds}秒),请稍候...",
+                f"Async task [{task_id}] is still running ({elapsed_seconds}s elapsed), please wait...",
+                active_language(),
+            ))
         except Exception as e:
             logger.warning(
                 f"task_wait心跳发布失败(不阻断等待): task_id={task_id}, error={e}"
@@ -223,14 +226,19 @@ class TaskCallbackTool(BaseTool):
             logger.warning("task_wait 调用失败: 未注入 TaskCallbackManager")
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     "异步任务回调未启用,请改用 shell_wait_process 或 shell_read_output "
-                    "轮询等待命令完成。"
+                    "轮询等待命令完成。",
+                    "Async task callbacks are disabled; use shell_wait_process or "
+                    "shell_read_output to poll for command completion instead.",
+                    active_language(),
                 ),
             )
 
         if not task_id:
-            return ToolResult(success=False, message="task_id 不能为空")
+            return ToolResult(success=False, message=pick_localized(
+                "task_id 不能为空", "task_id cannot be empty", active_language(),
+            ))
 
         # 次生发现#1修复: 先判存在再等待,区分"执行中超时"与"从未注册"
         # (LLM 编造 task_id / 会话重启丢失 / 任务已被消费),避免误导死等
@@ -243,11 +251,16 @@ class TaskCallbackTool(BaseTool):
             logger.info(f"task_wait 快速失败: 任务不存在, task_id={task_id}")
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"任务[{task_id}]不存在(从未启动、已完成并被读取、或已过期清理)。"
                     f"请勿继续等待此task_id:检查拼写是否与启动时返回的一致;"
                     f"若任务确需执行,请用 async_mode=true 重新启动后再 task_wait;"
-                    f"若仅需查看结果,可直接进行后续步骤。"
+                    f"若仅需查看结果,可直接进行后续步骤。",
+                    f"Task [{task_id}] does not exist (never started, already consumed, or expired). "
+                    f"Do not keep waiting for this task_id: check that it matches the one returned at "
+                    f"startup. If the task must run, restart it with async_mode=true and then call "
+                    f"task_wait; if you only need the result, continue with the next steps.",
+                    active_language(),
                 ),
                 data={"task_id": task_id, "status": "not_found"},
             )
@@ -275,14 +288,18 @@ class TaskCallbackTool(BaseTool):
             logger.exception(f"task_wait 等待异常: task_id={task_id}, error={e}")
             return ToolResult(
                 success=False,
-                message=f"等待异步任务异常: {str(e)}",
+                message=pick_localized(
+                    f"等待异步任务异常: {str(e)}",
+                    f"Error while waiting for the async task: {str(e)}",
+                    active_language(),
+                ),
             )
 
         if payload is None:
             logger.info(f"task_wait 超时: task_id={task_id}, timeout={effective_timeout}s")
             return ToolResult(
                 success=True,
-                message=(
+                message=pick_localized(
                     f"任务[{task_id}]等待超时({effective_timeout}秒),任务仍在后台执行中(非失败)。"
                     f"请再次调用 task_wait(task_id=\"{task_id}\", timeout=240) 继续等待。"
                     f"严禁重新执行相同命令或重写当前步骤:重复启动会造成多份相同任务并行,"
@@ -291,7 +308,18 @@ class TaskCallbackTool(BaseTool):
                     f"(如 ls -la 查看产物文件大小是否变化),严禁重跑原命令;"
                     f"确认任务僵死(多轮超时且产物无进展)时,用 task_cancel(task_id=\"{task_id}\") "
                     f"放弃该任务并更换方案,严禁无限干等。"
-                    f"大文件下载/批量解析等场景需多轮 task_wait。"
+                    f"大文件下载/批量解析等场景需多轮 task_wait。",
+                    f"Task [{task_id}] timed out after {effective_timeout}s but is still running in "
+                    f"the background (not a failure). Call task_wait(task_id=\"{task_id}\", timeout=240) "
+                    f"again to keep waiting. Do not re-run the same command or rewrite this step: "
+                    f"duplicate launches run the same task in parallel, waste resources, and overwrite "
+                    f"each other's results; the task is not lost on wait timeout. To check progress, run "
+                    f"a lightweight command with synchronous shell_execute (e.g. ls -la to see whether "
+                    f"output file sizes change); never re-run the original command. If the task is stuck "
+                    f"(multiple timeouts with no artifact progress), call task_cancel(task_id=\"{task_id}\") "
+                    f"to abandon it and switch approach instead of waiting forever. Large downloads or "
+                    f"batch parsing may need several task_wait rounds.",
+                    active_language(),
                 ),
                 data={"task_id": task_id, "status": "timeout"},
             )

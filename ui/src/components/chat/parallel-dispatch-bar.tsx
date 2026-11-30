@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { projectApi, sessionApi } from '@/lib/api'
+import { useI18n } from '@/i18n/provider'
 
 type DispatchMode = 'queue' | 'parallel'
 
@@ -42,6 +43,7 @@ export function ParallelDispatchBar({
   projectId,
 }: ParallelDispatchBarProps) {
   const router = useRouter()
+  const { t } = useI18n()
   const [mode, setMode] = useState<DispatchMode | null>(null)
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -53,7 +55,7 @@ export function ParallelDispatchBar({
   const queueToCurrent = async (text: string) => {
     if (!onQueueSend) return
     await onQueueSend(text)
-    toast.success('已排到当前任务之后')
+    toast.success(t('chat.dispatch.queued'))
   }
 
   const dispatchParallel = async (text: string) => {
@@ -70,7 +72,7 @@ export function ParallelDispatchBar({
     setMode(null)
     setMessage('')
     router.push(`/sessions/${session.session_id}?init=${encoded}`)
-    toast.success('已在新任务中开始')
+    toast.success(t('chat.dispatch.startedNew'))
   }
 
   const handleSubmit = async () => {
@@ -86,7 +88,7 @@ export function ParallelDispatchBar({
       setMode(null)
       setMessage('')
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : '派活失败，请重试')
+      toast.error(error instanceof Error ? error.message : t('chat.dispatch.failed'))
       setSubmitting(false)
     }
   }
@@ -96,7 +98,7 @@ export function ParallelDispatchBar({
   return (
     <>
       <div className="mb-2 flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2">
-        <p className="min-w-0 text-xs text-muted-foreground">任务进行中</p>
+        <p className="min-w-0 text-xs text-muted-foreground">{t('chat.dispatch.running')}</p>
         <div className="flex shrink-0 items-center gap-1">
           {canQueue && (
             <Button
@@ -105,7 +107,7 @@ export function ParallelDispatchBar({
               data-testid="dispatch-queue"
               onClick={() => setMode('queue')}
             >
-              排到之后
+              {t('chat.dispatch.queue')}
             </Button>
           )}
           <Button
@@ -115,37 +117,45 @@ export function ParallelDispatchBar({
             onClick={() => setMode('parallel')}
           >
             <GitBranch className="h-4 w-4" />
-            新建会话
+            {t('chat.dispatch.newSession')}
           </Button>
         </div>
       </div>
 
       <Dialog open={mode !== null} onOpenChange={(next) => !submitting && !next && setMode(null)}>
         <DialogContent className="sm:max-w-lg">
-          <DialogTitle>{queueMode ? '排到之后' : '新建会话'}</DialogTitle>
+          <DialogTitle>
+            {queueMode ? t('chat.dispatch.queue') : t('chat.dispatch.newSession')}
+          </DialogTitle>
           <p className="text-sm text-muted-foreground">
-            {queueMode
-              ? '当前任务结束后按顺序执行。'
-              : '在新会话中立即开始，当前任务不受影响。'}
+            {queueMode ? t('chat.dispatch.queueHint') : t('chat.dispatch.newSessionHint')}
           </p>
           <Textarea
             autoFocus
             rows={4}
             maxLength={4000}
             value={message}
-            placeholder={queueMode ? '描述要接着完成的目标…' : '描述要在新会话中完成的目标…'}
+            placeholder={
+              queueMode
+                ? t('chat.dispatch.queuePlaceholder')
+                : t('chat.dispatch.newSessionPlaceholder')
+            }
             onChange={(event) => setMessage(event.target.value)}
           />
           <div className="flex items-center justify-end gap-2">
             <Button variant="ghost" disabled={submitting} onClick={() => setMode(null)}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               data-testid="dispatch-submit"
               disabled={submitting || !message.trim()}
               onClick={() => void handleSubmit()}
             >
-              {submitting ? '提交中…' : queueMode ? '排队' : '创建并开始'}
+              {submitting
+                ? t('chat.dispatch.submitting')
+                : queueMode
+                  ? t('chat.dispatch.queueSubmit')
+                  : t('chat.dispatch.createAndStart')}
             </Button>
           </div>
         </DialogContent>

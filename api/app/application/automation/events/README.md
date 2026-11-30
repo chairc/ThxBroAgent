@@ -23,6 +23,11 @@ webhook.py
 | `mcp_subscriber.py` | `MCPEventSubscriber` | Q4 mcp_event常驻订阅器: 为存在启用mcp_event任务的MCP服务维持长连接 |
 | `webhook.py` | `WebhookEventMixin` | Webhook 事件触发子域：来源校验、静默时段与直投/执行分流 |
 
+## 语言
+
+- 事件注入消息（`[webhook事件直通]` / `[MCP事件触发数据]` / `[webhook触发事件数据]`）与静默时段/语义过滤的执行记录文案，按任务指令语言（`resolve_working_language(task.message)`）中英渲染。
+- `REPLY_LANGUAGE_MODE=off` 时不解析语言，逐字保持改造前中文。
+
 ## 依赖
 
 - 跨业务域：`errors`、`identity`、`sessions`

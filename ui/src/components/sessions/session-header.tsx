@@ -37,6 +37,7 @@ import { RenameSessionDialog } from '@/components/sessions/rename-session-dialog
 import { ForkSessionDialog } from '@/components/sessions/fork-session-dialog'
 import { cn, formatFileSize } from '@/lib/utils'
 import { fileApi } from '@/lib/api'
+import { useI18n } from '@/i18n/provider'
 import { toast } from 'sonner'
 import type { SessionFile } from '@/lib/api/types'
 import { sessionFileToAttachment, isUserUploadFile } from '@/lib/session-events'
@@ -57,6 +58,7 @@ function FileListItem({
 }) {
   const badge = getSyncBadge(file)
   const downloadable = isDownloadable(file)
+  const { t } = useI18n()
   return (
     <Item
       variant="default"
@@ -97,7 +99,9 @@ function FileListItem({
           className={cn('cursor-pointer', !downloadable && 'cursor-not-allowed opacity-40')}
           onClick={onDownload}
           disabled={downloading || !downloadable}
-          aria-label={downloadable ? `下载 ${file.filename}` : `${file.filename} 不可下载`}
+          aria-label={downloadable
+            ? t('sessions.header.downloadFile', { filename: file.filename })
+            : t('sessions.header.notDownloadable', { filename: file.filename })}
           title={badge?.title}
         >
           <Download />
@@ -150,6 +154,7 @@ export function SessionHeader({
   canFork = false,
 }: SessionHeaderProps) {
   const router = useRouter()
+  const { t } = useI18n()
   // 守护Dialog等仅浏览器可用分支: 水合完成前不渲染(useSyncExternalStore实现,无渲染级联)
   const mounted = useHydrated()
   const [internalOpen, setInternalOpen] = useState(false)
@@ -214,7 +219,7 @@ export function SessionHeader({
         document.body.appendChild(a)
         a.click()
         document.body.removeChild(a)
-        toast.success(`已下载「${file.filename}」`)
+        toast.success(t('sessions.header.downloaded', { filename: file.filename }))
         return
       } catch {
         // 直链不可用(同步中/URL乱码): 回退代理下载
@@ -229,14 +234,14 @@ export function SessionHeader({
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
-      toast.success(`已下载「${file.filename}」`)
+      toast.success(t('sessions.header.downloaded', { filename: file.filename }))
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '下载失败'
-      toast.error(`下载「${file.filename}」失败: ${msg}`)
+      const msg = err instanceof Error ? err.message : t('sessions.header.downloadFailed')
+      toast.error(t('sessions.header.downloadFileFailed', { filename: file.filename, msg }))
     } finally {
       setDownloadingId(null)
     }
-  }, [downloadingId])
+  }, [downloadingId, t])
 
   const handleFileItemClick = useCallback((file: SessionFile) => {
     if (onFileClick) {
@@ -275,8 +280,8 @@ export function SessionHeader({
           variant="ghost"
           size="icon"
           className="size-7 cursor-pointer flex-shrink-0"
-          title="新建任务"
-          aria-label="新建任务"
+          title={t('sessions.header.newTask')}
+          aria-label={t('sessions.header.newTask')}
           onClick={() => router.push('/')}
         >
           <Plus />
@@ -286,11 +291,11 @@ export function SessionHeader({
         <button
           type="button"
           onClick={openRename}
-          title="点击修改标题"
+          title={t('sessions.header.editTitle')}
           className="group/title flex max-w-full min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-center outline-none"
         >
           <span className="text-foreground text-lg whitespace-nowrap text-ellipsis overflow-hidden min-w-0">
-            {title || '未命名任务'}
+            {title || t('sessions.header.untitled')}
           </span>
           <Pencil className="text-muted-foreground size-3.5 shrink-0 opacity-0 transition-opacity group-hover/title:opacity-100" />
         </button>
@@ -313,8 +318,8 @@ export function SessionHeader({
               variant="ghost"
               size="icon-sm"
               onClick={() => setForkOpen(true)}
-              aria-label="分叉任务"
-              title="分叉任务：从最后一轮之前创建新任务重跑"
+              aria-label={t('sessions.header.fork')}
+              title={t('sessions.header.forkTitle')}
               className="cursor-pointer"
             >
               <GitFork size={16} />
@@ -334,8 +339,8 @@ export function SessionHeader({
             variant="ghost"
             size="icon-sm"
             onClick={onOpenVNC}
-            aria-label="打开远程桌面"
-            title="打开远程桌面"
+            aria-label={t('sessions.header.openRemote')}
+            title={t('sessions.header.openRemote')}
             className="cursor-pointer"
           >
             <Monitor size={16} />
@@ -350,12 +355,12 @@ export function SessionHeader({
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>此任务中的所有文件</DialogTitle>
+                <DialogTitle>{t('sessions.header.filesTitle')}</DialogTitle>
               </DialogHeader>
               <ScrollArea className="h-[500px]">
                 <div className="flex flex-col gap-1">
                   {uniqueFileList.length === 0 ? (
-                    <p className="text-sm text-muted-foreground py-4">暂无文件</p>
+                    <p className="text-sm text-muted-foreground py-4">{t('sessions.header.noFiles')}</p>
                   ) : (
                     <>
                       {deliverableFiles.map((file) => (
@@ -375,7 +380,7 @@ export function SessionHeader({
                             onClick={() => setShowUploadedFiles((v) => !v)}
                           >
                             {showUploadedFiles ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                            我上传的文件 ({uploadedFiles.length})
+                            {t('sessions.header.uploadedFiles', { count: uploadedFiles.length })}
                           </button>
                           {showUploadedFiles && uploadedFiles.map((file) => (
                             <FileListItem
@@ -396,7 +401,7 @@ export function SessionHeader({
                             onClick={() => setShowProcessFiles((v) => !v)}
                           >
                             {showProcessFiles ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                            过程文件 ({processFiles.length})
+                            {t('sessions.header.processFiles', { count: processFiles.length })}
                           </button>
                           {showProcessFiles && processFiles.map((file) => (
                             <FileListItem

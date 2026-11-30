@@ -18,7 +18,9 @@ from app.application.memory.user.service import (
     resolve_session_scope,
 )
 from app.application.skills.service import SkillCatalogService
-from app.core.features import is_project_memory_enabled
+from app.core.features import is_project_memory_enabled, is_reply_language_enabled
+from app.domain.agents.language import resolve_working_language
+from app.domain.agents.prompts.registry.packs import localize_assistive_prompt
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.ports.runtime.providers import get_redis
 
@@ -33,7 +35,7 @@ _MAX_TURN_CHARS = 500
 # 事件扫描上限(先取最近N条事件,再筛user/assistant最终消息)
 _RECENT_EVENT_SCAN_LIMIT = 200
 
-_EXTRACTION_PROMPT = """你是记忆策展助手。审查以下用户与智能体的对话末段, 提炼值得跨会话记住的信息。
+_EXTRACTION_PROMPT_ZH = """你是记忆策展助手。审查以下用户与智能体的对话末段, 提炼值得跨会话记住的信息。
 
 只提取"稳定可复用"的内容, 严格标准:
 - 记忆(memories): 用户明确表达的稳定偏好(表达/流程/工具习惯)、身份/环境等长期事实、长期项目背景;
@@ -47,6 +49,22 @@ _EXTRACTION_PROMPT = """你是记忆策展助手。审查以下用户与智能�
 {dialog}
 
 仅输出JSON(无其他文字):
+{{"memories": [{{"content": "...", "category": "preference|fact|project"}}], "skills": [{{"name": "...", "description": "...", "content": "..."}}]}}"""
+
+_EXTRACTION_PROMPT_EN = """You are a memory curation assistant. Review the recent segment of the user-agent conversation below and extract information worth remembering across sessions.
+
+Extract only "stable and reusable" content, with strict standards:
+- memories: stable preferences explicitly stated by the user (expression/process/tool habits), long-term facts such as identity or environment, and long-term project background;
+  do not extract temporary context within a single task or one-off delivery details.
+- skills: task methods completed in the conversation that are likely to recur (fixed workflows/reusable steps);
+  name must use lowercase letters, digits, and hyphens; description is one sentence of at most 60 characters; content is a complete Markdown operation guide.
+
+When in doubt, drop it (better to miss than to keep noise). Return empty arrays when nothing is worth extracting.
+
+Conversation:
+{dialog}
+
+Output JSON only (no other text):
 {{"memories": [{{"content": "...", "category": "preference|fact|project"}}], "skills": [{{"name": "...", "description": "...", "content": "..."}}]}}"""
 
 
@@ -137,7 +155,14 @@ class MemoryExtractionService:
 
     async def _extract_with_llm(self, llm, dialog: str) -> Optional[dict]:
         # LLM接口契约: 消息列表入参, 返回normalized dict(content键)——对齐deep_research用法
-        messages = [{"role": "user", "content": _EXTRACTION_PROMPT.format(dialog=dialog)}]
+        # 提示词按对话语言选择；开关关闭或中文对话沿用中文母版
+        language = resolve_working_language(dialog) if is_reply_language_enabled() else None
+        template = (
+            _EXTRACTION_PROMPT_ZH if language in (None, "zh") else _EXTRACTION_PROMPT_EN
+        )
+        messages = [{"role": "user", "content": localize_assistive_prompt(
+            template.format(dialog=dialog), dialog
+        )}]
         response = await llm.invoke(messages=messages)
         raw = str((response or {}).get("content", "") or "")
         # 容错定位JSON体(LLM可能包裹markdown围栏)

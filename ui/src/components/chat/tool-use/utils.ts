@@ -1,4 +1,7 @@
 import type { ToolEvent } from '@/lib/api/types'
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
+import type { MessageKey, MessageParams } from '@/i18n/types'
 
 export type ToolKind =
   | 'message'
@@ -103,6 +106,8 @@ export function stripMcpPrefix(name: string): string {
  */
 export function getFriendlyToolLabel(data: ToolEvent | null | undefined): string {
   if (!data) return '—'
+  const locale = resolveClientLocale()
+  const tr = (key: MessageKey, params?: MessageParams) => translate(locale, key, params)
   const name = (data.name ?? '').toLowerCase()
   const fn = (data.function ?? '').toLowerCase()
   const args = data.args && typeof data.args === 'object' ? data.args : {}
@@ -122,138 +127,178 @@ export function getFriendlyToolLabel(data: ToolEvent | null | undefined): string
   if (name === 'file') {
     switch (fn) {
       case 'read_file':
-        return filepath ? `正在读取文件 ${truncate(filepath, 60)}` : '正在读取文件'
+        return filepath
+          ? tr('chat.tool.readingFile', { path: truncate(filepath, 60) })
+          : tr('chat.tool.readingFileGeneric')
       case 'write_file':
-        return filepath ? `正在写入文件 ${truncate(filepath, 60)}` : '正在写入文件'
+        return filepath
+          ? tr('chat.tool.writingFile', { path: truncate(filepath, 60) })
+          : tr('chat.tool.writingFileGeneric')
       case 'replace_in_file':
-        return filepath ? `正在替换文件内容 ${truncate(filepath, 60)}` : '正在替换文件内容'
+        return filepath
+          ? tr('chat.tool.replacingFile', { path: truncate(filepath, 60) })
+          : tr('chat.tool.replacingFileGeneric')
       case 'search_in_file':
-        return filepath ? `正在在文件中搜索 ${truncate(filepath, 60)}` : '正在在文件中搜索'
+        return filepath
+          ? tr('chat.tool.searchingInFile', { path: truncate(filepath, 60) })
+          : tr('chat.tool.searchingInFileGeneric')
       case 'find_files':
-        return dirPath ? `正在查找文件 ${truncate(dirPath, 60)}` : '正在查找文件'
+        return dirPath
+          ? tr('chat.tool.findingFiles', { path: truncate(dirPath, 60) })
+          : tr('chat.tool.findingFilesGeneric')
       case 'list_files':
-        return dirPath ? `正在列出目录 ${truncate(dirPath, 60)}` : '正在列出目录'
+        return dirPath
+          ? tr('chat.tool.listingDir', { path: truncate(dirPath, 60) })
+          : tr('chat.tool.listingDirGeneric')
       default:
-        return filepath ? `正在访问文件 ${truncate(filepath, 60)}` : dirPath ? `正在访问目录 ${truncate(dirPath, 60)}` : '正在访问文件'
+        if (filepath) return tr('chat.tool.visitingFile', { path: truncate(filepath, 60) })
+        if (dirPath) return tr('chat.tool.visitingDir', { path: truncate(dirPath, 60) })
+        return tr('chat.tool.visitingFileGeneric')
     }
   }
 
   if (name === 'browser' || fn.startsWith('browser_')) {
     switch (fn) {
       case 'browser_view':
-        return '正在查看当前页面'
+        return tr('chat.tool.viewingPage')
       case 'browser_navigate':
-        return url ? `正在打开页面 ${truncate(url, 80)}` : '正在打开页面'
+        return url
+          ? tr('chat.tool.openingPage', { url: truncate(url, 80) })
+          : tr('chat.tool.openingPageGeneric')
       case 'browser_restart':
-        return url ? `正在重启浏览器并打开 ${truncate(url, 80)}` : '正在重启浏览器'
+        return url
+          ? tr('chat.tool.restartingBrowser', { url: truncate(url, 80) })
+          : tr('chat.tool.restartingBrowserGeneric')
       case 'browser_click':
-        return '正在点击页面元素'
+        return tr('chat.tool.clicking')
       case 'browser_input':
-        return '正在输入内容'
+        return tr('chat.tool.typing')
       case 'browser_move_mouse':
-        return '正在移动鼠标'
+        return tr('chat.tool.movingMouse')
       case 'browser_press_key':
-        return key ? `正在按键 ${key}` : '正在按键'
+        return key ? tr('chat.tool.pressingKey', { key }) : tr('chat.tool.pressingKeyGeneric')
       case 'browser_select_option':
-        return '正在选择下拉选项'
+        return tr('chat.tool.selectingOption')
       case 'browser_scroll_up':
-        return '正在向上滚动页面'
+        return tr('chat.tool.scrollingUp')
       case 'browser_scroll_down':
-        return '正在向下滚动页面'
+        return tr('chat.tool.scrollingDown')
       case 'browser_console_exec':
-        return '正在执行控制台脚本'
+        return tr('chat.tool.consoleExec')
       case 'browser_console_view':
-        return '正在查看控制台输出'
+        return tr('chat.tool.consoleView')
       default:
-        return url ? `正在打开页面 ${truncate(url, 80)}` : '正在使用浏览器访问页面'
+        return url
+          ? tr('chat.tool.openingPage', { url: truncate(url, 80) })
+          : tr('chat.tool.usingBrowser')
     }
   }
 
   if (name === 'search' || fn === 'search_web' || fn.includes('search_web')) {
-    return query ? `正在搜索 ${truncate(query, 60)}` : '正在搜索'
+    return query
+      ? tr('chat.tool.searching', { query: truncate(query, 60) })
+      : tr('chat.tool.searchingGeneric')
   }
 
   if (name === 'deep_research' || fn === 'deep_research') {
-    return query ? `正在深度研究 ${truncate(query, 60)}` : '正在深度研究'
+    return query
+      ? tr('chat.tool.researching', { query: truncate(query, 60) })
+      : tr('chat.tool.researchingGeneric')
   }
 
   if (name === 'shell') {
     switch (fn) {
       case 'shell_execute':
-        return command ? `正在执行命令 ${truncate(command, 60)}` : '正在执行命令'
+        return command
+          ? tr('chat.tool.executingCommand', { command: truncate(command, 60) })
+          : tr('chat.tool.executingCommandGeneric')
       case 'shell_read_output':
-        return '正在查看命令输出'
+        return tr('chat.tool.viewingCommandOutput')
       case 'shell_wait':
-        return '正在等待命令完成'
+        return tr('chat.tool.waitingForCommand')
       case 'shell_write_input':
-        return '正在向命令输入内容'
+        return tr('chat.tool.commandInput')
       case 'shell_kill_process':
-        return '正在终止进程'
+        return tr('chat.tool.killingProcess')
       default:
-        return command ? `正在执行命令 ${truncate(command, 60)}` : '正在执行命令'
+        return command
+          ? tr('chat.tool.executingCommand', { command: truncate(command, 60) })
+          : tr('chat.tool.executingCommandGeneric')
     }
   }
 
   if (name.includes('bash') || fn === 'run' || fn === 'execute' || fn === 'run_command') {
     const cmd = command || (typeof args.input === 'string' ? args.input : '')
-    return cmd ? `正在执行命令 ${truncate(cmd, 60)}` : '正在执行命令'
+    return cmd
+      ? tr('chat.tool.executingCommand', { command: truncate(cmd, 60) })
+      : tr('chat.tool.executingCommandGeneric')
   }
 
   if (name === 'a2a') {
     switch (fn) {
       case 'get_remote_agent_cards':
-        return '正在获取远程 Agent 列表'
+        return tr('chat.tool.fetchingAgents')
       case 'call_remote_agent':
-        return query ? `正在调用远程 Agent：${truncate(query, 40)}` : '正在调用远程 Agent'
+        return query
+          ? tr('chat.tool.callingAgent', { query: truncate(query, 40) })
+          : tr('chat.tool.callingAgentGeneric')
       case 'delegate_remote_agents': {
         // 批量委派: tasks 数组长度决定并行规模
         const tasks = Array.isArray(args.tasks) ? args.tasks : []
         return tasks.length > 0
-          ? `正在并行委派 ${tasks.length} 个远程 Agent 任务`
-          : '正在并行委派远程 Agent'
+          ? tr('chat.tool.delegatingAgents', { count: tasks.length })
+          : tr('chat.tool.delegatingAgentsGeneric')
       }
       default:
-        return '正在调用 Agent'
+        return tr('chat.tool.callingAgentShort')
     }
   }
 
   if (name === 'knowledge') {
     switch (fn) {
       case 'search_knowledge_base':
-        return query ? `正在检索知识库：${truncate(query, 40)}` : '正在检索知识库'
+        return query
+          ? tr('chat.tool.searchingKb', { query: truncate(query, 40) })
+          : tr('chat.tool.searchingKbGeneric')
       case 'list_knowledge_bases':
-        return '正在获取知识库列表'
+        return tr('chat.tool.listingKb')
       default:
-        return '正在访问知识库'
+        return tr('chat.tool.visitingKb')
     }
   }
 
   if (name === 'mcp' || name.startsWith('mcp_')) {
     // 桥接工具(懒加载模式)优先匹配: mcp_tool_search / mcp_tool_describe / mcp_tool_call
     if (fn === 'mcp_tool_search') {
-      return query ? `正在搜索 MCP 工具：${truncate(query, 40)}` : '正在搜索 MCP 工具'
+      return query
+        ? tr('chat.tool.searchingMcp', { query: truncate(query, 40) })
+        : tr('chat.tool.searchingMcpGeneric')
     }
     if (fn === 'mcp_tool_describe') {
       const descName = getArg(args, 'name')
-      return descName ? `正在查看 MCP 工具详情：${truncate(stripMcpPrefix(descName), 40)}` : '正在查看 MCP 工具详情'
+      return descName
+        ? tr('chat.tool.mcpToolDetail', { name: truncate(stripMcpPrefix(descName), 40) })
+        : tr('chat.tool.mcpToolDetailGeneric')
     }
     if (fn === 'mcp_tool_call') {
       const callName = getArg(args, 'name')
       const displayName = callName ? stripMcpPrefix(callName) : ''
       return displayName
-        ? `正在通过 MCP 服务执行 ${truncate(displayName, 40)} 操作`
-        : '正在通过 MCP 服务执行操作'
+        ? tr('chat.tool.mcpCall', { name: truncate(displayName, 40) })
+        : tr('chat.tool.mcpCallGeneric')
     }
     // 搜索类 MCP 工具(search_web 等)
     if (fn.includes('search_web') || fn.includes('search')) {
-      return query ? `正在搜索 ${truncate(query, 60)}` : '正在搜索'
+      return query
+        ? tr('chat.tool.searching', { query: truncate(query, 60) })
+        : tr('chat.tool.searchingGeneric')
     }
     // 直接 MCP 工具调用(非懒加载模式): 使用原始 function 名保留大小写
     const directName = stripMcpPrefix(data.function ?? '')
     return directName
-      ? `正在通过 MCP 服务执行 ${truncate(directName, 40)} 操作`
-      : '正在通过 MCP 服务执行操作'
+      ? tr('chat.tool.mcpCall', { name: truncate(directName, 40) })
+      : tr('chat.tool.mcpCallGeneric')
   }
 
-  return '正在执行操作'
+  return tr('chat.tool.generic')
 }

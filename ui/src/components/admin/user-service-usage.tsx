@@ -6,6 +6,8 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import { adminApi } from '@/lib/api'
 import type { UserServiceUsageData, UserServiceUsageItem } from '@/lib/api/types'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
@@ -18,25 +20,29 @@ function formatTimestamp(value?: number | null): string {
   return new Date(value * 1000).toLocaleString()
 }
 
-/** 健康状态文案与徽标映射(与后端 mcp_health.STATE_* 对齐) */
-const HEALTH_LABELS: Record<string, string> = {
-  ok: '健康',
-  degraded: '降级',
-  unreachable: '不可达',
-  circuit_open: '熔断',
-  unknown: '未调用',
+/** 健康状态文案映射(与后端 mcp_health.STATE_* 对齐) */
+const HEALTH_LABEL_KEYS: Record<string, MessageKey> = {
+  ok: 'admin.users.usage.health.ok',
+  degraded: 'admin.users.usage.health.degraded',
+  unreachable: 'admin.users.usage.health.unreachable',
+  circuit_open: 'admin.users.usage.health.circuitOpen',
+  unknown: 'admin.users.usage.health.unknown',
 }
 
-function healthBadge(item: UserServiceUsageItem) {
+function healthBadge(
+  item: UserServiceUsageItem,
+  t: (key: MessageKey) => string,
+) {
   if (item.kind === 'a2a') {
     return item.auth_configured ? (
-      <Badge variant="outline">鉴权已配置</Badge>
+      <Badge variant="outline">{t('admin.users.usage.authConfigured')}</Badge>
     ) : (
-      <Badge variant="destructive">不可委派</Badge>
+      <Badge variant="destructive">{t('admin.users.usage.notDelegatable')}</Badge>
     )
   }
   const state = item.health_state || 'unknown'
-  const label = HEALTH_LABELS[state] ?? state
+  const labelKey = HEALTH_LABEL_KEYS[state]
+  const label = labelKey ? t(labelKey) : state
   if (state === 'ok') return <Badge>{label}</Badge>
   if (state === 'degraded') return <Badge variant="outline">{label}</Badge>
   if (state === 'unknown') return <Badge variant="secondary">{label}</Badge>
@@ -52,6 +58,7 @@ function healthBadge(item: UserServiceUsageItem) {
  * 入口: 管理员可直接启停; 所有权转移仅超级管理员(canTransfer)可见。
  */
 export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolean }) {
+  const { t } = useI18n()
   const [kind, setKind] = useState<'mcp' | 'a2a'>('mcp')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -74,11 +81,11 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
       setData(result)
       setPage(nextPage)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '加载用户服务使用情况失败')
+      toast.error(err instanceof Error ? err.message : t('admin.users.usage.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [kind, search])
+  }, [kind, search, t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 进入页面时拉取第 1 页
@@ -87,6 +94,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
 
   const items = data?.items ?? []
   const pagination = data?.pagination
+  const kindLabel = kind === 'mcp' ? 'MCP' : 'A2A'
 
   /** 启停自建服务: 仅改启用状态, 配置与凭证不变 */
   const handleToggleEnabled = async (item: UserServiceUsageItem) => {
@@ -106,9 +114,12 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
             )),
           }
         : prev)
-      toast.success(`${item.display_name || item.resource_id} 已${result.enabled ? '启用' : '停用'}`)
+      toast.success(t(
+        result.enabled ? 'admin.users.usage.toggleEnabled' : 'admin.users.usage.toggleDisabled',
+        { name: item.display_name || item.resource_id },
+      ))
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '更新启停状态失败')
+      toast.error(err instanceof Error ? err.message : t('admin.users.usage.toggleFailed'))
     } finally {
       setBusyId(null)
     }
@@ -123,14 +134,14 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
             size="sm"
             onClick={() => setKind('mcp')}
           >
-            MCP 服务
+            {t('admin.users.usage.tabMcp')}
           </Button>
           <Button
             variant={kind === 'a2a' ? 'secondary' : 'ghost'}
             size="sm"
             onClick={() => setKind('a2a')}
           >
-            A2A 服务
+            {t('admin.users.usage.tabA2a')}
           </Button>
         </div>
         <div className="flex items-center gap-2">
@@ -138,7 +149,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
             <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
               className="w-60 pl-8"
-              placeholder="服务名/用户名/显示名/手机号"
+              placeholder={t('admin.users.usage.searchPlaceholder')}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               onKeyDown={(event) => {
@@ -153,10 +164,10 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
       </div>
 
       {loading ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">加载中...</p>
+        <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : items.length === 0 ? (
         <p className="py-12 text-center text-sm text-muted-foreground">
-          暂无用户自建{kind === 'mcp' ? 'MCP' : 'A2A'}服务
+          {t('admin.users.usage.empty', { kind: kindLabel })}
         </p>
       ) : (
         <div className="space-y-2">
@@ -166,11 +177,15 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-medium">{item.display_name || item.resource_id}</span>
                   <Badge variant="outline">{item.auth_scheme}</Badge>
-                  {item.enabled ? <Badge>启用</Badge> : <Badge variant="secondary">停用</Badge>}
-                  {healthBadge(item)}
+                  {item.enabled
+                    ? <Badge>{t('admin.users.usage.enabled')}</Badge>
+                    : <Badge variant="secondary">{t('admin.users.usage.disabled')}</Badge>}
+                  {healthBadge(item, t)}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  所有者: {item.owner_display_name || item.owner_username || item.owner_user_id}
+                  {t('admin.users.usage.owner', {
+                    name: item.owner_display_name || item.owner_username || item.owner_user_id,
+                  })}
                 </div>
               </div>
               <div className="mt-1 truncate text-xs text-muted-foreground">
@@ -178,22 +193,26 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
               </div>
               {item.kind === 'mcp' ? (
                 <div className="mt-2 grid grid-cols-2 gap-1 text-xs text-muted-foreground sm:grid-cols-4">
-                  <span>调用: {item.calls_total ?? 0}</span>
-                  <span>失败: {item.calls_failed ?? 0}</span>
+                  <span>{t('admin.users.usage.calls', { count: item.calls_total ?? 0 })}</span>
+                  <span>{t('admin.users.usage.failedCalls', { count: item.calls_failed ?? 0 })}</span>
                   <span>
-                    成功率: {item.success_rate != null ? `${(item.success_rate * 100).toFixed(1)}%` : '—'}
+                    {t('admin.users.usage.successRate', {
+                      value: item.success_rate != null ? `${(item.success_rate * 100).toFixed(1)}%` : '—',
+                    })}
                   </span>
-                  <span>最近成功: {formatTimestamp(item.last_ok_at)}</span>
+                  <span>
+                    {t('admin.users.usage.lastOk', { time: formatTimestamp(item.last_ok_at) })}
+                  </span>
                   {item.last_failure_at ? (
                     <span className="col-span-2 sm:col-span-4 text-destructive">
-                      最近失败: {formatTimestamp(item.last_failure_at)}
+                      {t('admin.users.usage.lastFailure', { time: formatTimestamp(item.last_failure_at) })}
                       {item.last_failure_message ? ` · ${item.last_failure_message}` : ''}
                     </span>
                   ) : null}
                 </div>
               ) : (
                 <div className="mt-2 text-xs text-muted-foreground">
-                  A2A暂无per-server调用指标(系统级委派计数见Prometheus)
+                  {t('admin.users.usage.a2aNoMetrics')}
                 </div>
               )}
               <div className="mt-2 flex items-center justify-end gap-2">
@@ -205,7 +224,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
                   onClick={() => void handleToggleEnabled(item)}
                 >
                   <Power className="mr-1 h-3.5 w-3.5" />
-                  {item.enabled ? '停用' : '启用'}
+                  {item.enabled ? t('admin.users.usage.disabled') : t('admin.users.usage.enabled')}
                 </Button>
                 {canTransfer && (
                   <Button
@@ -215,7 +234,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
                     onClick={() => setTransferItem(item)}
                   >
                     <ArrowRightLeft className="mr-1 h-3.5 w-3.5" />
-                    转移
+                    {t('admin.users.usage.transfer')}
                   </Button>
                 )}
               </div>
@@ -227,7 +246,11 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
       {pagination && pagination.total > 0 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
-            共 {pagination.total} 条 · 第 {pagination.page}/{Math.max(pagination.total_pages, 1)} 页
+            {t('admin.users.pagination.pageInfoCompact', {
+              total: pagination.total,
+              page: pagination.page,
+              pages: Math.max(pagination.total_pages, 1),
+            })}
           </span>
           <div className="flex items-center gap-2">
             <Button
@@ -236,7 +259,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
               disabled={loading || pagination.page <= 1}
               onClick={() => void load(pagination.page - 1)}
             >
-              上一页
+              {t('admin.users.pagination.prev')}
             </Button>
             <Button
               variant="outline"
@@ -244,7 +267,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
               disabled={loading || pagination.page >= pagination.total_pages}
               onClick={() => void load(pagination.page + 1)}
             >
-              下一页
+              {t('admin.users.pagination.next')}
             </Button>
           </div>
         </div>
@@ -253,7 +276,10 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
       <TransferOwnershipDialog
         open={transferItem !== null}
         onOpenChange={(open) => !open && setTransferItem(null)}
-        assetLabel={`${transferItem?.kind === 'mcp' ? 'MCP' : 'A2A'} 服务「${transferItem?.display_name || transferItem?.resource_id || ''}」`}
+        assetLabel={t('admin.users.usage.assetLabel', {
+          kind: transferItem?.kind === 'mcp' ? 'MCP' : 'A2A',
+          name: transferItem?.display_name || transferItem?.resource_id || '',
+        })}
         onTransfer={async (toUserId) => {
           if (!transferItem) return
           if (transferItem.kind === 'mcp') {

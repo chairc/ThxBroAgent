@@ -20,6 +20,8 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from app.domain.agents.language import pick_localized
+
 
 @dataclass
 class ExecutionEnvSnapshot:
@@ -66,30 +68,48 @@ class ExecutionEnvSnapshot:
         )
 
 
-def _build_delivery_rule(client_origin: str) -> str:
+def _build_delivery_rule(client_origin: str, language: str | None = None) -> str:
     """AP交付方式按会话来源分流: 桌面=本地打开/预览(原模式, 不经OSS),
     web=local_upload_file上传OSS会话附件; 两来源同持反即兴护栏(AO)。
 
     web文案与AO轮逐字等价(回归红线); 桌面文案与local_open_file工具语义对齐。
+
+    Args:
+        client_origin: 会话客户端来源
+        language: 工作语言(文案按此渲染;None=中文)
     """
     if client_origin == "desktop":
-        return (
+        return pick_localized(
             "用户要求打开/查看/交付本机文件时用local_open_file以系统默认程序"
             "打开(文件在用户桌面直接展示), 文本类文件可配合local_read_file"
             "在会话中预览内容, 并告知用户文件路径——"
             "桌面客户端会话的文件交付不经过OSS上传; "
             "严禁为传输文件自建网络通道(本机开端口/HTTP服务/第三方中转)"
-            "——有安全风险且不可靠。"
+            "——有安全风险且不可靠。",
+            "When the user wants to open/view/deliver a local file, use local_open_file to "
+            "open it with the system default application (the file is shown directly on the "
+            "user's desktop); for text files, use local_read_file to preview the content in the "
+            "conversation and tell the user the file path. Desktop-client sessions do NOT upload "
+            "files to OSS. Never build ad-hoc network channels to transfer files (opening local "
+            "ports / running HTTP services / third-party relays) — insecure and unreliable.",
+            language,
         )
-    return (
+    return pick_localized(
         "用户要求把本机文件交付(发给我/传上来)时用local_upload_file"
         "上传为会话附件, 用户可直接下载; "
         "严禁为传输文件自建网络通道(本机开端口/HTTP服务/第三方中转)"
-        "——有安全风险且不可靠。"
+        "——有安全风险且不可靠。",
+        "When the user asks to deliver a local file (send it to me / upload it), use "
+        "local_upload_file to upload it as a session attachment so the user can download it "
+        "directly. Never build ad-hoc network channels to transfer files (opening local ports / "
+        "running HTTP services / third-party relays) — insecure and unreliable.",
+        language,
     )
 
 
-def build_env_hint_blocks(snapshot: ExecutionEnvSnapshot) -> str:
+def build_env_hint_blocks(
+        snapshot: ExecutionEnvSnapshot, language: str | None = None,
+) -> str:
     """执行面动态提示块(E1一致性, 会话内仅注入一次, 由调用方保证)
 
     四分支:
@@ -102,12 +122,13 @@ def build_env_hint_blocks(snapshot: ExecutionEnvSnapshot) -> str:
 
     Args:
         snapshot: 快照数据
+        language: 工作语言(提示文案按此渲染;None=中文)
     """
     dirs_block = f"\n{snapshot.dirs_hint}" if snapshot.dirs_hint else ""
-    delivery_rule = _build_delivery_rule(snapshot.client_origin)
+    delivery_rule = _build_delivery_rule(snapshot.client_origin, language)
     if snapshot.node_online:
         if snapshot.prefer_local:
-            return (
+            return pick_localized(
                 "\n\n[执行面更新]\n"
                 "用户本机桌面执行面已接入, 且本任务目标环境为用户本机: "
                 "文件读写/命令执行/本机应用操作一律优先local_shell_execute与"
@@ -122,9 +143,26 @@ def build_env_hint_blocks(snapshot: ExecutionEnvSnapshot) -> str:
                 "以该位置为第一检索目标: 位置在授权目录内用local_file_search/"
                 "local_list_dir; 不在授权目录内则直接用local_shell_execute"
                 "限定该位置检索(桌面/下载等系统目录可先解析其实际路径), "
-                "勿先检索其他授权目录空耗轮次。"
+                "勿先检索其他授权目录空耗轮次。",
+                "\n\n[Execution environment update]\n"
+                "The user's local desktop execution environment is connected and is the target "
+                "for this task: file read/write, command execution, and local app operations "
+                "MUST prefer local_shell_execute and local_file_search (authorized directories "
+                "only; approval happens on the user side). The cloud sandbox is only for "
+                "auxiliary steps unrelated to local resources (e.g. research). Local paths in the "
+                "task (e.g. D:\\Downloads) refer to the user's machine; "
+                f"{delivery_rule}"
+                f"{dirs_block}\n"
+                "Prefer local_file_search for local file lookup (its index covers the authorized "
+                "directories above); when it misses, follow its index-health advice and never scan "
+                "the whole disk. When the user names a location (e.g. 'on the desktop', 'in the "
+                "Downloads folder', 'D:\\xx\\'), search there first: use local_file_search / "
+                "local_list_dir if inside authorized directories, otherwise use "
+                "local_shell_execute limited to that location (resolve the real path of system "
+                "folders first). Do not waste rounds searching other authorized directories first.",
+                language,
             )
-        return (
+        return pick_localized(
             "\n\n[执行面更新]\n"
             "用户本机桌面执行面已接入: 可用local_shell_execute在用户本机执行命令"
             "(仅限用户授权目录内, 安全审批在用户侧)。涉及用户本机文件/已安装软件/"
@@ -143,20 +181,49 @@ def build_env_hint_blocks(snapshot: ExecutionEnvSnapshot) -> str:
             "以该位置为第一检索目标: 位置在授权目录内用local_file_search/"
             "local_list_dir; 不在授权目录内则直接用local_shell_execute"
             "限定该位置检索(桌面/下载等系统目录可先解析其实际路径), "
-            "勿先检索其他授权目录空耗轮次。"
+            "勿先检索其他授权目录空耗轮次。",
+            "\n\n[Execution environment update]\n"
+            "The user's local desktop execution environment is connected: local_shell_execute can "
+            "run commands on the user's machine (authorized directories only; approval happens on "
+            "the user side). For tasks involving local files, installed apps, or printers, prefer "
+            "these local tools; general tasks still use the cloud sandbox shell_execute. Routing "
+            "rule: when the user mentions finding/opening/processing files on their computer "
+            "(desktop/downloads/WeChat/documents, etc.) or references a Windows drive path (e.g. "
+            "D:\\), always use local_file_search/local_shell_execute — the cloud sandbox "
+            "(/home/ubuntu) is fully isolated from the user's filesystem, so searching there will "
+            "always fail. To open local apps (Feishu/WeChat/browser, etc.) use local_open_app "
+            "(whitelist launcher, one call, no approval). Prefer local_read_file/local_write_file/"
+            "local_list_dir for local file I/O (structured, no injection; list/read need no "
+            "approval); use local_shell_execute only for complex processing; "
+            f"{delivery_rule}"
+            f"{dirs_block}\n"
+            "Prefer local_file_search for local file lookup (its index covers the authorized "
+            "directories above); when it misses, follow its index-health advice and never scan "
+            "the whole disk. When the user names a location (e.g. 'on the desktop', 'in the "
+            "Downloads folder', 'D:\\xx\\'), search there first: use local_file_search / "
+            "local_list_dir if inside authorized directories, otherwise use "
+            "local_shell_execute limited to that location (resolve the real path of system "
+            "folders first). Do not waste rounds searching other authorized directories first.",
+            language,
         )
     if snapshot.prefer_local:
         # 本机任务但节点离线(executor前置校验后的时序窗口/重试重建场景)
-        return (
+        return pick_localized(
             "\n\n[执行面更新]\n"
             "本任务目标环境为用户本机, 但当前用户本机节点离线或未授权: "
             "本次将以云端沙箱降级执行, 涉及用户本机文件/应用的步骤无法完成;"
-            "请在结果中向用户说明本机执行面不可用, 建议其打开桌面连接器后重试。"
+            "请在结果中向用户说明本机执行面不可用, 建议其打开桌面连接器后重试。",
+            "\n\n[Execution environment update]\n"
+            "This task targets the user's local machine, but the local node is offline or not "
+            "authorized. It will run degraded in the cloud sandbox, and steps involving local "
+            "files/apps cannot be completed. Explain in the result that the local execution "
+            "environment is unavailable and suggest retrying after opening the desktop connector.",
+            language,
         )
     if snapshot.client_origin == "desktop":
         # BJ: 桌面客户端会话但连接器离线——本会话用户在桌面端, 其本机任务
         # 无执行面; 严禁以云端沙箱桌面"等效替代"(云端画面/声音用户无法感知)
-        return (
+        return pick_localized(
             "\n\n[执行面更新]\n"
             "本会话来自用户的桌面客户端, 但其桌面连接器(本机执行面)当前离线: "
             "打开/操作用户本机应用(如音乐/聊天/办公软件)、读写其本机文件等"
@@ -164,6 +231,17 @@ def build_env_hint_blocks(snapshot: ExecutionEnvSnapshot) -> str:
             "云端Linux桌面(Xvfb/VNC/沙箱浏览器)是另一台机器, 其画面与声音"
             "用户完全无法感知, 在其中操作网页版应用冒充完成本机任务属无效交付;"
             "应向用户说明需在桌面客户端打开连接器后重试, 云端沙箱仅承担"
-            "对用户有实际价值的辅助步骤(如资料检索/文档处理)。"
+            "对用户有实际价值的辅助步骤(如资料检索/文档处理)。",
+            "\n\n[Execution environment update]\n"
+            "This session comes from the user's desktop client, but its desktop connector (local "
+            "execution environment) is offline. Tasks that open/operate local apps (music/chat/"
+            "office software) or read/write local files cannot run this time. Never treat the "
+            "cloud sandbox as a stand-in for the user's machine — the cloud Linux desktop "
+            "(Xvfb/VNC/sandbox browser) is a different machine whose screen and audio the user "
+            "cannot perceive; operating web apps there and claiming the local task is done is an "
+            "invalid delivery. Explain that the user must open the connector in the desktop client "
+            "and retry; the cloud sandbox may only handle auxiliary steps that benefit the user "
+            "(e.g. research/document processing).",
+            language,
         )
     return ""  # 节点离线且web来源: 零注入(回归红线)

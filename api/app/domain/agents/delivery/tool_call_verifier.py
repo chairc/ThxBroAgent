@@ -27,6 +27,8 @@
 import re
 from typing import Optional
 
+from app.domain.agents.language import pick_localized
+
 from app.domain.sessions.models.plan import StepType
 
 # 动作类关键词: 命中则步骤必须调用工具
@@ -380,7 +382,7 @@ def step_requires_tool_call(step_description: str, step_type: Optional[str] = No
     return any(marker in skeleton for marker in _TOOL_NAME_MARKERS)
 
 
-def build_missing_tool_error(step_description: str) -> str:
+def build_missing_tool_error(step_description: str, language: Optional[str] = None) -> str:
     """构建无工具调用失败时的错误信息
 
     用于步骤重试后仍无工具调用时,标记 FAILED 并返回错误信息。
@@ -388,14 +390,20 @@ def build_missing_tool_error(step_description: str) -> str:
 
     Args:
         step_description: 步骤描述文本(用于错误定位)
+        language: 工作语言(错误说明按此渲染;None=中文)
 
     Returns:
         错误信息字符串,包含步骤描述和操作建议
     """
-    return (
+    return pick_localized(
         f"步骤未调用任何工具即声明完成,疑似工具调用幻觉。"
         f"步骤描述: {step_description[:150]}。"
         f"动作类步骤必须通过工具调用(shell_execute/write_file/"
         f"browser_navigate/browser_click等)实际执行操作后再提交结果,"
-        f"禁止凭空声明完成。"
+        f"禁止凭空声明完成。",
+        f"The step declared completion without calling any tool; possible tool-call "
+        f"hallucination. Step description: {step_description[:150]}. Action steps must actually "
+        f"execute through tool calls (shell_execute/write_file/browser_navigate/browser_click, "
+        f"etc.) before submitting results; never claim completion without execution.",
+        language,
     )

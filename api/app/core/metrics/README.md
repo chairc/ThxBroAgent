@@ -36,7 +36,7 @@ metrics/
 | `sandbox.py` | `sandbox_create_duration_seconds`、`sandbox_active`、`sandbox_hibernated`、`sandbox_pool_warm` |
 | `llm.py` | `llm_semaphore_wait_seconds`、`llm_rate_limited_total`、`agent_llm_tier_resolved_total`、`agent_llm_context_tokens` |
 | `mcp.py` | `mcp_invoke_*`、`mcp_pool_*`、`mcp_server_health`、`mcp_circuit_state` |
-| `agent.py` | 会话锁、`agent_queue_*`、`agent_tool_*`、`agent_delivery_*`、`agent_plan_degraded`、`agent_worker_sessions`、`watchdog_*` |
+| `agent.py` | 会话锁、`agent_queue_*`、`agent_tool_*`、`agent_delivery_*`、`agent_plan_degraded`、`agent_reply_language`、`agent_worker_sessions`、`watchdog_*` |
 | `automation.py` | `automation_webhook_requests_total`、`automation_mcp_*`、`a2a_inbound_*`、`bot_budget_*` |
 
 ### 观测函数

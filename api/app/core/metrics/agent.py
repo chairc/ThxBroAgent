@@ -131,8 +131,18 @@ AGENT_PLAN_DEGRADED = Counter(
 )
 
 # ---------------------------------------------------------------------------
-# 8ter.Watchdog盘: 进展监督介入观测(Q1规则层+语义层埋点)
-# level: none(评估通过) / reprompt(建议修正); verdict: 语义判定或rule_only
+# 8bis2.回复语言盘: 最终交付语言判定与纠偏观测
+# result: match(语言匹配) / mismatch(不匹配) / rewritten(重写成功) /
+#         rewrite_failed(重写失败保留原文) / skipped(未登记语言或关闭开关)
+# ---------------------------------------------------------------------------
+AGENT_REPLY_LANGUAGE = Counter(
+    "agent_reply_language_total",
+    "最终交付回复语言判定计数(按工作语言与结果分)",
+    ["language", "result"],
+)
+
+# ---------------------------------------------------------------------------
+# 8ter.Watchdog盘: 进展监督介入观测(Q1规则层+语义层埋点)# level: none(评估通过) / reprompt(建议修正); verdict: 语义判定或rule_only
 # ---------------------------------------------------------------------------
 WATCHDOG_INTERVENTION = Counter(
     "watchdog_intervention_total",

@@ -23,9 +23,15 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from app.core.i18n import localize_message, resolve_request_locale
 from app.core.security import _get_token_blacklist, _validate_token_type, _ACCESS_TOKEN_TYPE
 
 logger = logging.getLogger(__name__)
+
+# 401 文案（英文源，按请求语言渲染）
+_TOKEN_MISSING = "Authentication token not provided"
+_TOKEN_INVALID = "Invalid or expired authentication token"
+_TOKEN_REVOKED = "The token has expired, please sign in again"
 
 # 白名单路径前缀(无需认证)
 _PUBLIC_PATH_PREFIXES = (
@@ -56,6 +62,26 @@ _PUBLIC_PATH_PREFIXES = (
     # "/openapi.json",
     # "/redoc",
 )
+
+
+def _unauthorized(request: Request, message: str) -> JSONResponse:
+    """构造按请求语言渲染的 401 响应
+
+    Args:
+        request: 请求对象
+        message: 英文源文案
+
+    Returns:
+        统一结构的 401 响应
+    """
+    locale = resolve_request_locale(
+        request.headers.get("X-Locale"),
+        request.headers.get("Accept-Language"),
+    )
+    return JSONResponse(
+        status_code=401,
+        content={"code": 401, "msg": localize_message(message, locale), "data": None},
+    )
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
@@ -92,27 +118,18 @@ class AuthMiddleware(BaseHTTPMiddleware):
             token = request.query_params.get("token", "")
 
         if not token:
-            return JSONResponse(
-                status_code=401,
-                content={"code": 401, "msg": "未提供认证令牌", "data": None},
-            )
+            return _unauthorized(request, _TOKEN_MISSING)
 
         # 校验JWT令牌类型与有效性
         try:
             user_id = _validate_token_type(token, _ACCESS_TOKEN_TYPE)
         except Exception:
-            return JSONResponse(
-                status_code=401,
-                content={"code": 401, "msg": "认证令牌无效或已过期", "data": None},
-            )
+            return _unauthorized(request, _TOKEN_INVALID)
 
         # 校验令牌黑名单(登出失效)
         blacklist = _get_token_blacklist()
         if blacklist and await blacklist.is_blacklisted(token):
-            return JSONResponse(
-                status_code=401,
-                content={"code": 401, "msg": "令牌已失效,请重新登录", "data": None},
-            )
+            return _unauthorized(request, _TOKEN_REVOKED)
 
         # 将user_id注入request.state,供下游依赖复用(避免重复解码)
         request.state.user_id = user_id

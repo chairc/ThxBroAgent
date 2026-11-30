@@ -3,13 +3,26 @@
  * 用于存储应用的静态配置数据
  */
 
+import { resolveClientLocale } from '@/i18n/client'
+import { translate } from '@/i18n/translate'
+import type { MessageKey } from '@/i18n/types'
+
+/** 推荐问题/任务的字典键(源文案为英文, 中文作译文) */
+const SUGGESTED_QUESTION_KEYS: readonly MessageKey[] = [
+  'common.suggested.selfIntro',
+  'common.suggested.mcp',
+]
+
 /**
- * 推荐问题/任务配置
+ * 按当前界面语言解析推荐问题/任务
+ *
+ * Returns:
+ *   与当前语言一致的推荐问题列表
  */
-export const suggestedQuestions = [
-  '请介绍下你自己，具备哪些核心能力，能够帮我处理哪些工作，在办公场景下我们要怎么合作。',
-  '你有哪些mcp，你可以通过这些mcp为我做些什么，我能通过这些mcp分析得到哪些数据辅助我的生产决策？',
-] as const
+export function getSuggestedQuestions(): string[] {
+  const locale = resolveClientLocale()
+  return SUGGESTED_QUESTION_KEYS.map((key) => translate(locale, key))
+}
 
 /**
  * SSO单点登录配置

@@ -1,5 +1,8 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { resolveClientLocale } from "@/i18n/client"
+import { translate } from "@/i18n/translate"
+import type { MessageKey } from "@/i18n/types"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -23,19 +26,30 @@ export async function withMinDuration<T>(task: Promise<T>, minMs = 500): Promise
   }
 }
 
-const WEEK_DAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const
+/** 星期标签键(索引与 Date.getDay() 对齐: 0=周日) */
+const WEEK_DAY_KEYS: readonly MessageKey[] = [
+  'common.weekday.sun',
+  'common.weekday.mon',
+  'common.weekday.tue',
+  'common.weekday.wed',
+  'common.weekday.thu',
+  'common.weekday.fri',
+  'common.weekday.sat',
+]
 
 /**
- * 将日期字符串格式化为相对日期标签
- * - 今天 → "今天"
- * - 昨天 → "昨天"
- * - 本周内 → "周一"..."周六"
+ * 将日期字符串格式化为相对日期标签(按当前界面语言输出)
+ * - 今天 → "今天" / "Today"
+ * - 昨天 → "昨天" / "Yesterday"
+ * - 本周内 → "周一"..."周六" / "Mon"..."Sat"
  * - 更早 → "MM/DD"
  */
 export function formatRelativeDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return '今天'
+  const locale = resolveClientLocale()
+  const todayLabel = translate(locale, 'common.today')
+  if (!dateStr) return todayLabel
   const date = new Date(dateStr)
-  if (isNaN(date.getTime())) return '今天'
+  if (isNaN(date.getTime())) return todayLabel
   const now = new Date()
 
   // 归一化到当天 0:00
@@ -43,14 +57,14 @@ export function formatRelativeDate(dateStr: string | null | undefined): string {
   const target = new Date(date.getFullYear(), date.getMonth(), date.getDate())
   const diffDays = Math.floor((today.getTime() - target.getTime()) / (1000 * 60 * 60 * 24))
 
-  if (diffDays === 0) return '今天'
-  if (diffDays === 1) return '昨天'
+  if (diffDays === 0) return todayLabel
+  if (diffDays === 1) return translate(locale, 'common.yesterday')
 
   // 仅"本周内"(周一起算)显示星期; 上周及更早一律显示日期。
   // 原实现按 diffDays < 7 判断, 上周四(距今6天)也会显示"周四", 与本周四无法区分。
   const weekdayIndex = (today.getDay() + 6) % 7  // 周一=0 ... 周日=6
   const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() - weekdayIndex)
-  if (target >= weekStart) return WEEK_DAYS[date.getDay()]
+  if (target >= weekStart) return translate(locale, WEEK_DAY_KEYS[date.getDay()])
 
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')

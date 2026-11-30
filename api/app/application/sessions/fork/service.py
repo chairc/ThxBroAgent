@@ -28,6 +28,7 @@ from app.domain.memory.models.memory import Memory
 from app.domain.sessions.models.session import Session
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.core.config import get_settings
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 
@@ -84,10 +85,10 @@ class SessionForkService:
         async with self._uow_factory() as uow:
             source = await uow.session.get_by_id(source_session_id)
         if not source:
-            raise NotFoundError(f"源会话[{source_session_id}]不存在")
+            raise NotFoundError(localized("Source session [{source_session_id}] not found", source_session_id=source_session_id))
         if source.user_id != user_id:
             # 统一404防枚举(对齐会话属主校验惯例)
-            raise NotFoundError(f"源会话[{source_session_id}]不存在")
+            raise NotFoundError(localized("Source session [{source_session_id}] not found", source_session_id=source_session_id))
 
         # 2.锚点定位与前缀切割(语义锚点先解析为具体事件id)
         anchor_event_id = self._resolve_anchor(source, before_event_id)
@@ -100,16 +101,15 @@ class SessionForkService:
             prefix_events.append(event)
         if not anchor_found:
             raise BadRequestError(
-                f"分叉锚点事件[{before_event_id}]不存在于源会话事件流中"
+                localized("The fork anchor event [{before_event_id}] does not exist in the source session event stream", before_event_id=before_event_id)
             )
         if not prefix_events:
             raise BadRequestError(
-                "分叉前缀为空(锚点为首条事件),无历史可继承,请直接创建新会话"
+                "The fork prefix is empty (the anchor is the first event) and there is no history to inherit, please create a new session instead"
             )
         if len(prefix_events) > _MAX_FORK_PREFIX_EVENTS:
             raise BadRequestError(
-                f"分叉前缀事件数[{len(prefix_events)}]超过上限"
-                f"[{_MAX_FORK_PREFIX_EVENTS}],请选择更晚的锚点分叉"
+                localized("The fork prefix event count [{len}] exceeds the limit [{_MAX_FORK_PREFIX_EVENTS}], choose a later anchor", len=len(prefix_events), _MAX_FORK_PREFIX_EVENTS=_MAX_FORK_PREFIX_EVENTS)
             )
 
         # 3.活跃配额检查(分叉会话是普通用户会话,与手动创建同额)
@@ -181,7 +181,7 @@ class SessionForkService:
         无用户消息时返回None走统一"锚点不存在"错误。空锚点显式报错引导。
         """
         if not before_event_id:
-            raise BadRequestError("分叉锚点事件id(before_event_id)不能为空")
+            raise BadRequestError("The fork anchor event id (before_event_id) cannot be empty")
         if before_event_id == _ANCHOR_LAST_USER_MESSAGE:
             for event in reversed(source.events):
                 if isinstance(event, MessageEvent) and event.role == "user":
@@ -198,7 +198,7 @@ class SessionForkService:
             active_count = await uow.session.count_active_by_user(user_id)
         if active_count >= max_active:
             raise TooManyRequestsError(
-                f"活跃会话数已达上限({max_active}),请先停止或删除部分会话后再分叉"
+                localized("The active session limit ({max_active}) has been reached, stop or delete some sessions before forking", max_active=max_active)
             )
 
     @staticmethod

@@ -11,6 +11,8 @@
 import type { ChatMessage, PlanStep, SSEEventData, StepEvent, ToolEvent } from "@/lib/api/types"
 import { eventTsToMs } from "@/lib/session-events"
 import { getFriendlyToolLabel } from "@/components/chat/tool-use/utils"
+import { resolveClientLocale } from "@/i18n/client"
+import { translate } from "@/i18n/translate"
 
 /** 最近事件静默多久算"可能卡住"（秒） */
 export const WAIT_STALL_SECONDS = 60
@@ -33,14 +35,6 @@ export type WaitStatus = {
   silentSec: number
   /** 最近事件静默超过阈值（仅执行/规划阶段，等待人类输入时不提示） */
   stalled: boolean
-}
-
-const PHASE_LABELS: Record<WaitPhase, string> = {
-  preparing: "准备中",
-  planning: "规划中",
-  executing: "执行中",
-  waiting_input: "等待中",
-  idle: "已完成",
 }
 
 function isUserMessage(ev: SSEEventData): boolean {
@@ -193,43 +187,58 @@ export function deriveWaitStatus({
   else if (!latestPlan && !latestStep && !latestTool) phase = "planning"
   else phase = "executing"
 
+  const locale = resolveClientLocale()
+  const phaseLabels: Record<WaitPhase, string> = {
+    preparing: translate(locale, "lib.wait.phase.preparing"),
+    planning: translate(locale, "lib.wait.phase.planning"),
+    executing: translate(locale, "lib.wait.phase.executing"),
+    waiting_input: translate(locale, "lib.wait.phase.waitingInput"),
+    idle: translate(locale, "lib.wait.phase.idle"),
+  }
+
   let action: string
   let waitingOn: string | null = null
 
   switch (phase) {
     case "preparing":
-      action = "正在准备运行环境"
+      action = translate(locale, "lib.wait.action.preparing")
       break
     case "planning":
-      action = "正在拆解任务"
+      action = translate(locale, "lib.wait.action.planning")
       break
     case "idle":
-      action = "本轮已完成"
+      action = translate(locale, "lib.wait.action.idle")
       break
     case "waiting_input":
       if (asyncHandles.length > 0) {
         const names = asyncHandles
           .map((h) => h.tool_name || h.task_id || "")
           .filter(Boolean)
-        action = `正在等待 ${asyncHandles.length} 个后台任务返回结果`
-        waitingOn = names.length > 0 ? `后台任务：${names.join("、")}` : "后台任务"
+        action = translate(locale, "lib.wait.action.waitingAsync", { count: asyncHandles.length })
+        waitingOn = names.length > 0
+          ? translate(locale, "lib.wait.waitingOn.asyncTasks", {
+              names: names.join(translate(locale, "lib.wait.listSeparator")),
+            })
+          : translate(locale, "lib.wait.waitingOn.asyncTasksEmpty")
       } else if (askText) {
-        action = "等待你回答问题"
-        waitingOn = `待回答：${truncate(askText, 60)}`
+        action = translate(locale, "lib.wait.action.waitingAnswer")
+        waitingOn = translate(locale, "lib.wait.waitingOn.answer", { text: truncate(askText, 60) })
       } else {
-        action = "等待你确认或补充信息"
-        waitingOn = "你的回复"
+        action = translate(locale, "lib.wait.action.waitingConfirm")
+        waitingOn = translate(locale, "lib.wait.waitingOn.reply")
       }
       break
     case "executing":
     default: {
       const runningStep = latestStep && latestStep.status === "running" ? latestStep : null
       if (runningStep && runningStep.description) {
-        action = `正在执行：${truncate(runningStep.description, 40)}`
+        action = translate(locale, "lib.wait.action.executing", {
+          description: truncate(runningStep.description, 40),
+        })
       } else if (latestTool) {
         action = getFriendlyToolLabel(latestTool)
       } else {
-        action = "正在准备第一步"
+        action = translate(locale, "lib.wait.action.preparingStep")
       }
       break
     }
@@ -237,7 +246,7 @@ export function deriveWaitStatus({
 
   return {
     phase,
-    phaseLabel: PHASE_LABELS[phase],
+    phaseLabel: phaseLabels[phase],
     action,
     waitingOn,
     startedAtMs,

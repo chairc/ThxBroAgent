@@ -30,6 +30,7 @@ from app.domain.agents.tools.tool_approval import APPROVAL_INTENT_TEXT_WINDOW
 from app.domain.ports.llm.dsml_parser import strip_dsml_artifacts
 from app.domain.files.media.image_types import is_llm_safe_image_mime
 from app.domain.agents.core.token_counter import TokenCounter
+from app.domain.agents.language import active_language, pick_localized
 
 if TYPE_CHECKING:
     from app.domain.ports.storage.tool_cache import IToolResultCache
@@ -268,8 +269,10 @@ class BaseAgent(ABC):
         tool_filter_min_tools 时回退全量装配,保证 LLM 可用工具的最低数量。
         """
         available_tools = []
+        # 工具 schema 跟随工作语言：执行期取上下文语言，规划期取当前提示词包语言
+        language = active_language() or getattr(self, "_prompt_language", None)
         for tool in self._tools:
-            available_tools.extend(tool.get_tools())
+            available_tools.extend(tool.get_tools(language))
 
         # 工具按需装配
         if self._agent_config.tool_filter_enabled and self._step_description:
@@ -1269,7 +1272,11 @@ class BaseAgent(ABC):
                     logger.info(f"Agent[{self.name}]工具[{tool_name}]命中幂等去重,返回上次调用结果")
                     # 在message中追加去重提示,引导LLM基于已有结果继续处理
                     dedup_msg = dedup_result.message or ""
-                    hint = "[系统提示] 该工具调用已在本次会话中执行过,已返回上次的结果。请勿重复发起,应基于已有结果继续处理(如查询任务状态或复用已生成的文件)。"
+                    hint = pick_localized(
+                        "[系统提示] 该工具调用已在本次会话中执行过,已返回上次的结果。请勿重复发起,应基于已有结果继续处理(如查询任务状态或复用已生成的文件)。",
+                        "[System hint] This tool call has already been executed in this session; the previous result is returned. Do not call it again; continue from the existing result (for example, query the task status or reuse the generated files).",
+                        active_language(),
+                    )
                     dedup_result = dedup_result.model_copy()
                     dedup_result.message = f"{dedup_msg}\n{hint}" if dedup_msg else hint
                     # 可观测性: 幂等去重命中埋点
@@ -1401,7 +1408,12 @@ class BaseAgent(ABC):
                 # 引用保留既有前缀标记("\n[完整结果已归档: "),_strip_archive_reference
                 # 剥离逻辑与缓存写保护行为不变;登记处缺失/登记异常时退化为纯路径格式
                 context_store = getattr(self, "_context_store", None)
-                reference = f"\n[完整结果已归档: {archive_path} , 可用read_file分页读取恢复]"
+                read_hint = pick_localized(
+                    " , 可用read_file分页读取恢复",
+                    " , use read_file with paging to restore",
+                    active_language(),
+                )
+                reference = f"\n[完整结果已归档: {archive_path}{read_hint}]"
                 if context_store is not None:
                     try:
                         handle = await context_store.register_spill(
@@ -1413,7 +1425,11 @@ class BaseAgent(ABC):
                         summary = record.summary if record else ""
                         reference = (
                             f"\n[完整结果已归档: {archive_path} | handle={handle} | {summary}"
-                            f' | 需要完整内容时调用 recall_tool_result(handle="{handle}")]'
+                            + pick_localized(
+                                f' | 需要完整内容时调用 recall_tool_result(handle="{handle}")]',
+                                f' | call recall_tool_result(handle="{handle}") when the full content is needed]',
+                                active_language(),
+                            )
                         )
                     except Exception as reg_err:
                         logger.debug(f"溢出句柄登记异常(退化纯路径引用): {reg_err}")
@@ -1870,13 +1886,19 @@ class BaseAgent(ABC):
         except ValueError as e:
             logger.warning(f"LLM调用了未知工具[{function_name}]: {e}")
             available_names = [t["function"]["name"] for t in self._get_available_tools()]
-            hint = f"工具[{function_name}]不存在。可用工具列表: {available_names[:10]}{'...' if len(available_names) > 10 else ''}"
+            hint = pick_localized(
+                f"工具[{function_name}]不存在。可用工具列表: {available_names[:10]}"
+                f"{'...' if len(available_names) > 10 else ''}",
+                f"Tool [{function_name}] does not exist. Available tools: {available_names[:10]}"
+                f"{'...' if len(available_names) > 10 else ''}",
+                active_language(),
+            )
             return _ParsedToolCall(
                 tool_call_id=tool_call_id,
                 tool=None,
                 function_name=function_name,
                 function_args=function_args,
-                error_content=f"错误: {hint}",
+                error_content=pick_localized("错误: ", "Error: ", active_language()) + hint,
             )
 
         # 6.正常解析结果

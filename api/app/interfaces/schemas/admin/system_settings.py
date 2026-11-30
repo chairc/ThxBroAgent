@@ -37,6 +37,10 @@ class UiSettingsResponse(BaseModel):
     # 登录页标语行(未配置时后端返回默认文案)
     login_brand_lines: List[LoginBrandLine] = Field(default_factory=list)
     nav: NavVisibility
+    # 管理端配置的默认语言(出厂 en-US)
+    default_locale: str = "en-US"
+    # 后端是否开启 i18n(等价 I18N_MODE=on)
+    i18n_enabled: bool = False
 
 
 class SystemSettingsUpdateRequest(BaseModel):

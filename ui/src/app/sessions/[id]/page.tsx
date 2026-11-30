@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { SessionDetailView } from '@/components/chat/session-detail-view'
 import type { LocalScopePrefs } from '@/lib/local-scope'
+import { useI18n } from '@/i18n/provider'
 
 type PageProps = Readonly<{
   params: Promise<{ id: string }>
@@ -19,6 +20,7 @@ type PageProps = Readonly<{
  */
 export default function SessionDetailPage({ params }: PageProps) {
   const searchParams = useSearchParams()
+  const { t } = useI18n()
   const [sessionData, setSessionData] = useState<{
     id: string
     readOnly: boolean
@@ -72,7 +74,7 @@ export default function SessionDetailPage({ params }: PageProps) {
   }, [params, searchParams])
 
   if (!sessionData) {
-    return <div className="flex items-center justify-center h-full">加载中...</div>
+    return <div className="flex items-center justify-center h-full">{t('common.loading')}</div>
   }
 
   return (

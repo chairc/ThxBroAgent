@@ -27,6 +27,7 @@ import {
 import { knowledgeApi } from '@/lib/api/knowledge'
 import { withMinDuration } from '@/lib/utils'
 import { SidebarTrigger } from '@/components/ui/sidebar'
+import { useI18n } from '@/i18n/provider'
 import type {
   KnowledgeChunk,
   KnowledgeDocument,
@@ -75,6 +76,7 @@ export function DocumentDetailView({
   onBack,
   onChanged,
 }: DocumentDetailViewProps) {
+  const { t } = useI18n()
   const [detail, setDetail] = useState<KnowledgeDocumentDetail | null>(null)
   const [chunks, setChunks] = useState<KnowledgeChunk[]>([]) // 当前页分块
   const [total, setTotal] = useState(0) // 分块总数(服务端)
@@ -138,15 +140,16 @@ export function DocumentDetailView({
           setLoadedPageKey(pageKey)
         }
       }
-      toast.success('已刷新')
+      toast.success(t('knowledge.common.refreshed'))
     } catch (error) {
-      toast.error('刷新失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.detail.refreshFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
     } finally {
       setRefreshing(false)
     }
-  }, [refreshing, kbId, document.doc_id, page, pageSize])
+  }, [refreshing, kbId, document.doc_id, page, pageSize, t])
 
   // 文档详情(切换文档/刷新时加载; setState仅位于promise回调中, effect体零同步setState)
   useEffect(() => {
@@ -162,8 +165,9 @@ export function DocumentDetailView({
       .catch((error) => {
         if (seq !== detailSeqRef.current) return
         setLoadedDocKey(key)
-        toast.error('加载文档详情失败', {
-          description: error instanceof Error ? error.message : '请稍后重试',
+        toast.error(t('knowledge.detail.loadDetailFailed'), {
+          description:
+            error instanceof Error ? error.message : t('knowledge.common.errorHint'),
         })
       })
     return () => {
@@ -194,8 +198,9 @@ export function DocumentDetailView({
       .catch((error) => {
         if (seq !== chunksSeqRef.current) return
         setLoadedPageKey(key)
-        toast.error('加载分块列表失败', {
-          description: error instanceof Error ? error.message : '请稍后重试',
+        toast.error(t('knowledge.detail.loadChunksFailed'), {
+          description:
+            error instanceof Error ? error.message : t('knowledge.common.errorHint'),
         })
       })
     return () => {
@@ -208,20 +213,26 @@ export function DocumentDetailView({
     try {
       if (editingChunk) {
         await knowledgeApi.updateChunk(kbId, editingChunk.chunk_id, { content })
-        toast.success('分块已更新')
+        toast.success(t('knowledge.detail.chunkUpdated'))
       } else {
         await knowledgeApi.createChunk(kbId, document.doc_id, { content })
         // 新增分块追加在末尾: 跳到末页以便直接看到新块
         setPage(Math.max(1, Math.ceil((total + 1) / pageSize)))
-        toast.success('分块已新增')
+        toast.success(t('knowledge.detail.chunkCreated'))
       }
       refresh()
       onChanged?.()
       return true
     } catch (error) {
-      toast.error(editingChunk ? '更新分块失败' : '新增分块失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
-      })
+      toast.error(
+        editingChunk
+          ? t('knowledge.detail.chunkUpdateFailed')
+          : t('knowledge.detail.chunkCreateFailed'),
+        {
+          description:
+            error instanceof Error ? error.message : t('knowledge.common.errorHint'),
+        },
+      )
       return false
     }
   }
@@ -231,12 +242,17 @@ export function DocumentDetailView({
     if (!vectorTarget) return false
     try {
       await knowledgeApi.updateChunkVector(kbId, vectorTarget.chunk_id, { vector })
-      toast.success(vector.trim() ? '检索向量已更新' : '检索向量已删除')
+      toast.success(
+        vector.trim()
+          ? t('knowledge.detail.vectorUpdated')
+          : t('knowledge.detail.vectorDeleted'),
+      )
       refresh()
       return true
     } catch (error) {
-      toast.error('更新检索向量失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.detail.vectorUpdateFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
       return false
     }
@@ -248,12 +264,13 @@ export function DocumentDetailView({
     setBusy(true)
     try {
       await knowledgeApi.clearChunkVector(kbId, clearVectorTarget.chunk_id)
-      toast.success('检索向量已删除')
+      toast.success(t('knowledge.detail.vectorDeleted'))
       setClearVectorTarget(null)
       refresh()
     } catch (error) {
-      toast.error('删除检索向量失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.detail.vectorDeleteFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
     } finally {
       setBusy(false)
@@ -266,13 +283,14 @@ export function DocumentDetailView({
     setBusy(true)
     try {
       await knowledgeApi.deleteChunk(kbId, deleteTarget.chunk_id)
-      toast.success('分块已删除')
+      toast.success(t('knowledge.detail.chunkDeleted'))
       setDeleteTarget(null)
       refresh()
       onChanged?.()
     } catch (error) {
-      toast.error('删除分块失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.detail.chunkDeleteFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
     } finally {
       setBusy(false)
@@ -292,7 +310,7 @@ export function DocumentDetailView({
             size="icon-sm"
             variant="ghost"
             className="cursor-pointer"
-            title="返回文档列表"
+            title={t('knowledge.detail.back')}
             onClick={onBack}
           >
             <ArrowLeft />
@@ -305,12 +323,18 @@ export function DocumentDetailView({
               {filename}
             </h1>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              <span>{(detail?.char_count ?? document.char_count).toLocaleString()} 字符</span>
+              <span>
+                {t('knowledge.common.charCount', {
+                  count: (detail?.char_count ?? document.char_count).toLocaleString(),
+                })}
+              </span>
               <span aria-hidden>·</span>
-              <span>{total} 个分块</span>
+              <span>{t('knowledge.common.chunkTotal', { count: total })}</span>
               <span className="hidden sm:inline" aria-hidden>·</span>
               <span className="hidden sm:inline">
-                导入于 {formatTime(detail?.created_at ?? document.created_at)}
+                {t('knowledge.detail.importedAt', {
+                  time: formatTime(detail?.created_at ?? document.created_at),
+                })}
               </span>
             </p>
           </div>
@@ -318,7 +342,7 @@ export function DocumentDetailView({
             size="icon-sm"
             variant="ghost"
             className="cursor-pointer"
-            title={refreshing ? '刷新中' : '刷新'}
+            title={refreshing ? t('knowledge.common.refreshing') : t('knowledge.common.refresh')}
             disabled={refreshing}
             onClick={() => void handleManualRefresh()}
           >
@@ -335,21 +359,23 @@ export function DocumentDetailView({
       >
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
           {detailLoading && !detail ? (
-            <p className="py-6 text-sm text-muted-foreground">加载中...</p>
+            <p className="py-6 text-sm text-muted-foreground">{t('common.loading')}</p>
           ) : (
             <>
               {/* 文档原文 */}
               <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
                 <div className="flex items-center gap-2 border-b bg-muted/70 px-4 py-2.5 text-sm font-medium">
                   <FileText className="h-4 w-4 text-muted-foreground" />
-                  文档原文
+                  {t('knowledge.detail.original')}
                 </div>
                 {detail && detail.content ? (
                   <pre className="max-h-[45vh] overflow-y-auto whitespace-pre-wrap break-words bg-muted px-4 py-3 font-mono text-xs leading-relaxed text-foreground">
                     {detail.content}
                   </pre>
                 ) : (
-                  <p className="px-4 py-6 text-sm text-muted-foreground">暂无原文内容</p>
+                  <p className="px-4 py-6 text-sm text-muted-foreground">
+                    {t('knowledge.detail.originalEmpty')}
+                  </p>
                 )}
               </div>
 
@@ -358,7 +384,7 @@ export function DocumentDetailView({
                 <div className="flex items-center justify-between border-b bg-muted/70 px-4 py-2.5">
                   <span className="flex items-center gap-2 text-sm font-medium">
                     <Layers className="h-4 w-4 text-muted-foreground" />
-                    检索分块
+                    {t('knowledge.detail.chunks')}
                     <Badge variant="secondary" className="text-xs">
                       {total}
                     </Badge>
@@ -372,7 +398,7 @@ export function DocumentDetailView({
                     }}
                   >
                     <Plus />
-                    新增分块
+                    {t('knowledge.chunk.createTitle')}
                   </Button>
                 </div>
 
@@ -380,7 +406,7 @@ export function DocumentDetailView({
                 {total > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-1.5 text-xs text-muted-foreground">
                     <div className="flex items-center gap-2">
-                      <span>每页</span>
+                      <span>{t('knowledge.detail.pageSizeLabel')}</span>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
@@ -402,22 +428,26 @@ export function DocumentDetailView({
                                 setPage(1)
                               }}
                             >
-                              {size} 条/页
+                              {t('knowledge.detail.pageSizeOption', { size })}
                             </DropdownMenuItem>
                           ))}
                         </DropdownMenuContent>
                       </DropdownMenu>
-                      <span>条</span>
+                      <span>{t('knowledge.detail.pageUnit')}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span>
-                        第 {page} / {totalPages} 页 · 共 {total} 条
+                        {t('knowledge.detail.pageStatus', {
+                          page,
+                          pages: totalPages,
+                          total,
+                        })}
                       </span>
                       <Button
                         size="icon-xs"
                         variant="outline"
                         className="cursor-pointer"
-                        title="上一页"
+                        title={t('knowledge.common.prevPage')}
                         disabled={page <= 1}
                         onClick={() => setPage(page - 1)}
                       >
@@ -427,7 +457,7 @@ export function DocumentDetailView({
                         size="icon-xs"
                         variant="outline"
                         className="cursor-pointer"
-                        title="下一页"
+                        title={t('knowledge.common.nextPage')}
                         disabled={page >= totalPages}
                         onClick={() => setPage(page + 1)}
                       >
@@ -439,10 +469,12 @@ export function DocumentDetailView({
 
                 {total === 0 && !chunksLoading ? (
                   <p className="px-4 py-6 text-sm text-muted-foreground">
-                    暂无分块, 点击「新增分块」添加
+                    {t('knowledge.detail.emptyChunks')}
                   </p>
                 ) : chunksLoading ? (
-                  <p className="px-4 py-6 text-sm text-muted-foreground">加载中...</p>
+                  <p className="px-4 py-6 text-sm text-muted-foreground">
+                    {t('common.loading')}
+                  </p>
                 ) : (
                   chunks.map((chunk) => (
                     <div
@@ -457,14 +489,16 @@ export function DocumentDetailView({
                           #{chunk.seq}
                         </Badge>
                         <span className="text-xs text-muted-foreground">
-                          {chunk.char_count.toLocaleString()} 字符
+                          {t('knowledge.common.charCount', {
+                            count: chunk.char_count.toLocaleString(),
+                          })}
                         </span>
                         <span className="flex-1" />
                         <Button
                           size="icon-xs"
                           variant="ghost"
                           className="cursor-pointer text-muted-foreground"
-                          title="编辑内容"
+                          title={t('knowledge.detail.editContent')}
                           onClick={() => {
                             setEditingChunk(chunk)
                             setChunkFormOpen(true)
@@ -476,7 +510,7 @@ export function DocumentDetailView({
                           size="icon-xs"
                           variant="ghost"
                           className="cursor-pointer text-muted-foreground hover:text-destructive"
-                          title="删除分块"
+                          title={t('knowledge.detail.deleteChunk')}
                           onClick={() => setDeleteTarget(chunk)}
                         >
                           <Trash />
@@ -495,7 +529,7 @@ export function DocumentDetailView({
                         <div className="flex items-center gap-2">
                           <span className="inline-flex items-center gap-1 rounded-md bg-muted/80 px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
                             <Hash className="h-3 w-3" />
-                            检索向量
+                            {t('knowledge.detail.vector')}
                           </span>
                           <span className="flex-1" />
                           <Button
@@ -505,7 +539,7 @@ export function DocumentDetailView({
                             onClick={() => setVectorTarget(chunk)}
                           >
                             <Pencil />
-                            编辑向量
+                            {t('knowledge.detail.editVector')}
                           </Button>
                           {chunk.search_vector && (
                             <Button
@@ -515,7 +549,7 @@ export function DocumentDetailView({
                               onClick={() => setClearVectorTarget(chunk)}
                             >
                               <Trash />
-                              删除向量
+                              {t('knowledge.detail.deleteVector')}
                             </Button>
                           )}
                         </div>
@@ -525,7 +559,7 @@ export function DocumentDetailView({
                           </pre>
                         ) : (
                           <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
-                            未建立向量, 该分块不会被检索命中
+                            {t('knowledge.detail.vectorEmpty')}
                           </p>
                         )}
                       </div>
@@ -562,11 +596,11 @@ export function DocumentDetailView({
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null)
         }}
-        title="确认删除分块"
-        description={
-          <>删除后分块 #{deleteTarget?.seq} 及其检索向量将被移除, 不可恢复。</>
-        }
-        confirmText="确认删除"
+        title={t('knowledge.detail.deleteConfirm.title')}
+        description={t('knowledge.detail.deleteConfirm.description', {
+          seq: deleteTarget?.seq ?? '',
+        })}
+        confirmText={t('common.confirmDelete')}
         loading={busy}
         onConfirm={() => void handleDeleteChunk()}
       />
@@ -577,11 +611,11 @@ export function DocumentDetailView({
         onOpenChange={(open) => {
           if (!open) setClearVectorTarget(null)
         }}
-        title="确认删除检索向量"
-        description={
-          <>删除后分块 #{clearVectorTarget?.seq} 将不再被检索命中(分块内容保留)。</>
-        }
-        confirmText="确认删除"
+        title={t('knowledge.detail.clearVector.title')}
+        description={t('knowledge.detail.clearVector.description', {
+          seq: clearVectorTarget?.seq ?? '',
+        })}
+        confirmText={t('common.confirmDelete')}
         loading={busy}
         onConfirm={() => void handleClearVector()}
       />

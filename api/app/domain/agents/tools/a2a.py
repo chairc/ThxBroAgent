@@ -13,6 +13,7 @@ from typing import Optional, Dict, Any, List, Tuple
 import httpx
 
 from app.domain.agents.errors import AgentServiceError
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.app_config.models.app_config import A2AConfig, A2AAuthScheme, A2AServerConfig
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.bots.runtime.run_registry import (
@@ -211,7 +212,9 @@ class A2AClientManager:
         """
         # 1.判断传递的agent_id是否存在
         if agent_id not in self._agent_cards:
-            return ToolResult(success=False, message="该远程Agent不存在")
+            return ToolResult(success=False, message=pick_localized(
+                "该远程Agent不存在", "This remote agent does not exist", active_language(),
+            ))
 
         # 2.Agent存在，则取出端点信息
         agent_card = self._agent_cards.get(agent_id, {})
@@ -219,7 +222,11 @@ class A2AClientManager:
 
         # 3.判断端点是否存在
         if url == "":
-            return ToolResult(success=False, message="该远程Agent调用端点不存在")
+            return ToolResult(success=False, message=pick_localized(
+                "该远程Agent调用端点不存在",
+                "This remote agent has no call endpoint",
+                active_language(),
+            ))
 
         # 3.1 出站鉴权硬前置: 未配置/凭证缺失/服务停用一律拒绝,不发出任何请求
         blocked = self.delegation_block(agent_id)
@@ -230,7 +237,11 @@ class A2AClientManager:
             logger.warning(f"拒绝调用远程Agent[{agent_id}]: {reason_message}")
             return ToolResult(
                 success=False,
-                message=f"调用被A2A安全策略拦截: {reason_message}",
+                message=pick_localized(
+                    f"调用被A2A安全策略拦截: {reason_message}",
+                    f"Call blocked by the A2A security policy: {reason_message}",
+                    active_language(),
+                ),
             )
 
         # 4.带超时+瞬态重试地发起调用(注入该服务的鉴权头)
@@ -242,13 +253,22 @@ class A2AClientManager:
             logger.warning(f"调用远程Agent[{agent_id}:{url}]超时({timeout}s)")
             return ToolResult(
                 success=False,
-                message=f"调用远程Agent[{agent_id}]超时({timeout}s), 可稍后重试或缩小任务范围",
+                message=pick_localized(
+                    f"调用远程Agent[{agent_id}]超时({timeout}s), 可稍后重试或缩小任务范围",
+                    f"Calling remote agent [{agent_id}] timed out ({timeout}s); retry later or "
+                    f"reduce the task scope",
+                    active_language(),
+                ),
             )
         except Exception as e:
             logger.error(f"调用远程Agent[{agent_id}:{url}]出错: {str(e)}")
             return ToolResult(
                 success=False,
-                message=f"调用远程Agent[{agent_id}:{url}]出错: {str(e)}"
+                message=pick_localized(
+                    f"调用远程Agent[{agent_id}:{url}]出错: {str(e)}",
+                    f"Error calling remote agent [{agent_id}:{url}]: {str(e)}",
+                    active_language(),
+                ),
             )
 
         # 5.识别JSON-RPC协议级错误(HTTP 200但body为{"error":{...}}): 协议错误不判成功,
@@ -263,12 +283,18 @@ class A2AClientManager:
             logger.warning(f"远程Agent[{agent_id}:{url}]返回JSON-RPC协议错误: {error_detail}")
             return ToolResult(
                 success=False,
-                message=f"远程Agent[{agent_id}]返回协议错误: {error_detail}",
+                message=pick_localized(
+                    f"远程Agent[{agent_id}]返回协议错误: {error_detail}",
+                    f"Remote agent [{agent_id}] returned a protocol error: {error_detail}",
+                    active_language(),
+                ),
             )
 
         # 6.归一化响应(text/state提取+raw保留), 供LLM直接消费
         normalized = self._normalize_a2a_response(payload)
-        return ToolResult(success=True, message="调用远程Agent成功", data=normalized)
+        return ToolResult(success=True, message=pick_localized(
+            "调用远程Agent成功", "Remote agent call succeeded", active_language(),
+        ), data=normalized)
 
     async def _send_message_with_retry(
         self, url: str, query: str, timeout: int, headers: Optional[Dict[str, Any]] = None,
@@ -542,7 +568,11 @@ class A2ATool(BaseTool):
         # 2.组装ToolResult响应
         return ToolResult(
             success=True,
-            message="获取Agent卡片信息列表成功",
+            message=pick_localized(
+                "获取Agent卡片信息列表成功",
+                "Agent card list loaded",
+                active_language(),
+            ),
             data=agent_cards,
         )
 
@@ -626,18 +656,30 @@ class A2ATool(BaseTool):
             # 超时/鉴权/连接失败在交付摘要里退化成"全部失败"而无法排障
             reasons = [str(r.get("error") or "") for r in failed if r.get("error")]
             detail = f"; 失败原因: {reasons}" if reasons else ""
-            summary = (
+            summary = pick_localized(
                 f"并行委派全部失败({len(failed)}/{len(results)}), "
-                f"请检查远程Agent可用性{detail}"
+                f"请检查远程Agent可用性{detail}",
+                f"Parallel delegation failed entirely ({len(failed)}/{len(results)}). "
+                f"Check remote agent availability"
+                + (f"; failure reasons: {reasons}" if reasons else ""),
+                active_language(),
             )
         elif failed:
             failed_desc = [(r["agent_id"], r.get("error") or "") for r in failed]
-            summary = (
+            summary = pick_localized(
                 f"并行委派部分完成: 成功{len(succeeded)}/{len(results)}, "
-                f"失败项{failed_desc}(结果中已标注,不可声明全部完成)"
+                f"失败项{failed_desc}(结果中已标注,不可声明全部完成)",
+                f"Parallel delegation partially completed: {len(succeeded)}/{len(results)} "
+                f"succeeded; failed items {failed_desc} (marked in the result; do not claim full "
+                f"completion)",
+                active_language(),
             )
         else:
-            summary = f"并行委派全部成功({len(succeeded)}/{len(results)})"
+            summary = pick_localized(
+                f"并行委派全部成功({len(succeeded)}/{len(results)})",
+                f"All parallel delegations succeeded ({len(succeeded)}/{len(results)})",
+                active_language(),
+            )
 
         return ToolResult(
             success=bool(succeeded),
@@ -659,20 +701,42 @@ class A2ATool(BaseTool):
             (规范化任务列表, 错误信息); 校验通过时错误信息为None
         """
         if not isinstance(tasks, list) or not tasks:
-            return [], "tasks参数必须为非空数组"
+            return [], pick_localized(
+                "tasks参数必须为非空数组",
+                "tasks must be a non-empty array",
+                active_language(),
+            )
         if len(tasks) > _A2A_DELEGATE_MAX_TASKS:
-            return [], f"单次委派任务数超过上限({_A2A_DELEGATE_MAX_TASKS}), 请拆分后多次委派"
+            return [], pick_localized(
+                f"单次委派任务数超过上限({_A2A_DELEGATE_MAX_TASKS}), 请拆分后多次委派",
+                f"Too many tasks in one delegation (max {_A2A_DELEGATE_MAX_TASKS}); split them "
+                f"into several calls",
+                active_language(),
+            )
 
         validated: List[Dict[str, str]] = []
         for index, item in enumerate(tasks):
             if not isinstance(item, dict):
-                return [], f"第{index + 1}项任务格式错误, 每项须为含agent_id与query的对象"
+                return [], pick_localized(
+                    f"第{index + 1}项任务格式错误, 每项须为含agent_id与query的对象",
+                    f"Task #{index + 1} has an invalid format; each item must be an object with "
+                    f"agent_id and query",
+                    active_language(),
+                )
             agent_id = item.get("agent_id")
             query = item.get("query")
             if not isinstance(agent_id, str) or not agent_id.strip():
-                return [], f"第{index + 1}项任务缺少有效的agent_id"
+                return [], pick_localized(
+                    f"第{index + 1}项任务缺少有效的agent_id",
+                    f"Task #{index + 1} is missing a valid agent_id",
+                    active_language(),
+                )
             if not isinstance(query, str) or not query.strip():
-                return [], f"第{index + 1}项任务缺少有效的query"
+                return [], pick_localized(
+                    f"第{index + 1}项任务缺少有效的query",
+                    f"Task #{index + 1} is missing a valid query",
+                    active_language(),
+                )
             validated.append({"agent_id": agent_id.strip(), "query": query.strip()})
         return validated, None
 
@@ -687,7 +751,11 @@ class A2ATool(BaseTool):
         if block:
             from app.core.metrics import observe_a2a_delegation_blocked
             observe_a2a_delegation_blocked(block[0])
-            return self._failed_item(agent_id, query, f"委派被安全策略拦截: {block[1]}")
+            return self._failed_item(agent_id, query, pick_localized(
+                f"委派被安全策略拦截: {block[1]}",
+                f"Delegation blocked by the security policy: {block[1]}",
+                active_language(),
+            ))
 
         # Bot运行实例登记(深度护栏);注册表不可用时降级放行,不阻断委派主链路
         run_id = ""
@@ -704,13 +772,19 @@ class A2ATool(BaseTool):
         heartbeat_task = (
             asyncio.create_task(self._heartbeat_loop(run_id)) if run_id else None
         )
-        result = ToolResult(success=False, message="委派任务被取消")
+        result = ToolResult(success=False, message=pick_localized(
+            "委派任务被取消", "Delegation task was cancelled", active_language(),
+        ))
         async with semaphore:
             try:
                 result = await self.manager.invoke(agent_id=agent_id, query=query)
             except Exception as e:
                 logger.warning(f"委派任务[{agent_id}]执行异常(已隔离): {e}")
-                result = ToolResult(success=False, message=f"执行异常: {e}")
+                result = ToolResult(success=False, message=pick_localized(
+                    f"执行异常: {e}",
+                    f"Execution error: {e}",
+                    active_language(),
+                ))
             finally:
                 if heartbeat_task is not None:
                     heartbeat_task.cancel()

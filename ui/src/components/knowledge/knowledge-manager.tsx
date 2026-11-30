@@ -19,6 +19,9 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
+import { resolveClientLocale } from '@/i18n/client'
+import { useI18n } from '@/i18n/provider'
+import { translate } from '@/i18n/translate'
 import { knowledgeApi } from '@/lib/api/knowledge'
 import { withMinDuration } from '@/lib/utils'
 import type {
@@ -44,24 +47,31 @@ function formatTime(value?: string | null): string {
 
 /** 检索方式展示文案 */
 function retrievalModeLabel(mode: string): string {
+  const locale = resolveClientLocale()
   switch (mode) {
     case 'vector':
-      return '向量检索'
+      return translate(locale, 'knowledge.common.retrieval.vector')
     case 'fulltext':
-      return '全文检索'
+      return translate(locale, 'knowledge.common.retrieval.fulltext')
     case 'keyword':
-      return '关键词检索'
+      return translate(locale, 'knowledge.common.retrieval.keyword')
     default:
-      return '混合检索'
+      return translate(locale, 'knowledge.common.retrieval.hybrid')
   }
 }
 
 /** 分段模式展示文案 */
 function chunkModeLabel(kb: KnowledgeBase): string {
+  const locale = resolveClientLocale()
   if (kb.chunk_mode === 'parent_child') {
-    return kb.parent_child_mode === 'fulltext' ? '父子分段 · 全文' : '父子分段 · 段落'
+    return translate(
+      locale,
+      kb.parent_child_mode === 'fulltext'
+        ? 'knowledge.common.chunkMode.parentChildFulltext'
+        : 'knowledge.common.chunkMode.parentChildParagraph',
+    )
   }
-  return '通用分段'
+  return translate(locale, 'knowledge.common.chunkMode.general')
 }
 
 /** 配置概览条目 */
@@ -87,6 +97,7 @@ function InfoItem({ label, value }: { label: string; value: string }) {
  * 所有setState均位于promise回调或事件处理器中, 请求以序号ref做过期结果守卫。
  */
 export function KnowledgeManager() {
+  const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
   const [kbs, setKbs] = useState<KnowledgeBase[]>([])
   const [loading, setLoading] = useState(true)
@@ -144,11 +155,12 @@ export function KnowledgeManager() {
       const data = withFeedback ? await withMinDuration(request) : await request
       if (seq !== kbLoadSeqRef.current) return // 已有更新请求, 丢弃过期结果
       applyKnowledgeBaseList(data)
-      if (withFeedback) toast.success('已刷新')
+      if (withFeedback) toast.success(t('knowledge.common.refreshed'))
     } catch (error) {
       if (seq === kbLoadSeqRef.current) {
-        toast.error('加载知识库列表失败', {
-          description: error instanceof Error ? error.message : '请稍后重试',
+        toast.error(t('knowledge.list.loadFailed'), {
+          description:
+            error instanceof Error ? error.message : t('knowledge.common.errorHint'),
         })
       }
     } finally {
@@ -156,7 +168,7 @@ export function KnowledgeManager() {
         setLoading(false)
       }
     }
-  }, [applyKnowledgeBaseList])
+  }, [applyKnowledgeBaseList, t])
 
   /** 加载选中库的文档列表(结果带归属库id, 供渲染期派生loading) */
   useEffect(() => {
@@ -172,8 +184,9 @@ export function KnowledgeManager() {
       })
       .catch((error) => {
         if (seq === docsLoadSeqRef.current) {
-          toast.error('加载文档列表失败', {
-            description: error instanceof Error ? error.message : '请稍后重试',
+          toast.error(t('knowledge.list.docsLoadFailed'), {
+            description:
+              error instanceof Error ? error.message : t('knowledge.common.errorHint'),
           })
         }
       })
@@ -192,8 +205,9 @@ export function KnowledgeManager() {
       })
       .catch((error) => {
         if (!cancelled) {
-          toast.error('加载知识库列表失败', {
-            description: error instanceof Error ? error.message : '请稍后重试',
+          toast.error(t('knowledge.list.loadFailed'), {
+            description:
+              error instanceof Error ? error.message : t('knowledge.common.errorHint'),
           })
         }
       })
@@ -217,11 +231,12 @@ export function KnowledgeManager() {
       setDocsKbId(kbId)
     } catch (error) {
       if (seq !== docsLoadSeqRef.current) return
-      toast.error('加载文档列表失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.list.docsLoadFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
     }
-  }, [])
+  }, [t])
 
   /** 切换到某个知识库(退出新建/编辑/导入/详情子视图) */
   const selectKnowledgeBase = (kbId: string) => {
@@ -248,13 +263,14 @@ export function KnowledgeManager() {
     if (!editing) return false
     try {
       await knowledgeApi.updateKnowledgeBase(editing.kb_id, data)
-      toast.success('知识库已更新')
+      toast.success(t('knowledge.list.updateSuccess'))
       setEditing(null)
       await loadKnowledgeBases()
       return true
     } catch (error) {
-      toast.error('更新知识库失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.list.updateFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
       return false
     }
@@ -266,12 +282,13 @@ export function KnowledgeManager() {
     setDeleting(true)
     try {
       await knowledgeApi.deleteKnowledgeBase(kbDeleteTarget.kb_id)
-      toast.success('知识库已删除')
+      toast.success(t('knowledge.list.deleteSuccess'))
       setKbDeleteTarget(null)
       await loadKnowledgeBases()
     } catch (error) {
-      toast.error('删除知识库失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.list.deleteFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
     } finally {
       setDeleting(false)
@@ -287,8 +304,9 @@ export function KnowledgeManager() {
       await knowledgeApi.updateKnowledgeBase(kb.kb_id, { enabled: !kb.enabled })
       await loadKnowledgeBases()
     } catch (error) {
-      toast.error('更新知识库状态失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.list.toggleFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
     } finally {
       setTogglingKbId(null)
@@ -304,12 +322,13 @@ export function KnowledgeManager() {
         content,
         encoding,
       })
-      toast.success(`导入成功, 已建立 ${created.chunk_count} 个检索分块`)
+      toast.success(t('knowledge.list.importSuccess', { count: created.chunk_count }))
       await refreshDocuments(activeKbId)
       return true
     } catch (error) {
-      toast.error('导入文档失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.list.importFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
       return false
     }
@@ -321,12 +340,13 @@ export function KnowledgeManager() {
     setDeleting(true)
     try {
       await knowledgeApi.deleteDocument(activeKbId, docDeleteTarget.doc_id)
-      toast.success('文档已删除')
+      toast.success(t('knowledge.list.docDeleteSuccess'))
       setDocDeleteTarget(null)
       await refreshDocuments(activeKbId)
     } catch (error) {
-      toast.error('删除文档失败', {
-        description: error instanceof Error ? error.message : '请稍后重试',
+      toast.error(t('knowledge.list.docDeleteFailed'), {
+        description:
+          error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
     } finally {
       setDeleting(false)
@@ -341,14 +361,14 @@ export function KnowledgeManager() {
           <h2 className="flex min-h-7 items-center gap-2 text-xl font-semibold">
             {/* 侧边栏展开/收起按钮: 左上角常驻 */}
             <SidebarTrigger className={HEADER_SIDEBAR_TRIGGER_CLASS} />
-            知识库
+            {t('knowledge.common.knowledgeBase')}
           </h2>
           <div className="flex items-center gap-1">
             <Button
               size="icon-xs"
               variant="ghost"
               className="cursor-pointer"
-              title={loading ? '刷新中' : '刷新'}
+              title={loading ? t('knowledge.common.refreshing') : t('knowledge.common.refresh')}
               disabled={loading}
               onClick={() => void loadKnowledgeBases(true)}
             >
@@ -357,7 +377,7 @@ export function KnowledgeManager() {
             <Button
               size="icon-xs"
               className="cursor-pointer"
-              title="新建知识库"
+              title={t('knowledge.common.newKnowledgeBase')}
               onClick={() => {
                 setEditing(null)
                 setCreating(true)
@@ -373,11 +393,11 @@ export function KnowledgeManager() {
           contentClassName="h-full overflow-y-auto p-2"
         >
           {loading && kbs.length === 0 && (
-            <p className="px-2 py-4 text-sm text-muted-foreground">加载中...</p>
+            <p className="px-2 py-4 text-sm text-muted-foreground">{t('common.loading')}</p>
           )}
           {!loading && kbs.length === 0 && (
             <p className="px-2 py-4 text-sm text-muted-foreground">
-              暂无知识库, 点击右上角「+」创建
+              {t('knowledge.list.empty')}
             </p>
           )}
           <button
@@ -394,13 +414,13 @@ export function KnowledgeManager() {
             }`}
           >
             <LayoutGrid className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">全部知识库</span>
+            <span className="min-w-0 flex-1 truncate">{t('knowledge.common.allKnowledgeBases')}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{kbs.length}</span>
           </button>
           {creating && (
             <div className="mb-1 flex w-full items-center gap-2 rounded-lg bg-muted px-3 py-2 text-left text-sm">
               <Plus className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">新建知识库</span>
+              <span className="min-w-0 flex-1 truncate">{t('knowledge.common.newKnowledgeBase')}</span>
             </div>
           )}
           {kbs.map((kb) => (
@@ -436,7 +456,7 @@ export function KnowledgeManager() {
               </span>
               {!kb.enabled && (
                 <Badge variant="secondary" className="shrink-0 text-xs">
-                  已停用
+                  {t('knowledge.common.disabled')}
                 </Badge>
               )}
             </div>
@@ -475,14 +495,14 @@ export function KnowledgeManager() {
             <div className={`flex h-full flex-col items-center justify-center gap-3 px-6 text-center${motionEnabled ? ' motion-fade-up' : ''}`}>
               <BookOpen className="h-10 w-10 text-muted-foreground/40" />
               <div>
-                <p className="text-sm font-medium">还没有知识库</p>
+                <p className="text-sm font-medium">{t('knowledge.list.emptyTitle')}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  新建知识库并导入文档后, Agent 可在对话中检索其中的内容。
+                  {t('knowledge.list.emptyDescription')}
                 </p>
               </div>
               <Button className="cursor-pointer" onClick={() => setCreating(true)}>
                 <Plus />
-                新建知识库
+                {t('knowledge.common.newKnowledgeBase')}
               </Button>
             </div>
           ) : (
@@ -490,9 +510,9 @@ export function KnowledgeManager() {
               {/* 总览头部 */}
               <div className="shrink-0 border-b px-4 py-4 md:px-6">
                 <div className="mx-auto w-full max-w-5xl">
-                  <h1 className="text-lg font-semibold">全部知识库</h1>
+                  <h1 className="text-lg font-semibold">{t('knowledge.common.allKnowledgeBases')}</h1>
                   <p className="mt-0.5 text-sm text-muted-foreground">
-                    共 {kbs.length} 个知识库, 点击卡片进入配置与管理
+                    {t('knowledge.list.overviewSubtitle', { count: kbs.length })}
                   </p>
                 </div>
               </div>
@@ -504,7 +524,7 @@ export function KnowledgeManager() {
                       key={kb.kb_id}
                       type="button"
                       onClick={() => selectKnowledgeBase(kb.kb_id)}
-                      title={`进入「${kb.name}」管理`}
+                      title={t('knowledge.list.cardTitle', { name: kb.name })}
                       className={`flex cursor-pointer flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50${motionEnabled ? ' motion-list-item' : ''}`}
                       style={
                         motionEnabled
@@ -521,7 +541,7 @@ export function KnowledgeManager() {
                             <span className="truncate text-sm font-medium">{kb.name}</span>
                             {!kb.enabled && (
                               <Badge variant="outline" className="shrink-0 text-[10px]">
-                                已停用
+                                {t('knowledge.common.disabled')}
                               </Badge>
                             )}
                           </div>
@@ -532,13 +552,15 @@ export function KnowledgeManager() {
                           {chunkModeLabel(kb)}
                         </Badge>
                         <Badge variant="outline" className="text-[10px]">
-                          {kb.index_method === 'economy' ? '经济模式' : '高质量模式'}
+                          {kb.index_method === 'economy'
+                            ? t('knowledge.common.index.economy')
+                            : t('knowledge.common.index.highQuality')}
                         </Badge>
                         <Badge variant="outline" className="text-[10px]">
                           {retrievalModeLabel(kb.retrieval_mode)}
                         </Badge>
                         <Badge variant="outline" className="text-[10px]">
-                          分块 {kb.chunk_size}
+                          {t('knowledge.common.chunkSizeBadge', { count: kb.chunk_size })}
                         </Badge>
                         <Badge variant="outline" className="text-[10px]">
                           Top K {kb.top_k}
@@ -560,7 +582,7 @@ export function KnowledgeManager() {
                     size="icon-sm"
                     variant="ghost"
                     className="mt-0.5 shrink-0 cursor-pointer"
-                    title="返回全部知识库"
+                    title={t('knowledge.list.backToAll')}
                     onClick={() => setActiveKbId(null)}
                   >
                     <ArrowLeft />
@@ -572,7 +594,9 @@ export function KnowledgeManager() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h1 className="truncate text-lg font-semibold">{activeKb.name}</h1>
                       <Badge variant={activeKb.enabled ? 'secondary' : 'outline'} className="text-xs">
-                        {activeKb.enabled ? '已启用' : '已停用'}
+                        {activeKb.enabled
+                          ? t('knowledge.common.enabled')
+                          : t('knowledge.common.disabled')}
                       </Badge>
                     </div>
                     {activeKb.description && (
@@ -583,7 +607,11 @@ export function KnowledgeManager() {
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                       <span>{chunkModeLabel(activeKb)}</span>
                       <span aria-hidden>·</span>
-                      <span>{activeKb.index_method === 'economy' ? '经济模式' : '高质量模式'}</span>
+                      <span>
+                        {activeKb.index_method === 'economy'
+                          ? t('knowledge.common.index.economy')
+                          : t('knowledge.common.index.highQuality')}
+                      </span>
                       <span aria-hidden>·</span>
                       <span>{retrievalModeLabel(activeKb.retrieval_mode)}</span>
                     </p>
@@ -597,7 +625,7 @@ export function KnowledgeManager() {
                     onClick={() => setEditing(activeKb)}
                   >
                     <Pencil />
-                    编辑设置
+                    {t('knowledge.list.editSettings')}
                   </Button>
                   <Button
                     size="sm"
@@ -608,10 +636,10 @@ export function KnowledgeManager() {
                   >
                     <Power />
                     {togglingKbId === activeKb.kb_id
-                      ? '处理中...'
+                      ? t('knowledge.common.processing')
                       : activeKb.enabled
-                        ? '停用'
-                        : '启用'}
+                        ? t('knowledge.list.disable')
+                        : t('knowledge.list.enable')}
                   </Button>
                   <Button
                     size="sm"
@@ -620,7 +648,7 @@ export function KnowledgeManager() {
                     onClick={() => setKbDeleteTarget(activeKb)}
                   >
                     <Trash />
-                    删除
+                    {t('common.delete')}
                   </Button>
                 </div>
               </div>
@@ -633,36 +661,60 @@ export function KnowledgeManager() {
                 <section className="overflow-hidden rounded-xl border bg-card">
                   <div className="flex items-center gap-2 border-b px-4 py-2.5 text-sm font-medium">
                     <Settings2 className="h-4 w-4 text-muted-foreground" />
-                    配置概览
+                    {t('knowledge.list.configOverview')}
                   </div>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
-                    <InfoItem label="分段模式" value={chunkModeLabel(activeKb)} />
-                    <InfoItem label="分块长度" value={`${activeKb.chunk_size} 字符`} />
-                    <InfoItem label="重叠长度" value={`${activeKb.chunk_overlap} 字符`} />
                     <InfoItem
-                      label="索引方式"
-                      value={activeKb.index_method === 'economy' ? '经济模式' : '高质量模式'}
+                      label={t('knowledge.common.chunkModeLabel')}
+                      value={chunkModeLabel(activeKb)}
                     />
                     <InfoItem
-                      label="检索方式"
+                      label={t('knowledge.list.label.chunkSize')}
+                      value={t('knowledge.common.charCount', { count: activeKb.chunk_size })}
+                    />
+                    <InfoItem
+                      label={t('knowledge.list.label.chunkOverlap')}
+                      value={t('knowledge.common.charCount', { count: activeKb.chunk_overlap })}
+                    />
+                    <InfoItem
+                      label={t('knowledge.common.indexMethod')}
+                      value={
+                        activeKb.index_method === 'economy'
+                          ? t('knowledge.common.index.economy')
+                          : t('knowledge.common.index.highQuality')
+                      }
+                    />
+                    <InfoItem
+                      label={t('knowledge.common.retrievalMode')}
                       value={retrievalModeLabel(activeKb.retrieval_mode)}
                     />
                     <InfoItem label="Top K" value={String(activeKb.top_k)} />
                     <InfoItem
-                      label="相似度阈值"
+                      label={t('knowledge.list.label.similarityThreshold')}
                       value={activeKb.similarity_threshold.toFixed(2)}
                     />
-                    <InfoItem label="Rerank 模型" value={activeKb.rerank_model || '未启用'} />
                     <InfoItem
-                      label="嵌入模型"
-                      value={activeKb.embedding_model || '全局默认'}
+                      label={t('knowledge.common.rerankModel')}
+                      value={activeKb.rerank_model || t('knowledge.list.value.notEnabled')}
                     />
                     <InfoItem
-                      label="Ollama 服务地址"
-                      value={activeKb.embedding_base_url || '全局默认'}
+                      label={t('knowledge.common.embeddingModel')}
+                      value={activeKb.embedding_model || t('knowledge.list.value.globalDefault')}
                     />
-                    <InfoItem label="创建时间" value={formatTime(activeKb.created_at)} />
-                    <InfoItem label="更新时间" value={formatTime(activeKb.updated_at)} />
+                    <InfoItem
+                      label={t('knowledge.common.ollamaBaseUrl')}
+                      value={
+                        activeKb.embedding_base_url || t('knowledge.list.value.globalDefault')
+                      }
+                    />
+                    <InfoItem
+                      label={t('knowledge.list.label.createdAt')}
+                      value={formatTime(activeKb.created_at)}
+                    />
+                    <InfoItem
+                      label={t('knowledge.list.label.updatedAt')}
+                      value={formatTime(activeKb.updated_at)}
+                    />
                   </dl>
                 </section>
 
@@ -671,23 +723,32 @@ export function KnowledgeManager() {
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
                     <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       <Files className="h-4 w-4 text-muted-foreground" />
-                      文档管理
+                      {t('knowledge.list.docs.title')}
                       <Badge variant="secondary" className="text-xs">
                         {visibleDocs.length}
                       </Badge>
                       <span className="text-xs font-normal text-muted-foreground">
-                        {docCharCount.toLocaleString()} 字符 · {docChunkCount.toLocaleString()} 块
+                        {t('knowledge.common.docStats', {
+                          chars: docCharCount.toLocaleString(),
+                          chunks: docChunkCount.toLocaleString(),
+                        })}
                       </span>
                     </div>
                     <Button
                       size="sm"
                       className="cursor-pointer"
                       disabled={!activeKb.enabled}
-                      title={activeKb.enabled ? '导入文档' : '知识库已停用, 无法导入'}
+                      title={
+                        activeKb.enabled
+                          ? t('knowledge.common.importDocuments')
+                          : t('knowledge.list.docs.importDisabled')
+                      }
                       onClick={() => setImportOpen((open) => !open)}
                     >
                       <Plus />
-                      {importOpen ? '收起导入' : '导入文档'}
+                      {importOpen
+                        ? t('knowledge.list.docs.collapseImport')
+                        : t('knowledge.common.importDocuments')}
                     </Button>
                   </div>
 
@@ -703,10 +764,12 @@ export function KnowledgeManager() {
                   )}
 
                   {docsLoading ? (
-                    <p className="px-4 py-6 text-sm text-muted-foreground">加载中...</p>
+                    <p className="px-4 py-6 text-sm text-muted-foreground">
+                      {t('common.loading')}
+                    </p>
                   ) : visibleDocs.length === 0 ? (
                     <p className="px-4 py-6 text-sm text-muted-foreground">
-                      暂无文档, 点击「导入文档」添加
+                      {t('knowledge.list.docs.empty')}
                     </p>
                   ) : (
                     visibleDocs.map((doc) => (
@@ -718,13 +781,16 @@ export function KnowledgeManager() {
                         <button
                           type="button"
                           className="min-w-0 flex-1 cursor-pointer truncate text-left hover:text-primary hover:underline"
-                          title={`查看详情: ${doc.filename}`}
+                          title={t('knowledge.list.docs.viewDetail', { name: doc.filename })}
                           onClick={() => setDetailDoc(doc)}
                         >
                           {doc.filename}
                         </button>
                         <span className="shrink-0 text-xs text-muted-foreground">
-                          {doc.char_count.toLocaleString()} 字符 · {doc.chunk_count} 块
+                          {t('knowledge.common.docStats', {
+                            chars: doc.char_count.toLocaleString(),
+                            chunks: doc.chunk_count,
+                          })}
                         </span>
                         <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
                           {formatTime(doc.created_at)}
@@ -733,7 +799,7 @@ export function KnowledgeManager() {
                           size="icon-xs"
                           variant="ghost"
                           className="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive"
-                          title="删除文档"
+                          title={t('knowledge.list.docs.delete')}
                           onClick={() => setDocDeleteTarget(doc)}
                         >
                           <Trash />
@@ -754,11 +820,11 @@ export function KnowledgeManager() {
         onOpenChange={(open) => {
           if (!open) setKbDeleteTarget(null)
         }}
-        title="确认删除知识库"
-        description={
-          <>删除后知识库「{kbDeleteTarget?.name}」及其全部文档与检索索引将被移除, 不可恢复。</>
-        }
-        confirmText="确认删除"
+        title={t('knowledge.list.deleteKb.title')}
+        description={t('knowledge.list.deleteKb.description', {
+          name: kbDeleteTarget?.name ?? '',
+        })}
+        confirmText={t('common.confirmDelete')}
         loading={deleting}
         onConfirm={() => void handleKbDelete()}
       />
@@ -769,11 +835,11 @@ export function KnowledgeManager() {
         onOpenChange={(open) => {
           if (!open) setDocDeleteTarget(null)
         }}
-        title="确认删除文档"
-        description={
-          <>删除后文档「{docDeleteTarget?.filename}」及其检索索引将被移除, 不可恢复。</>
-        }
-        confirmText="确认删除"
+        title={t('knowledge.list.deleteDoc.title')}
+        description={t('knowledge.list.deleteDoc.description', {
+          name: docDeleteTarget?.filename ?? '',
+        })}
+        confirmText={t('common.confirmDelete')}
         loading={deleting}
         onConfirm={() => void handleDocDelete()}
       />

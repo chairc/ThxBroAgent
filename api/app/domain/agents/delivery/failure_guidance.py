@@ -14,6 +14,7 @@ import logging
 from typing import List, Tuple
 
 from app.core.features import is_failure_card_enabled
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.sessions.models.event import ErrorAction, ErrorEvent
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ ACTION_NEW_SESSION = "new_session"
 
 # 未知错误的兜底文案（不允许空态）
 DEFAULT_HINT = "系统处理时出现异常，本轮未完成，此前已完成的结果已保留。"
+DEFAULT_HINT_EN = "Something went wrong while processing; this round did not finish, and previously completed results are preserved."
 
 _MAX_ACTIONS = 3
 
@@ -54,6 +56,14 @@ _BOT_REASON_GUIDANCE = {
         "该 Bot 版本的配置不合法，无法启动本轮任务。",
         [ACTION_OPEN_BOT_LIST, ACTION_COPY_DIAGNOSTICS],
     ),
+}
+
+_BOT_REASON_GUIDANCE_EN = {
+    "bot_missing": "This Bot has been deleted, so the current session cannot continue.",
+    "bot_disabled": "This Bot has been disabled by an administrator, so the current session cannot continue.",
+    "version_revoked": "The Bot version pinned to this session has been revoked; it cannot continue.",
+    "permission_revoked": "Your permission to use this Bot has been revoked.",
+    "config_invalid": "This Bot version has an invalid configuration, so this round cannot start.",
 }
 
 # 入站（A2A）错误：给调用方的机器可读建议
@@ -94,7 +104,7 @@ def _cap(actions: List[ErrorAction]) -> List[ErrorAction]:
 
 
 def build_guidance(
-        error_code: str, *, bot_reason: str = "",
+        error_code: str, *, bot_reason: str = "", language: str | None = None,
 ) -> Tuple[str, List[ErrorAction]]:
     """按错误码返回 (一句话为什么, 可执行动作列表)
 
@@ -103,14 +113,23 @@ def build_guidance(
     Args:
         error_code: 错误码
         bot_reason: 机器人原因
+        language: 工作语言（文案按此渲染；None=中文）
     """
     code = (error_code or "").strip().upper()
 
     if code == "BOT_UNAVAILABLE":
+        reason = (bot_reason or "").strip()
         hint, actions = _BOT_REASON_GUIDANCE.get(
-            (bot_reason or "").strip(),
+            reason,
             ("该 Bot 当前不可用，当前会话无法继续。",
              [ACTION_OPEN_BOT_LIST, ACTION_COPY_DIAGNOSTICS]),
+        )
+        hint = pick_localized(
+            hint,
+            _BOT_REASON_GUIDANCE_EN.get(
+                reason, "This Bot is currently unavailable; the current session cannot continue.",
+            ),
+            language,
         )
         return hint, _cap([_action(a) for a in actions])
 
@@ -118,14 +137,22 @@ def build_guidance(
         # 与"工具级权限拒绝"分开：这里只表示用户对该 Bot 的使用授权被撤回，
         # 现有代码无法在不改工具结构的前提下识别工具级权限拒绝（见 U1 汇报说明）
         return (
-            "你对该 Bot 的使用授权已被撤回，当前会话无法继续。",
+            pick_localized(
+                "你对该 Bot 的使用授权已被撤回，当前会话无法继续。",
+                "Your authorization to use this Bot has been revoked; the current session cannot continue.",
+                language,
+            ),
             _cap([_action(ACTION_OPEN_BOT_LIST), _action(ACTION_COPY_DIAGNOSTICS)]),
         )
 
     if code == "WATCHDOG_TERMINATED":
         # 卡住自动终止：换一种说法/缩小范围比原样重试更有效
         return (
-            "任务长时间没有实质进展，已提前停止，此前结果已保留。",
+            pick_localized(
+                "任务长时间没有实质进展，已提前停止，此前结果已保留。",
+                "The task made no substantive progress for a long time and was stopped early; previous results are preserved.",
+                language,
+            ),
             _cap([
                 _action(ACTION_CHANGE_APPROACH),
                 _action(ACTION_RETRY),
@@ -136,13 +163,21 @@ def build_guidance(
     if code == "BOT_MENTION_INVALID":
         # @ 目标不存在/停用/无权：原因文案已由后端给出，系统内没有对应修复页
         return (
-            "本轮 @ 的 Bot 不可用，本轮未开始执行。",
+            pick_localized(
+                "本轮 @ 的 Bot 不可用，本轮未开始执行。",
+                "The Bot mentioned with @ is unavailable this turn, so execution did not start.",
+                language,
+            ),
             _cap([_action(ACTION_COPY_DIAGNOSTICS)]),
         )
 
     if code == "BOT_BUDGET_EXCEEDED":
         return (
-            "Bot 本轮消耗达到配置上限，任务在断点处停止，已完成部分保留。",
+            pick_localized(
+                "Bot 本轮消耗达到配置上限，任务在断点处停止，已完成部分保留。",
+                "This Bot reached its configured usage limit for this round; the task stopped at the breakpoint and completed parts are preserved.",
+                language,
+            ),
             _cap([
                 _action(ACTION_ADJUST_BUDGET, target="/admin"),
                 _action(ACTION_RESUME),
@@ -152,7 +187,11 @@ def build_guidance(
 
     if code == "TASK_TIMEOUT":
         return (
-            "连续 300 秒没有任何进展事件，通常是网络或服务波动。",
+            pick_localized(
+                "连续 300 秒没有任何进展事件，通常是网络或服务波动。",
+                "No progress event arrived for 300 seconds, usually due to network or service fluctuations.",
+                language,
+            ),
             _cap([
                 _action(ACTION_RETRY),
                 _action(ACTION_RESUME),
@@ -162,13 +201,17 @@ def build_guidance(
 
     if code == "SESSION_BUSY":
         return (
-            "上一轮还在运行，本轮的请求没有开始执行。",
+            pick_localized(
+                "上一轮还在运行，本轮的请求没有开始执行。",
+                "The previous round is still running, so this round did not start.",
+                language,
+            ),
             _cap([_action(ACTION_RETRY), _action(ACTION_COPY_DIAGNOSTICS)]),
         )
 
     # INTERNAL / ROUND_INTERRUPTED / 未知错误
     return (
-        DEFAULT_HINT,
+        pick_localized(DEFAULT_HINT, DEFAULT_HINT_EN, language),
         _cap([
             _action(ACTION_RETRY),
             _action(ACTION_RESUME),
@@ -178,7 +221,7 @@ def build_guidance(
 
 
 def apply_guidance(
-        event: ErrorEvent, *, bot_reason: str = "",
+        event: ErrorEvent, *, bot_reason: str = "", language: str | None = None,
 ) -> ErrorEvent:
     """开关开启时为错误事件填充 hint/actions（不覆盖显式值）
 
@@ -187,12 +230,14 @@ def apply_guidance(
     Args:
         event: 事件对象
         bot_reason: 机器人原因
+        language: 工作语言；缺省取当前执行上下文语言（无则中文）
     """
     if event is None or not is_failure_card_enabled():
         return event
     if event.hint and event.actions:
         return event
-    hint, actions = build_guidance(event.error_code, bot_reason=bot_reason)
+    resolved = language if language is not None else active_language()
+    hint, actions = build_guidance(event.error_code, bot_reason=bot_reason, language=resolved)
     if not event.hint:
         event.hint = hint
     if not event.actions:

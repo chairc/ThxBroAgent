@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """MCP 事件触发子域：事件分发、频控与执行分流。"""
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import pick_localized, resolve_working_language
 from app.domain.automation.models.automation import ExecutionStatus, ScheduledTask, TaskExecution, TaskType, TriggerType
 from datetime import datetime
 from typing import List, Optional
@@ -57,6 +59,12 @@ class MCPEventMixin:
             self._count_mcp_event("method_filtered")
             return None
 
+        # 记录类文案跟随任务指令语言(开关关闭时为None,保持中文原文)
+        language = (
+            resolve_working_language(task.message)
+            if is_reply_language_enabled() else None
+        )
+
         # 2.载荷关键词过滤(空=不限制;大小写不敏感)
         payload_text = _json.dumps(payload, ensure_ascii=False, sort_keys=True)
         keyword = (task.mcp_event_keyword or "").strip()
@@ -73,7 +81,11 @@ class MCPEventMixin:
                 task_name=task.name, user_id=task.user_id,
                 trigger_type=TriggerType.MCP_EVENT,
                 status=ExecutionStatus.SKIPPED,
-                error="当前处于任务静默时段,事件未触发",
+                error=pick_localized(
+                    "当前处于任务静默时段,事件未触发",
+                    "The task is in its quiet hours; the event was not triggered",
+                    language,
+                ),
                 started_at=now, finished_at=now,
             )
 
@@ -118,7 +130,13 @@ class MCPEventMixin:
         message_override = task.message
         if payload:
             message_override = (
-                f"{task.message}\n\n[MCP事件触发数据: {method}]\n{payload_text[:2000]}"
+                f"{task.message}\n\n"
+                + pick_localized(
+                    f"[MCP事件触发数据: {method}]",
+                    f"[MCP event data: {method}]",
+                    language,
+                )
+                + f"\n{payload_text[:2000]}"
             )
         if task.routine_id:
             rendered = await self._render_routine_for_webhook(task.routine_id, payload)
@@ -144,7 +162,11 @@ class MCPEventMixin:
                     task_name=task.name, user_id=task.user_id,
                     trigger_type=TriggerType.MCP_EVENT,
                     status=ExecutionStatus.SKIPPED,
-                    error=f"事件被语义过滤判定无需行动: {reason}",
+                    error=pick_localized(
+                        f"事件被语义过滤判定无需行动: {reason}",
+                        f"The semantic filter determined no action is needed: {reason}",
+                        language,
+                    ),
                     started_at=now, finished_at=now,
                 )
 

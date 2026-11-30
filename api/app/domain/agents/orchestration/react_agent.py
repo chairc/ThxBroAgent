@@ -22,8 +22,21 @@ from app.domain.sessions.models.event import (
 from app.domain.files.models.file import File
 from app.domain.sessions.models.message import Message
 from app.domain.sessions.models.plan import Plan, Step, ExecutionStatus
-from app.domain.agents.prompts.react import REACT_SYSTEM_PROMPT, EXECUTION_PROMPT, SUMMARIZE_PROMPT
-from app.domain.agents.prompts.system import SYSTEM_PROMPT
+from app.domain.agents.prompts.zh.react import REACT_SYSTEM_PROMPT
+from app.core.features import is_reply_language_enabled, is_reply_language_guard_enabled
+from app.core.metrics.agent import AGENT_REPLY_LANGUAGE
+from app.domain.agents.language import (
+    AUTO_LANGUAGE,
+    check_reply_language,
+    language_display_name,
+    pick_localized,
+    reset_active_language,
+    set_active_language,
+    status_text,
+    with_language_block,
+)
+from app.domain.agents.prompts.registry.packs import PromptPack, get_prompt_pack
+from app.domain.agents.prompts.zh.system import SYSTEM_PROMPT
 from app.domain.agents.tools.async_handle import (
     build_user_visible_wait_notice,
     is_async_suspend_result,
@@ -57,16 +70,33 @@ _NON_RETRYABLE_ERROR_MARKERS = ("迭代超过最大迭代次数",)  # 不可重�
 # 前置沙箱扫描等阶段耗时较长时同样免于误杀)。
 _SUMMARIZE_LLM_TIMEOUT_SECONDS = 240
 _SUMMARIZE_HEARTBEAT_SECONDS = 30
-_SUMMARIZE_HEARTBEAT_TEXT = "正在整理最终结果..."
+
+# 最终交付语言纠偏: 单次重写超时与指令(缺省关闭,开启后才产生额外LLM调用)
+_GUARD_TIMEOUT_SECONDS = 60
+_GUARD_REWRITE_INSTRUCTION = {
+    "zh": (
+        "请把下面的最终回复改写为中文。保持事实、结构、链接、文件名与数字完全不变，"
+        "只输出改写后的正文，不要解释：\n\n{text}"
+    ),
+    "en": (
+        "Rewrite the final reply below in English. Keep all facts, structure, links, "
+        "file names and numbers unchanged. Output only the rewritten text, no explanation:\n\n{text}"
+    ),
+}
 
 # 强制轮首个工具调用约定(会话c45ea72c体验回归):
 # 强制轮按请求关闭思考(thinking=disabled)以启用tool_choice="required",
 # 思考流缺席导致用户视角"无任何输出、工具直接开跑"。
 # required仅保证"有工具调用",首个调用对象可被引导指定:
 # 约定首个调用为message_notify_user先行简报,恢复可见的过程叙述。
-_FORCE_ROUND_NARRATION_CN = (
+_FORCE_ROUND_NARRATION_ZH = (
     "**首个工具调用约定**：本次执行的第一个工具调用必须是 message_notify_user，"
     "先用一两句话向用户简报当前进度与接下来的动作，随后再继续调用其他工具完成任务。"
+)
+_FORCE_ROUND_NARRATION_EN = (
+    "**First tool call convention**: the first tool call in this execution MUST be "
+    "message_notify_user. Briefly tell the user the current progress and what you are "
+    "about to do in one or two sentences, then continue calling other tools to finish the task."
 )
 
 
@@ -92,7 +122,7 @@ _DEFAULT_SPECIAL_CAPABILITY_KEYWORDS: tuple = (
 )
 
 # 内置工具与能力标记(步骤已指定时跳过MCP调用引导,避免与内置工具优先原则冲突)
-# 与 TOOL_SELECTION_GUIDE_CN / BUILT_IN_CAPABILITY_CN 提示词对齐:
+# 与 TOOL_SELECTION_GUIDE_ZH / BUILT_IN_CAPABILITY_ZH 提示词对齐:
 #   - 内置研究/搜索工具直接可用,无需额外注入MCP调用引导
 #   - 内置编程能力库由沙箱预装,走 shell_execute,非 MCP 专业能力
 #   - 已知 MCP 工具名(含 mcp_ 前缀)说明规划阶段已确认工具存在,跳过引导
@@ -113,7 +143,7 @@ _MCP_TOOL_NAME_PREFIX: str = "mcp_"  # 已知 MCP 工具名前缀,规划阶段�
 # 防御LLM误用message_ask_user发送声明性文本(如"已完成图片识别与天气查询"),
 # 导致会话永久卡在WAITING状态(用户无问题可回复)
 # 中文提问标志词:疑问语气词+疑问代词+请求输入指令
-_CN_QUESTION_MARKERS: tuple = (
+_ZH_QUESTION_MARKERS: tuple = (
     "吗", "呢", "啥", "么",  # 疑问语气词
     "什么", "怎么", "怎样", "如何", "是否", "能否", "能不能",  # 疑问代词/副词
     "哪个", "哪些", "哪里", "哪儿", "多少", "为什么", "为何", "谁", "何时",  # 疑问代词
@@ -159,7 +189,7 @@ def _is_likely_question(text: str) -> bool:
     if "？" in text or "?" in text:
         return True
     # 2. 中文提问标志词判定
-    if any(marker in text for marker in _CN_QUESTION_MARKERS):
+    if any(marker in text for marker in _ZH_QUESTION_MARKERS):
         return True
     # 3. 英文提问标志词模式匹配
     if _EN_QUESTION_PATTERN.search(text):
@@ -219,12 +249,106 @@ class ReActAgent(BaseAgent):
     """基于ReAct架构的执行Agent"""
     name: str = "react"
     _system_prompt: str = SYSTEM_PROMPT + REACT_SYSTEM_PROMPT
+    # 当前系统提示词使用的语言包，避免每轮重复拼接大段提示词
+    _prompt_language: Optional[str] = None
+    # 技能索引提示词（构造期与切换语言包时统一追加，避免包切换丢弃技能索引）
+    _skills_prompt: str = ""
     _format: str = "json_object"  # format控制的是content、工具调用控制的是tool_calls两者不冲突
 
     def _build_system_prompt(self) -> str:
         """会话构建时渲染提示词(平台名称可由后台DB覆盖, 无需重启进程)"""
-        from app.domain.agents.prompts.system import render_system_prompt_full
+        from app.domain.agents.prompts.zh.system import render_system_prompt_full
         return render_system_prompt_full() + REACT_SYSTEM_PROMPT
+
+    def _apply_prompt_pack(self, language: Optional[str]) -> PromptPack:
+        """按工作语言切换系统提示词并返回对应提示词包
+
+        Args:
+            language: 工作语言；``None`` 表示开关关闭，固定中文包
+
+        Returns:
+            本次执行使用的提示词包
+        """
+        if language is None:
+            # 开关关闭：不重建系统提示词，保持构造期渲染结果与改造前一致
+            return get_prompt_pack("zh")
+        desired = language
+        pack = get_prompt_pack(desired)
+        if self._prompt_language != desired:
+            self._system_prompt = pack.system_full() + pack.react_system
+            if self._skills_prompt:
+                self._system_prompt += "\n\n" + self._skills_prompt
+            self._prompt_language = desired
+        return pack
+
+    def _build_summarize_query(self, files_text: str, language: Optional[str]) -> str:
+        """构建汇总 query 并切换提示词包
+
+        Args:
+            files_text: 交付文件列表文本
+            language: 工作语言
+
+        Returns:
+            带语言块的汇总 query
+        """
+        enabled = is_reply_language_enabled()
+        pack = self._apply_prompt_pack(language if enabled else None)
+        query = pack.summarize.format(files=files_text)
+        return with_language_block(query, language if enabled else None)
+
+    def _record_reply_language(self, language: str, result: str) -> None:
+        """记录最终交付语言判定结果（指标异常不阻断交付）"""
+        try:
+            AGENT_REPLY_LANGUAGE.labels(language=language, result=result).inc()
+        except Exception:
+            pass
+
+    async def _guard_final_text(self, text: str, language: Optional[str]) -> str:
+        """最终交付语言纠偏（缺省关闭，开启且不符时最多重写一次）
+
+        Args:
+            text: 最终交付正文
+            language: 工作语言
+
+        Returns:
+            原文或重写后的正文；重写失败一律保留原文
+        """
+        if not language or language == AUTO_LANGUAGE:
+            return text
+        if check_reply_language(language, text):
+            if is_reply_language_guard_enabled():
+                self._record_reply_language(language, "match")
+            return text
+        self._record_reply_language(language, "mismatch")
+        if not is_reply_language_guard_enabled():
+            logger.warning(f"最终交付语言与工作语言({language})不一致，纠偏开关未开启，保留原文")
+            return text
+        try:
+            rewritten = await asyncio.wait_for(
+                self._rewrite_final_text(text, language),
+                timeout=_GUARD_TIMEOUT_SECONDS,
+            )
+        except Exception as e:
+            logger.warning(f"最终交付语言纠偏失败，保留原文: {e}")
+            self._record_reply_language(language, "rewrite_failed")
+            return text
+        rewritten = (rewritten or "").strip()
+        if rewritten and check_reply_language(language, rewritten):
+            logger.info(f"最终交付语言已纠偏为{language}({len(rewritten)}字)")
+            self._record_reply_language(language, "rewritten")
+            return rewritten
+        self._record_reply_language(language, "rewrite_failed")
+        return text
+
+    async def _rewrite_final_text(self, text: str, language: str) -> str:
+        """按目标语言重写最终交付正文（仅纠偏开启时调用）"""
+        instruction = _GUARD_REWRITE_INSTRUCTION.get(language, _GUARD_REWRITE_INSTRUCTION["en"])
+        response = await self._invoke_llm(
+            [{"role": "user", "content": instruction.format(text=text)}],
+            format=None,
+            tools_enabled=False,
+        )
+        return (response.get("content") or "").strip()
 
     async def execute_step(self, plan: Plan, step: Step, message: Message) -> AsyncGenerator[BaseEvent, None]:
         """根据传递的消息+规划+子步骤，执行相应的子步骤(含失败自动重试)
@@ -244,6 +368,12 @@ class ReActAgent(BaseAgent):
             step: 步骤
             message: 消息内容
         """
+        # 按工作语言切换提示词包（同一任务内 plan.language 不变，切换只发生一次）
+        self._apply_prompt_pack(plan.language if is_reply_language_enabled() else None)
+        # 执行上下文工作语言：供工具层无参渲染提示/引导文案
+        language_token = set_active_language(
+            plan.language if is_reply_language_enabled() else None
+        )
         # 注入步骤描述上下文,供 _get_available_tools() 按需过滤;
         # step_id 同步注入(E4 Thread链: 归档句柄记录来源步骤,支撑跨步骤句柄溯源)
         self.set_step_context(step.description, step_id=step.id)
@@ -253,7 +383,10 @@ class ReActAgent(BaseAgent):
         # 修复此前 set_guidance_active 未被调用导致 guidance_triggered 恒为 False 的缺陷
         if self._shell_profiler is not None:
             self._shell_profiler.set_guidance_active(
-                bool(get_consolidation_guidance(step.description))
+                bool(get_consolidation_guidance(
+                    step.description,
+                    plan.language if is_reply_language_enabled() else None,
+                ))
             )
         # 研究类步骤强制装配 deep_research 工具(关键词漏命中兜底)
         self._ensure_research_tool_assembled(step.description)
@@ -263,6 +396,7 @@ class ReActAgent(BaseAgent):
             async for event in self._execute_step_impl(plan, step, message):
                 yield event
         finally:
+            reset_active_language(language_token)
             # 清理步骤上下文,避免污染后续 PlannerAgent.invoke() 调用
             self.reset_step_context()
             # 重置合并引导激活状态,避免污染后续步骤的 shell 调用画像
@@ -332,6 +466,8 @@ class ReActAgent(BaseAgent):
           后续渐近收敛(避免无限接近100误导用户认为即将完成)
         - 失败重试时不重置计数器(累计推进,反映已完成的工具调用)
         """
+        # 步骤内用户可见文案(进度/降级/失败)按计划工作语言渲染(关闭态为None)
+        language = plan.language if is_reply_language_enabled() else None
         # 1.构建初始执行query
         # 外置: 专业能力关键词从AgentConfig注入,运维可通过config.yaml调整
         # 晋升状态按步骤重置: 仅本步骤的末步结果可晋升为最终答案
@@ -343,8 +479,11 @@ class ReActAgent(BaseAgent):
         # E3异步工具事件化: 开关开启时注入长任务异步发起+挂起唤醒契约引导
         # (默认false不注入,query与改造前字节级一致)
         if getattr(self._agent_config, "async_tool_enabled", False):
-            from app.domain.agents.prompts.fragments import ASYNC_TOOL_GUIDE_CN
-            query = f"{query}{ASYNC_TOOL_GUIDE_CN}"
+            from app.domain.agents.prompts.fragments import (
+                ASYNC_TOOL_GUIDE_ZH,
+                ASYNC_TOOL_GUIDE_EN,
+            )
+            query = f"{query}{pick_localized(ASYNC_TOOL_GUIDE_ZH, ASYNC_TOOL_GUIDE_EN, language)}"
         # 多模态直发: 用户图片附件以data URL随每步执行注入user消息
         # (BaseAgent.invoke内按_llm_supports_images守卫,非多模态LLM自动降级纯文本)
         image_urls = [img.data_url for img in message.images if img.data_url]
@@ -459,7 +598,11 @@ class ReActAgent(BaseAgent):
                             yield event  # 透传工具事件(前端展示挂起说明)
                             yield self._make_step_event(
                                 step, StepEventStatus.ASYNC_WAITING,
-                                message="等待后台任务完成,完成后自动继续执行",
+                                message=pick_localized(
+                                    "等待后台任务完成,完成后自动继续执行",
+                                    "Waiting for the background task to finish; execution resumes automatically when it completes.",
+                                    plan.language if is_reply_language_enabled() else None,
+                                ),
                             )
                             wait_notice = build_user_visible_wait_notice(
                                 [{"task_id": task_id}] if task_id else [],
@@ -480,18 +623,31 @@ class ReActAgent(BaseAgent):
                         if getattr(event.function_result, "auth_expired", False):
                             result = event.function_result
                             server = result.data.get("_server") if isinstance(result.data, dict) else None
-                            server_hint = f"(MCP服务: {server})" if server else ""
+                            step_language = plan.language if is_reply_language_enabled() else None
+                            server_hint = pick_localized(
+                                f"(MCP服务: {server})" if server else "",
+                                f"(MCP server: {server})" if server else "",
+                                step_language,
+                            )
                             yield event  # 透传工具失败详情(前端工具卡片展示原始错误)
                             yield MessageEvent(
                                 role="assistant",
-                                message=(
+                                message=pick_localized(
                                     f"检测到业务系统登录状态已过期{server_hint},任务已暂停。"
                                     f"请重新登录系统后发送任意消息(如\"继续\"),"
-                                    f"我将恢复任务并自动重试该操作。"
+                                    f"我将恢复任务并自动重试该操作。",
+                                    f"The business system login has expired{server_hint}; the task "
+                                    f"is paused. Log in again and send any message (e.g. \"continue\"); "
+                                    f"I will resume the task and retry the operation automatically.",
+                                    step_language,
                                 ),
                             )
                             yield WaitEvent(
-                                reason="业务系统登录状态已过期,需重新登录后继续",
+                                reason=pick_localized(
+                                    "业务系统登录状态已过期,需重新登录后继续",
+                                    "The business system login has expired; log in again to continue",
+                                    step_language,
+                                ),
                             )
                             return
                         tool_call_count += 1
@@ -504,7 +660,11 @@ class ReActAgent(BaseAgent):
                             yield self._make_step_event(
                                 step, StepEventStatus.STARTED,
                                 progress=progress,
-                                message=f"执行中(已完成{tool_call_count}次工具调用)",
+                                message=pick_localized(
+                                    f"执行中(已完成{tool_call_count}次工具调用)",
+                                    f"Running ({tool_call_count} tool calls completed)",
+                                    language,
+                                ),
                             )
                     # 其他ToolEvent fall through到yield event,供前端展示工具调用详情
                 elif isinstance(event, MessageEvent) and not getattr(event, "is_thinking", False):
@@ -532,7 +692,9 @@ class ReActAgent(BaseAgent):
                             query = ReActAgent._build_execution_query(
                                 plan, step, message,
                                 special_capability_keywords=self._agent_config.special_capability_keywords,
-                            ) + ReActAgent._build_remote_convergence_guidance()
+                            ) + ReActAgent._build_remote_convergence_guidance(
+                                plan.language if is_reply_language_enabled() else None
+                            )
                             # 保持force_tool_choice=None: 收敛作答合法,强制会迫使重复轮询远程系统
                             should_retry = True
                             break
@@ -543,7 +705,8 @@ class ReActAgent(BaseAgent):
                                 plan, step, message,
                                 special_capability_keywords=self._agent_config.special_capability_keywords,
                             ) + ReActAgent._build_no_tool_retry_guidance(
-                                step.description, self._agent_config.special_capability_keywords
+                                step.description, self._agent_config.special_capability_keywords,
+                                plan.language if is_reply_language_enabled() else None,
                             )
                             # 重试时强制tool_choice="required"确保产出tool_calls
                             # LLM在json_object模式下倾向输出JSON content而非tool_calls,
@@ -570,11 +733,19 @@ class ReActAgent(BaseAgent):
                         )
                         step.status = ExecutionStatus.FAILED
                         step.success = False
-                        step.error = build_missing_tool_error(step.description)
+                        step.error = build_missing_tool_error(
+                            step.description,
+                            plan.language if is_reply_language_enabled() else None,
+                        )
                         yield self._make_step_event(
                             step, StepEventStatus.FAILED,
                             progress=last_progress,
-                            message="步骤未调用工具即声明完成,已拒绝(防止工具调用幻觉)",
+                            message=pick_localized(
+                                "步骤未调用工具即声明完成,已拒绝(防止工具调用幻觉)",
+                                "The step claimed completion without calling any tool; "
+                                "rejected (tool-call hallucination guard)",
+                                language,
+                            ),
                         )
                         yield ErrorEvent(error=step.error)
                         return
@@ -597,7 +768,11 @@ class ReActAgent(BaseAgent):
                             or not step_requires_tool_call(step.description, step.step_type)
                             or step_references_remote_tools_only(step.description)
                         )
-                        step.result = event.message[:2000] if event.message else "任务执行完成（结果解析降级）"
+                        step.result = event.message[:2000] if event.message else pick_localized(
+                            "任务执行完成（结果解析降级）",
+                            "Task completed (result parsing degraded)",
+                            language,
+                        )
                     # 批量任务完整性校验门禁(复用no_tool_retry_done,每步最多一次重试)
                     # 修复: 原代码在step.result尚未设置时调用verify_batch_completeness,
                     #   导致count_completed_items始终返回0(attachments/result均为空),
@@ -605,14 +780,16 @@ class ReActAgent(BaseAgent):
                     #   误报"目标N项完成0项",LLM被强制重试浪费多轮token(会话6a9c2c12根因)。
                     #   现移到step.result解析之后,确保校验时step.result和attachments已填充,
                     #   无罪推定可正确生效。
-                    is_complete, guidance = verify_batch_completeness(step)
+                    is_complete, guidance = verify_batch_completeness(step, language)
                     if not is_complete and not no_tool_retry_done:
                         logger.warning(f"步骤[{step.id}]批量任务完整性校验未通过: {guidance}")
                         no_tool_retry_done = True
                         query = ReActAgent._build_execution_query(
                             plan, step, message,
                             special_capability_keywords=self._agent_config.special_capability_keywords,
-                        ) + f"\n\n{guidance}\n\n{_FORCE_ROUND_NARRATION_CN}"
+                        ) + "\n\n" + guidance + "\n\n" + pick_localized(
+                            _FORCE_ROUND_NARRATION_ZH, _FORCE_ROUND_NARRATION_EN, language,
+                        )
                         force_tool_choice = "required"
                         # 重试前重置步骤状态(上方已设置COMPLETED,需回退为RUNNING)
                         step.status = ExecutionStatus.RUNNING
@@ -651,7 +828,13 @@ class ReActAgent(BaseAgent):
                         yield self._make_step_event(
                             step, StepEventStatus.FAILED,
                             progress=last_progress,
-                            message=f"步骤失败(将重试{step.retry_count}/{_MAX_RETRY_COUNT}): {event.error[:100]}"
+                            message=pick_localized(
+                                f"步骤失败(将重试{step.retry_count}/{_MAX_RETRY_COUNT}): "
+                                f"{event.error[:100]}",
+                                f"Step failed (retrying {step.retry_count}/{_MAX_RETRY_COUNT}): "
+                                f"{event.error[:100]}",
+                                language,
+                            )
                         )
                         # 构建重试query(注入失败原因,引导LLM换策略)
                         query = ReActAgent._build_execution_query(
@@ -683,17 +866,29 @@ class ReActAgent(BaseAgent):
                 )
                 step.status = ExecutionStatus.FAILED
                 step.success = False
-                step.error = build_missing_tool_error(step.description)
+                step.error = build_missing_tool_error(
+                            step.description,
+                            plan.language if is_reply_language_enabled() else None,
+                        )
                 yield self._make_step_event(
                     step, StepEventStatus.FAILED,
                     progress=last_progress,
-                    message="步骤迭代结束未调用工具,标记失败(防止工具调用幻觉)",
+                    message=pick_localized(
+                        "步骤迭代结束未调用工具,标记失败(防止工具调用幻觉)",
+                        "The step ended without calling any tool; marked failed "
+                        "(tool-call hallucination guard)",
+                        language,
+                    ),
                 )
                 return
             step.status = ExecutionStatus.COMPLETED
             if not step.result:
                 step.success = True
-                step.result = "任务执行完成（Agent迭代结束未生成结构化结果）"
+                step.result = pick_localized(
+                    "任务执行完成（Agent迭代结束未生成结构化结果）",
+                    "Task completed (the agent loop ended without a structured result)",
+                    language,
+                )
 
     @staticmethod
     def _make_step_event(
@@ -813,11 +1008,13 @@ class ReActAgent(BaseAgent):
                 None时使用模块默认值;生产环境由调用方传入self._agent_config.special_capability_keywords
         """
         step_description = step.description
+        language = plan.language if is_reply_language_enabled() else None
 
         # 注入前序步骤完成情况,让LLM知晓已完成的操作和产出的文件
         prior_context = ReActAgent._build_prior_steps_context(plan, step)
         if prior_context:
-            step_description = f"{prior_context}\n\n当前步骤：{step_description}"
+            label = pick_localized("当前步骤：", "Current step: ", language)
+            step_description = f"{prior_context}\n\n{label}{step_description}"
 
         # 专业能力步骤: 主动注入MCP工具直接调用引导(预防性,首调即生效)
         # 根因: 专业能力查询步骤首调即用search_web,因search_web也是工具
@@ -825,25 +1022,28 @@ class ReActAgent(BaseAgent):
         # MCP直接加载: 工具已全量加载到工具列表,按步骤关键词装配对应MCP工具schema
         # 外置: 关键词从AgentConfig注入,运维可通过config.yaml调整
         mcp_hint = ReActAgent._build_mcp_capability_hint(
-            step.description, special_capability_keywords
+            step.description, special_capability_keywords, language
         )
         if mcp_hint:
             step_description = f"{step_description}\n\n{mcp_hint}"
 
         # Batch39 / 方向4: 事前合并引导(量化目标感知)
         # 仅当步骤含量化目标 N(>=5)时注入,引导 LLM 合并批量同类操作为单次 shell_execute
-        consolidation_hint = get_consolidation_guidance(step.description)
+        consolidation_hint = get_consolidation_guidance(step.description, language)
         if consolidation_hint:
             step_description = f"{step_description}{consolidation_hint}"
 
         if failure_error:
             # 重试场景: 在步骤描述中注入失败原因,引导LLM换策略
             truncated_error = failure_error[:200]
-            step_description = (
-                f"{step_description}\n\n"
-                f"⚠️ 上次执行失败(第{step.retry_count}次),失败原因: {truncated_error}\n"
-                f"请尝试替代方案。"
+            retry_note = pick_localized(
+                f"\n\n⚠️ 上次执行失败(第{step.retry_count}次),失败原因: {truncated_error}\n"
+                f"请尝试替代方案。",
+                f"\n\n⚠️ The previous run failed (attempt {step.retry_count}); reason: "
+                f"{truncated_error}\nTry an alternative approach.",
+                language,
             )
+            step_description = f"{step_description}{retry_note}"
         # 多模态直发提示: 图片已以image_url块附在本轮消息中,引导LLM直接看图分析,
         # 避免仍绕道外部视觉MCP工具(该工具路径是非多模态LLM的降级方案);
         # 并声明图片生命周期契约(首轮注入→轮内驱逐→下步重注入),防止LLM在轮内
@@ -853,7 +1053,7 @@ class ReActAgent(BaseAgent):
         image_list = list(getattr(message, "images", None) or [])
         if image_list:
             attached_names = ", ".join(img.name for img in image_list if img.name)
-            attachments_text += (
+            image_hint = pick_localized(
                 f"\n[图片已附带] 以下图片已直接附在本步骤首轮消息中({attached_names}): "
                 f"可直接进行视觉理解/OCR/物体识别/位置推断/场景描述,无需调用外部视觉MCP工具; "
                 f"仅读取图片元数据(EXIF/GPS/尺寸)时使用shell_execute+Pillow\n"
@@ -861,20 +1061,37 @@ class ReActAgent(BaseAgent):
                 f"首轮看图结论(物体/场景/文字/光照)是可靠直接证据,后续轮次凭记忆继续执行;"
                 f"需复核画面细节时等下一步骤(图片会自动重新附带);"
                 f"严禁用browser_navigate/browser_view/构建本地页面等方式重新查看已附带图片"
-                f"(含其OSS URL,浏览器直开纯图片URL为空白页)"
+                f"(含其OSS URL,浏览器直开纯图片URL为空白页)",
+                f"\n[Images attached] The following images are attached directly to the first "
+                f"message of this step ({attached_names}): you can perform visual understanding / "
+                f"OCR / object recognition / location inference / scene description directly; no "
+                f"external vision MCP tool is needed. Use shell_execute + Pillow only to read image "
+                f"metadata (EXIF/GPS/size).\nImage lifecycle (important): images are visible only in "
+                f"the first message of this step and disappear in later rounds after tool calls; "
+                f"conclusions from the first look (objects/scene/text/lighting) are reliable direct "
+                f"evidence and can be carried forward from memory; if you need to re-check visual "
+                f"details, wait for the next step (images are attached again automatically); never "
+                f"re-open attached images via browser_navigate/browser_view or by building local "
+                f"pages (including their OSS URL, which renders a blank page in a browser).",
+                language,
             )
-        return EXECUTION_PROMPT.format(
+            attachments_text += image_hint
+        query = get_prompt_pack(language).execution.format(
             message=message.message,
             attachments=attachments_text,
-            language=plan.language,
+            language=language_display_name(plan.language),
             step=step_description,
         )
+        return with_language_block(query, language)
 
     @staticmethod
     def _build_prior_steps_context(plan: Plan, current_step: Step) -> str:
         """构建前序步骤完成情况摘要(DRY重构,委托共享构建器)"""
         from app.domain.agents.context.step_context_builder import build_prior_steps_context
-        return build_prior_steps_context(plan, current_step, context_type="execution")
+        return build_prior_steps_context(
+            plan, current_step, context_type="execution",
+            language=plan.language if is_reply_language_enabled() else None,
+        )
 
     @staticmethod
     def _is_special_capability_step(
@@ -890,7 +1107,7 @@ class ReActAgent(BaseAgent):
         用于触发针对性的MCP工具直接调用引导,防止LLM在json_object模式下
         直接假设专业能力工具不可用而退化到search_web。
 
-        内置工具/能力排除(与TOOL_SELECTION_GUIDE_CN/BUILT_IN_CAPABILITY_CN对齐):
+        内置工具/能力排除(与TOOL_SELECTION_GUIDE_ZH/BUILT_IN_CAPABILITY_ZH对齐):
         步骤已指定内置工具(deep_research/search_web)、内置编程能力库
         (pandas/openpyxl/python-docx等)或已知MCP工具名(含mcp_前缀)时,
         返回False,不注入MCP调用引导。避免"使用deep_research研究...多模态方向"
@@ -925,6 +1142,7 @@ class ReActAgent(BaseAgent):
     def _build_mcp_capability_hint(
             step_description: str,
             keywords: Optional[List[str]] = None,
+            language: Optional[str] = None,
     ) -> Optional[str]:
         """构建专业能力MCP工具直接调用引导(步骤开始时主动注入,预防性)
 
@@ -952,18 +1170,25 @@ class ReActAgent(BaseAgent):
         """
         if not ReActAgent._is_special_capability_step(step_description, keywords):
             return None
-        return (
+        return pick_localized(
             "【系统提示】本步骤涉及专业领域能力,"
             "**必须优先在工具列表中查找以`mcp_`前缀开头的工具直接调用**"
             "(如mcp_amap_weather查天气、视觉理解MCP工具做图片识别),"
             "工具schema已全量加载,直接传入参数调用即可。"
-            "只有工具列表中无匹配的MCP工具时,才可改用search_web兜底。"
+            "只有工具列表中无匹配的MCP工具时,才可改用search_web兜底。",
+            "[System hint] This step involves a specialized capability. "
+            "**You MUST first look for tools with the `mcp_` prefix in the tool list and call "
+            "them directly** (e.g. mcp_amap_weather for weather, a vision MCP tool for image "
+            "recognition). Tool schemas are fully loaded; just pass the arguments. Only when no "
+            "matching MCP tool exists may you fall back to search_web.",
+            language,
         )
 
     @staticmethod
     def _build_no_tool_retry_guidance(
             step_description: str,
             keywords: Optional[List[str]] = None,
+            language: Optional[str] = None,
     ) -> str:
         """构建无工具调用重试引导提示
 
@@ -978,29 +1203,45 @@ class ReActAgent(BaseAgent):
         Returns:
             引导提示文本,追加到执行query末尾
         """
-        guidance = (
+        guidance = pick_localized(
             "\n\n【系统提示】上一次执行未调用任何工具就直接返回了结果。"
             "步骤执行必须先通过工具调用获取信息或执行操作。"
             "禁止将设计思路/实现计划等叙述性文本当作步骤结果输出"
             "(如'Let me write...'/布局方案描述),此类输出会被反幻觉校验拒绝并导致步骤失败;"
             "若你正准备描述计划,请立即改为直接调用工具执行第一步。"
             "请使用合适的工具(如shell_execute/read_file/write_file/"
-            "mcp_前缀MCP工具/search_web等)完成任务后,再输出最终结果。"
+            "mcp_前缀MCP工具/search_web等)完成任务后,再输出最终结果。",
+            "\n\n[System hint] The previous run returned a result without calling any tool. "
+            "Step execution must obtain information or perform actions through tool calls first. "
+            "Never output narrative text such as design ideas or implementation plans as the step "
+            "result (e.g. 'Let me write...' or layout descriptions); such output is rejected by the "
+            "anti-hallucination check and fails the step. If you are about to describe a plan, "
+            "immediately switch to calling a tool for the first step instead. Use the appropriate "
+            "tools (shell_execute / read_file / write_file / mcp_ tools / search_web, etc.) to "
+            "finish the task, then output the final result.",
+            language,
         )
         # 专业能力关键词检测,提示优先使用MCP工具直接调用
         if ReActAgent._is_special_capability_step(step_description, keywords):
-            guidance += (
+            guidance += pick_localized(
                 "\n特别注意:本步骤涉及专业领域能力,"
                 "**必须优先在工具列表中查找以`mcp_`前缀开头的工具直接调用**"
                 "(如mcp_amap_weather/视觉理解MCP工具等),"
-                "而非直接假设工具不可用或退化到search_web。"
+                "而非直接假设工具不可用或退化到search_web。",
+                "\nSpecial note: this step involves a specialized capability. **You MUST first "
+                "look for tools with the `mcp_` prefix in the tool list and call them directly** "
+                "(e.g. mcp_amap_weather / a vision MCP tool); do not assume they are unavailable "
+                "or fall back to search_web.",
+                language,
             )
         # 强制轮关闭思考(启用required)后无思考流,首个调用先行简报恢复可见叙述
-        guidance += f"\n\n{_FORCE_ROUND_NARRATION_CN}"
+        guidance += "\n\n" + pick_localized(
+            _FORCE_ROUND_NARRATION_ZH, _FORCE_ROUND_NARRATION_EN, language,
+        )
         return guidance
 
     @staticmethod
-    def _build_remote_convergence_guidance() -> str:
+    def _build_remote_convergence_guidance(language: Optional[str] = None) -> str:
         """构建远程调用类步骤条件性收敛引导提示
 
         专用于远程调用类步骤(mcp_/skill_/a2a_,见step_references_remote_tools_only)
@@ -1009,21 +1250,31 @@ class ReActAgent(BaseAgent):
         - 不强制tool_choice=required,避免迫使LLM重复轮询同一远程工具
           (生产92f6e9d6回归实证: 下载任务已完成后仍重复执行下载MCP)
 
+        Args:
+            language: 工作语言(引导文案按此渲染;None=中文)
+
         Returns:
             条件性收敛引导文本,追加到执行query末尾
         """
-        return (
+        return pick_localized(
             "\n\n【系统提示】上一次执行未调用工具。本步骤为远程调用类步骤(MCP/Skill/A2A)。"
             "若前序步骤的执行结果已包含完成本步骤所需的全部数据"
             "(如任务状态、结果清单、下载地址等),可直接基于已有数据整理输出结果,"
             "无需重复调用远程工具;"
-            "仅当前序数据不足以完成本步骤时,才必须调用步骤指定的远程工具实际执行。"
+            "仅当前序数据不足以完成本步骤时,才必须调用步骤指定的远程工具实际执行。",
+            "\n\n[System hint] The previous run did not call any tool. This step is a remote-call "
+            "step (MCP/Skill/A2A). If previous step results already contain all data needed for "
+            "this step (task status, result list, download URL, etc.), organize and output the "
+            "result directly from that data without calling the remote tool again; only when the "
+            "existing data is insufficient must you call the remote tool specified by the step.",
+            language,
         )
 
     async def _invoke_summarize_llm(
         self,
         query: str,
         progress_notifier: Optional[Callable[[str], Awaitable[None]]] = None,
+        language: Optional[str] = None,
     ) -> Dict[str, Any]:
         """summarize专用LLM调用(有界等待+周期心跳,会话9843490e实锤防御)
 
@@ -1033,15 +1284,22 @@ class ReActAgent(BaseAgent):
           此处超时抛asyncio.TimeoutError由summarize转ErrorEvent走兜底交付;
         - 周期心跳: 等待期间经progress_notifier发布进度事件(契约同ShellTool),
           重置看门狗计时器, 覆盖前置阶段耗时较长导致的裕量不足。
+
+        Args:
+            query: 汇总提示词
+            progress_notifier: 周期进度发布器(可选)
+            language: 工作语言(心跳文案按此渲染;None=中文)
         """
         heartbeat_task: Optional[asyncio.Task] = None
         if progress_notifier is not None:
+            heartbeat_text = status_text("summarize_heartbeat", language)
+
             async def _heartbeat_loop() -> None:
                 # 先等待再发布: 正常快速返回(秒级)的调用不产生冗余心跳事件
                 while True:
                     await asyncio.sleep(_SUMMARIZE_HEARTBEAT_SECONDS)
                     try:
-                        await progress_notifier(_SUMMARIZE_HEARTBEAT_TEXT)
+                        await progress_notifier(heartbeat_text)
                     except Exception as e:
                         # 心跳失败(Redis不可达等)不阻断汇总主流程
                         logger.warning(f"summarize进度心跳发布失败(不影响汇总): {e}")
@@ -1065,6 +1323,7 @@ class ReActAgent(BaseAgent):
         self,
         known_files: list[str] | None = None,
         progress_notifier: Optional[Callable[[str], Awaitable[None]]] = None,
+        language: Optional[str] = None,
     ) -> AsyncGenerator[BaseEvent, None]:
         """非流式汇总历史消息并生成最终回复（JSON解析）
 
@@ -1078,7 +1337,7 @@ class ReActAgent(BaseAgent):
                 调用期间周期发布心跳事件重置任务无事件看门狗计时器,
                 防止慢速/挂死LLM调用被300s硬超时误杀(会话9843490e实锤)。
         """
-        files_text = "（无）"
+        files_text = pick_localized("（无）", "(none)", language)
         if known_files:
             files_text = "\n".join(f"  - {fp}" for fp in known_files)
 
@@ -1087,6 +1346,7 @@ class ReActAgent(BaseAgent):
         promoted = self.take_promoted_final_answer()
         if promoted and not known_files:
             promoted_text, _ = sanitize_delivery_json(promoted)
+            promoted_text = await self._guard_final_text(promoted_text, language)
             logger.info(
                 f"汇总复用末步结果作为最终答案({len(promoted_text)}字),跳过汇总LLM调用"
             )
@@ -1094,33 +1354,49 @@ class ReActAgent(BaseAgent):
                 yield evt
             return
 
-        query = SUMMARIZE_PROMPT.format(files=files_text)
+        # 按本次工作语言选择提示词包：总结是最容易沿用上下文语言的环节
+        query = self._build_summarize_query(files_text, language)
 
         try:
-            message = await self._invoke_summarize_llm(query, progress_notifier)
+            message = await self._invoke_summarize_llm(query, progress_notifier, language)
         except asyncio.TimeoutError:
             logger.error(
                 f"汇总LLM调用超时(>{_SUMMARIZE_LLM_TIMEOUT_SECONDS}s),"
                 f"启用步骤结果兜底交付"
             )
             yield ErrorEvent(
-                error=f"AI模型汇总超时(>{_SUMMARIZE_LLM_TIMEOUT_SECONDS}秒),已启用步骤结果兜底交付"
+                error=pick_localized(
+                    f"AI模型汇总超时(>{_SUMMARIZE_LLM_TIMEOUT_SECONDS}秒),已启用步骤结果兜底交付",
+                    f"The AI summary timed out (>{_SUMMARIZE_LLM_TIMEOUT_SECONDS}s); delivering from "
+                    f"step results as a fallback.",
+                    language,
+                )
             )
             return
         except Exception as e:
             logger.error(f"汇总LLM调用失败: {str(e)}")
-            yield ErrorEvent(error=f"AI模型汇总失败，请重试: {str(e)[:100]}")
+            yield ErrorEvent(error=pick_localized(
+                f"AI模型汇总失败，请重试: {str(e)[:100]}",
+                f"The AI summary failed; please retry: {str(e)[:100]}",
+                language,
+            ))
             return
 
         if not message or not message.get("content"):
-            yield ErrorEvent(error="Agent未能生成有效汇总内容")
+            yield ErrorEvent(error=pick_localized(
+                "Agent未能生成有效汇总内容",
+                "The agent could not generate a valid summary.",
+                language,
+            ))
             return
 
         raw_content = message["content"]
         try:
             parsed_obj = await self._json_parser.invoke(raw_content)
             parsed_message = Message.model_validate(parsed_obj)
-            final_message = parsed_message.message or "任务已完成。"
+            final_message = parsed_message.message or pick_localized(
+                "任务已完成。", "The task is complete.", language,
+            )
             llm_attachments = parsed_message.attachments or []
         except Exception as e:
             # 整体JSON解析失败: LLM可能输出"执行轨迹正文+末尾JSON"混合体
@@ -1133,7 +1409,11 @@ class ReActAgent(BaseAgent):
                 llm_attachments = recovered_attachments
             else:
                 logger.warning(f"汇总JSON解析失败，使用原始文本降级: {str(e)}")
-                final_message = raw_content or "任务已完成，但无法生成结构化总结。"
+                final_message = raw_content or pick_localized(
+                    "任务已完成，但无法生成结构化总结。",
+                    "The task is complete, but no structured summary could be generated.",
+                    language,
+                )
                 llm_attachments = []
 
         # 交付验收(防线单一入口,会话21503702/9843490e/24008e50/69f627ac防线收敛):
@@ -1145,22 +1425,30 @@ class ReActAgent(BaseAgent):
         if not verdict.accepted:
             # 判废文案原因感知: 命令类→命令漂移;失控重复→重复异常;其余→内容为空
             command_reasons = ("shell_command", "command_blob", "inline_script")
-            if verdict.reason in command_reasons or (verdict.reason == "empty" and verdict.command_stripped):
-                detail = "疑似命令文本漂移"
-            elif verdict.reason == "repetition":
-                detail = "内容重复异常"
-            else:
-                detail = "内容为空"
+            detail = pick_localized(
+                "疑似命令文本漂移" if verdict.reason in command_reasons
+                or (verdict.reason == "empty" and verdict.command_stripped)
+                else ("内容重复异常" if verdict.reason == "repetition" else "内容为空"),
+                "suspected shell-command drift" if verdict.reason in command_reasons
+                or (verdict.reason == "empty" and verdict.command_stripped)
+                else ("duplicate content" if verdict.reason == "repetition" else "empty content"),
+                language,
+            )
             logger.warning(
                 f"汇总最终文本验收未通过(reason={verdict.reason}),启用步骤结果兜底: {final_message[:120]}"
             )
-            yield ErrorEvent(error=f"汇总内容异常({detail}),已启用步骤结果兜底交付")
+            yield ErrorEvent(error=pick_localized(
+                f"汇总内容异常({detail}),已启用步骤结果兜底交付",
+                f"The summary content was rejected ({detail}); delivering from step results as a fallback.",
+                language,
+            ))
             return
 
         # 交付JSON泄漏清洗(会话24008e50): LLM可能把工具交付schema
         # {"success","result","attachments"}复述进正文(上下文模仿漂移),
         # 剥离泄漏块并将其中attachments提升为正式附件
         final_message, leaked_attachments = sanitize_delivery_json(final_message)
+        final_message = await self._guard_final_text(final_message, language)
 
         # 附件合并策略(会话21503702实锤修复): LLM显式声明(含泄漏提升)非空时
         # 以声明为准,严禁与known_files无条件合并——known_files是全量同步文件,

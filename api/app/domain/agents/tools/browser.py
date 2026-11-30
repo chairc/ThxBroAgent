@@ -10,6 +10,7 @@ import logging
 from typing import Optional
 
 from app.domain.ports.integration.browser import Browser
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.base import BaseTool, tool
 from app.domain.agents.tools.budget_tracker import ToolBudgetTracker
@@ -61,9 +62,17 @@ class BrowserTool(BaseTool):
         try:
             return await asyncio.wait_for(coro, timeout=timeout)
         except asyncio.TimeoutError:
-            return ToolResult(success=False, message=f"浏览器{op_name}超时(>{timeout}s)")
+            return ToolResult(success=False, message=pick_localized(
+                f"浏览器{op_name}超时(>{timeout}s)",
+                f"Browser operation timed out (>{timeout}s)",
+                active_language(),
+            ))
         except Exception as e:
-            return ToolResult(success=False, message=f"浏览器{op_name}失败: {str(e)}")
+            return ToolResult(success=False, message=pick_localized(
+                f"浏览器{op_name}失败: {str(e)}",
+                f"Browser operation failed: {str(e)}",
+                active_language(),
+            ))
 
     def _maybe_raise_console_exec_budget(self, result: ToolResult) -> None:
         """复杂页面自适应放宽console_exec预算(方案B/会话437cbc75根因修复)
@@ -147,11 +156,16 @@ class BrowserTool(BaseTool):
             self._budget_tracker.mark_exceeded("browser_navigate")
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"browser_navigate 调用次数已达会话上限({count}/{budget})。"
                     f"请基于已访问页面的 browser_view 结果综合分析,"
                     f"或切换策略(如 browser_scroll_down 滚动当前页面查看更多内容、"
-                    f"用已知 URL 直达目标页面)。"
+                    f"用已知 URL 直达目标页面)。",
+                    f"browser_navigate reached the per-session call limit ({count}/{budget}). "
+                    f"Analyze the browser_view results of pages already visited, or change strategy "
+                    f"(e.g. browser_scroll_down on the current page, or navigate directly to a "
+                    f"known URL).",
+                    active_language(),
                 ),
             )
 
@@ -564,11 +578,16 @@ class BrowserTool(BaseTool):
             self._budget_tracker.mark_exceeded("browser_console_exec")
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"browser_console_exec 调用次数已达会话上限({count}/{budget})。"
                     f"建议: 先browser_scroll_down/scroll_to_text滚动到目标区域,"
                     f"再browser_view查看(视口优先策略确保当前可见区域内容不被截断)。"
-                    f"元素定位请使用browser_view的interactive_elements/ref_map字段。"
+                    f"元素定位请使用browser_view的interactive_elements/ref_map字段。",
+                    f"browser_console_exec reached the per-session call limit ({count}/{budget}). "
+                    f"First scroll to the target area with browser_scroll_down/scroll_to_text, then "
+                    f"inspect it with browser_view (viewport-first keeps the visible area uncut). Use "
+                    f"browser_view's interactive_elements/ref_map for element targeting.",
+                    active_language(),
                 ),
             )
 
@@ -686,7 +705,11 @@ class BrowserTool(BaseTool):
         if text is None and disappear_text is None and selector is None:
             return ToolResult(
                 success=False,
-                message="browser_wait_for至少需要提供一个条件(text/disappear_text/selector)",
+                message=pick_localized(
+                    "browser_wait_for至少需要提供一个条件(text/disappear_text/selector)",
+                    "browser_wait_for requires at least one condition (text/disappear_text/selector)",
+                    active_language(),
+                ),
             )
         outer_timeout = max(timeout, self._OP_TIMEOUT_WAIT_FOR)
         return await self._with_timeout(

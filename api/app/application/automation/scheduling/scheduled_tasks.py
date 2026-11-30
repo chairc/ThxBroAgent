@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 from app.application.automation.base import logger
 from app.application.automation.constants import _EVENT_SCHEDULE_TYPES
+from app.core.i18n import localized
 
 
 def _validate_event_fields(
@@ -14,7 +15,7 @@ def _validate_event_fields(
 ) -> None:
     """校验事件类型专属必填项(mcp_event必须绑定MCP服务名)"""
     if schedule_type == ScheduleType.MCP_EVENT and not (mcp_server_name or "").strip():
-        raise ValidationError("mcp_event任务必须指定订阅的MCP服务名(mcp_server_name)")
+        raise ValidationError("mcp_event tasks must specify the subscribed MCP service name (mcp_server_name)")
 
 def _normalize_quiet_hours(
         start: Optional[str], end: Optional[str],
@@ -25,12 +26,12 @@ def _normalize_quiet_hours(
     if not start_text and not end_text:
         return None, None
     if not start_text or not end_text:
-        raise ValidationError("静默时段需同时设置开始与结束时间(quiet_hours_start/quiet_hours_end)")
+        raise ValidationError("Quiet hours require both start and end times (quiet_hours_start/quiet_hours_end)")
     try:
         datetime.strptime(start_text, "%H:%M")
         datetime.strptime(end_text, "%H:%M")
     except ValueError:
-        raise ValidationError("静默时段格式必须为HH:MM(如 22:00-06:00)")
+        raise ValidationError("Quiet hours must be in HH:MM format (e.g. 22:00-06:00)")
     return start_text, end_text
 
 def _validate_cidrs(cidrs: List[str]) -> List[str]:
@@ -45,7 +46,7 @@ def _validate_cidrs(cidrs: List[str]) -> List[str]:
         try:
             _ipaddress.ip_network(text, strict=False)
         except ValueError:
-            raise ValidationError(f"来源IP白名单CIDR格式非法: {text}")
+            raise ValidationError(localized("Invalid CIDR in the source IP allowlist: {text}", text=text))
         normalized.append(text)
     return normalized
 
@@ -73,22 +74,22 @@ def _validate_schedule_fields(
     if schedule_type in _EVENT_SCHEDULE_TYPES:
         return
     if schedule_type == ScheduleType.ONCE and not run_at:
-        raise ValidationError("一次性任务必须设置执行时间(run_at)")
+        raise ValidationError("One-off tasks must set the execution time (run_at)")
     if schedule_type == ScheduleType.WEEKLY and not weekdays:
-        raise ValidationError("每周任务必须设置星期(weekdays)")
+        raise ValidationError("Weekly tasks must set the weekdays")
     if schedule_type == ScheduleType.MONTHLY and not day_of_month:
-        raise ValidationError("每月任务必须设置日期(day_of_month)")
+        raise ValidationError("Monthly tasks must set the day of month (day_of_month)")
     if schedule_type == ScheduleType.CRON and not cron_expression:
-        raise ValidationError("cron任务必须设置cron表达式(cron_expression)")
+        raise ValidationError("Cron tasks must set a cron expression (cron_expression)")
     # 校验weekdays范围
     if weekdays:
         for w in weekdays:
             if w < 0 or w > 6:
-                raise ValidationError("星期值必须在0-6之间(0=周一, 6=周日)")
+                raise ValidationError("The weekday value must be between 0 and 6 (0 = Monday, 6 = Sunday)")
     # 校验day_of_month范围
     if day_of_month is not None:
         if day_of_month < 1 or day_of_month > 31:
-            raise ValidationError("日期值必须在1-31之间")
+            raise ValidationError("The day value must be between 1 and 31")
 
 
 class ScheduledTaskMixin:

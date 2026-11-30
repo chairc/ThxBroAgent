@@ -52,6 +52,8 @@ import {
 import { formatFileSize } from '@/lib/utils'
 import { adminApi } from '@/lib/api'
 import { useAuth } from '@/providers/auth-provider'
+import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
 import type { AdminUser, UserRole, PaginationMeta, AdminMCPServer, AdminA2AServer, UpdateUserProfileParams, Session, SessionFile, AdminAssetImpact } from '@/lib/api/types'
 import { deferTask } from '@/lib/defer'
 
@@ -69,17 +71,17 @@ function hasDeleteImpact(impact: AdminAssetImpact): boolean {
 /** MCP/A2A筛选下拉选项 */
 type FilterOption = { value: string; label: string }
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  super_admin: '超级管理员',
-  admin: '平台管理员',
-  user: '普通用户',
+const ROLE_LABEL_KEYS: Record<UserRole, MessageKey> = {
+  super_admin: 'admin.users.role.superAdmin',
+  admin: 'admin.users.role.admin',
+  user: 'admin.users.role.user',
 }
 
-const ROLE_FILTER_OPTIONS: { value: UserRole | 'all'; label: string }[] = [
-  { value: 'all', label: '全部角色' },
-  { value: 'super_admin', label: '超级管理员' },
-  { value: 'admin', label: '平台管理员' },
-  { value: 'user', label: '普通用户' },
+const ROLE_FILTER_OPTIONS: { value: UserRole | 'all'; labelKey: MessageKey }[] = [
+  { value: 'all', labelKey: 'admin.users.roleFilter.all' },
+  { value: 'super_admin', labelKey: 'admin.users.role.superAdmin' },
+  { value: 'admin', labelKey: 'admin.users.role.admin' },
+  { value: 'user', labelKey: 'admin.users.role.user' },
 ]
 
 /**
@@ -87,9 +89,9 @@ const ROLE_FILTER_OPTIONS: { value: UserRole | 'all'; label: string }[] = [
  *
  * super_admin 为受保护角色不可分配,故仅提供 admin/user。
  */
-const ASSIGNABLE_ROLE_OPTIONS: { value: UserRole; label: string }[] = [
-  { value: 'admin', label: '平台管理员' },
-  { value: 'user', label: '普通用户' },
+const ASSIGNABLE_ROLE_OPTIONS: { value: UserRole; labelKey: MessageKey }[] = [
+  { value: 'admin', labelKey: 'admin.users.role.admin' },
+  { value: 'user', labelKey: 'admin.users.role.user' },
 ]
 
 /** 默认每页数量 */
@@ -109,6 +111,7 @@ const DEFAULT_PAGE_SIZE = 20
  * - 查看用户全部会话(超管专属,只读列表: 状态/最新消息/未读/自动化标识)
  */
 export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMCPServer[]; a2aServers: AdminA2AServer[] }) {
+  const { t } = useI18n()
   /** 当前登录用户: 用于超管判定与「不能操作自己」校验 */
   const { user: currentUser, isSuperAdmin } = useAuth()
   /** 平台管理员视角: 仅管理其绑定平台MCP下的授权用户与密钥 */
@@ -180,11 +183,11 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
       setUsers(data.users || [])
       setPagination(data.pagination || null)
     } catch {
-      if (seq === fetchSeqRef.current) toast.error('加载用户列表失败')
+      if (seq === fetchSeqRef.current) toast.error(t('admin.users.toast.loadFailed'))
     } finally {
       if (seq === fetchSeqRef.current) setLoading(false)
     }
-  }, [])
+  }, [t])
 
   // MCP/A2A筛选下拉选项由父组件传入的服务列表派生(仅展示平台类服务)
   const mcpOptions = useMemo(() =>
@@ -232,22 +235,25 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
       await adminApi.updateUserRole(user.user_id, role)
       toast.success(
         role === 'admin'
-          ? `已将「${user.username}」设置为平台管理员,可在编辑中绑定管理平台`
-          : `已将「${user.username}」角色设置为${ROLE_LABELS[role]}`,
+          ? t('admin.users.toast.roleSetAdmin', { name: user.username })
+          : t('admin.users.toast.roleSet', { name: user.username, role: t(ROLE_LABEL_KEYS[role]) }),
       )
       refreshCurrentPage()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '更新角色失败')
+      toast.error(err instanceof Error ? err.message : t('admin.users.toast.roleUpdateFailed'))
     }
   }
 
   const handleToggleStatus = async (user: AdminUser) => {
     try {
       await adminApi.updateUserStatus(user.user_id, !user.is_active)
-      toast.success(`已${user.is_active ? '禁用' : '启用'}「${user.username}」`)
+      toast.success(t(
+        user.is_active ? 'admin.users.toast.userDisabled' : 'admin.users.toast.userEnabled',
+        { name: user.username },
+      ))
       refreshCurrentPage()
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '操作失败')
+      toast.error(err instanceof Error ? err.message : t('admin.users.toast.actionFailed'))
     }
   }
 
@@ -281,16 +287,22 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         revokeInbound: !deleteArchiveAssets && deleteRevokeInbound,
       })
       const disposed = [
-        result.bots_archived_transferred > 0 && `Bot ${result.bots_archived_transferred} 个已归档转交`,
+        result.bots_archived_transferred > 0
+          && t('admin.users.delete.botsArchived', { count: result.bots_archived_transferred }),
         result.mcp_servers_disabled_transferred > 0
-          && `自建MCP ${result.mcp_servers_disabled_transferred} 个已停用转交`,
+          && t('admin.users.delete.mcpTransferred', { count: result.mcp_servers_disabled_transferred }),
         result.a2a_servers_disabled_transferred > 0
-          && `自建A2A ${result.a2a_servers_disabled_transferred} 个已停用转交`,
-        result.skills_archived > 0 && `个人技能 ${result.skills_archived} 个已归档`,
+          && t('admin.users.delete.a2aTransferred', { count: result.a2a_servers_disabled_transferred }),
+        result.skills_archived > 0
+          && t('admin.users.delete.skillsArchived', { count: result.skills_archived }),
         result.inbound_clients_revoked > 0
-          && `入站凭证 ${result.inbound_clients_revoked} 个已吊销`,
+          && t('admin.users.delete.inboundRevoked', { count: result.inbound_clients_revoked }),
       ].filter(Boolean)
-      toast.success(disposed.length > 0 ? `删除成功，已处置：${disposed.join('；')}` : '删除成功')
+      toast.success(disposed.length > 0
+        ? t('admin.users.delete.successWithDisposition', {
+            items: disposed.join(t('admin.users.delete.dispositionSeparator')),
+          })
+        : t('admin.users.delete.success'))
       // 删除后若当前页已空,回退到上一页
       if (users.length === 1 && page > 1) {
         const newPage = page - 1
@@ -302,7 +314,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         refreshCurrentPage()
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '删除失败')
+      toast.error(err instanceof Error ? err.message : t('admin.users.delete.failed'))
     } finally {
       setDeleting(false)
       setDeleteTarget(null)
@@ -333,7 +345,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
       return (
         <Badge variant="default" className="bg-primary/10 text-primary border-primary/20">
           <ShieldCheck className="h-3 w-3 mr-1" />
-          {ROLE_LABELS[role]}
+          {t(ROLE_LABEL_KEYS[role])}
         </Badge>
       )
     }
@@ -341,20 +353,21 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
       return (
         <Badge variant="secondary" className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
           <Shield className="h-3 w-3 mr-1" />
-          {ROLE_LABELS[role]}
+          {t(ROLE_LABEL_KEYS[role])}
         </Badge>
       )
     }
     return (
       <Badge variant="outline">
         <UserIcon className="h-3 w-3 mr-1" />
-        {ROLE_LABELS[role]}
+        {t(ROLE_LABEL_KEYS[role])}
       </Badge>
     )
   }
 
   const totalPages = pagination?.total_pages ?? 1
   const total = pagination?.total ?? 0
+  const roleFilterOption = ROLE_FILTER_OPTIONS.find((o) => o.value === roleFilter)
 
   /** 用户列表滚动容器: 仅表格区域滚动, 分页固定在底部 */
   const listScrollRef = useRef<HTMLDivElement>(null)
@@ -371,7 +384,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="搜索用户名/手机号..."
+            placeholder={t('admin.users.toolbar.searchPlaceholder')}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="pl-8"
@@ -382,7 +395,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="cursor-pointer focus-visible:ring-0">
-              {ROLE_FILTER_OPTIONS.find((o) => o.value === roleFilter)?.label}
+              {roleFilterOption ? t(roleFilterOption.labelKey) : null}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -392,7 +405,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                 onClick={() => setRoleFilter(opt.value)}
                 className="cursor-pointer"
               >
-                {opt.label}
+                {t(opt.labelKey)}
               </DropdownMenuItem>
             ))}
             </DropdownMenuContent>
@@ -404,8 +417,9 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="cursor-pointer focus-visible:ring-0">
               {mcpFilter
-                ? mcpOptions.find((o) => o.value === mcpFilter)?.label || 'MCP筛选'
-                : '全部MCP'}
+                ? mcpOptions.find((o) => o.value === mcpFilter)?.label
+                  || t('admin.users.toolbar.mcpFilterFallback')
+                : t('admin.users.toolbar.allMcp')}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -413,10 +427,10 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
               onClick={() => setMcpFilter('')}
               className="cursor-pointer"
             >
-              全部MCP
+              {t('admin.users.toolbar.allMcp')}
             </DropdownMenuItem>
             {mcpOptions.length === 0 ? (
-              <DropdownMenuItem disabled>暂无平台MCP服务</DropdownMenuItem>
+              <DropdownMenuItem disabled>{t('admin.users.toolbar.noPlatformMcp')}</DropdownMenuItem>
             ) : (
               mcpOptions.map((opt) => (
                 <DropdownMenuItem
@@ -437,8 +451,9 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="cursor-pointer focus-visible:ring-0">
               {a2aFilter
-                ? a2aOptions.find((o) => o.value === a2aFilter)?.label || 'A2A筛选'
-                : '全部A2A'}
+                ? a2aOptions.find((o) => o.value === a2aFilter)?.label
+                  || t('admin.users.toolbar.a2aFilterFallback')
+                : t('admin.users.toolbar.allA2a')}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
@@ -446,10 +461,10 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
               onClick={() => setA2aFilter('')}
               className="cursor-pointer"
             >
-              全部A2A
+              {t('admin.users.toolbar.allA2a')}
             </DropdownMenuItem>
             {a2aOptions.length === 0 ? (
-              <DropdownMenuItem disabled>暂无平台A2A服务</DropdownMenuItem>
+              <DropdownMenuItem disabled>{t('admin.users.toolbar.noPlatformA2a')}</DropdownMenuItem>
             ) : (
               a2aOptions.map((opt) => (
                 <DropdownMenuItem
@@ -468,32 +483,36 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         {isPlatformAdmin && (
           <Badge variant="secondary" className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
             <Shield className="h-3 w-3 mr-1" />
-            管理平台: {currentUser?.managed_mcp_server || '未绑定'}
+            {t('admin.users.toolbar.managedPlatform', {
+              name: currentUser?.managed_mcp_server || t('admin.users.toolbar.unbound'),
+            })}
           </Badge>
         )}
         <span className="text-sm text-muted-foreground ml-auto">
-          {loading ? '加载中...' : `共 ${total} 个用户`}
+          {loading
+            ? t('common.loading')
+            : t('admin.users.toolbar.totalUsers', { count: total })}
         </span>
       </div>
 
       {/* 用户列表 */}
       {users.length === 0 && !loading ? (
         <div className="flex-1 text-center py-16 text-muted-foreground">
-          <p>暂无用户</p>
+          <p>{t('admin.users.empty')}</p>
         </div>
       ) : (
         <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
           <div className="rounded-lg border overflow-x-auto">
           {/* 表头 */}
           <div className="grid grid-cols-[2fr_1.5fr_1.5fr_1fr_0.8fr_0.8fr_1fr_1.3fr] gap-3 px-4 py-2.5 bg-muted/50 text-xs font-medium text-muted-foreground border-b min-w-[920px]">
-            <span>用户名</span>
-            <span>手机号</span>
-            <span>角色</span>
-            <span>状态</span>
+            <span>{t('admin.users.table.username')}</span>
+            <span>{t('admin.users.table.phone')}</span>
+            <span>{t('admin.users.table.role')}</span>
+            <span>{t('admin.users.table.status')}</span>
             <span className="text-center">MCP</span>
             <span className="text-center">A2A</span>
-            <span>创建时间</span>
-            <span className="text-right">操作</span>
+            <span>{t('admin.users.table.createdAt')}</span>
+            <span className="text-right">{t('admin.users.table.actions')}</span>
           </div>
           {/* 表体 */}
           {users.map((user) => {
@@ -514,7 +533,9 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-sm truncate">{user.username}</span>
                     {isProtectedUser && (
-                      <span className="text-xs text-muted-foreground">(受保护)</span>
+                      <span className="text-xs text-muted-foreground">
+                        {t('admin.users.protected')}
+                      </span>
                     )}
                   </div>
                   {user.display_name && (
@@ -546,7 +567,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                             ) : (
                               <UserIcon className="h-4 w-4 mr-2" />
                             )}
-                            {opt.label}
+                            {t(opt.labelKey)}
                           </DropdownMenuItem>
                         ))}
                       </DropdownMenuContent>
@@ -566,11 +587,19 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                     checked={user.is_active}
                     onCheckedChange={() => handleToggleStatus(user)}
                     disabled={isProtectedUser || isSelf || isPlatformAdmin}
-                    title={isSelf ? '不能禁用自己的账户' : isPlatformAdmin ? '仅超级管理员可启停用户' : undefined}
+                    title={isSelf
+                      ? t('admin.users.action.cannotDisableSelf')
+                      : isPlatformAdmin
+                        ? t('admin.users.action.onlySuperAdminToggle')
+                        : undefined}
                     className="data-[state=checked]:bg-green-600 dark:data-[state=checked]:bg-green-500"
                   />
                   <span className={`text-xs ${user.is_active ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'}`}>
-                    {isSelf ? '当前账户' : user.is_active ? '启用' : '禁用'}
+                    {isSelf
+                      ? t('admin.users.status.currentAccount')
+                      : user.is_active
+                        ? t('admin.users.status.enabled')
+                        : t('admin.users.status.disabled')}
                   </span>
                 </div>
                 {/* MCP授权数(点击管理MCP授权与个人密钥;特权角色同样需配置密钥) */}
@@ -578,7 +607,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                   <button
                     onClick={() => setPermDialog({ open: true, user, mode: 'mcp' })}
                     className="text-xs text-primary hover:underline cursor-pointer"
-                    title="点击管理MCP权限与个人密钥"
+                    title={t('admin.users.action.manageMcp')}
                   >
                     {mcpCount}
                   </button>
@@ -586,16 +615,19 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                 {/* A2A授权数(点击仅配置A2A权限;平台管理员只读) */}
                 <div className="text-center">
                   {isPlatformAdmin ? (
-                    <span className="text-xs text-muted-foreground" title="仅超级管理员可配置A2A权限">
-                      {isPrivilegedRole ? '全部' : a2aCount}
+                    <span
+                      className="text-xs text-muted-foreground"
+                      title={t('admin.users.action.onlySuperAdminA2a')}
+                    >
+                      {isPrivilegedRole ? t('admin.users.action.all') : a2aCount}
                     </span>
                   ) : (
                     <button
                       onClick={() => setPermDialog({ open: true, user, mode: 'a2a' })}
                       className="text-xs text-primary hover:underline cursor-pointer"
-                      title="点击管理A2A权限"
+                      title={t('admin.users.action.manageA2a')}
                     >
-                      {isPrivilegedRole ? '全部' : a2aCount}
+                      {isPrivilegedRole ? t('admin.users.action.all') : a2aCount}
                     </button>
                   )}
                 </div>
@@ -612,7 +644,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                         size="icon"
                         className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
                         onClick={() => handleSessionsClick(user)}
-                        title="查看会话(本平台用户)"
+                        title={t('admin.users.action.viewSessionsPlatform')}
                       >
                         <MessageSquare className="h-4 w-4" />
                       </Button>
@@ -621,7 +653,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                         size="icon"
                         className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
                         onClick={() => setPermDialog({ open: true, user, mode: 'mcp' })}
-                        title="管理平台密钥"
+                        title={t('admin.users.action.managePlatformKeys')}
                       >
                         <KeyRound className="h-4 w-4" />
                       </Button>
@@ -633,7 +665,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                         size="icon"
                         className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
                         onClick={() => handleSessionsClick(user)}
-                        title="查看会话"
+                        title={t('admin.users.action.viewSessions')}
                       >
                         <MessageSquare className="h-4 w-4" />
                       </Button>
@@ -642,7 +674,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                         size="icon"
                         className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
                         onClick={() => handleEditClick(user)}
-                        title="编辑基本信息"
+                        title={t('admin.users.action.editProfile')}
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
@@ -677,11 +709,11 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             onClick={() => handlePageChange(page - 1)}
           >
             <ChevronLeft className="h-4 w-4" />
-            上一页
+            {t('admin.users.pagination.prev')}
           </Button>
         )}
         <span className="text-sm text-muted-foreground">
-          第 {page} / {totalPages} 页 (共 {total} 条)
+          {t('admin.users.pagination.pageInfo', { page, pages: totalPages, total })}
         </span>
         {totalPages > 1 && (
           <Button
@@ -691,7 +723,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             disabled={loading || page >= totalPages}
             onClick={() => handlePageChange(page + 1)}
           >
-            下一页
+            {t('admin.users.pagination.next')}
             <ChevronRight className="h-4 w-4" />
           </Button>
         )}
@@ -717,18 +749,18 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
           }
         }}
         description={<>
-          确定删除用户「{deleteTarget?.username}」吗? 此操作不可撤销。
+          {t('admin.users.delete.confirmDescription', { name: deleteTarget?.username || '' })}
           {deleteImpact && deleteImpact.disposition.length > 0 && (
             <>
               <span className="mt-2 block text-destructive">
-                资产将按下列方式处置（归档/停用/吊销，不物理删除数据）：
+                {t('admin.users.delete.dispositionTitle')}
               </span>
               <ul className="mt-1 space-y-1 text-xs">
                 {deleteImpact.disposition.map((item) => (
                   <li key={item.asset_type} className="flex items-center justify-between gap-2">
                     <span>
                       {item.label} × {item.total}
-                      {item.detail ? `（${item.detail}）` : ''}
+                      {item.detail ? t('admin.users.delete.detailWrap', { detail: item.detail }) : ''}
                     </span>
                     <Badge variant="outline">{item.action_label}</Badge>
                   </li>
@@ -738,7 +770,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
           )}
           {deleteImpact && hasDeleteImpact(deleteImpact) && !deleteArchiveAssets && (
             <span className="mt-2 block">
-              需勾选“归档并转交全部资产”，或先自行转移/吊销对应资产后再删除。
+              {t('admin.users.delete.archiveRequired')}
             </span>
           )}
         </>}
@@ -755,9 +787,9 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                 onChange={(event) => setDeleteArchiveAssets(event.target.checked)}
               />
               <span>
-                <span className="font-medium">归档并转交全部资产（推荐）</span>
+                <span className="font-medium">{t('admin.users.delete.archiveTitle')}</span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Bot 归档、自建 MCP/A2A 停用、个人技能归档、入站凭证吊销，均转交超管留档，可恢复
+                  {t('admin.users.delete.archiveHint')}
                 </span>
               </span>
             </label>
@@ -773,7 +805,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                       onChange={(event) => setDeleteForcePublic(event.target.checked)}
                     />
                     <span>
-                      放行公开 Bot（{deleteImpact.bots.public} 个）：仅处置公开 Bot，私有资产仍需转移
+                      {t('admin.users.delete.forcePublic', { count: deleteImpact.bots.public })}
                     </span>
                   </label>
                 )}
@@ -786,7 +818,9 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                       onChange={(event) => setDeleteRevokeInbound(event.target.checked)}
                     />
                     <span>
-                      吊销近30天活跃入站凭证（{deleteImpact.inbound_clients.active_last_30d} 个）：吊销后客户端需重新授权
+                      {t('admin.users.delete.revokeInbound', {
+                        count: deleteImpact.inbound_clients.active_last_30d,
+                      })}
                     </span>
                   </label>
                 )}
@@ -841,6 +875,7 @@ type UserPermissionDialogProps = Readonly<{
  *   只可更新该服务个人密钥(后端同样按管理域收敛)
  */
 function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onSuccess }: UserPermissionDialogProps) {
+  const { t } = useI18n()
   const [mcpServers, setMcpServers] = useState<{ server_name: string; platform_name?: string | null }[]>([])
   const [a2aServers, setA2aServers] = useState<{ id: string; platform_name?: string | null }[]>([])
   const [selectedMcp, setSelectedMcp] = useState<Set<string>>(new Set())
@@ -859,7 +894,9 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
   const isPrivilegedUser = user?.role === 'super_admin' || user?.role === 'admin'
   /** 受限模式: 平台管理员仅管理其绑定平台服务 */
   const scoped = mode === 'mcp' && !!scopeServer
-  const modeLabel = mode === 'mcp' ? (scoped ? '平台密钥' : 'MCP') : 'A2A'
+  const modeLabel = mode === 'mcp'
+    ? (scoped ? t('admin.users.perm.modePlatformKey') : 'MCP')
+    : 'A2A'
 
   const loadData = useCallback(async () => {
     if (!user) return
@@ -895,11 +932,11 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
         setSelectedA2a(new Set(a2aPerm.a2a_server_ids || []))
       }
     } catch {
-      toast.error(`加载${modeLabel}权限数据失败`)
+      toast.error(t('admin.users.perm.loadFailed', { mode: modeLabel }))
     } finally {
       setLoading(false)
     }
-  }, [user, mode, modeLabel, scopeServer])
+  }, [user, mode, modeLabel, scopeServer, t])
 
   useEffect(() => {
     if (open && user) {
@@ -977,11 +1014,11 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
       } else {
         await adminApi.setUserA2aPermissions(user.user_id, Array.from(selectedA2a))
       }
-      toast.success(`已更新「${user.username}」的平台${modeLabel}权限`)
+      toast.success(t('admin.users.perm.updated', { name: user.username, mode: modeLabel }))
       onSuccess()
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '保存权限失败')
+      toast.error(err instanceof Error ? err.message : t('admin.users.perm.saveFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -1011,35 +1048,39 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{modeLabel}管理 - {user?.username}</DialogTitle>
+          <DialogTitle>{t('admin.users.perm.title', { mode: modeLabel, name: user?.username || '' })}</DialogTitle>
           <DialogDescription>
             {scoped
-              ? `更新该用户在「${scopeServer}」平台的个人MCP密钥。服务授权由超级管理员分配。`
+              ? t('admin.users.perm.descScoped', { name: scopeServer || '' })
               : mode === 'mcp'
-                ? `为该用户分配平台MCP服务并配置个人密钥${isPrivilegedUser ? '(特权角色运行时默认全量可用,此处授权用于密钥注入管理)' : ''}。系统类服务默认全量可用,无需配置。`
-                : '为该用户分配可使用的平台A2A服务。系统类服务默认全量可用,无需配置。'}
+                ? t(isPrivilegedUser
+                  ? 'admin.users.perm.descMcpPrivileged'
+                  : 'admin.users.perm.descMcp')
+                : t('admin.users.perm.descA2a')}
           </DialogDescription>
         </DialogHeader>
 
         {isPrivileged ? (
           <div className="py-6 text-center text-sm text-muted-foreground">
             <ShieldCheck className="h-8 w-8 mx-auto mb-2 text-primary" />
-            {user?.role === 'super_admin' ? '超级管理员' : '平台管理员'}默认拥有全部权限,无需单独授权。
+            {t(user?.role === 'super_admin'
+              ? 'admin.users.perm.privilegedSuperAdmin'
+              : 'admin.users.perm.privilegedAdmin')}
           </div>
         ) : loading ? (
           <div className="py-8 text-center text-sm text-muted-foreground">
             <Loader2 className="h-5 w-5 mx-auto mb-2 animate-spin" />
-            加载中...
+            {t('common.loading')}
           </div>
         ) : allList.length === 0 ? (
           <div className="py-6 text-center text-sm text-muted-foreground">
             {scoped
-              ? `未找到平台服务「${scopeServer}」,请联系超级管理员确认配置`
-              : `暂无可授权的平台${mode === 'mcp' ? 'MCP' : 'A2A'}服务`}
+              ? t('admin.users.perm.scopedNotFound', { name: scopeServer || '' })
+              : t('admin.users.perm.noAssignable', { mode: modeLabel })}
           </div>
         ) : scoped && !selectedMcp.has(scopeServer!) ? (
           <div className="py-6 text-center text-sm text-muted-foreground">
-            该用户尚未授权平台服务「{scopeServer}」,请先由超级管理员分配授权后再配置密钥。
+            {t('admin.users.perm.scopedUnauthorized', { name: scopeServer || '' })}
           </div>
         ) : (
           <div className="space-y-2">
@@ -1049,7 +1090,7 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
               <div className="relative flex-1">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder={`搜索${modeLabel}服务...`}
+                  placeholder={t('admin.users.perm.searchPlaceholder', { mode: modeLabel })}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-8 h-8 text-sm"
@@ -1062,7 +1103,7 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
                 onClick={() => handleSelectAll(true)}
                 disabled={currentList.length === 0}
               >
-                全选
+                {t('admin.users.perm.selectAll')}
               </Button>
               <Button
                 variant="outline"
@@ -1071,7 +1112,7 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
                 onClick={() => handleSelectAll(false)}
                 disabled={currentList.length === 0}
               >
-                清空
+                {t('admin.users.perm.clear')}
               </Button>
             </div>
             )}
@@ -1079,15 +1120,18 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
                 {scoped
-                  ? '勾选状态由超级管理员分配的授权决定,此处仅更新个人密钥'
-                  : `已选 ${currentSelected.size} / ${allList.length} 个服务${query ? ` (显示 ${currentList.length} 条结果)` : ''}`}
+                  ? t('admin.users.perm.scopedHint')
+                  : `${t('admin.users.perm.selected', {
+                      selected: currentSelected.size,
+                      total: allList.length,
+                    })}${query ? t('admin.users.perm.filtered', { count: currentList.length }) : ''}`}
               </span>
             </div>
             {/* 服务列表(可滚动) */}
             <div className="space-y-1 max-h-[350px] overflow-y-auto">
               {currentList.length === 0 ? (
                 <p className="text-xs text-muted-foreground py-4 text-center">
-                  未找到匹配的{modeLabel}服务
+                  {t('admin.users.perm.noMatch', { mode: modeLabel })}
                 </p>
               ) : (
                 currentList.map((s) => {
@@ -1116,11 +1160,11 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
                             <span className={`text-xs ml-2 ${edited || isConfigured ? 'text-primary' : 'text-muted-foreground'}`}>
                               {edited
                                 ? apiKeyEdits[key]
-                                  ? '密钥已填写(待保存)'
-                                  : '密钥将清除'
+                                  ? t('admin.users.perm.keyFilled')
+                                  : t('admin.users.perm.keyWillClear')
                                 : isConfigured
-                                  ? '密钥已配置'
-                                  : '密钥未配置'}
+                                  ? t('admin.users.perm.keyConfigured')
+                                  : t('admin.users.perm.keyNotConfigured')}
                             </span>
                           )}
                         </div>
@@ -1141,7 +1185,9 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
                           <Input
                             type="password"
                             className="h-7 text-xs"
-                            placeholder={scoped ? '粘贴该用户的个人MCP密钥(留空保持现状)' : '粘贴该用户在此服务的个人MCP密钥(留空保持现状)'}
+                            placeholder={scoped
+                              ? t('admin.users.perm.keyPlaceholderScoped')
+                              : t('admin.users.perm.keyPlaceholder')}
                             value={apiKeyEdits[key] ?? ''}
                             onChange={(e) =>
                               setApiKeyEdits((prev) => ({ ...prev, [key]: e.target.value }))
@@ -1156,7 +1202,7 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
                                 setApiKeyEdits((prev) => ({ ...prev, [key]: '' }))
                               }
                             >
-                              清除
+                              {t('admin.users.perm.clearKey')}
                             </Button>
                           )}
                         </div>
@@ -1171,10 +1217,10 @@ function UserPermissionDialog({ open, onOpenChange, user, mode, scopeServer, onS
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting || loading || isPrivileged}>
-            {submitting ? '保存中...' : '保存'}
+            {submitting ? t('admin.users.saving') : t('common.save')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1209,6 +1255,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
  * - 角色与管理平台仅超级管理员可修改,且 super_admin 为受保护角色不可变更
  */
 function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platformOptions, onSuccess }: EditUserProfileDialogProps) {
+  const { t } = useI18n()
   const [role, setRole] = useState<UserRole>('user')
   /** 平台管理员绑定的管理平台服务名(''=未绑定) */
   const [managedScope, setManagedScope] = useState('')
@@ -1249,13 +1296,13 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
   const validate = (): boolean => {
     const next: { phone?: string; email?: string; password?: string } = {}
     if (phone && !PHONE_REGEX.test(phone)) {
-      next.phone = '手机号格式不正确(应为11位数字)'
+      next.phone = t('admin.users.edit.phoneInvalid')
     }
     if (email && !EMAIL_REGEX.test(email)) {
-      next.email = '邮箱格式不正确'
+      next.email = t('admin.users.edit.emailInvalid')
     }
     if (newPassword && newPassword.length < 8) {
-      next.password = '密码至少需要 8 位'
+      next.password = t('admin.users.edit.passwordTooShort')
     }
     setErrors(next)
     return Object.keys(next).length === 0
@@ -1282,7 +1329,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
 
     // 无任何变化时直接关闭
     if (Object.keys(params).length === 0 && !roleChanged && !scopeChanged && !passwordChanged) {
-      toast.info('未检测到变更')
+      toast.info(t('admin.users.edit.noChanges'))
       onOpenChange(false)
       return
     }
@@ -1302,15 +1349,16 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
       if (passwordChanged) {
         await adminApi.setUserPassword(user.user_id, newPassword)
       }
-      toast.success(
+      toast.success(t(
         passwordChanged
-          ? `已更新「${user.username}」的用户信息与登录密码`
-          : `已更新「${user.username}」的用户信息`,
-      )
+          ? 'admin.users.edit.updatedWithPassword'
+          : 'admin.users.edit.updated',
+        { name: user.username },
+      ))
       onSuccess()
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '更新用户信息失败')
+      toast.error(err instanceof Error ? err.message : t('admin.users.edit.failed'))
     } finally {
       setSubmitting(false)
     }
@@ -1320,18 +1368,20 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>编辑用户信息 - {user?.username}</DialogTitle>
+          <DialogTitle>
+            {t('admin.users.edit.title', { name: user?.username || '' })}
+          </DialogTitle>
           <DialogDescription>
             {canEditRole
-              ? '修改用户的角色、显示名称、手机号、邮箱、头像和登录密码。仅提交发生变化的字段。'
-              : '修改用户的显示名称、手机号、邮箱、头像。仅提交发生变化的字段。'}
+              ? t('admin.users.edit.descFull')
+              : t('admin.users.edit.descLimited')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* 角色(仅超级管理员可修改,受保护账户只读) */}
           <div className="space-y-1.5">
-            <Label>角色</Label>
+            <Label>{t('admin.users.table.role')}</Label>
             {roleEditable ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -1345,7 +1395,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
                       ) : (
                         <UserIcon className="h-4 w-4" />
                       )}
-                      {ROLE_LABELS[role]}
+                      {t(ROLE_LABEL_KEYS[role])}
                     </span>
                     <ChevronDown className="h-4 w-4 opacity-50" />
                   </Button>
@@ -1365,7 +1415,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
                       ) : (
                         <UserIcon className="h-4 w-4 mr-2" />
                       )}
-                      {opt.label}
+                      {t(opt.labelKey)}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -1373,10 +1423,12 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
             ) : (
               <div className="flex items-center gap-2">
                 <Badge variant="secondary" className="font-normal">
-                  {ROLE_LABELS[role]}
+                  {t(ROLE_LABEL_KEYS[role])}
                 </Badge>
                 <span className="text-xs text-muted-foreground">
-                  {targetIsSuperAdmin ? '受保护角色,不可修改' : '仅超级管理员可修改'}
+                  {targetIsSuperAdmin
+                    ? t('admin.users.edit.roleProtected')
+                    : t('admin.users.edit.roleReadonly')}
                 </span>
               </div>
             )}
@@ -1384,7 +1436,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
           {/* 管理平台(角色=平台管理员且可编辑角色时选择绑定服务) */}
           {roleEditable && role === 'admin' && (
             <div className="space-y-1.5">
-              <Label>管理平台</Label>
+              <Label>{t('admin.users.edit.managedPlatform')}</Label>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -1395,7 +1447,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
                       <Shield className="h-4 w-4" />
                       {managedScope
                         ? platformOptions.find((o) => o.value === managedScope)?.label || managedScope
-                        : '未绑定(无管理域)'}
+                        : t('admin.users.edit.unboundScope')}
                     </span>
                     <ChevronDown className="h-4 w-4 opacity-50" />
                   </Button>
@@ -1408,10 +1460,10 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
                     onClick={() => setManagedScope('')}
                     className="cursor-pointer"
                   >
-                    未绑定(无管理域)
+                    {t('admin.users.edit.unboundScope')}
                   </DropdownMenuItem>
                   {platformOptions.length === 0 ? (
-                    <DropdownMenuItem disabled>暂无平台MCP服务</DropdownMenuItem>
+                    <DropdownMenuItem disabled>{t('admin.users.toolbar.noPlatformMcp')}</DropdownMenuItem>
                   ) : (
                     platformOptions.map((opt) => (
                       <DropdownMenuItem
@@ -1426,29 +1478,29 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
                 </DropdownMenuContent>
               </DropdownMenu>
               <p className="text-xs text-muted-foreground">
-                平台管理员仅可查看该平台授权用户并更新其个人MCP密钥
+                {t('admin.users.edit.platformAdminHint')}
               </p>
             </div>
           )}
           {/* 显示名称 */}
           <div className="space-y-1.5">
-            <Label htmlFor="profile-display-name">显示名称</Label>
+            <Label htmlFor="profile-display-name">{t('admin.users.edit.displayName')}</Label>
             <Input
               id="profile-display-name"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="请输入显示名称"
+              placeholder={t('admin.users.edit.displayNamePlaceholder')}
               maxLength={64}
             />
           </div>
           {/* 手机号 */}
           <div className="space-y-1.5">
-            <Label htmlFor="profile-phone">手机号</Label>
+            <Label htmlFor="profile-phone">{t('admin.users.table.phone')}</Label>
             <Input
               id="profile-phone"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="请输入手机号"
+              placeholder={t('admin.users.edit.phonePlaceholder')}
               maxLength={20}
             />
             {errors.phone && (
@@ -1457,13 +1509,13 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
           </div>
           {/* 邮箱 */}
           <div className="space-y-1.5">
-            <Label htmlFor="profile-email">邮箱</Label>
+            <Label htmlFor="profile-email">{t('admin.users.edit.email')}</Label>
             <Input
               id="profile-email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="请输入邮箱"
+              placeholder={t('admin.users.edit.emailPlaceholder')}
               maxLength={128}
             />
             {errors.email && (
@@ -1472,19 +1524,19 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
           </div>
           {/* 头像URL */}
           <div className="space-y-1.5">
-            <Label htmlFor="profile-avatar">头像URL</Label>
+            <Label htmlFor="profile-avatar">{t('admin.users.edit.avatar')}</Label>
             <Input
               id="profile-avatar"
               value={avatar}
               onChange={(e) => setAvatar(e.target.value)}
-              placeholder="请输入头像URL"
+              placeholder={t('admin.users.edit.avatarPlaceholder')}
               maxLength={512}
             />
           </div>
           {/* 登录密码(仅超管可设置,留空不修改) */}
           {canEditRole && (
             <div className="space-y-1.5 border-t border-border pt-4">
-              <Label htmlFor="profile-password">登录密码</Label>
+              <Label htmlFor="profile-password">{t('admin.users.edit.password')}</Label>
               <div className="relative">
                 <KeyRound className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -1492,7 +1544,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="留空则不修改，至少 8 位"
+                  placeholder={t('admin.users.edit.passwordPlaceholder')}
                   autoComplete="new-password"
                   maxLength={64}
                   className="pl-10"
@@ -1502,7 +1554,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
                 <p className="text-xs text-destructive">{errors.password}</p>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  设置后可使用「手机号 + 密码」登录，留空保持原密码不变
+                  {t('admin.users.edit.passwordHint')}
                 </p>
               )}
             </div>
@@ -1511,10 +1563,10 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting ? '保存中...' : '保存'}
+            {submitting ? t('admin.users.saving') : t('common.save')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1525,15 +1577,18 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, platform
 // ==================== 查看用户会话弹窗 ====================
 
 /** 会话状态标签与样式映射(pending/running/waiting/completed四态) */
-export const SESSION_STATUS_META: Record<string, { label: string; className: string }> = {
-  pending: { label: '等待任务', className: 'bg-muted text-muted-foreground border-border' },
-  running: { label: '运行中', className: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800' },
-  waiting: { label: '等待响应', className: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800' },
-  completed: { label: '已完成', className: 'bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300 border-green-200 dark:border-green-800' },
+export const SESSION_STATUS_META: Record<string, { labelKey: MessageKey; className: string }> = {
+  pending: { labelKey: 'admin.users.sessionStatus.pending', className: 'bg-muted text-muted-foreground border-border' },
+  running: { labelKey: 'admin.users.sessionStatus.running', className: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800' },
+  waiting: { labelKey: 'admin.users.sessionStatus.waiting', className: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800' },
+  completed: { labelKey: 'admin.users.sessionStatus.completed', className: 'bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300 border-green-200 dark:border-green-800' },
 }
 
 /** 未知状态兜底样式 */
-const SESSION_STATUS_UNKNOWN = { label: '未知', className: 'bg-muted text-muted-foreground border-border' }
+const SESSION_STATUS_UNKNOWN = {
+  labelKey: 'admin.users.sessionStatus.unknown' as MessageKey,
+  className: 'bg-muted text-muted-foreground border-border',
+}
 
 /**
  * 会话时间展示格式化: 当天显示时分,今年显示月日+时分,更早显示完整日期
@@ -1600,11 +1655,12 @@ function UserSessionDetailContent({
   onClose: () => void
 }) {
   // skipEmptyStream=true: 只读快照, 不打开 chat 空流(他人会话会被归属校验拒绝)
+  const { t } = useI18n()
   const { session: detail, files, events, loading, error } = useSessionDetail(session.session_id, true)
   const timeline = useMemo(() => eventsToTimeline(events), [events])
   const planSteps = useMemo(() => getLatestPlanFromEvents(events), [events])
   const meta = SESSION_STATUS_META[detail?.status ?? session.status] || SESSION_STATUS_UNKNOWN
-  const title = detail?.title || session.title || '未命名会话'
+  const title = detail?.title || session.title || t('admin.users.session.untitled')
   const hasSandbox = !!detail?.sandbox_id
   /**
    * 文件去重: 会话文件接口可能同时返回同一物理文件的重复记录
@@ -1632,11 +1688,12 @@ function UserSessionDetailContent({
             {title}
           </DialogTitle>
           <Badge variant="outline" className={`px-1.5 py-0 text-[11px] flex-shrink-0 ${meta.className}`}>
-            {meta.label}
+            {t(meta.labelKey)}
           </Badge>
         </div>
         <DialogDescription>
-          只读查看 · 会话 ID <span className="font-mono">{session.session_id}</span>
+          {t('admin.users.session.readonlyHeader')}{' '}
+          <span className="font-mono">{session.session_id}</span>
         </DialogDescription>
       </DialogHeader>
 
@@ -1650,7 +1707,7 @@ function UserSessionDetailContent({
               onClick={() => setMainTab('timeline')}
               className="cursor-pointer"
             >
-              消息时间线
+              {t('admin.users.session.timeline')}
             </Button>
             <Button
               size="sm"
@@ -1658,7 +1715,7 @@ function UserSessionDetailContent({
               onClick={() => setMainTab('replay')}
               className="cursor-pointer"
             >
-              聚合复盘
+              {t('admin.users.session.replay')}
             </Button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
@@ -1667,17 +1724,19 @@ function UserSessionDetailContent({
           ) : loading ? (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
               <Loader2 className="mr-2 size-4 animate-spin" />
-              加载会话内容...
+              {t('admin.users.session.loadingContent')}
             </div>
           ) : error ? (
             <div className="flex h-full items-center justify-center text-sm text-destructive">
-              {error.message || '加载会话失败'}
+              {error.message || t('admin.users.session.loadDetailFailed')}
             </div>
           ) : (
             <div className="flex flex-col gap-3">
               <PlanPanel steps={planSteps} />
               {timeline.length === 0 ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">该会话暂无对话记录</p>
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  {t('admin.users.session.noMessages')}
+                </p>
               ) : (
                 timeline.map((item, index) => {
                   const hasFollowingAction =
@@ -1711,7 +1770,7 @@ function UserSessionDetailContent({
                 setPreviewFile(null)
               }}
             >
-              文件{uniqueFiles.length > 0 ? ` (${uniqueFiles.length})` : ''}
+              {t('admin.users.session.files')}{uniqueFiles.length > 0 ? ` (${uniqueFiles.length})` : ''}
             </Button>
             <Button
               size="sm"
@@ -1721,7 +1780,7 @@ function UserSessionDetailContent({
                 setPreviewFile(null)
               }}
             >
-              虚拟机
+              {t('admin.users.session.vnc')}
             </Button>
           </div>
 
@@ -1731,11 +1790,11 @@ function UserSessionDetailContent({
                 <FilePreviewPanel file={previewFile} onClose={() => setPreviewFile(null)} />
               ) : loading ? (
                 <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
-                  加载文件...
+                  {t('admin.users.session.loadingFiles')}
                 </div>
               ) : uniqueFiles.length === 0 ? (
                 <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
-                  该会话暂无文件
+                  {t('admin.users.session.noFiles')}
                 </div>
               ) : (
                 <div className="h-full overflow-y-auto p-3">
@@ -1746,7 +1805,7 @@ function UserSessionDetailContent({
                         type="button"
                         onClick={() => setPreviewFile(sessionFileToAttachment(file))}
                         className="flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
-                        title={`预览 ${file.filename}`}
+                        title={t('admin.users.session.preview', { name: file.filename })}
                       >
                         <FileText className="size-4 shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate text-xs">{file.filename}</span>
@@ -1762,7 +1821,7 @@ function UserSessionDetailContent({
               <EmbeddedVNC sessionId={session.session_id} />
             ) : (
               <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
-                该会话没有可用的沙箱环境
+                {t('admin.users.session.noSandbox')}
               </div>
             )}
           </div>
@@ -1771,10 +1830,10 @@ function UserSessionDetailContent({
 
       <DialogFooter className="shrink-0 border-t px-6 py-3 sm:justify-between">
         <span className="text-xs text-muted-foreground">
-          只读模式 · 不可发送消息或停止任务
+          {t('admin.users.session.readonlyFooter')}
         </span>
         <Button variant="outline" onClick={onClose}>
-          关闭
+          {t('admin.users.session.close')}
         </Button>
       </DialogFooter>
     </>
@@ -1789,6 +1848,7 @@ function UserSessionDetailContent({
  * 关闭详情后仍在列表中,可直接继续查看其他会话。
  */
 function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProps) {
+  const { t } = useI18n()
   const [sessions, setSessions] = useState<Session[]>([])
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -1812,13 +1872,13 @@ function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProp
       const data = await adminApi.getUserSessions(user.user_id)
       setSessions(data.sessions || [])
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '加载会话列表失败')
+      toast.error(err instanceof Error ? err.message : t('admin.users.sessions.loadFailed'))
       setSessions([])
     } finally {
       setLoading(false)
       setLoaded(true)
     }
-  }, [user])
+  }, [user, t])
 
   useEffect(() => {
     if (open && user) {
@@ -1834,20 +1894,24 @@ function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProp
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col">
           <DialogHeader>
-            <DialogTitle>用户会话 - {user?.username}</DialogTitle>
+            <DialogTitle>
+              {t('admin.users.sessions.title', { name: user?.username || '' })}
+            </DialogTitle>
             <DialogDescription>
-              该用户的全部任务会话(共 {loading && !loaded ? '...' : sessions.length} 个)
+              {t('admin.users.sessions.description', {
+                count: loading && !loaded ? '...' : sessions.length,
+              })}
             </DialogDescription>
           </DialogHeader>
 
           {loading ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
               <Loader2 className="h-5 w-5 mx-auto mb-2 animate-spin" />
-              加载中...
+              {t('common.loading')}
             </div>
           ) : !loaded ? null : sessions.length === 0 ? (
             <div className="py-10 text-center text-sm text-muted-foreground">
-              该用户暂无会话
+              {t('admin.users.sessions.empty')}
             </div>
           ) : (
             <div className="space-y-1.5 overflow-y-auto flex-1 pr-1">
@@ -1866,23 +1930,25 @@ function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProp
                       }
                     }}
                     className="w-full rounded-md border p-2.5 text-left hover:bg-muted/30 hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 transition-colors cursor-pointer"
-                    title="点击在当前窗口查看会话详情"
+                    title={t('admin.users.sessions.openHint')}
                   >
                     <div className="flex items-center gap-2">
                       <Badge variant="outline" className={`px-1.5 py-0 text-[11px] flex-shrink-0 ${meta.className}`}>
-                        {meta.label}
+                        {t(meta.labelKey)}
                       </Badge>
                       <span className="text-sm font-medium truncate flex-1">
-                        {session.title || '未命名会话'}
+                        {session.title || t('admin.users.session.untitled')}
                       </span>
                       {session.automation_task_type && (
                         <Badge variant="secondary" className="px-1.5 py-0 text-[11px] flex-shrink-0">
-                          {session.automation_task_type === 'scheduled' ? '定时任务' : '模板任务'}
+                          {session.automation_task_type === 'scheduled'
+                            ? t('admin.users.sessions.automationScheduled')
+                            : t('admin.users.sessions.automationTemplate')}
                         </Badge>
                       )}
                       {session.unread_message_count > 0 && (
                         <Badge className="px-1.5 py-0 text-[11px] flex-shrink-0">
-                          {session.unread_message_count} 未读
+                          {t('admin.users.sessions.unread', { count: session.unread_message_count })}
                         </Badge>
                       )}
                     </div>
@@ -1907,7 +1973,7 @@ function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProp
 
           <DialogFooter>
             <Button variant="outline" onClick={() => handleOpenChange(false)}>
-              关闭
+              {t('admin.users.session.close')}
             </Button>
           </DialogFooter>
         </DialogContent>

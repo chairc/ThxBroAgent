@@ -13,10 +13,11 @@ planner 无法精准知道已导出/已生成哪些文件,导致重新规划时�
 import re
 from typing import List, Union
 
+from app.domain.agents.language import pick_localized
 from app.domain.sessions.models.plan import Plan, Step, ExecutionStatus
 
-# 上下文类型 → (标题, 尾部警告)
-_CONTEXT_TEMPLATES = {
+# 上下文类型 → (标题, 尾部警告); 英文版按语义对应
+_CONTEXT_TEMPLATES_ZH = {
     "execution": (
         "【前序步骤完成情况（严禁重复执行已完成操作）】",
         "注意：上述步骤已完成操作和产出的文件可直接复用,不得重复执行。",
@@ -27,6 +28,22 @@ _CONTEXT_TEMPLATES = {
         "不得在更新后的计划中重建或重复这些步骤。仅当执行结果显示失败且需重试时,"
         "才允许重新规划对应步骤。后续步骤描述中必须直接引用\"已生成文件清单\"中的"
         "文件路径,严禁重新导出或重新生成已有文件。",
+    ),
+}
+
+_CONTEXT_TEMPLATES_EN = {
+    "execution": (
+        "[Prior steps completed (do NOT repeat completed operations)]",
+        "Note: the operations above are complete and the produced files can be reused "
+        "directly; do not repeat them.",
+    ),
+    "planning": (
+        "[Prior steps completed (do NOT rebuild or replan completed steps)]",
+        "Note: the steps above are complete. Generated files, exported data, and search "
+        "results MUST be reused directly; do not rebuild or repeat them in the updated plan. "
+        "Only when a result shows failure and a retry is needed may you replan that step. "
+        "Later step descriptions must reference file paths from the \"generated files\" list; "
+        "never re-export or regenerate existing files.",
     ),
 }
 
@@ -75,6 +92,7 @@ def build_prior_steps_context(
     plan: Plan,
     current_step: Union[Step, str],
     context_type: str = "execution",
+    language: str | None = None,
 ) -> str:
     """构建前序步骤完成情况摘要(planner.py/react.py共享,消除重复)
 
@@ -82,6 +100,7 @@ def build_prior_steps_context(
         plan: 当前计划
         current_step: 当前步骤(Step对象或step_id字符串)
         context_type: "execution"(执行阶段) 或 "planning"(规划阶段)
+        language: 工作语言(标题/警告按此渲染;None=中文)
 
     Returns:
         前序步骤完成情况摘要文本,无已完成步骤时返回空字符串
@@ -101,11 +120,15 @@ def build_prior_steps_context(
     if not completed_steps:
         return ""
 
-    header, tail = _CONTEXT_TEMPLATES.get(context_type, _CONTEXT_TEMPLATES["execution"])
+    templates = _CONTEXT_TEMPLATES_ZH if language in (None, "zh") else _CONTEXT_TEMPLATES_EN
+    header, tail = templates.get(context_type, templates["execution"])
     lines = [header]
+    step_label = pick_localized("步骤", "Step ", language)
+    done_label = pick_localized("(已完成)", " (completed)", language)
+    separator = "：" if language in (None, "zh") else ": "
     for s in completed_steps:
         result_brief = s.result.strip()[:300]
-        lines.append(f"- 步骤{s.id}(已完成)：{result_brief}")
+        lines.append(f"- {step_label}{s.id}{done_label}{separator}{result_brief}")
     lines.append("")
 
     # Batch 48: planning 上下文额外提取"已生成文件清单"
@@ -120,7 +143,11 @@ def build_prior_steps_context(
                     all_files.append(p)
                     file_seen.add(p)
         if all_files:
-            lines.append("【已生成文件清单（后续步骤必须直接引用,严禁重新生成）】")
+            lines.append(pick_localized(
+                "【已生成文件清单（后续步骤必须直接引用,严禁重新生成）】",
+                "[Generated files (later steps MUST reference them directly; never regenerate)]",
+                language,
+            ))
             for p in all_files:
                 lines.append(f"- {p}")
             lines.append("")

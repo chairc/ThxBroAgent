@@ -51,6 +51,7 @@ from app.interfaces.schemas.sessions.session import ListSessionItem
 from app.bootstrap.wiring.admin import get_admin_service
 from app.bootstrap.wiring.agents import _get_user_mcp_api_key
 from app.interfaces.http.dependencies import require_admin, require_super_admin
+from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin", tags=["系统管理"])
@@ -64,7 +65,7 @@ def _parse_a2a_auth_scheme(value: Optional[str]) -> A2AAuthScheme:
         allowed = "/".join(scheme.value for scheme in A2AAuthScheme)
         raise HTTPException(
             status_code=400,
-            detail=f"不支持的A2A鉴权策略[{value}],可选值: {allowed}",
+            detail=localized("Unsupported A2A auth policy [{value}], allowed values: {allowed}", value=value, allowed=allowed),
         )
 
 
@@ -316,7 +317,7 @@ async def list_user_sessions(
         if not actor_scope:
             raise HTTPException(
                 status_code=403,
-                detail="平台管理员未绑定管理平台,请联系超级管理员配置",
+                detail="Your platform administrator account is not bound to an admin platform, please contact a super administrator to configure it",
             )
     sessions = await admin_service.list_user_sessions(user_id, actor_scope=actor_scope)
     return Response.success(
@@ -736,7 +737,7 @@ async def set_user_mcp_permissions(
         if not actor_scope:
             raise HTTPException(
                 status_code=403,
-                detail="平台管理员未绑定管理平台,请联系超级管理员配置",
+                detail="Your platform administrator account is not bound to an admin platform, please contact a super administrator to configure it",
             )
     await admin_service.set_user_mcp_permissions(
         user_id, request.mcp_server_names,
@@ -910,7 +911,7 @@ async def list_user_service_usage(
         if not owner_scope_mcp:
             raise HTTPException(
                 status_code=403,
-                detail="平台管理员未绑定管理平台,请联系超级管理员配置",
+                detail="Your platform administrator account is not bound to an admin platform, please contact a super administrator to configure it",
             )
     items, pagination = await admin_service.list_user_service_usage(
         kind=kind,

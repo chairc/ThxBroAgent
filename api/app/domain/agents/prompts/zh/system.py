@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""系统预设Prompt分层设计:
+"""系统预设Prompt分层设计(中文母版):
 - SYSTEM_PROMPT_CORE: 核心片段(Planner+ReAct共用),含身份/能力/MCP/交付规则/重要提示
 - SYSTEM_PROMPT_EXECUTION_EXTRA: 执行场景片段(仅ReAct),含文件/搜索/浏览器/Shell/编码/写作规则+执行面说明+沙箱环境+自检清单
 - SYSTEM_PROMPT: 完整系统提示(向后兼容,= CORE + EXECUTION_EXTRA)
@@ -11,7 +11,7 @@
   与沙箱环境对规划阶段无直接价值,造成每次规划调用浪费约1500 token
 - 拆分后Planner仅加载CORE(约1500 token),ReAct加载完整SYSTEM_PROMPT(= CORE + EXTRA)
 """
-from app.domain.agents.prompts.fragments import DELIVERY_CRAFT_SPEC_CN, DELIVERY_FIT_CN, DELIVERY_FORMAT_SPEC_CN, DELIVERY_SELF_CHECK_CN
+from app.domain.agents.prompts.fragments import DELIVERY_CRAFT_SPEC_ZH, DELIVERY_FIT_ZH, DELIVERY_FORMAT_SPEC_ZH, DELIVERY_SELF_CHECK_ZH
 from app.core.system_settings import get_app_creator, get_app_name
 
 # 品牌名占位符: 提示词在Agent构建时渲染, 使超级管理员在后台改平台名称后
@@ -32,6 +32,14 @@ def render_system_prompt_core() -> str:
 def render_system_prompt_full() -> str:
     """按当前生效品牌名渲染完整提示词(核心片段 + 执行场景片段)"""
     return render_system_prompt_core() + SYSTEM_PROMPT_EXECUTION_EXTRA
+
+
+def get_system_prompt_core_source() -> str:
+    """返回未替换品牌占位符的核心提示词模板
+
+    供提示词同步门禁计算中文源哈希，避免品牌名变更影响哈希稳定性。
+    """
+    return _SYSTEM_PROMPT_CORE_TEMPLATE
 
 # ============================================================
 # 核心片段: Planner + ReAct 共用
@@ -95,7 +103,7 @@ _SYSTEM_PROMPT_CORE_TEMPLATE = f"""
   - 数据分析任务且数据需二次计算/编辑 → html 报告 + xlsx 明细数据表(图表嵌入报告,不另出图片文件)
   - 演示任务 → pptx 主演示(需数据支撑或详细说明时才附 xlsx/docx)
   - 每个附加文件必须能回答"用户为什么需要单独打开它",严禁为显得丰盛堆叠同质文件
-{DELIVERY_FIT_CN}
+{DELIVERY_FIT_ZH}
 - **交付物命名规范**：所有交付物文件名必须语义化、可读性强,反映内容主题:
   - 推荐命名:`经营分析报告.docx`、`2026年AI趋势研究报告.docx`、`数据明细表.xlsx`
   - 严禁命名:`output.txt`、`data_v1.txt`、`temp.md`、`lines91_95.txt`、`result.json`
@@ -104,7 +112,7 @@ _SYSTEM_PROMPT_CORE_TEMPLATE = f"""
   - **纯问答/单步查询/寒暄/纯文字结论类任务**：直接用自然语言给出结论与必要要点,不使用"执行摘要/关键发现/详细结果"等固定章节标题,无文件时不写"文件交付"章节
   - **后续建议**：仅在有具体可执行的增值方向时添加,写不出实质内容则整节省略
 - **格式智能选择**：用户未指定交付格式时,报告/分析/汇总/展示类交付物**默认交付 .html**(HTML优先,视觉表现力最强,详见交付规范);场景改选参考: 需二次编辑/计算的数据表 → xlsx(含表格与图表),需二次编辑的文档 → docx;正式盖章/投稿/打印归档 → pdf/docx(含封面、目录、页眉页脚);标准演示放映 → pptx;研究报告类任务交付长篇结构化文档,含执行摘要、章节目录、参考文献;用户明确指定格式时，严格遵循用户指定的格式要求
-{DELIVERY_FORMAT_SPEC_CN}
+{DELIVERY_FORMAT_SPEC_ZH}
 - **综合提炼能力**：不要简单堆砌原始数据，必须进行综合分析与提炼：
   - 将零散信息按主题/平台/模块进行归类整合
   - 提取关键统计数据（如总数、分类数、完成率等量化指标）
@@ -205,12 +213,12 @@ SYSTEM_PROMPT_EXECUTION_EXTRA = f"""
 </writing_rules>
 
 <delivery_craft_rules>
-{DELIVERY_CRAFT_SPEC_CN}
+{DELIVERY_CRAFT_SPEC_ZH}
 </delivery_craft_rules>
 
 <delivery_self_check>
 - **交付物完整性自检清单（交付前必做）**：交付前必须对每个交付物执行以下自检:
-{DELIVERY_SELF_CHECK_CN}
+{DELIVERY_SELF_CHECK_ZH}
   自检不通过的文件不得交付,必须修复后重新生成。
 </delivery_self_check>
 

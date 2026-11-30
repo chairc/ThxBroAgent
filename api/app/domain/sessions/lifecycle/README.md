@@ -16,7 +16,7 @@ lifecycle/
 | 文件 | 职责 |
 | --- | --- |
 | `cancellation_coordinator.py` | 7.0巨类拆分(AgentTaskRunner → 协作组件): 取消协调器。 |
-| `session_lifecycle_guard.py` | 7.0巨类拆分收官组件: 会话生命周期守卫。 |
+| `session_lifecycle_guard.py` | 7.0巨类拆分收官组件: 会话生命周期守卫。启动心跳文案按会话工作语言渲染（`status_text("prepare_env")`），降级总结按会话历史用户消息语言输出中英；开关关闭时保持中文原文。 |
 
 ## 依赖与边界
 

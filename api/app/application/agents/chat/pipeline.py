@@ -4,11 +4,11 @@
 import asyncio
 import logging
 import time
-from app.application.agents.direct_reply.runner import DIRECT_REPLY_WAITING_TEXT
 from app.application.errors.exceptions import BadRequestError
 from app.core.features import is_queued_execution_enabled
 from app.domain.agents.classification.query_intent_classifier import DIRECT_REPLY_QUERY_TYPES, classify_query_type
 from app.domain.agents.delivery.failure_guidance import apply_guidance
+from app.domain.agents.language import pick_localized, resolve_session_working_language, status_text
 from app.domain.sessions.models.event import BaseEvent, DoneEvent, ErrorEvent, MessageEvent
 from app.domain.sessions.models.session import Session, SessionStatus
 from app.domain.sessions.models.session_queue import QueueDispatchConflict
@@ -16,7 +16,6 @@ from datetime import datetime
 from typing import AsyncGenerator, Dict, List, Optional
 from app.application.agents.runtime.shared import (
     _CREATE_TASK_TIMEOUT,
-    _TASK_CREATING_WARNING_TEXT,
     _seconds_since,
 )
 
@@ -105,8 +104,16 @@ class ChatPipelineMixin:
                 from app.core.metrics import session_lock_rejected
                 session_lock_rejected()
                 # 业务性繁忙错误: retryable=False(等待即可, 无需重试按钮)
+                busy_language = await resolve_session_working_language(
+                    self._uow_factory, session_id, message,
+                )
                 yield ErrorEvent(
-                    error="该会话正在处理中，请等待当前任务完成后再试",
+                    error=pick_localized(
+                        "该会话正在处理中，请等待当前任务完成后再试",
+                        "This session is still processing; please wait for the current "
+                        "task to finish and try again",
+                        busy_language,
+                    ),
                     error_code="SESSION_BUSY", retryable=False,
                 )
                 return
@@ -268,17 +275,22 @@ class ChatPipelineMixin:
                             # 避免简单问题也显示"正在准备运行环境"; 未命中/不确定时保持默认文案,
                             # 后续由直答运行器推送"正在思考"心跳覆盖(见DirectReplyRunner)。
                             # WAITING/RUNNING需续接原任务,不会走直答,保持默认文案。
+                            # 文案按本轮工作语言渲染(续接消息回溯会话历史判定)。
                             fast_query_type = None
                             if session.status in (SessionStatus.PENDING, SessionStatus.COMPLETED):
                                 fast_query_type = classify_query_type(
                                     message,
                                     has_attachments=any(att is not None for att in db_attachments),
                                 )
-                            creating_warning_text = (
-                                DIRECT_REPLY_WAITING_TEXT
+                            warning_key = (
+                                "direct_reply_waiting"
                                 if fast_query_type in DIRECT_REPLY_QUERY_TYPES
-                                else _TASK_CREATING_WARNING_TEXT
+                                else "prepare_env"
                             )
+                            warning_language = await resolve_session_working_language(
+                                self._uow_factory, session_id, message,
+                            )
+                            creating_warning_text = status_text(warning_key, warning_language)
 
                             # b. 后台创建任务(shield保护,独立于SSE连接生命周期)
                             asyncio.create_task(
@@ -487,7 +499,14 @@ class ChatPipelineMixin:
                         asyncio.create_task(self._safe_complete_session(session_id))
                     except RuntimeError:
                         logger.warning(f"会话[{session_id}]无法创建后台任务完结会话")
-                    fallback_error = ErrorEvent(error="任务执行异常,未产出任何结果,请重试")
+                    fallback_language = await resolve_session_working_language(
+                        self._uow_factory, session_id, message,
+                    )
+                    fallback_error = ErrorEvent(error=pick_localized(
+                        "任务执行异常,未产出任何结果,请重试",
+                        "The task failed without producing any result; please retry",
+                        fallback_language,
+                    ))
                     try:
                         async with self._uow_factory() as uow:
                             await uow.session.add_event(session_id, fallback_error)

@@ -37,6 +37,7 @@ import anyio
 from app.core.config import get_settings
 
 from app.domain.app_config.models.app_config import MCPServerAuthScheme, MCPServerConfig
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.mcp import (
     MCPClientManager,
@@ -705,7 +706,12 @@ class MCPConnectionRegistry:
         if config is None:
             return ToolResult(
                 success=False,
-                message=f"调用MCP工具[{tool_name}]失败: 服务[{server_name}]未在连接注册表注册",
+                message=pick_localized(
+                    f"调用MCP工具[{tool_name}]失败: 服务[{server_name}]未在连接注册表注册",
+                    f"Failed to call MCP tool [{tool_name}]: server [{server_name}] is not "
+                    f"registered in the connection registry",
+                    active_language(),
+                ),
             )
         settings = get_settings()
         invoke_timeout = float(config.invoke_timeout or settings.mcp_invoke_timeout_seconds)
@@ -716,9 +722,12 @@ class MCPConnectionRegistry:
             self._observe_invoke(server_name, _STATUS_CIRCUIT_OPEN, started, "熔断中,快速失败")
             return ToolResult(
                 success=False,
-                message=(
+                message=pick_localized(
                     f"MCP服务[{server_name}]当前熔断中(近期连续失败),已快速失败。"
-                    f"请稍后重试或先使用其他服务的工具。"
+                    f"请稍后重试或先使用其他服务的工具。",
+                    f"MCP server [{server_name}] is currently circuit-broken (repeated recent "
+                    f"failures), so the call failed fast. Retry later or use tools from other servers.",
+                    active_language(),
                 ),
             )
 
@@ -734,7 +743,12 @@ class MCPConnectionRegistry:
             self._observe_invoke(server_name, _STATUS_BUSY, started, "并发已达上限,排队超时")
             return ToolResult(
                 success=False,
-                message=f"MCP服务[{server_name}]并发已达上限,排队超时,请稍后重试。",
+                message=pick_localized(
+                    f"MCP服务[{server_name}]并发已达上限,排队超时,请稍后重试。",
+                    f"MCP server [{server_name}] reached its concurrency limit and the queue "
+                    f"timed out; retry later.",
+                    active_language(),
+                ),
             )
 
         try:
@@ -743,7 +757,11 @@ class MCPConnectionRegistry:
                 self._observe_invoke(server_name, _STATUS_ERROR, started, "无法建立连接")
                 return ToolResult(
                     success=False,
-                    message=f"调用MCP工具[{tool_name}]失败: 服务[{server_name}]无法建立连接",
+                    message=pick_localized(
+                        f"调用MCP工具[{tool_name}]失败: 服务[{server_name}]无法建立连接",
+                        f"Failed to call MCP tool [{tool_name}]: cannot connect to server [{server_name}]",
+                        active_language(),
+                    ),
                 )
             # 4.执行调用(超时仅放弃等待,Owner侧继续执行)
             try:
@@ -755,10 +773,14 @@ class MCPConnectionRegistry:
                 logger.error(f"调用MCP工具[{server_name}.{tool_name}]超时(>{invoke_timeout}s)")
                 return ToolResult(
                     success=False,
-                    message=(
+                    message=pick_localized(
                         f"调用MCP工具[{tool_name}]超时(>{invoke_timeout}s)。"
                         f"此工具可能为异步任务,系统将自动转异步并返回task_id,"
-                        f"请用 task_wait(task_id) 等待完成,避免同步阻塞。"
+                        f"请用 task_wait(task_id) 等待完成,避免同步阻塞。",
+                        f"MCP tool [{tool_name}] timed out (>{invoke_timeout}s). It may be an async "
+                        f"task; the system will switch to async and return a task_id. Use "
+                        f"task_wait(task_id) to wait for completion instead of blocking.",
+                        active_language(),
                     ),
                     data={
                         "_timeout": True,
@@ -775,7 +797,11 @@ class MCPConnectionRegistry:
                 logger.error(f"调用MCP工具[{server_name}.{tool_name}]失败: {e}")
                 return ToolResult(
                     success=False,
-                    message=f"调用MCP工具[{tool_name}]失败: {e}",
+                    message=pick_localized(
+                        f"调用MCP工具[{tool_name}]失败: {e}",
+                        f"Failed to call MCP tool [{tool_name}]: {e}",
+                        active_language(),
+                    ),
                 )
 
             # 5.解析结果(文本/图片分离+截断,复用mcp.py单一实现)
@@ -795,10 +821,14 @@ class MCPConnectionRegistry:
                 self._observe_invoke(server_name, _STATUS_AUTH_EXPIRED, started, "业务系统登录状态已过期")
                 return ToolResult(
                     success=False,
-                    message=(
+                    message=pick_localized(
                         "业务系统登录状态已过期,任务已暂停等待用户重新登录;"
                         "用户重新登录并继续任务后,请重试本工具调用。"
-                        f"原始响应: {text_data}"
+                        f"原始响应: {text_data}",
+                        "The business system login has expired; the task is paused waiting for the "
+                        "user to log in again. After the user logs in and continues the task, retry "
+                        f"this tool call. Original response: {text_data}",
+                        active_language(),
                     ),
                     data={
                         "_auth_expired": True,

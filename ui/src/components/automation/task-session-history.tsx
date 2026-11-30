@@ -16,31 +16,33 @@ import {
 import {Button} from '@/components/ui/button'
 import {taskExecutionApi, ApiError} from '@/lib/api'
 import type {TaskExecution, TaskExecutionStatus} from '@/lib/api/types'
+import {useI18n} from '@/i18n/provider'
+import type {MessageKey} from '@/i18n/types'
 import {formatDateTime, durationText, dispatchExecutionChanged, TASK_EXECUTION_CHANGED_EVENT} from './schedule-desc'
 
 /** 执行状态展示配置 */
 const STATUS_CONFIG: Record<
   TaskExecutionStatus,
-  {icon: typeof CheckCircle2; color: string; label: string}
+  {icon: typeof CheckCircle2; color: string; key: MessageKey}
 > = {
-  success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', label: '成功'},
-  failed: {icon: XCircle, color: 'text-destructive', label: '失败'},
-  running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', label: '执行中'},
+  success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', key: 'automation.status.success'},
+  failed: {icon: XCircle, color: 'text-destructive', key: 'automation.status.failed'},
+  running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', key: 'automation.status.running'},
 }
 
 /** 状态筛选选项 */
-const STATUS_FILTERS: {value: string; label: string}[] = [
-  {value: '', label: '全部状态'},
-  {value: 'success', label: '成功'},
-  {value: 'failed', label: '失败'},
-  {value: 'running', label: '执行中'},
+const STATUS_FILTERS: {value: string; key: MessageKey}[] = [
+  {value: '', key: 'automation.filter.statusAll'},
+  {value: 'success', key: 'automation.status.success'},
+  {value: 'failed', key: 'automation.status.failed'},
+  {value: 'running', key: 'automation.status.running'},
 ]
 
 /** 触发方式筛选选项 */
-const TRIGGER_FILTERS: {value: string; label: string}[] = [
-  {value: '', label: '全部'},
-  {value: 'manual', label: '手动'},
-  {value: 'schedule', label: '自动'},
+const TRIGGER_FILTERS: {value: string; key: MessageKey}[] = [
+  {value: '', key: 'automation.filter.all'},
+  {value: 'manual', key: 'automation.trigger.manual'},
+  {value: 'schedule', key: 'automation.trigger.auto'},
 ]
 
 type TaskSessionHistoryProps = {
@@ -60,6 +62,7 @@ type TaskSessionHistoryProps = {
  */
 export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistoryProps) {
   const router = useRouter()
+  const { t } = useI18n()
   const [executions, setExecutions] = useState<TaskExecution[]>([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
@@ -80,11 +83,11 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
       const data = await taskExecutionApi.list(params)
       setExecutions(data.executions || [])
     } catch {
-      toast.error('加载执行历史失败')
+      toast.error(t('automation.history.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [taskId, statusFilter, triggerFilter])
+  }, [t, taskId, statusFilter, triggerFilter])
 
   useEffect(() => {
     deferTask(fetchExecutions)
@@ -121,16 +124,16 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
     setDeleting(true)
     try {
       await taskExecutionApi.delete(deleteTarget.execution_id)
-      toast.success('删除成功')
+      toast.success(t('automation.common.deleteSuccess'))
       fetchExecutions()
       dispatchExecutionChanged()
     } catch (err) {
       if (err instanceof ApiError && err.code === 404) {
-        toast.success('记录已删除')
+        toast.success(t('automation.history.alreadyDeleted'))
         fetchExecutions()
         dispatchExecutionChanged()
       } else {
-        toast.error(err instanceof Error ? err.message : '删除失败')
+        toast.error(err instanceof Error ? err.message : t('automation.common.deleteFailed'))
       }
     } finally {
       setDeleting(false)
@@ -146,12 +149,12 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
         className="group inline-flex cursor-pointer items-center gap-1 self-start rounded-md px-1.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5"/>
-        返回任务列表
+        {t('automation.sessionHistory.back')}
       </button>
       <div className="rounded-lg border bg-card px-3 py-2">
         <h3 className="truncate text-sm font-semibold">{taskName}</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {loading ? '加载中...' : `共 ${executions.length} 条执行记录`}
+          {loading ? t('common.loading') : t('automation.sessionHistory.total', { count: executions.length })}
         </p>
       </div>
 
@@ -168,7 +171,7 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
                   : 'bg-muted text-muted-foreground hover:text-foreground'
               }`}
             >
-              {opt.label}
+              {t(opt.key)}
             </button>
           ))}
         </div>
@@ -183,7 +186,7 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
                   : 'bg-muted text-muted-foreground hover:text-foreground'
               }`}
             >
-              {opt.label}
+              {t(opt.key)}
             </button>
           ))}
         </div>
@@ -193,8 +196,8 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
       <div className="flex-1 overflow-y-auto space-y-1.5">
         {executions.length === 0 && !loading ? (
           <div className="text-center py-8 text-sm text-muted-foreground">
-            <p>暂无执行记录</p>
-            <p className="text-xs mt-1">触发任务后, 执行记录将在此展示</p>
+            <p>{t('automation.sessionHistory.empty')}</p>
+            <p className="text-xs mt-1">{t('automation.sessionHistory.emptyHint')}</p>
           </div>
         ) : (
           executions.map((exec) => {
@@ -212,10 +215,10 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className={`text-xs px-1 py-0.5 rounded ${config.color} bg-muted`}>
-                      {config.label}
+                      {t(config.key)}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {exec.trigger_type === 'manual' ? '手动' : '自动'}
+                      {exec.trigger_type === 'manual' ? t('automation.trigger.manual') : t('automation.trigger.auto')}
                     </span>
                   </div>
                   <div className="text-xs text-muted-foreground mt-0.5">
@@ -230,7 +233,7 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
                 <button
                   onClick={(e) => handleDeleteClick(exec, e)}
                   className="p-1 rounded cursor-pointer opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
-                  title="删除"
+                  title={t('common.delete')}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -244,9 +247,9 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
       <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
-            <DialogTitle className="text-lg font-semibold">确认删除</DialogTitle>
+            <DialogTitle className="text-lg font-semibold">{t('automation.sessionHistory.deleteTitle')}</DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-              确定删除此执行记录吗? 此操作不可撤销。
+              {t('automation.sessionHistory.deleteConfirm')}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -256,14 +259,14 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
               onClick={() => setDeleteTarget(null)}
               disabled={deleting}
             >
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               className="cursor-pointer"
               onClick={confirmDelete}
               disabled={deleting}
             >
-              {deleting ? '删除中...' : '确认删除'}
+              {deleting ? t('automation.common.deleting') : t('common.confirmDelete')}
             </Button>
           </DialogFooter>
         </DialogContent>

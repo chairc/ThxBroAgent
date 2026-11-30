@@ -20,14 +20,19 @@ from app.domain.ports.task.task import Task, TaskRunner
 from app.domain.sessions.models.event import BaseEvent, DoneEvent, ErrorEvent, Event, MessageEvent, TitleEvent
 from app.domain.sessions.models.session import SessionStatus
 from app.domain.ports.storage.uow import IUnitOfWork
-from app.domain.agents.prompts.react import DIRECT_REPLY_PROMPT
+from app.domain.agents.prompts.registry.packs import get_prompt_pack
 from app.domain.ports.llm.dsml_parser import strip_dsml_artifacts
+from app.core.features import is_reply_language_enabled
 from app.core.system_settings import get_app_creator, get_app_name
+from app.domain.agents.language import (
+    pick_localized,
+    resolve_session_working_language,
+    resolve_working_language,
+    status_text,
+    with_language_block,
+)
 
 logger = logging.getLogger(__name__)
-
-# 简单问题直答等待文案(与复杂任务的"正在准备运行环境"区分)
-DIRECT_REPLY_WAITING_TEXT = "正在思考，请稍候..."
 
 # 直答会话自动标题最大长度(超出截断,避免标题过长)
 _TITLE_MAX_CHARS = 30
@@ -47,6 +52,7 @@ def _derive_title(user_text: str) -> str:
 
 # LLM 失败/空内容时的兜底文案(直答场景不向用户暴露技术错误)
 _FALLBACK_REPLY = "抱歉，刚才没能生成回复，请再试一次。"
+_FALLBACK_REPLY_EN = "Sorry, I couldn't generate a reply just now. Please try again."
 
 
 class DirectReplyRunner(TaskRunner):
@@ -69,17 +75,6 @@ class DirectReplyRunner(TaskRunner):
             task: 任务对象
         """
         try:
-            # 直答确认后立即推送"正在思考"心跳,替换创建任务阶段的通用等待文案;
-            # is_streaming=True 仅推SSE不落库,前端ThinkingIndicator按is_heartbeat展示
-            await self._put_and_add_event(
-                task,
-                MessageEvent(
-                    role="assistant",
-                    message=DIRECT_REPLY_WAITING_TEXT,
-                    is_streaming=True,
-                    is_heartbeat=True,
-                ),
-            )
             while not await task.input_stream.is_empty():
                 event_id, event_str = await task.input_stream.pop()
                 if not event_str:
@@ -90,6 +85,22 @@ class DirectReplyRunner(TaskRunner):
                 if not user_text.strip():
                     logger.warning(f"会话[{self._session_id}]直答收到空消息,跳过")
                     continue
+
+                # 直答开始前推送"正在思考"心跳,替换创建任务阶段的通用等待文案;
+                # is_streaming=True 仅推SSE不落库,前端ThinkingIndicator按is_heartbeat展示。
+                # 文案按当前消息的工作语言渲染(无语言信号时回退中文)。
+                await self._put_and_add_event(
+                    task,
+                    MessageEvent(
+                        role="assistant",
+                        message=status_text(
+                            "direct_reply_waiting",
+                            resolve_working_language(user_text) if is_reply_language_enabled() else None,
+                        ),
+                        is_streaming=True,
+                        is_heartbeat=True,
+                    ),
+                )
 
                 # 简单问题无Planner计划标题: 用首个用户问题派生标题并推送TitleEvent,
                 # 保证"你好/我是谁/地月距离"等直答会话也能自动生成题目
@@ -120,7 +131,13 @@ class DirectReplyRunner(TaskRunner):
             logger.exception(f"会话[{self._session_id}]简单问题直答运行失败: {e}")
             try:
                 await self._put_and_add_event(
-                    task, ErrorEvent(error=f"AI回复失败: {str(e)[:100]}")
+                    task, ErrorEvent(error=pick_localized(
+                        f"AI回复失败: {str(e)[:100]}",
+                        f"AI reply failed: {str(e)[:100]}",
+                        await resolve_session_working_language(
+                            self._uow_factory, self._session_id,
+                        ),
+                    ))
                 )
             except Exception as put_err:
                 logger.warning(f"会话[{self._session_id}]直答错误事件写入失败: {put_err}")
@@ -152,12 +169,16 @@ class DirectReplyRunner(TaskRunner):
 
     async def _generate_reply(self, user_text: str) -> str:
         """单次轻量 LLM 调用生成直答内容(失败返回兜底文案)"""
+        enabled = is_reply_language_enabled()
+        language = resolve_working_language(user_text) if enabled else None
+        pack = get_prompt_pack(language) if enabled else get_prompt_pack("zh")
+        fallback = _FALLBACK_REPLY if not enabled or language == "zh" else _FALLBACK_REPLY_EN
         try:
             response = await self._llm.invoke(
                 messages=[{
                     "role": "user",
-                    "content": DIRECT_REPLY_PROMPT.format(
-                        message=user_text,
+                    "content": pack.direct_reply.format(
+                        message=with_language_block(user_text, language),
                         app_name=get_app_name(),
                         creator_name=get_app_creator(),
                     ),
@@ -171,7 +192,7 @@ class DirectReplyRunner(TaskRunner):
             logger.warning(f"会话[{self._session_id}]直答LLM返回空内容,使用兜底文案")
         except Exception as e:
             logger.warning(f"会话[{self._session_id}]直答LLM调用失败,使用兜底文案: {e}")
-        return _FALLBACK_REPLY
+        return fallback
 
     async def _put_and_add_event(self, task: Task, event: BaseEvent) -> None:
         """写入任务输出流并持久化到会话事件(与 AgentTaskRunner 语义一致)

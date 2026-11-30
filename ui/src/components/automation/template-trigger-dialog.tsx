@@ -9,6 +9,7 @@ import {Label} from '@/components/ui/label'
 import {toast} from 'sonner'
 import {templateTaskApi} from '@/lib/api'
 import type {TemplateTask} from '@/lib/api/types'
+import {useI18n} from '@/i18n/provider'
 import {AttachmentUploader} from './attachment-uploader'
 
 type TemplateTriggerDialogProps = Readonly<{
@@ -32,6 +33,7 @@ export function TemplateTriggerDialog({
   onSuccess,
 }: TemplateTriggerDialogProps) {
   const router = useRouter()
+  const { t } = useI18n()
   const [message, setMessage] = useState('')
   const [attachments, setAttachments] = useState<string[]>([])
   const [submitting, setSubmitting] = useState(false)
@@ -66,15 +68,15 @@ export function TemplateTriggerDialog({
         attachments_override: attachmentsChanged ? attachments : null,
       })
       if (result.session_id) {
-        toast.success('模板已触发, 正在跳转会话页')
+        toast.success(t('automation.templateTrigger.triggered'))
         router.push(`/sessions/${result.session_id}`)
       } else {
-        toast.warning('模板触发但未创建会话')
+        toast.warning(t('automation.templateTrigger.noSession'))
       }
       onSuccess()
       onOpenChange(false)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : '触发失败')
+      toast.error(err instanceof Error ? err.message : t('automation.common.triggerFailed'))
     } finally {
       setSubmitting(false)
     }
@@ -84,42 +86,42 @@ export function TemplateTriggerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>触发模板: {task?.name}</DialogTitle>
+          <DialogTitle>{t('automation.templateTrigger.title', { name: task?.name ?? '' })}</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* 任务指令(可临时修改) */}
           <div className="space-y-1.5">
-            <Label>任务指令(可临时修改)</Label>
+            <Label>{t('automation.templateTrigger.message')}</Label>
             <Textarea
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               rows={4}
             />
             <p className="text-xs text-muted-foreground">
-              修改仅对本次执行生效, 不影响模板本身
+              {t('automation.templateTrigger.messageHint')}
             </p>
           </div>
 
           {/* 附件上传(可增删, 仅本次生效) */}
           <div className="space-y-1.5">
-            <Label>附件(可临时修改)</Label>
+            <Label>{t('automation.templateTrigger.attachments')}</Label>
             <AttachmentUploader
               value={attachments}
               onChange={setAttachments}
             />
             {attachments.length === 0 && (
-              <p className="text-xs text-muted-foreground">无附件</p>
+              <p className="text-xs text-muted-foreground">{t('automation.templateTrigger.noAttachments')}</p>
             )}
           </div>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleTrigger} disabled={submitting}>
-            {submitting ? '触发中...' : '确认执行'}
+            {submitting ? t('automation.templateTrigger.triggering') : t('automation.templateTrigger.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

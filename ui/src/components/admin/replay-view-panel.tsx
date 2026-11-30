@@ -6,6 +6,7 @@ import { Loader2, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react'
 import { sessionApi } from '@/lib/api'
 import type { ReplayRound, ReplayView } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n/provider'
 
 /** 步骤状态徽标样式(与 PlanPanel 状态色对齐) */
 const STEP_STATUS_STYLE: Record<string, string> = {
@@ -39,6 +40,7 @@ function ToolCallItem({ tool }: { tool: { tool_name: string; parallel_batch?: nu
 
 /** 单轮次折叠卡片: 用户消息摘要+耗时+步骤组(工具链)+最终回复 */
 function RoundCard({ round }: { round: ReplayRound }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const toolTotal =
     round.steps.reduce((acc, s) => acc + s.tool_call_count, 0) +
@@ -56,10 +58,14 @@ function RoundCard({ round }: { round: ReplayRound }) {
           R{round.round_index}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm text-foreground" title={round.user_message}>
-          {round.user_message || '(无用户消息摘要)'}
+          {round.user_message || t('admin.release.replay.noUserMessage')}
         </span>
         <span className="shrink-0 text-xs text-muted-foreground">
-          {Math.round(round.duration_seconds)}s · {round.event_count} 事件 · {toolTotal} 工具
+          {t('admin.release.replay.roundMeta', {
+            duration: Math.round(round.duration_seconds),
+            events: round.event_count,
+            tools: toolTotal,
+          })}
         </span>
       </button>
 
@@ -67,7 +73,10 @@ function RoundCard({ round }: { round: ReplayRound }) {
         <div className="flex flex-col gap-3 border-t px-4 py-3">
           {round.plan_title && (
             <p className="text-xs text-muted-foreground">
-              计划「{round.plan_title}」· {round.plan_steps_count} 步骤
+              {t('admin.release.replay.planMeta', {
+                title: round.plan_title,
+                count: round.plan_steps_count,
+              })}
             </p>
           )}
           {round.steps.map((step) => (
@@ -75,7 +84,7 @@ function RoundCard({ round }: { round: ReplayRound }) {
               <div className="flex items-center gap-2">
                 <StepStatusBadge status={step.status} />
                 <span className="min-w-0 flex-1 truncate text-sm" title={step.description}>
-                  {step.description || `步骤 ${step.step_id}`}
+                  {step.description || t('admin.release.replay.stepFallback', { id: step.step_id })}
                 </span>
               </div>
               {step.tools.length > 0 && (
@@ -89,7 +98,7 @@ function RoundCard({ round }: { round: ReplayRound }) {
           ))}
           {round.ungrouped_tools.length > 0 && (
             <div className="flex flex-col gap-1">
-              <p className="text-xs text-muted-foreground">轮次级工具</p>
+              <p className="text-xs text-muted-foreground">{t('admin.release.replay.roundTools')}</p>
               <div className="flex flex-wrap gap-1">
                 {round.ungrouped_tools.map((tool, i) => (
                   <ToolCallItem key={i} tool={tool} />
@@ -106,9 +115,12 @@ function RoundCard({ round }: { round: ReplayRound }) {
           {(round.thinking_event_count > 0 || round.heartbeat_event_count > 0 || round.wait_handles > 0) && (
             <p className="text-xs text-muted-foreground">
               {[
-                round.thinking_event_count > 0 && `思考轮 ×${round.thinking_event_count}`,
-                round.heartbeat_event_count > 0 && `心跳 ×${round.heartbeat_event_count}`,
-                round.wait_handles > 0 && `异步等待 ×${round.wait_handles}`,
+                round.thinking_event_count > 0 &&
+                  t('admin.release.replay.thinking', { count: round.thinking_event_count }),
+                round.heartbeat_event_count > 0 &&
+                  t('admin.release.replay.heartbeat', { count: round.heartbeat_event_count }),
+                round.wait_handles > 0 &&
+                  t('admin.release.replay.asyncWait', { count: round.wait_handles }),
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -132,6 +144,7 @@ function RoundCard({ round }: { round: ReplayRound }) {
  * 完整率指示 grouped=total(心跳/思考以计数收纳)。
  */
 export function ReplayViewPanel({ sessionId }: { sessionId: string }) {
+  const { t } = useI18n()
   const [view, setView] = useState<ReplayView | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -148,11 +161,11 @@ export function ReplayViewPanel({ sessionId }: { sessionId: string }) {
       setView(data)
     } catch (err) {
       if (seq !== requestSeqRef.current) return
-      setError(err instanceof Error ? err.message : '加载复盘视图失败')
+      setError(err instanceof Error ? err.message : t('admin.release.replay.loadFailed'))
     } finally {
       if (seq === requestSeqRef.current) setLoading(false)
     }
-  }, [sessionId])
+  }, [sessionId, t])
 
   useEffect(() => {
     deferTask(load)
@@ -162,7 +175,7 @@ export function ReplayViewPanel({ sessionId }: { sessionId: string }) {
     return (
       <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
         <Loader2 className="mr-2 size-4 animate-spin" />
-        加载复盘视图...
+        {t('admin.release.replay.loading')}
       </div>
     )
   }
@@ -171,7 +184,7 @@ export function ReplayViewPanel({ sessionId }: { sessionId: string }) {
       <div className="flex h-40 flex-col items-center justify-center gap-2 text-sm text-destructive">
         {error}
         <button type="button" className="cursor-pointer text-xs underline" onClick={() => void load()}>
-          重试
+          {t('common.retry')}
         </button>
       </div>
     )
@@ -181,16 +194,23 @@ export function ReplayViewPanel({ sessionId }: { sessionId: string }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs text-muted-foreground">
-        共 {view.total_events} 事件 / {view.rounds.length} 轮
-        {view.preamble_event_count > 0 && ` · 前置 ${view.preamble_event_count}`}
+        {t('admin.release.replay.summary', {
+          events: view.total_events,
+          rounds: view.rounds.length,
+        })}
+        {view.preamble_event_count > 0 &&
+          ` · ${t('admin.release.replay.preamble', { count: view.preamble_event_count })}`}
         {view.grouped_events !== view.total_events && (
           <span className="ml-2 text-destructive">
-            完整率异常: {view.grouped_events}/{view.total_events}
+            {t('admin.release.replay.completenessAnomaly', {
+              grouped: view.grouped_events,
+              total: view.total_events,
+            })}
           </span>
         )}
       </p>
       {view.rounds.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">该会话暂无对话轮次</p>
+        <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.release.replay.empty')}</p>
       ) : (
         view.rounds.map((round) => <RoundCard key={round.round_index} round={round} />)
       )}

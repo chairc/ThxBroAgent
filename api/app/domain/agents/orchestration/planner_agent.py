@@ -12,12 +12,16 @@ from app.domain.sessions.models.event import BaseEvent, MessageEvent, PlanEvent,
 from app.domain.sessions.models.message import Message
 from app.domain.sessions.models.plan import Plan, Step, ExecutionStatus
 from app.domain.agents.delivery.deliverable_verifier import normalize_acceptance_criteria
-from app.domain.agents.prompts.planner import (
-    PLANNER_SYSTEM_PROMPT,
-    CREATE_PLAN_PROMPT,
-    UPDATE_PLAN_PROMPT,
+from app.core.features import is_reply_language_enabled
+from app.domain.agents.language import (
+    is_injected_user_text,
+    pick_localized,
+    resolve_working_language,
+    with_language_block,
 )
-from app.domain.agents.prompts.system import SYSTEM_PROMPT_CORE
+from app.domain.agents.prompts.registry.packs import PromptPack, get_prompt_pack
+from app.domain.agents.prompts.zh.planner import PLANNER_SYSTEM_PROMPT
+from app.domain.agents.prompts.zh.system import SYSTEM_PROMPT_CORE
 from app.domain.agents.core.agent_base import BaseAgent
 
 """
@@ -51,10 +55,20 @@ class PlannerAgent(BaseAgent):
     _system_prompt: str = SYSTEM_PROMPT_CORE + PLANNER_SYSTEM_PROMPT
     _format: Optional[str] = "json_object"
     _tool_choice: Optional[str] = "none"
+    # 当前系统提示词使用的语言包，避免每轮重复拼接大段提示词
+    _prompt_language: Optional[str] = None
+    # 技能索引提示词（构造期与切换语言包时统一追加，避免包切换丢弃技能索引）
+    _skills_prompt: str = ""
+    # 计划解析失败时的兜底文案，按工作语言取用
+    _FALLBACK_PLAN_TEXT: Dict[str, str] = {
+        "zh": "我将为您处理这个任务。",
+        "en": "I'll take care of this task for you.",
+    }
+    _FALLBACK_PLAN_TITLE: Dict[str, str] = {"zh": "任务处理", "en": "Task"}
 
     def _build_system_prompt(self) -> str:
         """会话构建时渲染提示词(平台名称可由后台DB覆盖, 无需重启进程)"""
-        from app.domain.agents.prompts.system import render_system_prompt_core
+        from app.domain.agents.prompts.zh.system import render_system_prompt_core
         return render_system_prompt_core() + PLANNER_SYSTEM_PROMPT
 
     def _get_available_tools(self) -> List[Dict[str, Any]]:
@@ -75,37 +89,47 @@ class PlannerAgent(BaseAgent):
     _MCP_SOURCE_PATTERN = re.compile(r"\[来源:\s*(.+?)\]")
     _CATEGORY_PRIORITY: Tuple[str, ...] = (
         "基础设施", "MCP专业工具", "技能", "A2A远程Agent", "其他工具",
+        "Infrastructure", "MCP tools", "Skills", "A2A remote agents", "Other tools",
     )
     _MAX_DESC_LENGTH = 100
     _MAX_TOOLS_PER_CATEGORY = 15
     _MAX_SUMMARY_LENGTH = 4000
 
-    def _build_tools_summary(self) -> str:
+    def _build_tools_summary(self, language: Optional[str] = None) -> str:
         """构建可用工具摘要，按类别分组并限制总长度，供规划时参考
 
         策略：按类别分组 → 按优先级排序 → 逐类别填充至长度上限
         优势：结构化呈现帮助LLM快速定位工具；智能截断保证重要类别优先保留
+
+        Args:
+            language: 工作语言；``None`` 使用中文 schema 与兜底文案
         """
-        categories = self._group_tools_by_category()
+        categories = self._group_tools_by_category(language)
         if not categories:
             logger.debug("工具摘要: 无可用工具")
-            return "无可用工具"
+            return pick_localized("无可用工具", "No tools available", language)
 
-        sections = self._build_category_sections(categories)
+        sections = self._build_category_sections(categories, language)
         summary = self._assemble_summary_with_limit(sections)
 
         total_tools = sum(len(v) for v in categories.values())
         logger.debug(f"工具摘要: 共{total_tools}个工具, {len(categories)}个类别, 摘要长度{len(summary)}")
 
-        return summary if summary else "无可用工具"
+        return summary if summary else pick_localized(
+            "无可用工具", "No tools available", language,
+        )
 
-    def _group_tools_by_category(self) -> Dict[str, List[str]]:
-        """遍历所有工具包，按类别分组并格式化条目"""
+    def _group_tools_by_category(self, language: Optional[str] = None) -> Dict[str, List[str]]:
+        """遍历所有工具包，按类别分组并格式化条目
+
+        Args:
+            language: 工作语言；透传给工具包选择中英 schema
+        """
         categories: Dict[str, List[str]] = {}
         for tool_pkg in self._tools:
             pkg_name = tool_pkg.name
             try:
-                tools_list = tool_pkg.get_tools()
+                tools_list = tool_pkg.get_tools(language)
             except Exception as e:
                 logger.warning(f"获取工具包[{pkg_name}]列表失败: {e}")
                 continue
@@ -116,7 +140,7 @@ class PlannerAgent(BaseAgent):
                 if not name:
                     continue
                 desc = func.get("description", "")
-                category = self._classify_tool(pkg_name, name, desc)
+                category = self._classify_tool(pkg_name, name, desc, language)
                 entry = self._format_tool_entry(name, desc)
                 categories.setdefault(category, []).append(entry)
         return categories
@@ -133,18 +157,32 @@ class PlannerAgent(BaseAgent):
         return f"  - {name}: {first_line}"
 
     @classmethod
-    def _classify_tool(cls, pkg_name: str, tool_name: str, description: str = "") -> str:
-        """根据工具包名、工具名和描述将工具归入语义类别"""
+    def _classify_tool(
+            cls, pkg_name: str, tool_name: str, description: str = "",
+            language: Optional[str] = None,
+    ) -> str:
+        """根据工具包名、工具名和描述将工具归入语义类别
+
+        Args:
+            pkg_name: 工具包名
+            tool_name: 工具名
+            description: 工具描述
+            language: 工作语言；``None`` 返回中文类别名
+        """
         if pkg_name in cls._INFRA_TOOL_NAMES:
-            return "基础设施"
+            return pick_localized("基础设施", "Infrastructure", language)
         if pkg_name == "mcp":
             server_name = cls._extract_mcp_server(description, tool_name)
-            return f"MCP专业工具({server_name})" if server_name else "MCP专业工具"
+            if not server_name:
+                return pick_localized("MCP专业工具", "MCP tools", language)
+            return pick_localized(
+                f"MCP专业工具({server_name})", f"MCP tools({server_name})", language,
+            )
         if pkg_name == "skill":
-            return "技能"
+            return pick_localized("技能", "Skills", language)
         if pkg_name == "a2a":
-            return "A2A远程Agent"
-        return "其他工具"
+            return pick_localized("A2A远程Agent", "A2A remote agents", language)
+        return pick_localized("其他工具", "Other tools", language)
 
     @classmethod
     def _extract_mcp_server(cls, description: str, tool_name: str) -> str:
@@ -158,14 +196,25 @@ class PlannerAgent(BaseAgent):
                 return parts[1]
         return ""
 
-    def _build_category_sections(self, categories: Dict[str, List[str]]) -> List[Tuple[str, str]]:
-        """将分类字典构建为(类别前缀, 段落文本)列表，每类别限制条目数"""
+    def _build_category_sections(
+            self, categories: Dict[str, List[str]], language: Optional[str] = None,
+    ) -> List[Tuple[str, str]]:
+        """将分类字典构建为(类别前缀, 段落文本)列表，每类别限制条目数
+
+        Args:
+            categories: 分类字典
+            language: 工作语言；``None`` 使用中文兜底文案
+        """
         sections: List[Tuple[str, str]] = []
         for category, items in categories.items():
             total = len(items)
             if total > self._MAX_TOOLS_PER_CATEGORY:
                 items = items[:self._MAX_TOOLS_PER_CATEGORY]
-                items.append(f"  - ...等共{total}个工具")
+                items.append(pick_localized(
+                    f"  - ...等共{total}个工具",
+                    f"  - ... {total} tools in total",
+                    language,
+                ))
             header = f"{category}({total}):"
             sections.append((category, f"{header}\n" + "\n".join(items)))
         return sections
@@ -205,6 +254,74 @@ class PlannerAgent(BaseAgent):
 
         return "\n\n".join(result_parts)
 
+    async def _recent_user_texts(self, limit: int = 10) -> List[str]:
+        """取最近若干条真实用户消息，用于无语言信号时的语言继承
+
+        读取会话事件而非 Planner 自身记忆：对话内容记录在 ReAct 侧，
+        Planner 记忆为空，直接读记忆会导致「继续」等续接消息丢失语言上下文。
+
+        Args:
+            limit: 最多回溯的条数
+
+        Returns:
+            历史用户消息文本（时间正序）
+        """
+        if not self._session_id:
+            return []
+        async with self._uow_factory() as uow:
+            events = await uow.session.get_recent_dialog_messages(self._session_id, limit=40)
+        texts: List[str] = []
+        for event in events:
+            if event.get("role") != "user":
+                continue
+            text = event.get("message")
+            if not isinstance(text, str) or not text.strip():
+                continue
+            # 运行时注入的任务指令不是用户表态，不能作为语言偏好来源
+            if is_injected_user_text(text):
+                continue
+            texts.append(text)
+        return texts[-limit:]
+
+    async def _resolve_work_language(self, text: str) -> Optional[str]:
+        """解析本次工作语言
+
+        Args:
+            text: 本次用户消息
+
+        Returns:
+            工作语言；开关关闭时返回 ``None``（保持中文提示词与现状一致）
+        """
+        if not is_reply_language_enabled():
+            return None
+        try:
+            history = await self._recent_user_texts()
+        except Exception as exc:
+            logger.debug(f"PlannerAgent加载历史失败，仅用当前消息判定语言: {exc}")
+            history = []
+        return resolve_working_language(text, history)
+
+    def _apply_prompt_pack(self, language: Optional[str]) -> PromptPack:
+        """按工作语言切换系统提示词并返回对应提示词包
+
+        Args:
+            language: 工作语言；``None`` 表示开关关闭，固定中文包
+
+        Returns:
+            本次调用使用的提示词包
+        """
+        if language is None:
+            # 开关关闭：不重建系统提示词，保持改造前的导入期快照逐字一致
+            return get_prompt_pack("zh")
+        desired = language
+        pack = get_prompt_pack(desired)
+        if self._prompt_language != desired:
+            self._system_prompt = pack.system_core() + pack.planner_system
+            if self._skills_prompt:
+                self._system_prompt += "\n\n" + self._skills_prompt
+            self._prompt_language = desired
+        return pack
+
     async def create_plan(
             self,
             message: Message,
@@ -214,10 +331,12 @@ class PlannerAgent(BaseAgent):
         Args:
             message: 消息内容
         """
-        tools_summary = self._build_tools_summary()
+        language = await self._resolve_work_language(message.message)
+        tools_summary = self._build_tools_summary(language)
+        pack = self._apply_prompt_pack(language)
 
-        query = CREATE_PLAN_PROMPT.format(
-            message=message.message,
+        query = pack.create_plan.format(
+            message=with_language_block(message.message, language),
             attachments="\n".join(message.attachments),
             tools_summary=tools_summary,
             context_block="",
@@ -230,6 +349,9 @@ class PlannerAgent(BaseAgent):
                 try:
                     parsed_obj = await self._json_parser.invoke(event.message)
                     plan = Plan.model_validate(parsed_obj)
+                    # 工作语言由系统判定，模型回填值不可信：开启态一律覆盖
+                    if language:
+                        plan.language = language
                     # 判据格式在计划期收敛: 不可解析判据就地剔除(降级为不校验),
                     # 不留到交付期静默跳过(剔除条数计入AGENT_DELIVERY_GUARD)
                     normalize_acceptance_criteria(plan)
@@ -243,11 +365,14 @@ class PlannerAgent(BaseAgent):
                     except Exception:
                         pass  # 指标异常不阻断降级路径
                     plan = Plan(
-                        title=(message.message or "").strip()[:30] or "任务处理",
+                        title=(message.message or "").strip()[:30]
+                        or self._FALLBACK_PLAN_TITLE.get(language or "zh", "Task"),
                         goal=message.message[:200],
-                        language="zh",
+                        language=language or "zh",
                         steps=[Step(id="1", description=message.message[:500])],
-                        message="我将为您处理这个任务。",
+                        message=self._FALLBACK_PLAN_TEXT.get(
+                            language or "zh", self._FALLBACK_PLAN_TEXT["en"]
+                        ),
                     )
 
                 yield PlanEvent(plan=plan, status=PlanEventStatus.CREATED)
@@ -269,11 +394,14 @@ class PlannerAgent(BaseAgent):
             step: 步骤
         """
         prior_steps_context = self._build_prior_steps_context(plan, step.id)
-        query = UPDATE_PLAN_PROMPT.format(
+        language = plan.language if is_reply_language_enabled() else None
+        pack = self._apply_prompt_pack(language)
+        query = pack.update_plan.format(
             plan=plan.model_dump_json(),
             step=step.model_dump_json(),
             prior_steps_context=prior_steps_context,
         )
+        query = with_language_block(query, language)
 
         # 失败步骤追加恢复决策指令,引导LLM选择重试/跳过/终止
         if step.status == ExecutionStatus.FAILED:
@@ -286,6 +414,8 @@ class PlannerAgent(BaseAgent):
                 try:
                     parsed_obj = await self._json_parser.invoke(event.message)
                     updated_plan = Plan.model_validate(parsed_obj)
+                    if language:
+                        updated_plan.language = language
                     # 同create_plan: 更新计划时同样收敛判据格式,防止非法判据回流
                     normalize_acceptance_criteria(updated_plan)
                 except Exception as e:
@@ -584,4 +714,7 @@ class PlannerAgent(BaseAgent):
     def _build_prior_steps_context(plan: Plan, current_step_id: str) -> str:
         """构建前序步骤完成情况摘要(Batch 34 DRY重构,委托共享构建器)"""
         from app.domain.agents.context.step_context_builder import build_prior_steps_context
-        return build_prior_steps_context(plan, current_step_id, context_type="planning")
+        return build_prior_steps_context(
+            plan, current_step_id, context_type="planning",
+            language=plan.language if is_reply_language_enabled() else None,
+        )
