@@ -303,6 +303,7 @@ class SkillCatalogQueriesMixin:
 
     async def get_by_name(
             self, name: str, owner_user_id: str = "", include_content: bool = True,
+            include_archived: bool = False,
     ) -> Optional[SkillRecord]:
         """按名称查询技能目录
 
@@ -310,13 +311,16 @@ class SkillCatalogQueriesMixin:
             name: 名称
             owner_user_id: 归属用户 ID
             include_content: 参数
+            include_archived: 是否包含归档记录
         """
+        conditions = [
+            SkillModel.name == name,
+            SkillModel.owner_user_id == (owner_user_id or ""),
+        ]
+        if not include_archived:
+            conditions.append(SkillModel.status != SKILL_STATUS_ARCHIVED)
         row = (await self.db_session.execute(
-            select(SkillModel).where(
-                SkillModel.name == name,
-                SkillModel.owner_user_id == (owner_user_id or ""),
-                SkillModel.status != SKILL_STATUS_ARCHIVED,
-            ).limit(1)
+            select(SkillModel).where(*conditions).limit(1)
         )).scalar_one_or_none()
         if row is None:
             return None
@@ -467,7 +471,7 @@ class SkillCatalogQueriesMixin:
         self.db_session.add(SkillModel(
             id=skill.id,
             name=skill.name,
-            description=(skill.description or "")[:200],
+            description=skill.description or "",
             category=(skill.category or "")[:64],
             tags=skill.tags or [],
             keywords=skill.keywords or [],
@@ -504,6 +508,7 @@ class SkillCatalogQueriesMixin:
             "name", "description", "category", "tags", "keywords", "file_extensions",
             "scope", "source_type", "status", "visibility", "enabled",
             "review_status", "review_reason", "reviewed_by", "reviewed_at", "submitted_at",
+            "source_session_id", "source_message_id",
         }
         values: Dict[str, Any] = {k: v for k, v in fields.items() if k in allowed}
         if not values:

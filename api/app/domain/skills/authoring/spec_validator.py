@@ -16,7 +16,7 @@ from dataclasses import dataclass
 SKILL_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 SKILL_NAME_MAX_LENGTH = 64
 # description 索引路由有效长度(超长被截断, 见模块注释)
-SKILL_DESCRIPTION_MAX_LENGTH = 60
+SKILL_DESCRIPTION_MAX_LENGTH = 1000
 
 
 @dataclass(frozen=True)

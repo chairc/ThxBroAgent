@@ -402,33 +402,65 @@ class SkillCatalogService:
         digest = sha256_hex(raw.encode("utf-8"))
 
         async with self._uow_factory() as uow:
-            existing = await uow.skill_catalog.get_by_name(name, owner_user_id=user_id, include_content=True)
-            if existing is not None:
-                raise ValueError(f"技能名已存在: {name}")
-            await self._ensure_personal_quota(uow, user_id)
-            record = SkillRecord(
-                id="", name=name, description=description,
-                category=meta.get("category") or "",
-                tags=meta.get("tags") or [],
-                keywords=meta.get("keywords") or [],
-                file_extensions=meta.get("file_extensions") or [],
-                scope=SKILL_SCOPE_PERSONAL,
-                source_type=source_type,
-                status=status,
-                visibility="private",
-                owner_user_id=user_id,
-                enabled=True,
-                metadata=meta,
-                requires=dict(meta.get("requires") or {}),
-                dependency=dict(meta.get("dependency") or {}),
-                source_session_id=source_session_id or "",
-                source_message_id=source_message_id or "",
+            existing = await uow.skill_catalog.get_by_name(
+                name, owner_user_id=user_id, include_content=True, include_archived=True,
             )
-            created = await uow.skill_catalog.create_skill(record, SkillVersion(
-                id="", skill_id="", version_no=1,
-                content=raw, body=content, metadata=meta,
-                content_hash=digest, author_user_id=user_id, change_note="创建技能",
-            ), assets=assets or [])
+            if existing is not None and existing.status != SKILL_STATUS_ARCHIVED:
+                raise ValueError(f"技能名已存在: {name}")
+            if existing is not None:
+                # 同名技能已归档: 软删除记录仍占用唯一名称, 直接恢复并追加版本(历史版本保留)
+                await uow.skill_catalog.create_version(
+                    existing.id,
+                    SkillVersion(
+                        id="", skill_id=existing.id, version_no=0,
+                        content=raw, body=content, metadata=meta,
+                        content_hash=digest, author_user_id=user_id, change_note="恢复归档技能",
+                    ),
+                    assets=assets or [],
+                )
+                created = await uow.skill_catalog.update_skill_fields(
+                    existing.id,
+                    description=description,
+                    category=meta.get("category") or "",
+                    tags=meta.get("tags") or [],
+                    keywords=meta.get("keywords") or [],
+                    file_extensions=meta.get("file_extensions") or [],
+                    status=status,
+                    visibility="private",
+                    enabled=True,
+                    # 新内容未经审核: 统一恢复为个人技能, 公开需属主重新提交审核
+                    scope=SKILL_SCOPE_PERSONAL,
+                    review_status=SKILL_REVIEW_APPROVED,
+                    review_reason="",
+                    source_type=source_type,
+                    source_session_id=source_session_id or "",
+                    source_message_id=source_message_id or "",
+                )
+            else:
+                await self._ensure_personal_quota(uow, user_id)
+                record = SkillRecord(
+                    id="", name=name, description=description,
+                    category=meta.get("category") or "",
+                    tags=meta.get("tags") or [],
+                    keywords=meta.get("keywords") or [],
+                    file_extensions=meta.get("file_extensions") or [],
+                    scope=SKILL_SCOPE_PERSONAL,
+                    source_type=source_type,
+                    status=status,
+                    visibility="private",
+                    owner_user_id=user_id,
+                    enabled=True,
+                    metadata=meta,
+                    requires=dict(meta.get("requires") or {}),
+                    dependency=dict(meta.get("dependency") or {}),
+                    source_session_id=source_session_id or "",
+                    source_message_id=source_message_id or "",
+                )
+                created = await uow.skill_catalog.create_skill(record, SkillVersion(
+                    id="", skill_id="", version_no=1,
+                    content=raw, body=content, metadata=meta,
+                    content_hash=digest, author_user_id=user_id, change_note="创建技能",
+                ), assets=assets or [])
             # 个人自建技能默认视为已安装(可用), 不涉及下载语义
             await uow.skill_catalog.set_state(user_id, created.id, installed=True, enabled=True)
         await self._refresh_runtime()
@@ -563,7 +595,7 @@ class SkillCatalogService:
             old_meta = old.metadata or {}
             fields = {}
             if old_meta.get("description"):
-                fields["description"] = str(old_meta["description"])[:200]
+                fields["description"] = str(old_meta["description"])
             if old_meta.get("category"):
                 fields["category"] = str(old_meta["category"])[:64]
             if fields:
@@ -865,7 +897,7 @@ class SkillCatalogService:
         fallback_description = (
             re.sub(r"[#>*`\n\r\t]+", " ", title or "从对话提炼的可复用方法").strip()
             or "从对话提炼的可复用方法"
-        )[:60]
+        )[:1000]
 
         warnings: List[str] = []
         try:
@@ -884,8 +916,8 @@ class SkillCatalogService:
             description = self._normalize_description(raw_description, fallback_description)
             if not raw_description:
                 warnings.append("AI 未给出技能描述，已使用会话标题，请手动调整")
-            elif len(raw_description) > 60:
-                warnings.append("AI 描述超过60字符已截断，请确认语义完整")
+            elif len(raw_description) > 1000:
+                warnings.append("AI 描述超过1000字符已截断，请确认语义完整")
             body = str(payload.get("content") or "").strip()[:_MAX_BODY_CHARS]
             warnings.append("草稿由 AI 从对话整理，请确认名称、描述与步骤后再保存")
 

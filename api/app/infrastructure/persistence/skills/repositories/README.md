@@ -23,7 +23,7 @@ repositories/
 | 文件 | 职责 |
 | --- | --- |
 | `db_skill_catalog_repository.py` | 实现 `SkillCatalogRepository` 端口并共享 UoW 数据库会话；组合多个能力 mixin，基类顺序要求 mixin 在抽象基类之前（否则抽象方法遮蔽实现导致实例化失败） |
-| `skill_catalog_queries.py` | 技能目录查询、创建、更新、归档和审核查询 |
+| `skill_catalog_queries.py` | 技能目录查询、创建、更新、归档和审核查询；`get_by_name` 默认过滤归档，`include_archived=True` 用于创建前判重（归档行仍占用 `uq_skills_owner_name`） |
 | `skill_version_assets.py` | 技能版本与版本资源读写 |
 | `skill_user_state.py` | 用户安装、启用与收藏状态读写 |
 | `skill_catalog_stats.py` | 技能使用量、用户状态和统计聚合 |

@@ -71,6 +71,7 @@ class SkillCatalogRepository(ABC):
     @abstractmethod
     async def get_by_name(
             self, name: str, owner_user_id: str = "", include_content: bool = True,
+            include_archived: bool = False,
     ) -> Optional[SkillRecord]:
         """按名称查询技能目录
 
@@ -78,6 +79,7 @@ class SkillCatalogRepository(ABC):
             name: 名称
             owner_user_id: 归属用户 ID
             include_content: 参数
+            include_archived: 是否包含归档记录(归档仍占用唯一名称, 创建前需一并判重)
         """
 
     @abstractmethod
