@@ -37,6 +37,7 @@ import {clearChatDraft, readChatDraft, writeChatDraft} from '@/lib/chat/chat-dra
 import {useUiFeatures} from '@/hooks/use-ui-features'
 import {useShortcutBindings} from '@/hooks/use-shortcut-bindings'
 import {comboFromKeyboardEvent} from '@/lib/ui/shortcut-bindings'
+import type {ChatSendMode} from '@/lib/ui/chat-flow-prefs'
 import {SEND_MESSAGE_ACTION} from '@/lib/ui/shortcuts'
 import {useI18n} from '@/i18n/provider'
 import type {FileInfo, KnowledgeBase} from '@/lib/api/types'
@@ -86,6 +87,12 @@ type ChatInputProps = Readonly<{
   busyHintEnabled?: boolean
   /** 拦截回车后的提示回调(由会话页负责文案,输入区不硬编码) */
   onBusyHint?: () => void
+  /**
+   * 运行中发送方式(本机偏好): 排队 / 立即发送
+   *
+   * 缺省 `queue` = 改动前行为; `immediate` 时运行中仍可直接发送(由会话页负责打断编排)。
+   */
+  sendMode?: ChatSendMode
 }>
 
 export interface ChatInputRef {
@@ -95,7 +102,7 @@ export interface ChatInputRef {
 }
 
 export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
-  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, onKbIdsChange, busyHintEnabled = false, onBusyHint }, ref) => {
+  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, onKbIdsChange, busyHintEnabled = false, onBusyHint, sendMode = 'queue' }, ref) => {
     const [files, setFiles] = useState<FileInfo[]>([])
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
@@ -793,9 +800,9 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       const sendCombo = shortcutBindings[SEND_MESSAGE_ACTION]
       if (sendCombo && comboFromKeyboardEvent(e.nativeEvent as KeyboardEvent) === sendCombo) {
         e.preventDefault()
-        // 运行中且未开队列: 直接发送必然被 SESSION_BUSY 拒绝。
+        // 运行中且未开队列(且非「立即发送」): 直接发送必然被 SESSION_BUSY 拒绝。
         // 仅在存在替代动作(派活入口)时拦下并指路,否则保持原行为。
-        if (isRunning && !uiFeatures.queued_execution && busyHintEnabled) {
+        if (isRunning && sendMode !== 'immediate' && !uiFeatures.queued_execution && busyHintEnabled) {
           onBusyHint?.()
           return
         }
@@ -1254,14 +1261,19 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         </div>
         {/* 发送/暂停按钮 */}
         <div className="flex gap-2">
-          {isRunning && uiFeatures.queued_execution && (
-            // P1-3: 运行中允许继续发送, 新消息进入会话队列(严格 FIFO)
+          {isRunning && (uiFeatures.queued_execution || sendMode === 'immediate') && (
+            // 运行中允许继续发送: 排队模式进会话队列(严格 FIFO),
+            // 立即发送模式由会话页先停止当前轮再发送本条
             <Button
               variant="outline"
               className="rounded-full w-8 h-8 cursor-pointer"
               onClick={handleSend}
               disabled={sending || disabled || !inputValue.trim()}
-              title={t('chat.input.sendAndQueueTitle')}
+              title={
+                sendMode === 'immediate'
+                  ? t('chat.input.sendImmediateTitle')
+                  : t('chat.input.sendAndQueueTitle')
+              }
             >
               {sending ? <Loader2 className="size-4 animate-spin"/> : <ArrowUp/>}
             </Button>

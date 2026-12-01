@@ -21,6 +21,7 @@ export const settings = {
   'settings.nav.plan': 'Plan & Credits',
   'settings.nav.appearance': 'Appearance',
   'settings.nav.shortcuts': 'Keyboard Shortcuts',
+  'settings.nav.chatFlow': 'Chat',
   'settings.nav.personalization': 'Personalization',
   'settings.nav.memory': 'My Memory',
   'settings.nav.customModel': 'Custom Models',
@@ -30,6 +31,25 @@ export const settings = {
   'settings.general.title': 'Features',
   'settings.general.description': 'Common preferences: interface motion and display language.',
   'settings.general.language': 'Interface language',
+  'settings.chatFlow.title': 'Chat',
+  'settings.chatFlow.description': 'How the chat window sends messages and shows execution steps.',
+  'settings.chatFlow.autoOpenPanel': 'Show file change process',
+  'settings.chatFlow.autoOpenPanelHint':
+    'Automatically open the computer-operation panel on the right while a task runs.',
+  'settings.chatFlow.sendMode': 'Sending while a task runs',
+  'settings.chatFlow.sendMode.queue': 'Queue',
+  'settings.chatFlow.sendMode.immediate': 'Send now',
+  'settings.chatFlow.sendMode.queueHint':
+    'New messages wait and run in order after the current turn finishes.',
+  'settings.chatFlow.sendMode.immediateHint':
+    'Sending interrupts the current turn and clears messages queued for this session.',
+  'settings.chatFlow.processDisplay': 'Execution details',
+  'settings.chatFlow.processDisplay.compact': 'Compact',
+  'settings.chatFlow.processDisplay.detailed': 'Detailed',
+  'settings.chatFlow.processDisplay.compactHint':
+    'Only step titles are shown; expand a step to inspect its tools.',
+  'settings.chatFlow.processDisplay.detailedHint':
+    'Running steps expand automatically so tool output is visible right away.',
   'settings.profile.title': 'Profile',
   'settings.profile.description': 'Your account information.',
   'settings.profile.username': 'Username',

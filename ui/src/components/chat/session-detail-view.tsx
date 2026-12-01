@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { SessionHeader } from '@/components/sessions/session-header'
-import { ChatInput } from '@/components/chat/chat-input'
+import { ChatInput, type ChatInputRef } from '@/components/chat/chat-input'
 import { backfillScope, persistScopePrefs, type LocalScopePrefs } from '@/lib/local/local-scope'
 import { PlanPanel } from '@/components/chat/plan-panel'
 import { WorkerPanel } from '@/components/chat/worker-panel'
 import { ChatMessage } from '@/components/chat/chat-message'
 import { ParallelDispatchBar } from '@/components/chat/parallel-dispatch-bar'
 import { QueueStatusBar } from '@/components/chat/queue-status-bar'
+import { QueuedSendList } from '@/components/chat/queued-send-list'
 import { ProcessGroup } from '@/components/chat/process-group'
 import { GroupCollaborationPanel } from '@/components/chat/group-collaboration-panel'
 import { buildGroupCollaboration } from '@/lib/chat/group-collaboration'
@@ -20,7 +21,7 @@ import { deriveDeliveryEvidence, type DeliveryItemKind } from '@/lib/session/del
 import { latestCompletionCheck } from '@/lib/session/completion-check'
 import { WaitStatusBar } from '@/components/chat/wait-status-bar'
 import { resolveWaitStatus } from '@/lib/session/wait-status'
-import { deriveDispatchVisibility } from '@/lib/session/session-dispatch-state'
+import { deriveDispatchVisibility, shouldInterruptBeforeSend } from '@/lib/session/session-dispatch-state'
 import { ExtractSkillDialog } from '@/components/chat/extract-skill-dialog'
 import { FilePreviewPanel } from '@/components/preview/file-preview-panel'
 import { ResizablePanel } from '@/components/preview/resizable-panel'
@@ -30,6 +31,8 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { VNCOverlay } from '@/components/vnc/vnc-overlay'
 import { useSessionDetail } from '@/hooks/use-session-detail'
 import { useUiFeatures } from '@/hooks/use-ui-features'
+import { useChatFlowPrefs } from '@/hooks/use-chat-flow-prefs'
+import { useSessionSendQueue } from '@/hooks/use-session-send-queue'
 import { useSessions } from '@/hooks/use-sessions'
 import { getToolKind } from '@/components/chat/tool-use/utils'
 import {
@@ -240,6 +243,8 @@ type RoundHeaderInfo = { status: SessionStatus; duration: string }
 type TimelineUnit =
   | { kind: 'single'; item: TimelineItem; index: number; executing?: boolean }
   | { kind: 'round-header'; id: string; status: SessionStatus | null; duration: string | null }
+  /** 该轮被用户打断: 在轮次末尾标注「该对话已打断」 */
+  | { kind: 'interrupted'; id: string }
   | {
       kind: 'process-group'
       id: string
@@ -272,6 +277,7 @@ function buildTimelineUnits(
   processCompleted: boolean,
   roundHeaders: Array<RoundHeaderInfo | null>,
   activeRoundIndex: number,
+  interruptedRounds: ReadonlySet<number>,
 ): TimelineUnit[] {
   const units: TimelineUnit[] = []
   // 轮次下标与 roundHeaders 对齐(user 项切分轮次); 首个 user 之前的内容不携带状态/耗时
@@ -298,7 +304,9 @@ function buildTimelineUnits(
       j += 1
     }
     // 该轮是否正在执行(仅最后一轮且会话推进中): 折叠标题亮光动效只在此时显示
-    const executing = roundIndex >= 0 && roundIndex === activeRoundIndex
+    // 被打断的轮次即使会话仍在推进, 也不再显示任何执行动效
+    const executing =
+      roundIndex >= 0 && roundIndex === activeRoundIndex && !interruptedRounds.has(roundIndex)
     // 回复内容最上方: 智能体名称 + 该轮状态与执行总时长
     const header = roundIndex >= 0 ? (roundHeaders[roundIndex] ?? null) : null
     units.push({
@@ -331,6 +339,10 @@ function buildTimelineUnits(
       units.push(...kept.map((r) => ({ kind: 'single' as const, item: r.item, index: r.index, executing })))
     } else {
       units.push(...round.map((r) => ({ kind: 'single' as const, item: r.item, index: r.index, executing })))
+    }
+    // 该轮被打断: 在轮次末尾(下一条提问之前)标注, 后续消息自然排在标记之后
+    if (roundIndex >= 0 && interruptedRounds.has(roundIndex)) {
+      units.push({ kind: 'interrupted', id: `interrupted-${round[0].item.id}` })
     }
     i = j
   }
@@ -370,6 +382,8 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   const timeline = useMemo(() => eventsToTimeline(events), [events])
   // U1: 功能开关(工具失败内联卡等纯前端展示; 拉取失败回落全 false=现状)
   const uiFeatures = useUiFeatures()
+  // 对话流本机偏好(右侧面板自动展开 / 运行中发送方式 / 工具明细展示)
+  const [chatFlowPrefs] = useChatFlowPrefs()
   // U8: 群 Bot 协作可见（开关关闭时不请求群成员、不渲染面板）
   const groupMode = typeof session?.bot_mode === 'string' ? session.bot_mode : ''
   const groupCollabVisible = uiFeatures.group_collab_visibility && groupMode === 'group'
@@ -560,11 +574,40 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     })
   }, [roundDurations, sessionActive, sessionStatus])
 
+  // 被打断的轮次索引: 用户停止或「立即发送」打断时记录,
+  // 用于在该轮末尾标注「该对话已打断」并关闭该轮的执行动效
+  const [interruptedRounds, setInterruptedRounds] = useState<ReadonlySet<number>>(() => new Set())
+  const markRoundInterrupted = useCallback(() => {
+    if (activeRoundIndex < 0) return
+    setInterruptedRounds((prev) => {
+      if (prev.has(activeRoundIndex)) return prev
+      const next = new Set(prev)
+      next.add(activeRoundIndex)
+      return next
+    })
+  }, [activeRoundIndex])
+  /** 停止失败时回滚标记: 会话仍在执行, 不应显示「已打断」 */
+  const clearRoundInterrupted = useCallback(() => {
+    setInterruptedRounds((prev) => {
+      if (!prev.has(activeRoundIndex)) return prev
+      const next = new Set(prev)
+      next.delete(activeRoundIndex)
+      return next
+    })
+  }, [activeRoundIndex])
+
   // 多轮回复编排: 每轮顶部为"昵称(运行时配置)+状态+执行时长"标题, 只保留最后一条总结,
   // 其余内容聚合为一个"执行过程"总折叠条
   const timelineUnits = useMemo(
-    () => buildTimelineUnits(timeline, processCompleted, roundHeaders, activeRoundIndex),
-    [timeline, processCompleted, roundHeaders, activeRoundIndex]
+    () =>
+      buildTimelineUnits(
+        timeline,
+        processCompleted,
+        roundHeaders,
+        activeRoundIndex,
+        interruptedRounds,
+      ),
+    [timeline, processCompleted, roundHeaders, activeRoundIndex, interruptedRounds]
   )
 
   const [fileListOpen, setFileListOpen] = useState(false)
@@ -677,7 +720,10 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   }, [previewTool, timeline])
 
   // 任务运行中自动追踪最新工具预览（VNC 打开时暂停）
+  // 「显示文件修改过程」关闭时不再自动展开右侧面板: 计数也不更新,
+  // 重新开启后 effect 重跑即可立刻追上当前最新工具(见 spec 验收 A3)
   useEffect(() => {
+    if (!chatFlowPrefs.autoOpenMachinePanel) return
     if (session?.status !== 'running' || vncOpen) return
 
     const latestTool = findLatestTool(timeline)
@@ -694,7 +740,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
       // 滚动行为由下方内容高度监听统一处理: 停留在底部时自动跟随, 上滑查看历史时不动
     }
     prevToolCountRef.current = toolCount
-  }, [timeline, session?.status, vncOpen])
+  }, [timeline, session?.status, vncOpen, chatFlowPrefs.autoOpenMachinePanel])
 
   // 会话切换后首次加载完成: 统一滚动到底部展示最新内容。
   // 任务列表点进已完成的历史任务时, 也应直接落在最后一轮对话, 而非停在第一条提问。
@@ -821,10 +867,48 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     }
   }, [initialMessage, initialAttachments, initialLocalPrefs, initialSkillIds, session, loading, streaming, sendMessage, sessionId, router, t])
 
+  /** 运行中发送的打断判据: 与停止按钮同口径(running/pending 均视为本轮未结束) */
+  const sessionBusy = session?.status === 'running' || session?.status === 'pending'
+  const interruptBeforeSend = shouldInterruptBeforeSend({
+    status: session?.status,
+    sendMode: chatFlowPrefs.sendMode,
+  })
+  // 本地发送队列: 排队模式下运行中的消息只入队, 当前轮结束后按序逐条发送
+  const { items: queuedSends, enqueue: enqueueSend, remove: removeQueuedSend, move: moveQueuedSend, take: takeQueuedSend } = useSessionSendQueue({
+    sessionId,
+    busy: sessionBusy,
+    sendMessage,
+  })
+  // 重新编辑排队消息时回填输入框
+  const chatInputRef = useRef<ChatInputRef>(null)
+
+  const handleEditQueuedSend = useCallback(
+    (id: string) => {
+      const item = takeQueuedSend(id)
+      if (!item) return
+      // 附件不回填(只回填文本), 需要时由用户重新上传
+      chatInputRef.current?.setInputText(item.text)
+    },
+    [takeQueuedSend]
+  )
+
   const handleSend = useCallback(
     async (message: string, uploadedFiles: FileInfo[], localPrefs?: LocalScopePrefs, skillIds?: string[]) => {
       try {
         const attachmentIds = uploadedFiles.map((f) => f.id)
+        // 「排队」: 运行中只入本地队列(输入框上方列表), 等当前轮结束再按顺序发送, 不打断当前轮
+        if (chatFlowPrefs.sendMode === 'queue' && sessionBusy) {
+          enqueueSend({ text: message, attachmentIds, localPrefs, skillIds })
+          return
+        }
+        // 「立即发送」: 先停止当前轮(后端同时清空该会话排队项), 再发本条;
+        // 停止失败直接抛出, 由上层提示并保留输入, 不进入发送
+        if (interruptBeforeSend) {
+          // 立即发送 = 打断当前轮: 先标注已打断, 再停止并发送新消息
+          markRoundInterrupted()
+          await stopSession()
+          toast.info(t('chat.input.interrupted'))
+        }
         const pending = sendMessage(message, attachmentIds, localPrefs, skillIds)
         // 用户主动发起新一轮: 回到底部(仅此场景与首次进会话自动到底,
         // 回答流式输出期间不再抢滚动, 便于上滑查看历史)
@@ -835,7 +919,25 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
         throw e
       }
     },
-    [sendMessage, handleScrollToBottom, t]
+    [
+      enqueueSend,
+      sendMessage,
+      stopSession,
+      markRoundInterrupted,
+      handleScrollToBottom,
+      t,
+      interruptBeforeSend,
+      sessionBusy,
+      chatFlowPrefs.sendMode,
+    ]
+  )
+
+  /** 排队发送(派活条「排到之后」专用): 固定入队语义, 同样等当前轮结束再发 */
+  const handleQueueSend = useCallback(
+    async (message: string) => {
+      enqueueSend({ text: message, attachmentIds: [] })
+    },
+    [enqueueSend]
   )
 
   /** C1重试本轮: 取末轮用户消息原文重发(新轮次续跑, 不覆盖历史; 附件不随重试) */
@@ -953,13 +1055,17 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
 
   const handleStop = useCallback(async () => {
     if (!session) return
+    // 先标记该轮已打断: 立刻关掉执行/思考动效, 不等后端停止确认
+    markRoundInterrupted()
     try {
       await stopSession()
       toast.success(t('chat.detail.stopped'))
     } catch (error) {
+      // 停止失败: 会话仍在执行, 回滚「已打断」标记与动效抑制
+      clearRoundInterrupted()
       toast.error(error instanceof Error ? error.message : t('chat.detail.stopFailed'))
     }
-  }, [session, stopSession, t])
+  }, [session, stopSession, t, markRoundInterrupted, clearRoundInterrupted])
 
   /**
    * 重命名会话标题
@@ -1096,6 +1202,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
         isActiveThought={index === activeThoughtIndex}
         processCompleted={processCompleted}
         executing={executing}
+        autoExpandRunning={chatFlowPrefs.processDisplay === 'detailed'}
         sessionFiles={files}
         onViewAllFiles={handleViewAllFiles}
         onFileClick={handleFileClick}
@@ -1171,6 +1278,18 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                     // 每轮回复最上方: 昵称(运行时配置) + 状态徽标 + 该轮执行总时长
                     return <RoundHeader key={unit.id} status={unit.status} duration={unit.duration} />
                   }
+                  if (unit.kind === 'interrupted') {
+                    // 该轮被用户打断: 在轮次末尾标注, 不参与任何执行动效
+                    return (
+                      <div key={unit.id} className="flex items-center justify-center gap-2 py-0.5">
+                        <span className="h-px w-6 bg-border" />
+                        <span className="text-[11px] text-muted-foreground">
+                          {t('chat.detail.interrupted')}
+                        </span>
+                        <span className="h-px w-6 bg-border" />
+                      </div>
+                    )
+                  }
                   if (unit.kind === 'process-group') {
                     // 多条回复的轮次: 只留最后一条总结, 其余内容收进总折叠条
                     return (
@@ -1218,7 +1337,9 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                   || (session?.status === 'pending' && timeline.length > 0)
                   || streaming || initialSendPending
                   // U2: 等待人类输入/后台任务时也展示原因(关闭开关时该条件恒 false=现状)
-                  || (!!waitStatus && session?.status === 'waiting')) && (
+                  || (!!waitStatus && session?.status === 'waiting'))
+                  // 被打断的轮次不再显示加载/思考动效(停止确认前的状态残留也不显示)
+                  && !interruptedRounds.has(activeRoundIndex) && (
                   renderThinking(session?.status === 'pending' ? t('chat.detail.preparingEnv') : undefined)
                 )}
 
@@ -1256,7 +1377,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                     <ParallelDispatchBar
                       active={dispatchVisibility.visible}
                       queueEnabled={uiFeatures.queued_execution}
-                      onQueueSend={(text) => handleSend(text, [])}
+                      onQueueSend={handleQueueSend}
                       projectId={typeof session?.project_id === 'string' ? session.project_id : null}
                     />
                   )}
@@ -1264,7 +1385,15 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                   {uiFeatures.queued_execution && (
                     <QueueStatusBar sessionId={sessionId} />
                   )}
+                  {/* 本地待发送队列: 运行中排队的消息, 当前轮结束后按序发送 */}
+                  <QueuedSendList
+                    items={queuedSends}
+                    onRemove={removeQueuedSend}
+                    onEdit={handleEditQueuedSend}
+                    onMove={moveQueuedSend}
+                  />
                   <ChatInput
+                    ref={chatInputRef}
                     onSend={handleSend}
                     sessionId={sessionId}
                     // 会话知识库挂载: 详情接口/全局SSE列表任一可用即回填(空=全部启用库)
@@ -1276,6 +1405,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                     // 队列关闭时回车必被 SESSION_BUSY 拒绝; 仅当存在派活入口时才拦下并指路
                     busyHintEnabled={uiFeatures.session_input_trigger && uiFeatures.parallel_dispatch}
                     onBusyHint={() => toast.info(t('chat.detail.busyHint'))}
+                    sendMode={chatFlowPrefs.sendMode}
                   />
                 </>
               )}

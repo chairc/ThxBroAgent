@@ -60,6 +60,11 @@ export const chat = {
   'chat.input.defaultPermissionWithMode': '默认权限（{mode}）',
   'chat.input.defaultPermission': '默认权限',
   'chat.input.sendAndQueueTitle': '发送并排队（当前任务结束后按顺序执行）',
+  'chat.input.sendImmediateTitle': '立即发送（打断当前轮）',
+  'chat.input.interrupted': '已打断当前轮，正在发送你的消息',
+  'chat.sendQueue.title': '待发送',
+  'chat.sendQueue.edit': '重新编辑',
+  'chat.sendQueue.remove': '删除',
 
   'chat.message.copyFailed': '复制失败,请手动选择文本复制',
   'chat.message.copied': '已复制',

@@ -91,6 +91,8 @@ export type ChatMessageProps = Readonly<{
   processCompleted?: boolean
   /** thought/step 项专用: 该轮是否正在执行(折叠标题亮光动效仅执行中显示) */
   executing?: boolean
+  /** step 项专用: 详细展示模式(执行中自动展开工具明细; 缺省 false = 现状) */
+  autoExpandRunning?: boolean
   /** 会话文件真相源(files API+file事件维护): 附件卡片按filepath解析最新同步状态 */
   sessionFiles?: SessionFile[]
   onViewAllFiles?: () => void
@@ -152,6 +154,7 @@ export function ChatMessage({
   isActiveThought,
   processCompleted,
   executing,
+  autoExpandRunning = false,
   sessionFiles,
   onViewAllFiles,
   onFileClick,
@@ -338,6 +341,7 @@ export function ChatMessage({
         stepItem={item}
         processCompleted={processCompleted}
         executing={executing}
+        autoExpandRunning={autoExpandRunning}
         className={className}
         onToolClick={onToolClick}
         showToolFailureCard={uiFeatures?.failureCard === true}
@@ -441,6 +445,7 @@ function StepBlock({
   stepItem,
   processCompleted = false,
   executing = false,
+  autoExpandRunning = false,
   className,
   onToolClick,
   showToolFailureCard,
@@ -451,6 +456,8 @@ function StepBlock({
   processCompleted?: boolean
   /** 该轮是否正在执行: 折叠标题的亮光动效仅执行中显示 */
   executing?: boolean
+  /** 详细展示模式: 执行中的步骤自动展开工具明细(完成/整轮结束仍自动收起) */
+  autoExpandRunning?: boolean
   className?: string
   onToolClick?: (tool: ToolEvent) => void
   /** U1: 工具失败内联卡开关(默认关闭=不渲染任何新增节点) */
@@ -465,13 +472,18 @@ function StepBlock({
   const isCompleted = data.status === 'completed' || isFailed
   // 执行过程默认折叠: 运行中也收起, 由用户手动展开; 完成后自动收起
   const [expanded, setExpanded] = useState(false)
-  // 步骤完成或整轮执行结束时自动折叠(过渡动画由 CollapsibleBlock 承担)
+  // 步骤完成或整轮执行结束时自动折叠(过渡动画由 CollapsibleBlock 承担);
+  // 详细模式下执行中的步骤改为自动展开, 让工具内容无需点击即可查看
   useEffect(() => {
     if (isCompleted || processCompleted) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 执行结束自动收起的状态过渡,属合法模式
       setExpanded(false)
+      return
     }
-  }, [isCompleted, processCompleted])
+    if (autoExpandRunning) {
+      setExpanded(true)
+    }
+  }, [isCompleted, processCompleted, autoExpandRunning])
   // 空描述兜底: 后端可能下发空description的step,显示默认文案让折叠按钮可识别
   // 沙箱路径净化: 剥离/home/ubuntu等绝对前缀,向用户展示相对路径(会话5d1d1967)
   const description = sanitizeSandboxPathDisplay(

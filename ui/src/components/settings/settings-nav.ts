@@ -11,6 +11,7 @@ import {
   CreditCard,
   Database,
   Keyboard,
+  MessagesSquare,
   Palette,
   ShieldCheck,
   SlidersHorizontal,
@@ -27,6 +28,7 @@ export type SettingsSectionId =
   | 'plan'
   | 'appearance'
   | 'shortcuts'
+  | 'chatFlow'
   | 'personalization'
   | 'memory'
   | 'customModel'
@@ -71,6 +73,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     key: 'features',
     titleKey: 'settings.group.features',
     items: [
+      { id: 'chatFlow', labelKey: 'settings.nav.chatFlow', icon: MessagesSquare },
       { id: 'personalization', labelKey: 'settings.nav.personalization', icon: Sparkles, comingSoon: true },
       { id: 'memory', labelKey: 'settings.nav.memory', icon: Brain },
       { id: 'customModel', labelKey: 'settings.nav.customModel', icon: Cpu, comingSoon: true },

@@ -21,6 +21,7 @@ export const chatShell = {
   'chat.detail.retryFailed': 'Retry failed. Please try again later.',
   'chat.detail.restartFailed': 'Failed to restart. Please try again later.',
   'chat.detail.stopped': 'Task stopped',
+  'chat.detail.interrupted': 'This response was interrupted',
   'chat.detail.stopFailed': 'Failed to stop the task',
   'chat.detail.renameFailed': 'Rename failed. Please try again.',
   'chat.detail.renamed': 'Renamed',

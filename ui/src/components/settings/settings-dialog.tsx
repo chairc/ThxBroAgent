@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n/provider'
 import { PanelAbout } from '@/components/settings/panel-about'
 import { PanelAppearance } from '@/components/settings/panel-appearance'
+import { PanelChatFlow } from '@/components/settings/panel-chat-flow'
 import { PanelGeneral } from '@/components/settings/panel-general'
 import { PanelMemory } from '@/components/settings/panel-memory'
 import { PanelProfile } from '@/components/settings/panel-profile'
@@ -52,6 +53,8 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
         return <PanelAppearance />
       case 'shortcuts':
         return <PanelShortcuts />
+      case 'chatFlow':
+        return <PanelChatFlow />
       case 'memory':
         return <PanelMemory />
       case 'about':

@@ -63,6 +63,11 @@ export const chat = {
   'chat.input.defaultPermission': 'Default permission',
   'chat.input.sendAndQueueTitle':
     'Send and queue (runs in order after the current task finishes)',
+  'chat.input.sendImmediateTitle': 'Send now (interrupts the current turn)',
+  'chat.input.interrupted': 'Interrupted the current turn; sending your message',
+  'chat.sendQueue.title': 'Queued messages',
+  'chat.sendQueue.edit': 'Edit',
+  'chat.sendQueue.remove': 'Remove',
 
   'chat.message.copyFailed': 'Copy failed, please select the text and copy it manually',
   'chat.message.copied': 'Copied',

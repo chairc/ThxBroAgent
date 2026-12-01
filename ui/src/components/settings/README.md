@@ -13,6 +13,7 @@
 | `panel-profile.tsx` | 个人主页：只读展示当前登录用户字段，未登录给出登录入口 |
 | `panel-appearance.tsx` | 外观：主题三态（跟随系统 / 浅色 / 深色）；动效开启时切换走 `@/hooks/use-theme-transition`，以交叉淡化（新主题轻微缩放回位）完成换肤 |
 | `panel-shortcuts.tsx` | 快捷键：点击键位录制新组合（Esc 取消）、垃圾桶清除绑定、底部「恢复默认键位」；绑定来自 `@/lib/ui/shortcut-bindings` 并实时同步左侧面板 |
+| `panel-chat-flow.tsx` | 对话流：显示文件修改过程（右侧操作面板自动展开）、运行中发送方式（排队 / 立即发送）、执行过程展示（简洁 / 详细）；偏好来自 `@/hooks/use-chat-flow-prefs`，切换即生效 |
 | `panel-memory.tsx` | 我的记忆：内嵌 `MemoryManager`（复用 `/memory` 页逻辑） |
 | `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接 |
 
@@ -23,7 +24,7 @@
 
 ## 依赖边界
 
-- 依赖：`components/ui/*`（Dialog / Input / SegmentedControl / Avatar / Button / Kbd）、`@/i18n`、`@/providers`（auth / app-settings / motion）、`@/lib/ui/shortcuts`。
+- 依赖：`components/ui/*`（Dialog / Input / SegmentedControl / Switch / Avatar / Button / Kbd）、`@/i18n`、`@/providers`（auth / app-settings / motion）、`@/lib/ui/shortcuts`、`@/lib/ui/chat-flow-prefs`（经 `@/hooks/use-chat-flow-prefs` 订阅）。
 - 不新增后端接口：面板数据全部来自既有 Provider 或既有 API 模块（记忆走 `memoryApi`）。
 - 文案全部来自 `@/i18n` 的 `settings.*` 域，不在组件内写中文或英文用户可见文案。
 - 未实现的条目用 `comingSoon: true` 标记（置灰 +「即将上线」徽标），不参与面板切换。

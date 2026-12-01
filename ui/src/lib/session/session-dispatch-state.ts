@@ -10,6 +10,7 @@
  */
 
 import type { SessionStatus } from '@/lib/api/types'
+import type { ChatSendMode } from '@/lib/ui/chat-flow-prefs'
 
 export type DispatchVisibilityInput = {
   /** 会话状态(全局列表与详情接口任一来源) */
@@ -37,4 +38,23 @@ export function deriveDispatchVisibility({
   if (status === 'running') return { visible: true, reason: 'running' }
   if (status === 'pending') return { visible: true, reason: 'pending' }
   return { visible: false, reason: null }
+}
+
+export type SendIntentInput = {
+  /** 会话状态(详情接口来源) */
+  status: SessionStatus | null | undefined
+  /** 本机偏好: 排队 / 立即发送 */
+  sendMode: ChatSendMode
+}
+
+/**
+ * 运行中发送是否需要先打断当前轮(纯函数)
+ *
+ * 判据与停止按钮同口径: running 与 pending(沙箱准备阶段)都视为本轮未结束,
+ * 后者若不打断, 新消息必然被后端判定为忙碌。
+ * 排队模式恒不打断, 保持既有入队语义。
+ */
+export function shouldInterruptBeforeSend({ status, sendMode }: SendIntentInput): boolean {
+  if (sendMode !== 'immediate') return false
+  return status === 'running' || status === 'pending'
 }

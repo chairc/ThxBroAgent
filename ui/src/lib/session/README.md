@@ -8,16 +8,19 @@
 |---|---|
 | `session-events.ts` | SSE 事件归一化与合并、流式去重、时间线构建、附件/文件/错误动作解析、计划提取、时长与时间戳格式化 |
 | `session-completion.ts` | 「后台完成未查看」会话记账（`localStorage`，含订阅与上限淘汰） |
-| `session-dispatch-state.ts` | 运行中派活入口可见性判定（只依赖会话状态与是否已有轮次） |
+| `session-dispatch-state.ts` | 运行中派活入口可见性判定（只依赖会话状态与是否已有轮次）、运行中发送是否需要先打断当前轮 |
+| `send-queue.ts` | 本地发送队列的阶段推进规则（idle / awaiting-start / running），供 `@/hooks/use-session-send-queue` 串行派发 |
 | `wait-status.ts` | 等待原因可见化：阶段 · 正在做什么 · 已等待多久，含卡住阈值 |
 | `completion-check.ts` | 完成核对事件（warn）汇总：未完成项与跳转目标 |
 | `delivery-evidence.ts` | 交付凭据：当前轮次的步骤 / 工具 / 文件汇总与一句话摘要 |
 | `session-events.test.ts` | 事件排队描述与时长格式化的双语言断言 |
+| `send-queue.test.ts` / `session-dispatch-state.test.ts` | 队列阶段推进与打断判据的纯函数断言 |
 
 ## 模块入口
 
 - 事件与时间线：`normalizeEvents` / `appendServerEvent` / `eventsToTimeline` / `getLatestPlanFromEvents`（`session-events.ts`）。
-- 轮次状态：`deriveWaitStatus`、`latestCompletionCheck`、`deriveDeliveryEvidence`、`deriveDispatchVisibility`。
+- 轮次状态：`deriveWaitStatus`、`latestCompletionCheck`、`deriveDeliveryEvidence`、`deriveDispatchVisibility`、`shouldInterruptBeforeSend`。
+- 发送队列阶段：`nextSendQueuePhase`（`send-queue.ts`；队列状态与派发在 `@/hooks/use-session-send-queue`）。
 
 ## 依赖边界
 

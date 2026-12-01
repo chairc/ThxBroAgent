@@ -19,6 +19,7 @@ export const chatShell = {
   'chat.detail.retryFailed': '重试失败，请稍后再试',
   'chat.detail.restartFailed': '重新发起失败，请稍后再试',
   'chat.detail.stopped': '任务已停止',
+  'chat.detail.interrupted': '该对话已打断',
   'chat.detail.stopFailed': '停止任务失败',
   'chat.detail.renameFailed': '重命名失败，请重试',
   'chat.detail.renamed': '已重命名',
