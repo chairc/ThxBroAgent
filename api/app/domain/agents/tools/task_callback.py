@@ -90,7 +90,7 @@ class TaskCallbackTool(BaseTool):
         try:
             bound = await self._async_registry.exists(task_id)
         except Exception as e:
-            logger.warning(f"E3挂起资格判定异常(回退阻塞等待): task_id={task_id}, error={e}")
+            logger.warning(f"E3 suspend eligibility check raised an error (fallback to blocking wait): task_id={task_id}, error={e}")
             return None
         if not bound:
             return None
@@ -98,7 +98,7 @@ class TaskCallbackTool(BaseTool):
         try:
             payload = await self._callback_manager.peek(task_id)
         except Exception as e:
-            logger.warning(f"E3挂起前peek异常(按未完成挂起): task_id={task_id}, error={e}")
+            logger.warning(f"E3 pre-suspend peek raised an error (suspend as unfinished): task_id={task_id}, error={e}")
             payload = None
 
         if payload is not None:
@@ -108,8 +108,8 @@ class TaskCallbackTool(BaseTool):
                 await self._callback_manager.cancel(task_id)  # 对齐wait消费语义清理回调流
                 await self._async_registry.drop(task_id)
             except Exception as e:
-                logger.warning(f"E3快路径清理失败(不阻断结果返回): task_id={task_id}, error={e}")
-            logger.info(f"task_wait E3快路径秒回: task_id={task_id}")
+                logger.warning(f"E3 fast-path cleanup failed (does not block result return): task_id={task_id}, error={e}")
+            logger.info(f"task_wait E3 fast-path immediate return: task_id={task_id}")
             return ToolResult(
                 success=payload.get("success", True),
                 message=payload.get("message", ""),
@@ -118,7 +118,7 @@ class TaskCallbackTool(BaseTool):
 
         # 未完成: 挂起会话,完成事件回流后由SessionWakeService自动唤醒
         observe_async_tool("suspend")
-        logger.info(f"task_wait E3挂起: task_id={task_id}, 会话转入ASYNC_WAITING")
+        logger.info(f"task_wait E3 suspend: task_id={task_id}, session moved to ASYNC_WAITING")
         return build_suspend_tool_result(task_id)
 
     def set_progress_notifier(
@@ -148,7 +148,7 @@ class TaskCallbackTool(BaseTool):
             ))
         except Exception as e:
             logger.warning(
-                f"task_wait心跳发布失败(不阻断等待): task_id={task_id}, error={e}"
+                f"task_wait heartbeat publish failed (does not block waiting): task_id={task_id}, error={e}"
             )
 
     async def _wait_with_heartbeat(self, task_id: str, timeout_seconds: int):
@@ -223,7 +223,7 @@ class TaskCallbackTool(BaseTool):
             ToolResult: 任务结果或超时信息
         """
         if not self._callback_manager:
-            logger.warning("task_wait 调用失败: 未注入 TaskCallbackManager")
+            logger.warning("task_wait call failed: TaskCallbackManager not injected")
             return ToolResult(
                 success=False,
                 message=pick_localized(
@@ -245,10 +245,10 @@ class TaskCallbackTool(BaseTool):
         try:
             registered = await self._callback_manager.is_registered(task_id)
         except Exception as e:
-            logger.warning(f"task_wait 查询任务注册状态异常(继续等待): task_id={task_id}, error={e}")
+            logger.warning(f"task_wait failed to query task registration status (continuing to wait): task_id={task_id}, error={e}")
             registered = True
         if not registered:
-            logger.info(f"task_wait 快速失败: 任务不存在, task_id={task_id}")
+            logger.info(f"task_wait fast failure: task does not exist, task_id={task_id}")
             return ToolResult(
                 success=False,
                 message=pick_localized(
@@ -281,11 +281,11 @@ class TaskCallbackTool(BaseTool):
             if suspend_result is not None:
                 return suspend_result
 
-        logger.info(f"task_wait 开始等待: task_id={task_id}, timeout={effective_timeout}s")
+        logger.info(f"task_wait started waiting: task_id={task_id}, timeout={effective_timeout}s")
         try:
             payload = await self._wait_with_heartbeat(task_id, effective_timeout)
         except Exception as e:
-            logger.exception(f"task_wait 等待异常: task_id={task_id}, error={e}")
+            logger.exception(f"task_wait wait raised an error: task_id={task_id}, error={e}")
             return ToolResult(
                 success=False,
                 message=pick_localized(
@@ -296,7 +296,7 @@ class TaskCallbackTool(BaseTool):
             )
 
         if payload is None:
-            logger.info(f"task_wait 超时: task_id={task_id}, timeout={effective_timeout}s")
+            logger.info(f"task_wait timed out: task_id={task_id}, timeout={effective_timeout}s")
             return ToolResult(
                 success=True,
                 message=pick_localized(
@@ -326,7 +326,7 @@ class TaskCallbackTool(BaseTool):
 
         # 任务完成,返回 payload
         logger.info(
-            f"task_wait 完成: task_id={task_id}, success={payload.get('success')}"
+            f"task_wait completed: task_id={task_id}, success={payload.get('success')}"
         )
         return ToolResult(
             success=payload.get("success", True),

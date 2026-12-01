@@ -37,9 +37,9 @@ async def auto_extend_timeout_middleware(request: Request, call_next):
     ):
         try:
             await supervisor_service.extend_timeout(3)
-            logger.debug("调用API请求而自动延长超时销毁时长: %s", request.url.path)
+            logger.debug("Automatically extended timeout destruction duration due to API call: %s", request.url.path)
         except Exception as e:
-            logger.warning("自动延长超时失败: %s", str(e))
+            logger.warning("Failed to automatically extend timeout: %s", str(e))
 
     response = await call_next(request)
     return response

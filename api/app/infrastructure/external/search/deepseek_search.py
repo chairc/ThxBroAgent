@@ -74,17 +74,17 @@ class _DeepSeekClientBase:
                     return response.json()
                 if response.status_code not in _RETRYABLE_STATUS:
                     logger.warning(
-                        f"DeepSeek API不可重试错误 HTTP {response.status_code}: "
+                        f"DeepSeek API non-retryable error HTTP {response.status_code}: "
                         f"{response.text[:200]}"
                     )
                     return None
                 logger.warning(
                     f"DeepSeek API HTTP {response.status_code} "
-                    f"(尝试{attempt}/{_MAX_RETRIES}, {_RETRY_BACKOFF_SECONDS * attempt}s后重试)"
+                    f"(attempt {attempt}/{_MAX_RETRIES}, retrying in {_RETRY_BACKOFF_SECONDS * attempt}s)"
                 )
             except Exception as e:
                 logger.warning(
-                    f"DeepSeek API请求异常(尝试{attempt}/{_MAX_RETRIES}): {e}"
+                    f"DeepSeek API request exception (attempt {attempt}/{_MAX_RETRIES}): {e}"
                 )
             await asyncio.sleep(_RETRY_BACKOFF_SECONDS * attempt)
         return None
@@ -202,7 +202,7 @@ class FallbackContentFetcher(ContentFetcher):
         result = await self._primary.fetch(url)
         if result.success and result.data:
             return result
-        logger.info(f"正文抓取降级触发: {url}, 切换备用抓取器")
+        logger.info(f"Content fetch fallback triggered: {url}, switching to backup fetcher")
         return await self._fallback.fetch(url)
 
     async def fetch_many(self, urls: List[str]) -> List[ToolResult[str]]:

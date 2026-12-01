@@ -29,9 +29,9 @@ async def bump_mcp_runtime_version() -> None:
     try:
         from app.infrastructure.storage.redis import get_redis
         await get_redis().client.incr(MCP_RUNTIME_VERSION_KEY)
-        logger.info("MCP运行时配置版本号已递增(白名单等运行时配置将热更新)")
+        logger.info("MCP runtime config version incremented (whitelist and other runtime configs will hot reload)")
     except Exception as e:
-        logger.warning(f"MCP运行时版本号递增失败(重启进程兜底): {e}")
+        logger.warning(f"MCP runtime version increment failed (fallback to process restart): {e}")
 
 
 async def get_mcp_runtime_version() -> str:
@@ -41,5 +41,5 @@ async def get_mcp_runtime_version() -> str:
         version = await get_redis().client.get(MCP_RUNTIME_VERSION_KEY)
         return str(version) if version is not None else "0"
     except Exception as e:
-        logger.warning(f"MCP运行时版本号读取失败(签名退化为仅YAML): {e}")
+        logger.warning(f"MCP runtime version read failed (signature degrades to YAML only): {e}")
         return ""

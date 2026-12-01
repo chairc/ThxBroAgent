@@ -194,7 +194,7 @@ class ScheduledTaskMixin:
             await self._scheduler.add_job_for_task(task)
         # 广播到其他API副本,保持多副本内存排程一致
         await self._scheduler.notify_task_changed(task.id, "upsert")
-        logger.info(f"用户[{user_id}]创建定时任务[{task.id}]: {name}")
+        logger.info(f"user[{user_id}] created scheduled task[{task.id}]: {name}")
         return task
 
     async def get_scheduled_task(self, user_id: str, task_id: str) -> ScheduledTask:
@@ -309,7 +309,7 @@ class ScheduledTaskMixin:
         # 重排job(内部判断enabled状态)
         await self._scheduler.reschedule_job_for_task(task)
         await self._scheduler.notify_task_changed(task.id, "upsert" if task.enabled else "delete")
-        logger.info(f"用户[{user_id}]更新定时任务[{task_id}]")
+        logger.info(f"user[{user_id}] updated scheduled task[{task_id}]")
         return task
 
     async def delete_scheduled_task(self, user_id: str, task_id: str) -> None:
@@ -326,7 +326,7 @@ class ScheduledTaskMixin:
             await uow.scheduled_task.delete_by_id(task_id)
         # DB删除提交后再广播,避免其他副本按旧数据重挂job
         await self._scheduler.notify_task_changed(task_id, "delete")
-        logger.info(f"用户[{user_id}]删除定时任务[{task_id}]")
+        logger.info(f"user[{user_id}] deleted scheduled task[{task_id}]")
 
     async def enable_scheduled_task(self, user_id: str, task_id: str) -> None:
         """启用定时任务(挂载job)
@@ -342,7 +342,7 @@ class ScheduledTaskMixin:
             await uow.scheduled_task.save(task)
         await self._scheduler.add_job_for_task(task)
         await self._scheduler.notify_task_changed(task_id, "upsert")
-        logger.info(f"用户[{user_id}]启用定时任务[{task_id}]")
+        logger.info(f"user[{user_id}] enabled scheduled task[{task_id}]")
 
     async def disable_scheduled_task(self, user_id: str, task_id: str) -> None:
         """停用定时任务(移除job)
@@ -358,7 +358,7 @@ class ScheduledTaskMixin:
             await uow.scheduled_task.save(task)
         await self._scheduler.remove_job_for_task(task_id)
         await self._scheduler.notify_task_changed(task_id, "delete")
-        logger.info(f"用户[{user_id}]停用定时任务[{task_id}]")
+        logger.info(f"user[{user_id}] disabled scheduled task[{task_id}]")
 
     async def trigger_scheduled_task(self, user_id: str, task_id: str) -> TaskExecution:
         """手动立即执行定时任务一次(不影响既定排程)

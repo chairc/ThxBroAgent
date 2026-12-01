@@ -103,7 +103,7 @@ class SwarmScheduler(SandboxScheduler):
         # 4.解析IP: 优先服务名DNS(overlay网络内自动解析),兜底容器IP
         ip = await self._resolve_service_ip(name, container_id)
 
-        logger.info(f"Swarm沙箱服务[{name}]创建成功, IP={ip}")
+        logger.info(f"Swarm sandbox service [{name}] created successfully, IP={ip}")
         return SandboxInfo(
             name=name,
             ip=ip,
@@ -157,8 +157,8 @@ class SwarmScheduler(SandboxScheduler):
             cap_drop = split_csv(self._settings.sandbox_cap_drop)
             if security_opt or cap_add or cap_drop:
                 logger.warning(
-                    f"Swarm服务[{name}]: security_opt/cap_add/cap_drop在swarm模式"
-                    f"services API中不受支持,已跳过(如需启用请配置task_template)"
+                    f"Swarm service [{name}]: security_opt/cap_add/cap_drop not supported in swarm mode "
+                    f"services API, skipped (configure task_template to enable)"
                 )
 
             # 创建单副本服务
@@ -178,10 +178,10 @@ class SwarmScheduler(SandboxScheduler):
                     "max-file": "2",
                 },
             )
-            logger.info(f"Swarm服务[{name}]已创建, 等待task调度...")
+            logger.info(f"Swarm service [{name}] created, waiting for task scheduling...")
 
         except APIError as e:
-            logger.error(f"创建Swarm服务[{name}]失败(Docker API错误): {e}")
+            logger.error(f"Failed to create Swarm service [{name}] (Docker API error): {e}")
             raise Exception(f"创建Swarm服务失败: {e}")
         finally:
             if docker_client:
@@ -217,11 +217,11 @@ class SwarmScheduler(SandboxScheduler):
                 state = status.get("State", "")
                 if state == "running":
                     container_id = status.get("ContainerStatus", {}).get("ContainerID")
-                    logger.info(f"Swarm服务[{service_name}]task已运行, container_id={container_id}")
+                    logger.info(f"Swarm service [{service_name}] task is running, container_id={container_id}")
                     return container_id
                 elif state in ("failed", "rejected"):
                     err_msg = status.get("Err", "未知错误")
-                    logger.error(f"Swarm服务[{service_name}]task失败(state={state}): {err_msg}")
+                    logger.error(f"Swarm service [{service_name}] task failed (state={state}): {err_msg}")
                     raise Exception(f"沙箱服务task调度失败(state={state}): {err_msg}")
 
             await asyncio.sleep(poll_interval)
@@ -238,10 +238,10 @@ class SwarmScheduler(SandboxScheduler):
             service = docker_client.services.get(service_name)
             return service.tasks()
         except NotFound:
-            logger.error(f"Swarm服务[{service_name}]不存在")
+            logger.error(f"Swarm service [{service_name}] not found")
             return []
         except Exception as e:
-            logger.warning(f"获取Swarm服务[{service_name}]task列表失败: {e}")
+            logger.warning(f"Failed to get task list for Swarm service [{service_name}]: {e}")
             return []
         finally:
             if docker_client:
@@ -272,7 +272,7 @@ class SwarmScheduler(SandboxScheduler):
             if ip:
                 return ip
 
-        logger.warning(f"Swarm服务[{service_name}]IP解析失败, 将使用服务名DNS兜底")
+        logger.warning(f"Failed to resolve IP for Swarm service [{service_name}], falling back to service-name DNS")
         return service_name
 
     def _get_container_ip_by_id_sync(self, container_id: str) -> Optional[str]:
@@ -291,7 +291,7 @@ class SwarmScheduler(SandboxScheduler):
                         return net_config["IPAddress"]
             return ip
         except Exception as e:
-            logger.warning(f"通过容器ID[{container_id}]查询IP失败: {e}")
+            logger.warning(f"Failed to query IP by container ID [{container_id}]: {e}")
             return None
         finally:
             if docker_client:
@@ -317,7 +317,7 @@ class SwarmScheduler(SandboxScheduler):
                     t.get("Status", {}).get("State") == "running" for t in tasks
                 )
                 if not running:
-                    logger.warning(f"Swarm服务[{name}]存在但无running task")
+                    logger.warning(f"Swarm service [{name}] exists but has no running task")
                     return None
 
                 # IP: 优先服务名DNS
@@ -329,10 +329,10 @@ class SwarmScheduler(SandboxScheduler):
                     api_token=service.attrs.get("Spec", {}).get("Labels", {}).get(API_TOKEN_LABEL),
                 )
             except NotFound:
-                logger.warning(f"Swarm服务[{name}]不存在(可能已被销毁)")
+                logger.warning(f"Swarm service [{name}] not found (may have been destroyed)")
                 return None
             except APIError as e:
-                logger.error(f"查询Swarm服务[{name}]Docker API出错: {e}")
+                logger.error(f"Docker API error while querying Swarm service [{name}]: {e}")
                 return None
         finally:
             if docker_client:
@@ -355,13 +355,13 @@ class SwarmScheduler(SandboxScheduler):
             docker_client = docker.from_env()
             service = docker_client.services.get(name)
             service.remove()
-            logger.info(f"Swarm服务[{name}]已移除(级联删除task与容器)")
+            logger.info(f"Swarm service [{name}] removed (tasks and containers cascade-deleted)")
             return True
         except NotFound:
             # 服务不存在视为成功(幂等)
             return True
         except Exception as e:
-            logger.error(f"移除Swarm服务[{name}]失败: {e}")
+            logger.error(f"Failed to remove Swarm service [{name}]: {e}")
             return False
         finally:
             if docker_client:
@@ -381,7 +381,7 @@ class SwarmScheduler(SandboxScheduler):
 
         container_id = await self._get_running_task_container_id(name)
         if not container_id:
-            logger.warning(f"Swarm服务[{name}]休眠失败: 未找到running task容器")
+            logger.warning(f"Swarm service [{name}] hibernate failed: no running task container found")
             return
 
         docker_client = None
@@ -389,9 +389,9 @@ class SwarmScheduler(SandboxScheduler):
             docker_client = docker.from_env()
             container = docker_client.containers.get(container_id)
             container.pause()
-            logger.info(f"Swarm沙箱[{name}]已休眠(pause container: {container_id[:12]})")
+            logger.info(f"Swarm sandbox [{name}] hibernated (pause container: {container_id[:12]})")
         except Exception as e:
-            logger.warning(f"Swarm沙箱[{name}]休眠失败: {e}")
+            logger.warning(f"Swarm sandbox [{name}] hibernate failed: {e}")
         finally:
             if docker_client:
                 try:
@@ -410,7 +410,7 @@ class SwarmScheduler(SandboxScheduler):
 
         container_id = await self._get_running_task_container_id(name)
         if not container_id:
-            logger.warning(f"Swarm服务[{name}]唤醒失败: 未找到task容器")
+            logger.warning(f"Swarm service [{name}] wake failed: no task container found")
             return False
 
         docker_client = None
@@ -420,13 +420,13 @@ class SwarmScheduler(SandboxScheduler):
             container.reload()
             if container.status == "paused":
                 container.unpause()
-                logger.info(f"Swarm沙箱[{name}]已唤醒(unpause container: {container_id[:12]})")
+                logger.info(f"Swarm sandbox [{name}] woken (unpause container: {container_id[:12]})")
             return True
         except NotFound:
-            logger.warning(f"Swarm沙箱[{name}]唤醒失败: 容器不存在(可能已被回收)")
+            logger.warning(f"Swarm sandbox [{name}] wake failed: container not found (may have been reclaimed)")
             return False
         except Exception as e:
-            logger.warning(f"Swarm沙箱[{name}]唤醒失败: {e}")
+            logger.warning(f"Swarm sandbox [{name}] wake failed: {e}")
             return False
         finally:
             if docker_client:

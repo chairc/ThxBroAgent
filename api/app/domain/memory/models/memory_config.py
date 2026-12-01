@@ -264,17 +264,17 @@ def _load_context_window_from_config() -> int:
         if isinstance(cw, int) and cw > 0:
             return cw
         logger.warning(
-            f"config.yaml中context_window值无效({cw}),使用默认值{_REFERENCE_CONTEXT_WINDOW}"
+            f"Invalid context_window value in config.yaml ({cw}), using default {_REFERENCE_CONTEXT_WINDOW}"
         )
         return _REFERENCE_CONTEXT_WINDOW
     except FileNotFoundError:
         logger.debug(
-            f"未找到配置文件[{config_path}],使用默认context_window={_REFERENCE_CONTEXT_WINDOW}"
+            f"Config file not found [{config_path}], using default context_window={_REFERENCE_CONTEXT_WINDOW}"
         )
         return _REFERENCE_CONTEXT_WINDOW
     except Exception as e:
         logger.warning(
-            f"读取config.yaml的context_window失败({e}),使用默认值{_REFERENCE_CONTEXT_WINDOW}"
+            f"Failed to read context_window from config.yaml ({e}), using default {_REFERENCE_CONTEXT_WINDOW}"
         )
         return _REFERENCE_CONTEXT_WINDOW
 
@@ -297,7 +297,7 @@ def _load_memory_profile_from_config() -> str:
         if profile in _PROFILE_THRESHOLDS:
             return profile
         logger.warning(
-            f"config.yaml中memory_config.profile值无效({profile}),使用默认值balanced"
+            f"Invalid memory_config.profile value in config.yaml ({profile}), using default balanced"
         )
         return 'balanced'
     except Exception:
@@ -323,7 +323,7 @@ def _load_compression_strategy_from_config() -> str:
         if strategy in valid_strategies:
             return strategy
         logger.warning(
-            f"config.yaml中compression_strategy值无效({strategy}),使用默认值auto"
+            f"Invalid compression_strategy value in config.yaml ({strategy}), using default auto"
         )
         return 'auto'
     except Exception:

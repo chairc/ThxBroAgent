@@ -205,7 +205,7 @@ class AgentService(
         # 组合根注入的惰性服务提供者(应用层不依赖 bootstrap,避免反向依赖)
         self._worker_session_service_provider = worker_session_service_provider
         self._session_wake_service_provider = session_wake_service_provider
-        logger.info("AgentService初始化成功")
+        logger.info("AgentService initialized successfully")
 
     def set_queued_execution(self, service) -> None:
         """注入排队执行服务(装配层调用; 开关关闭时不注入, 全部排队路径不进入)
@@ -217,11 +217,11 @@ class AgentService(
 
     async def shutdown(self) -> None:
         """关闭Agent服务"""
-        logger.info("正在清除所有会话任务资源并释放")
+        logger.info("clearing all session task resources and releasing")
 
         # 0.停止僵尸会话恢复后台任务
         await self.stop_zombie_recovery()
 
         # 1.销毁所有任务（含沙箱）— TTL已单轨化至Redis,无需进程内清理
         await self._task_cls.destroy()
-        logger.info("所有会话任务资源清除成功")
+        logger.info("all session task resources cleared successfully")

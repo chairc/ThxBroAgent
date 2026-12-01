@@ -117,7 +117,7 @@ class SessionPromptCache:
         if len(bucket) > _L1_MAX_ENTRIES:
             oldest_key = next(iter(bucket))
             bucket.pop(oldest_key, None)
-            logger.debug(f"L1缓存淘汰(session={session_id}): {oldest_key[:32]}...")
+            logger.debug(f"L1 cache eviction (session={session_id}): {oldest_key[:32]}...")
 
     async def get(
             self,
@@ -146,7 +146,7 @@ class SessionPromptCache:
         # 1.L1内存缓存读取(零延迟)
         l1_value = self._l1_get(session_id, cache_key)
         if l1_value is not None:
-            logger.debug(f"提示词缓存L1命中: type={prompt_type}, session={session_id}")
+            logger.debug(f"prompt cache L1 hit: type={prompt_type}, session={session_id}")
             return l1_value
 
         # 2.L2 Redis缓存读取(无Redis或未启用时跳过)
@@ -162,11 +162,11 @@ class SessionPromptCache:
                     data,
                     ttl_seconds=l1_ttl_seconds,
                 )
-                logger.debug(f"提示词缓存L2命中: type={prompt_type}, session={session_id}")
+                logger.debug(f"prompt cache L2 hit: type={prompt_type}, session={session_id}")
                 return data
         except Exception as e:
             logger.warning(
-                f"提示词缓存L2读取失败,降级L1: type={prompt_type}, "
+                f"prompt cache L2 read failed, falling back to L1: type={prompt_type}, "
                 f"session={session_id}, error={str(e)}"
             )
         return None
@@ -203,7 +203,7 @@ class SessionPromptCache:
             await self._redis_client.client.set(cache_key, value, ex=self._ttl)
         except Exception as e:
             logger.warning(
-                f"提示词缓存L2写入失败,仅保留L1: type={prompt_type}, "
+                f"prompt cache L2 write failed, keeping L1 only: type={prompt_type}, "
                 f"session={session_id}, error={str(e)}"
             )
 
@@ -237,7 +237,7 @@ class SessionPromptCache:
             await self._redis_client.client.delete(cache_key)
         except Exception as e:
             logger.warning(
-                f"提示词缓存L2删除失败: type={prompt_type}, "
+                f"prompt cache L2 delete failed: type={prompt_type}, "
                 f"session={session_id}, error={str(e)}"
             )
 
@@ -251,7 +251,7 @@ class SessionPromptCache:
             session_id: 会话ID
         """
         self._l1_cache.pop(session_id, None)
-        logger.debug(f"已清除会话L1缓存: session={session_id}")
+        logger.debug(f"session L1 cache cleared: session={session_id}")
 
     async def clear_type(self, session_id: str, prompt_type: str) -> None:
         """清除指定会话+类型的所有缓存条目(L1+L2),用于技能文件变更等主动失效场景
@@ -281,7 +281,7 @@ class SessionPromptCache:
                 bucket.pop(k, None)
             if keys_to_remove:
                 logger.debug(
-                    f"已清除L1缓存: session={session_id}, type={prompt_type}, "
+                    f"L1 cache cleared: session={session_id}, type={prompt_type}, "
                     f"count={len(keys_to_remove)}"
                 )
 
@@ -303,11 +303,11 @@ class SessionPromptCache:
                     break
             if deleted_count:
                 logger.info(
-                    f"已清除L2缓存: session={session_id}, type={prompt_type}, "
+                    f"L2 cache cleared: session={session_id}, type={prompt_type}, "
                     f"count={deleted_count}"
                 )
         except Exception as e:
             logger.warning(
-                f"提示词缓存L2 clear_type失败: type={prompt_type}, "
+                f"prompt cache L2 clear_type failed: type={prompt_type}, "
                 f"session={session_id}, error={str(e)}"
             )

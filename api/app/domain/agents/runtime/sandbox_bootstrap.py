@@ -50,7 +50,7 @@ class SandboxBootstrap:
                 f"phase={phase} elapsed_ms={int((time.monotonic() - t0) * 1000)}"
             )
         except Exception as e:
-            logger.debug(f"首响应埋点上报失败(忽略): {e}")
+            logger.debug(f"Failed to report first-response timing (ignored): {e}")
 
     # ---------- 运行时准备 ----------
 
@@ -62,7 +62,7 @@ class SandboxBootstrap:
         要求initialize和cleanup在同一asyncio Task中(并行会创建子Task导致
         cancel scope冲突)。
         """
-        logger.info("AgentTaskRunner任务处理开始")
+        logger.info("AgentTaskRunner task processing started")
         # Phase 0: 启动各阶段耗时埋点(诊断首响应延迟构成;_metrics缺失时跳过)
         startup_metrics = getattr(self._r, "_metrics", None)
         if startup_metrics:
@@ -133,9 +133,9 @@ class SandboxBootstrap:
             if self._r._mcp_tool:
                 await self._r._mcp_tool.cleanup()
         except Exception as e:
-            logger.warning(f"清理MCP工具资源时出错: {e}")
+            logger.warning(f"Error while cleaning up MCP tool resources: {e}")
         try:
             if self._r._a2a_tool:
                 await self._r._a2a_tool.manager.cleanup()
         except Exception as e:
-            logger.warning(f"清理A2A工具资源时出错: {e}")
+            logger.warning(f"Error while cleaning up A2A tool resources: {e}")

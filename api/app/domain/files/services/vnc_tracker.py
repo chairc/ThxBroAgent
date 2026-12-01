@@ -39,10 +39,10 @@ class VNCStatusTracker:
         async with cls._lock:
             if connected:
                 cls._sessions[session_id] = True
-                logger.info(f"VNC状态跟踪: 会话[{session_id}]VNC已连接,截图降级模式启用")
+                logger.info(f"VNC status tracking: session[{session_id}] VNC connected, screenshot fallback mode enabled")
             else:
                 cls._sessions.pop(session_id, None)
-                logger.info(f"VNC状态跟踪: 会话[{session_id}]VNC已断开,恢复完整截图模式")
+                logger.info(f"VNC status tracking: session[{session_id}] VNC disconnected, full screenshot mode restored")
 
     @classmethod
     def is_connected(cls, session_id: str) -> bool:

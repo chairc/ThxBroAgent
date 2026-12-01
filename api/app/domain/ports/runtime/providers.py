@@ -66,7 +66,7 @@ def configure_runtime_providers(providers: RuntimeProviders) -> None:
     """
     global _providers
     _providers = providers
-    logger.info("运行期能力提供者已注册")
+    logger.info("Runtime capability providers registered")
 
 
 def _require() -> RuntimeProviders:

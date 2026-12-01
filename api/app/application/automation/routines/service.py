@@ -109,8 +109,8 @@ class RoutineService:
         async with self._uow_factory() as uow:
             await uow.routine.save(routine)
         logger.info(
-            f"用户[{user_id}]从会话[{session_id}]创建例程[{routine.id}]: {name}"
-            f"(slots={len(slots)})"
+            f"user[{user_id}] from session[{session_id}] created routine[{routine.id}]: {name}"
+            f" (slots={len(slots)})"
         )
         return routine
 
@@ -174,8 +174,8 @@ class RoutineService:
                 return self._parse_distill_payload(raw)
             except Exception as e:
                 last_error = e
-                logger.warning(f"例程蒸馏第{tier + 1}/{len(self._llm_chain)}档失败: {e}")
-        logger.warning(f"例程蒸馏全档失败,降级为原文模板: {last_error}")
+                logger.warning(f"routine distillation tier {tier + 1}/{len(self._llm_chain)} failed: {e}")
+        logger.warning(f"routine distillation all tiers failed, degraded to original template: {last_error}")
         return fallback_message, [], "", ""
 
     @staticmethod
@@ -286,7 +286,7 @@ class RoutineService:
             )
         async with self._uow_factory() as uow:
             await uow.routine.delete_by_id(routine_id)
-        logger.info(f"用户[{user_id}]删除例程[{routine_id}]")
+        logger.info(f"user[{user_id}] deleted routine[{routine_id}]")
 
     async def _get_owned(self, user_id: str, routine_id: str) -> Routine:
         """加载属主例程(不存在/非属主统一404,防枚举)"""
@@ -310,7 +310,7 @@ class RoutineService:
             async with self._uow_factory() as uow:
                 routine = await uow.routine.get_by_id(routine_id)
             if routine is None or not routine.enabled:
-                logger.info(f"例程[{routine_id}]缺失或停用,触发降级静态指令")
+                logger.info(f"routine[{routine_id}] missing or disabled, triggering fallback static instruction")
                 return None
             slot_defaults = {s.name: s.default_value for s in routine.slots}
             message, _unfilled = render_routine_template(
@@ -318,5 +318,5 @@ class RoutineService:
             )
             return message
         except Exception as e:
-            logger.warning(f"例程[{routine_id}]触发渲染异常(降级静态指令): {e}")
+            logger.warning(f"routine[{routine_id}] trigger rendering error (degraded to static instruction): {e}")
             return None

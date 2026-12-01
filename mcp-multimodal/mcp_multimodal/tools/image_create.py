@@ -39,7 +39,7 @@ def register_image_create(mcp, deps: ToolDependencies):
             result = await deps.client.image_generate(prompt=prompt, size=size)
             return result
         except Exception as e:
-            logger.error(f"图像生成失败: {e}")
+            logger.error(f"Image generation failed: {e}")
             return error_response(f"图像生成失败: {str(e)}")
 
     return image_create

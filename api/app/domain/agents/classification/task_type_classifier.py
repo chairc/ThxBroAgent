@@ -156,7 +156,7 @@ async def classify_with_llm(
     cache_key = f"task_type_llm:{hashlib.md5(text.encode()).hexdigest()}"
     cached = _get_cached_result(redis_client, cache_key)
     if cached is not None:
-        logger.debug(f"LLM 分类缓存命中: {cached}")
+        logger.debug(f"LLM classification cache hit: {cached}")
         return cached
 
     try:
@@ -188,11 +188,11 @@ async def classify_with_llm(
 
         # 缓存结果
         _set_cached_result(redis_client, cache_key, result)
-        logger.info(f"LLM 任务分类: text='{text[:50]}', result={result}")
+        logger.info(f"LLM task classification: text='{text[:50]}', result={result}")
         return result
 
     except Exception as e:
-        logger.debug(f"LLM 分类失败(降级到 general): {e}")
+        logger.debug(f"LLM classification failed (fallback to general): {e}")
         return TASK_TYPE_GENERAL
 
 
@@ -220,7 +220,7 @@ def _set_cached_result(redis_client: Optional[object], key: str, value: str) -> 
         redis_client.set(key, value, ex=_LLM_CACHE_TTL)
     except Exception as e:
         # 缓存写入失败不影响分类主流程,仅记录warning(降级安全)
-        logger.warning(f"任务类型缓存写入失败,降级跳过: key={key}, error={e}")
+        logger.warning(f"Failed to write task type cache, skipped as fallback: key={key}, error={e}")
 
 
 def classify_from_message(message_text: str, plan_steps: Optional[list] = None) -> str:

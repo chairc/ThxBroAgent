@@ -64,7 +64,7 @@ class MemorySanitizeMixin:
                         "content": "错误: 工具调用结果缺失(可能因记忆压缩丢失),请基于已有信息继续或重试该工具。",
                     })
                 logger.warning(
-                    f"补全缺失的tool消息: missing_ids={pending_ids}"
+                    f"Backfilled missing tool messages: missing_ids={pending_ids}"
                 )
             pending_ids = set()
             pending_assistant_idx = -1
@@ -97,7 +97,7 @@ class MemorySanitizeMixin:
                     # 孤立tool消息(无配对assistant或id不匹配): 删除
                     removed += 1
                     logger.warning(
-                        f"清理孤立tool消息: tool_call_id={tool_call_id}, "
+                        f"Cleaned orphan tool messages: tool_call_id={tool_call_id}, "
                         f"function={msg.get('function_name', '?')}"
                     )
             else:
@@ -117,5 +117,5 @@ class MemorySanitizeMixin:
             self.messages = sanitized
             self.metrics.message_count = len(self.messages)
             self._dirty = True
-            logger.info(f"消息历史修复: 修复{removed}处配对破坏, 剩余{len(self.messages)}条")
+            logger.info(f"Message history repaired: fixed {removed} pairing breaks, remaining {len(self.messages)}")
         return removed

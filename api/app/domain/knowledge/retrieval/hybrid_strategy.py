@@ -103,7 +103,7 @@ class HybridSearchStrategy(SearchStrategy):
                     if similarity_threshold > 0:
                         vec_hits = [h for h in vec_hits if h.rank >= similarity_threshold]
             except Exception as e:
-                logger.warning(f"混合检索: 向量检索失败(降级为仅FTS): {e}")
+                logger.warning(f"Hybrid retrieval: vector retrieval failed (degraded to FTS only): {e}")
 
         # 3. RRF 融合
         all_hits = [fts_hits, vec_hits]

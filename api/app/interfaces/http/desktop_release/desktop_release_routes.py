@@ -42,7 +42,7 @@ async def _to_release_item(release: DesktopRelease, file_service: FileService) -
         except Exception as e:
             # 预签名失败不阻断版本查询: 回退存储的对象键/历史直链
             logger.warning(
-                f"桌面端发布[{release.version}]下载URL生成失败,回退file_url: {e}"
+                f"Desktop release [{release.version}] download URL generation failed, falling back to file_url: {e}"
             )
     return {
         "id": release.id,
@@ -143,7 +143,7 @@ async def upload_desktop_release(
     async with get_uow() as uow:
         await uow.desktop_release.save(release)
     logger.info(
-        f"管理端发布桌面端版本[{version}]: file={fileinfo.filename}, "
+        f"Admin published desktop release [{version}]: file={fileinfo.filename}, "
         f"size={fileinfo.size}, file_id={fileinfo.id}"
     )
     return Response.success(msg=f"版本 {version} 发布成功", data=await _to_release_item(release, file_service))
@@ -185,5 +185,5 @@ async def delete_desktop_release(
                 detail=localized("Release record [{release_id}] not found", release_id=release_id),
             )
         deleted = await uow.desktop_release.delete(release_id)
-    logger.info(f"管理端删除桌面端发布记录[{existing.version}]({release_id}), 删除行数={deleted}")
+    logger.info(f"Admin deleted desktop release record [{existing.version}] ({release_id}), rows deleted={deleted}")
     return Response.success(msg=f"已删除版本 {existing.version} 的发布记录", data={"deleted": deleted > 0})

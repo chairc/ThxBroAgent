@@ -35,10 +35,10 @@ def register_video_analyse(mcp, deps: ToolDependencies):
         try:
             return await deps.client.video_chat(prompt=prompt, video_url=video_source)
         except BigModelAPIError as e:
-            logger.error(f"视频分析API失败: {e}")
+            logger.error(f"Video analysis API failed: {e}")
             return error_response(f"视频分析失败: {str(e)}")
         except Exception as e:
-            logger.error(f"视频分析失败: {e}")
+            logger.error(f"Video analysis failed: {e}")
             return error_response(f"视频分析失败: {str(e)}")
 
     return video_analyse

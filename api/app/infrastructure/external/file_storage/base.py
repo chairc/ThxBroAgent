@@ -109,11 +109,11 @@ class BaseObjectFileStorage(FileStorage):
                 {"original-filename": urllib.parse.quote(original_filename)},
             )
         except Exception as e:
-            logger.error(f"对象存储上传失败: file={original_filename}, key={object_key}, error={e}")
+            logger.error(f"Object storage upload failed: file={original_filename}, key={object_key}, error={e}")
             raise RuntimeError(f"对象存储上传失败: {e}")
 
         logger.info(
-            f"文件上传成功: {original_filename} (对象键: {object_key}, ID: {file_id})"
+            f"File uploaded successfully: {original_filename} (object key: {object_key}, ID: {file_id})"
         )
         file = File(
             id=file_id,
@@ -146,7 +146,7 @@ class BaseObjectFileStorage(FileStorage):
         try:
             data = await asyncio.to_thread(self._get_object, file.key)
         except Exception as e:
-            logger.error(f"对象存储下载失败: file_id={file_id}, key={file.key}, error={e}")
+            logger.error(f"Object storage download failed: file_id={file_id}, key={file.key}, error={e}")
             raise ServerRequestsError("对象存储下载文件失败,请稍后重试")
         return BytesIO(data), file
 
@@ -169,7 +169,7 @@ class BaseObjectFileStorage(FileStorage):
         try:
             return await asyncio.to_thread(self._presign_get, file.key, file.filename)
         except Exception as e:
-            logger.error(f"对象存储预签名失败: file_id={file_id}, key={file.key}, error={e}")
+            logger.error(f"Object storage presign failed: file_id={file_id}, key={file.key}, error={e}")
             raise ServerRequestsError("对象存储生成下载地址失败,请稍后重试")
 
     async def health_check(self) -> str:

@@ -82,7 +82,7 @@ class OpenaiLlmInvocationMixin:
                 messages, tools, response_format, tool_choice
             )
             response = await self._client.chat.completions.create(**create_kwargs)
-            logger.debug(f"OpenAI客户端返回内容: {response.model_dump()}")
+            logger.debug(f"OpenAI client response: {response.model_dump()}")
             # 可观测性: 上报供应商侧真实usage(含前缀缓存命中token,Phase 0)
             report_llm_usage(extract_usage(getattr(response, "usage", None)))
             message = response.choices[0].message.model_dump()
@@ -92,21 +92,21 @@ class OpenaiLlmInvocationMixin:
         except NonRetryableLLMError:
             raise
         except RateLimitError as e:
-            logger.warning(f"LLM触发限流(429)，tenacity将自动重试: {str(e)}")
+            logger.warning(f"LLM rate limited (429), tenacity will retry automatically: {str(e)}")
             observe_llm_rate_limited("invoke")
             raise RetryableLLMError(str(e), status_code=429) from e
         except APITimeoutError as e:
-            logger.warning(f"LLM请求超时，tenacity将自动重试: {str(e)}")
+            logger.warning(f"LLM request timed out, tenacity will retry automatically: {str(e)}")
             raise RetryableLLMError(str(e)) from e
         except APIConnectionError as e:
-            logger.warning(f"LLM网络连接失败，tenacity将自动重试: {str(e)}")
+            logger.warning(f"LLM network connection failed, tenacity will retry automatically: {str(e)}")
             raise RetryableLLMError(str(e)) from e
         except APIStatusError as e:
             status_code = getattr(e, "status_code", None) or (
                 getattr(e.response, "status_code", None) if hasattr(e, "response") else None
             )
             if status_code in _RETRYABLE_STATUS_CODES:
-                logger.warning(f"LLM返回{status_code}错误，tenacity将自动重试: {str(e)}")
+                logger.warning(f"LLM returned {status_code} error, tenacity will retry automatically: {str(e)}")
                 raise RetryableLLMError(str(e), status_code=status_code) from e
             # 运行时参数自愈: reasoning_effort取值被网关拒绝(供应商差异,GLM code 1210
             # 仅支持low/high/max等)→降级去掉该参数转可重试,tenacity重发即自愈;
@@ -116,8 +116,8 @@ class OpenaiLlmInvocationMixin:
                     and self._is_reasoning_effort_rejection(str(e))):
                 self._reasoning_effort_rejected = True
                 logger.warning(
-                    f"reasoning_effort={self._reasoning_effort!r}被网关拒绝"
-                    f"(模型{self._model_name}),降级为不发送该参数后重试: {str(e)}"
+                    f"reasoning_effort={self._reasoning_effort!r} rejected by gateway "
+                    f"(model {self._model_name}), degraded to omitting the parameter and retrying: {str(e)}"
                 )
                 raise RetryableLLMError(str(e), status_code=status_code) from e
             # 运行时参数自愈: tool_choice="required"被网关拒绝→置位后tenacity重发,
@@ -129,8 +129,8 @@ class OpenaiLlmInvocationMixin:
                     and self._is_tool_choice_rejection(str(e))):
                 self._tool_choice_rejected = True
                 logger.warning(
-                    f"tool_choice='required'被网关拒绝(模型{self._model_name}),"
-                    f"降级为不发送该参数后重试: {str(e)}"
+                    f"tool_choice='required' rejected by gateway (model {self._model_name}), "
+                    f"degraded to omitting the parameter and retrying: {str(e)}"
                 )
                 raise RetryableLLMError(str(e), status_code=status_code) from e
             # 运行时图片自愈(cbfaf8d7, 对齐hermes两档语义): 体积类拒图先降档
@@ -144,28 +144,28 @@ class OpenaiLlmInvocationMixin:
                 if kind == "capability" or getattr(self, "_image_downscale_done", False):
                     self._images_rejected = True
                     logger.warning(
-                        f"image_url内容被网关拒绝(模型{self._model_name}, kind={kind}),"
-                        f"降级为剥离图片后重试(本次会话后续请求不再携带图片): {str(e)}"
+                        f"image_url content rejected by gateway (model {self._model_name}, kind={kind}), "
+                        f"degraded to stripping images and retrying (subsequent requests in this session will omit images): {str(e)}"
                     )
                 else:
                     self._image_downscale_done = True
                     logger.warning(
-                        f"图片体积被网关拒绝(模型{self._model_name}),"
-                        f"降档(半预算/半宽)重压缩后重试以保留多模态能力: {str(e)}"
+                        f"Image size rejected by gateway (model {self._model_name}), "
+                        f"downscaled (half budget/half width) and recompressed before retry to preserve multimodal capability: {str(e)}"
                     )
                 raise RetryableLLMError(str(e), status_code=status_code) from e
-            logger.error(f"LLM返回不可重试的{status_code}错误: {str(e)}")
+            logger.error(f"LLM returned non-retryable {status_code} error: {str(e)}")
             raise NonRetryableLLMError(str(e), status_code=status_code) from e
         except APIError as e:
             # 通用API错误，按状态码区分（部分SDK不抛APIStatusError）
             status_code = getattr(e, "status_code", None)
             if status_code in _RETRYABLE_STATUS_CODES:
-                logger.warning(f"LLM返回{status_code}错误(APIError)，tenacity将自动重试: {str(e)}")
+                logger.warning(f"LLM returned {status_code} error (APIError), tenacity will retry automatically: {str(e)}")
                 raise RetryableLLMError(str(e), status_code=status_code) from e
-            logger.error(f"LLM返回不可重试的API错误: {str(e)}")
+            logger.error(f"LLM returned non-retryable API error: {str(e)}")
             raise NonRetryableLLMError(str(e), status_code=status_code) from e
         except Exception as e:
-            logger.error(f"调用OpenAI客户端发生未知错误: {str(e)}")
+            logger.error(f"Unknown error while calling OpenAI client: {str(e)}")
             raise ServerRequestsError("调用OpenAI客户端向LLM发起请求出错") from e
 
     async def invoke(

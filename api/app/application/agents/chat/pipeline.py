@@ -101,7 +101,7 @@ class ChatPipelineMixin:
                     if queued_event is not None:
                         yield queued_event
                         return
-                logger.warning(f"会话[{session_id}]正在处理中，拒绝并发请求")
+                logger.warning(f"session[{session_id}] processing in progress, rejecting concurrent request")
                 from app.core.metrics import session_lock_rejected
                 session_lock_rejected()
                 # 业务性繁忙错误: retryable=False(等待即可, 无需重试按钮)
@@ -140,7 +140,7 @@ class ChatPipelineMixin:
                 async with self._uow_factory() as uow:
                     session = await uow.session.get_by_id(session_id)
                 if not session:
-                    logger.error(f"尝试与不存在的任务会话[{session_id}]对话")
+                    logger.error(f"attempted to chat with nonexistent task session[{session_id}]")
                     raise RuntimeError("任务会话不存在, 请核实后重试")
 
                 # U4 群聊直呼: 解析 @ 目标并登记本轮 Bot 覆盖
@@ -181,7 +181,7 @@ class ChatPipelineMixin:
                             if queued_event is not None:
                                 yield queued_event
                                 return
-                        logger.info(f"会话[{session_id}]任务仍在运行，恢复输出流读取（跳过消息投递）")
+                        logger.info(f"session[{session_id}] task still running, resuming output stream read (skipping message delivery)")
                     else:
                         # 5.需要创建新任务或重建死任务：
                         #    a) 会话非RUNNING状态（已完成或空闲）
@@ -222,7 +222,7 @@ class ChatPipelineMixin:
                         is_dead_task = task is not None and task.done
                         if session.status != SessionStatus.RUNNING or task is None or is_dead_task:
                             if is_dead_task:
-                                logger.warning(f"会话[{session_id}]检测到死任务(task.done=True)，重建任务以恢复输出流")
+                                logger.warning(f"session[{session_id}] detected dead task (task.done=True), rebuilding task to restore output stream")
                             if task is not None:
                                 task.cancel()
 
@@ -325,7 +325,7 @@ class ChatPipelineMixin:
                                 # 后台任务失败/超时/用户停止 → 补发等待期间已持久化
                                 # 的事件(后台失败路径已落ErrorEvent,经DB补发确保用户
                                 # 可感知失败原因)后,发送DoneEvent关闭流
-                                logger.warning(f"会话[{session_id}]等待后台任务超时或失败,关闭SSE流")
+                                logger.warning(f"session[{session_id}] waiting for background task timed out or failed, closing SSE stream")
                                 if message_event.id:
                                     async for event in self.replay_missed_events(
                                             session_id, message_event.id,
@@ -340,8 +340,8 @@ class ChatPipelineMixin:
                             task = await self._get_task(session)
                             if task is None:
                                 logger.warning(
-                                    f"会话[{session_id}]task_id已保存但_get_task返回None"
-                                    f"(任务可能刚结束或Redis状态未就绪)"
+                                    f"session[{session_id}] task_id saved but _get_task returned None"
+                                    f" (task may have just ended or Redis state not ready)"
                                 )
                                 yield DoneEvent()
                                 return
@@ -357,8 +357,8 @@ class ChatPipelineMixin:
                             latest_event_id = "0-0"
 
                 # 10.记录日志展示会话已启动
-                logger.info(f"会话[{session_id}]已启动")
-                logger.info(f"会话[{session_id}]任务实例: {task}")
+                logger.info(f"session[{session_id}] started")
+                logger.info(f"session[{session_id}] task instance: {task}")
 
                 # 防御性修复: task为None(任务已过期/被Redis清理/API重启后内存丢失)时,
                 # 会话已无法继续产出事件。若直接关闭SSE流而不更新状态,
@@ -385,8 +385,8 @@ class ChatPipelineMixin:
                     # 且空流重连每次收到DoneEvent→SSE_STREAM_END→重连,形成350+次循环。
                     if session.status == SessionStatus.WAITING:
                         logger.info(
-                            f"会话[{session_id}]WAITING状态(task已结束),"
-                            f"发送DoneEvent关闭SSE流,保持WAITING等待用户回复"
+                            f"session[{session_id}] WAITING state (task ended),"
+                            f" sending DoneEvent to close SSE stream, keeping WAITING for user reply"
                         )
                         yield DoneEvent()
                         events_produced = True
@@ -410,11 +410,11 @@ class ChatPipelineMixin:
                         if is_creating or creation_age < _CREATE_TASK_TIMEOUT:
                             remaining = max(0, int(_CREATE_TASK_TIMEOUT - creation_age))
                             logger.info(
-                                f"会话[{session_id}]SSE重连: task为None但"
-                                f"[{session.status.value}]+task_id为空"
-                                f"(创建标记={'存在' if is_creating else '缺失'},"
-                                f"本轮消息已发{creation_age:.0f}s),"
-                                f"等待后台_create_task完成(最多{remaining}s)"
+                                f"session[{session_id}] SSE reconnect: task is None but "
+                                f"[{session.status.value}]+task_id is empty"
+                                f" (creation marker={'present' if is_creating else 'missing'},"
+                                f" message sent this round {creation_age:.0f}s),"
+                                f" waiting for background _create_task to complete (up to {remaining}s)"
                             )
                             # SSE重连也发送60秒软警告,避免重连期间界面空白
                             reconnect_result: Dict[str, Optional[Session]] = {}
@@ -428,19 +428,19 @@ class ChatPipelineMixin:
                                 session = latest_session
                                 task = await self._get_task(session)
                                 if task is not None:
-                                    logger.info(f"会话[{session_id}]SSE重连: 等待到task就绪,恢复输出流")
+                                    logger.info(f"session[{session_id}] SSE reconnect: task became ready, resuming output stream")
                                     # 跳过下方的COMPLETED标记,进入_consume_output_stream
                                     pass
                             if task is None:
                                 # 等待超时或后台失败
                                 logger.warning(
-                                    f"会话[{session_id}]SSE重连: 等待_create_task超时或失败,标记为COMPLETED"
+                                    f"session[{session_id}] SSE reconnect: wait for _create_task timed out or failed, marking as COMPLETED"
                                 )
                         else:
                             logger.warning(
-                                f"会话[{session_id}]task为None,本轮消息发出后已过{creation_age:.0f}s"
-                                f"(阈值{_CREATE_TASK_TIMEOUT}s)且无创建标记,"
-                                f"认为_create_task失败,标记为COMPLETED"
+                                f"session[{session_id}] task is None, elapsed since this round message sent {creation_age:.0f}s"
+                                f" (threshold {_CREATE_TASK_TIMEOUT}s) with no creation marker,"
+                                f" treating _create_task as failed, marking as COMPLETED"
                             )
 
                     # 跨副本可见性宽限: task_id已落库但get()返回None时短周期重查,
@@ -465,9 +465,9 @@ class ChatPipelineMixin:
                     # task仍为None: 任务确实不存在(过期/丢失/创建失败),标记为COMPLETED
                     if task is None:
                         logger.warning(
-                            f"会话[{session_id}]task为None(任务已丢失/过期),"
-                            f"当前状态[{session.status}]"
-                            f"{'(已完成,仅关闭SSE流不重复持久化DoneEvent)' if was_already_completed else '更新为COMPLETED防止前端无限重连'}"
+                            f"session[{session_id}] task is None (task lost/expired),"
+                            f" current state[{session.status}]"
+                            f"{'(already completed, only closing SSE stream without re-persisting DoneEvent)' if was_already_completed else 'updating to COMPLETED to prevent infinite frontend reconnect'}"
                         )
                         if not was_already_completed:
                             async with self._uow_factory() as uow:
@@ -496,12 +496,12 @@ class ChatPipelineMixin:
                 # 此时task.done=True且输出流为空,_consume_output_stream直接退出
                 if not events_produced and task is not None and task.done:
                     logger.warning(
-                        f"会话[{session_id}]任务结束但未产出任何事件,可能任务异常终止"
+                        f"session[{session_id}] task ended without producing any events, task may have terminated abnormally"
                     )
                     try:
                         asyncio.create_task(self._safe_complete_session(session_id))
                     except RuntimeError:
-                        logger.warning(f"会话[{session_id}]无法创建后台任务完结会话")
+                        logger.warning(f"session[{session_id}] unable to create background task completion session")
                     fallback_language = await resolve_session_working_language(
                         self._uow_factory, session_id, message,
                     )
@@ -514,12 +514,12 @@ class ChatPipelineMixin:
                         async with self._uow_factory() as uow:
                             await uow.session.add_event(session_id, fallback_error)
                     except Exception as add_err:
-                        logger.warning(f"会话[{session_id}]添加兜底错误事件失败: {add_err}")
+                        logger.warning(f"session[{session_id}] failed to add fallback error event: {add_err}")
                     yield fallback_error
                     events_produced = True
 
                 # 16.循环外面表示这次任务AI端的已结束
-                logger.info(f"会话[{session_id}]本轮运行结束")
+                logger.info(f"session[{session_id}] this round finished")
             except asyncio.CancelledError:
                 # SSE断连时sse_starlette通过anyio cancel scope取消当前协程,
                 # CancelledError继承BaseException,不会被except Exception捕获。
@@ -531,35 +531,35 @@ class ChatPipelineMixin:
                 # finally块通过asyncio.create_task释放锁(独立Task不受cancel scope影响)。
                 # 重新抛出CancelledError: 遵循anyio取消语义,让上层清理资源。
                 logger.info(
-                    f"会话[{session_id}]chat被取消(SSE断连),"
-                    f"task={'已启动,后台继续运行' if task is not None else '未创建,会话保持原状态'}"
+                    f"session[{session_id}] chat cancelled (SSE disconnected),"
+                    f" task={'started, continues in background' if task is not None else 'not created, session keeps original state'}"
                 )
                 raise
             except Exception as e:
                 # 17.记录日志并返回错误事件
-                logger.error(f"任务会话[{session_id}]对话出错: {str(e)}")
+                logger.error(f"task session[{session_id}] error: {str(e)}")
 
                 # 取消可能仍在运行的后台任务，防止资源泄漏
                 if task is not None and not task.done:
                     try:
                         task.cancel()
-                        logger.info(f"会话[{session_id}]异常后已取消后台任务")
+                        logger.info(f"session[{session_id}] background task cancelled after exception")
                     except Exception as cancel_err:
-                        logger.warning(f"会话[{session_id}]取消后台任务失败: {cancel_err}")
+                        logger.warning(f"session[{session_id}] failed to cancel background task: {cancel_err}")
 
                 # 在独立Task中安全更新会话状态为COMPLETED，避免僵尸会话
                 # （独立Task不受当前anyio cancel scope影响，数据库操作可正常完成）
                 try:
                     asyncio.create_task(self._safe_complete_session(session_id))
                 except RuntimeError:
-                    logger.warning(f"会话[{session_id}]无法创建后台任务完结会话")
+                    logger.warning(f"session[{session_id}] unable to create background task completion session")
 
                 event = ErrorEvent(error=str(e))
                 try:
                     async with self._uow_factory() as uow:
                         await uow.session.add_event(session_id, event)
                 except (asyncio.CancelledError, Exception) as add_err:
-                    logger.warning(f"会话[{session_id}]添加错误事件失败(可能是客户端断开连接): {add_err}")
+                    logger.warning(f"session[{session_id}] failed to add error event (client may have disconnected): {add_err}")
                 yield event
                 events_produced = True  # 错误事件也计入产出,finally据此决定是否UPDATE
             finally:
@@ -578,7 +578,7 @@ class ChatPipelineMixin:
                         asyncio.create_task(self._safe_update_unread_count(session_id))
                     except RuntimeError:
                         # 事件循环已关闭（如应用正在关闭），无法创建后台任务
-                        logger.warning(f"会话[{session_id}]无法创建后台任务更新未读消息计数")
+                        logger.warning(f"session[{session_id}] unable to create background task to update unread count")
         finally:
             # 释放会话锁(仅在获取了锁时才释放)
             # 关键修复: 必须使用asyncio.create_task在独立Task中执行release
@@ -596,6 +596,6 @@ class ChatPipelineMixin:
                         asyncio.create_task(self._unlock_session(session_id))
                 except RuntimeError:
                     # 事件循环已关闭(如应用正在关闭),Redis锁将通过TTL=300s自动过期
-                    logger.warning(f"会话[{session_id}]无法创建锁释放任务(事件循环可能已关闭),等待TTL自动过期")
+                    logger.warning(f"session[{session_id}] unable to create lock release task (event loop may be closed), waiting for TTL expiry")
                 except Exception as e:
-                    logger.warning(f"会话[{session_id}]调度锁释放任务失败(不阻断): {e}")
+                    logger.warning(f"session[{session_id}] schedule lock release task failed (non-blocking): {e}")

@@ -75,20 +75,20 @@ class SearXNGSearchEngine(SearchEngine):
                     response.raise_for_status()
                     return response.json()
             except httpx.HTTPStatusError as e:
-                logger.warning(f"SearXNG HTTP {e.response.status_code} (尝试{attempt}/{_SEARXNG_MAX_RETRIES})")
+                logger.warning(f"SearXNG HTTP {e.response.status_code} (attempt {attempt}/{_SEARXNG_MAX_RETRIES})")
                 last_error = e
             except httpx.ConnectError:
-                logger.warning(f"SearXNG连接失败 (尝试{attempt}/{_SEARXNG_MAX_RETRIES})")
+                logger.warning(f"SearXNG connection failed (attempt {attempt}/{_SEARXNG_MAX_RETRIES})")
                 last_error = httpx.ConnectError("SearXNG服务不可用")
             except Exception as e:
-                logger.error(f"SearXNG搜索出错 (尝试{attempt}/{_SEARXNG_MAX_RETRIES}): {str(e)}")
+                logger.error(f"SearXNG search error (attempt {attempt}/{_SEARXNG_MAX_RETRIES}): {str(e)}")
                 last_error = e
         if isinstance(last_error, httpx.HTTPStatusError):
-            logger.warning(f"SearXNG重试耗尽: HTTP {last_error.response.status_code}")
+            logger.warning(f"SearXNG retries exhausted: HTTP {last_error.response.status_code}")
         elif isinstance(last_error, httpx.ConnectError):
-            logger.warning("SearXNG重试耗尽: 连接失败")
+            logger.warning("SearXNG retries exhausted: connection failed")
         else:
-            logger.error(f"SearXNG重试耗尽: {last_error}")
+            logger.error(f"SearXNG retries exhausted: {last_error}")
         return None
 
     def _parse_results(self, data: dict) -> list:

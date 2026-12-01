@@ -87,8 +87,8 @@ class AppConfigService:
                 and llm_config.supports_image_input
                 != infer_image_support(llm_config.model_name)):
             logger.info(
-                f"supports_image_input显式声明为{llm_config.supports_image_input},"
-                f"与模型{llm_config.model_name}的注册表推断不一致,以显式声明为准"
+                f"supports_image_input is explicitly declared as {llm_config.supports_image_input},"
+                f" inconsistent with model {llm_config.model_name} registry inference, explicit declaration takes precedence"
             )
 
         # 4.调用函数更新app_config,并同步派生LLM配置凭据后落盘
@@ -211,7 +211,7 @@ class AppConfigService:
                 message=f"LLM服务暂时不可用(HTTP {e.status_code}),请稍后重试",
             )
         except Exception as e:
-            logger.warning(f"LLM连通性测试异常: {str(e)}")
+            logger.warning(f"LLM connectivity test error: {str(e)}")
             return LLMConnectionTestResult(success=False, message=f"连接失败:{str(e)}")
 
     @staticmethod
@@ -297,7 +297,7 @@ class AppConfigService:
         try:
             await invalidate_agent_cards(self._prompt_cache)
         except Exception as e:
-            logger.warning(f"A2A Agent Card缓存失效异常(不影响配置写入): {e}")
+            logger.warning(f"A2A Agent Card cache invalidation error (does not affect config write): {e}")
 
     async def update_and_create_mcp_servers(self, mcp_config: MCPConfig) -> MCPConfig:
         """根据传递的数据新增或更新MCP配置(写入DB)

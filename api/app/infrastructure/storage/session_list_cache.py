@@ -59,7 +59,7 @@ class SessionListCache:
         except Exception as e:
             # Redis异常降级: 视为未命中, 直接查库
             observe_cache_result("error")
-            logger.warning(f"会话列表缓存读取失败(降级查库): user={user_id}, error={e}")
+            logger.warning(f"Session list cache read failed (falling back to DB): user={user_id}, error={e}")
             return None
 
     async def set(self, user_id: str, sessions: List[Session]) -> None:
@@ -79,7 +79,7 @@ class SessionListCache:
             )
             await get_redis().client.set(f"{_KEY_PREFIX}{user_id}", payload, ex=ttl)
         except Exception as e:
-            logger.warning(f"会话列表缓存写入失败(不阻断): user={user_id}, error={e}")
+            logger.warning(f"Session list cache write failed (non-blocking): user={user_id}, error={e}")
 
     async def invalidate(self, user_id: Optional[str]) -> None:
         """失效用户会话列表缓存(会话变更时调用, 幂等)
@@ -94,7 +94,7 @@ class SessionListCache:
             await get_redis().client.delete(f"{_KEY_PREFIX}{user_id}")
         except Exception as e:
             # DEL失败由TTL兜底(最大延迟=缓存TTL), 不阻断变更主流程
-            logger.warning(f"会话列表缓存失效失败(TTL兜底): user={user_id}, error={e}")
+            logger.warning(f"Session list cache invalidation failed (TTL fallback): user={user_id}, error={e}")
 
     def rebuild_lock(self, user_id: str) -> asyncio.Lock:
         """获取该用户的重建singleflight锁(进程内)
@@ -153,9 +153,9 @@ async def notify_session_list_updated(user_id: Optional[str]) -> None:
     try:
         await get_session_list_cache().invalidate(user_id)
     except Exception as e:
-        logger.warning(f"会话列表缓存失效失败(TTL兜底,不阻断): {e}")
+        logger.warning(f"Session list cache invalidation failed (TTL fallback, non-blocking): {e}")
     try:
         from app.infrastructure.storage.redis import get_redis
         await get_redis().client.publish(f"session_updates:{user_id}", "updated")
     except Exception as e:
-        logger.warning(f"发布会话变更通知失败(不阻断): {e}")
+        logger.warning(f"Failed to publish session change notification (non-blocking): {e}")

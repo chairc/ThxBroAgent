@@ -137,7 +137,7 @@ class SessionEventRepositoryMixin:
             try:
                 events.append(_EVENT_ADAPTER.validate_python(ev_dict))
             except Exception:
-                logger.warning(f"会话[{session_id}]事件反序列化失败,跳过: {ev_dict.get('id')}")
+                logger.warning(f"Session [{session_id}] event deserialization failed, skipped: {ev_dict.get('id')}")
         return (events, found)
 
     async def _get_events_after_from_jsonb(
@@ -177,7 +177,7 @@ class SessionEventRepositoryMixin:
                 events.append(_EVENT_ADAPTER.validate_python(ev_dict))
             except Exception:
                 # 单条事件损坏不阻断补发,跳过并记录
-                logger.warning(f"会话[{session_id}]事件反序列化失败,跳过: {ev_dict.get('id')}")
+                logger.warning(f"Session [{session_id}] event deserialization failed, skipped: {ev_dict.get('id')}")
         return (events, found)
 
     async def add_event(self, session_id: str, event: BaseEvent) -> None:

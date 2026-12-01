@@ -968,7 +968,7 @@ class SkillCatalogService:
                     name, owner_user_id=user_id, include_content=False,
                 )
         except Exception as e:
-            logger.debug(f"同名技能探测失败(忽略): {e}")
+            logger.debug(f"same-name skill probe failed (ignored): {e}")
             return None
 
     async def _distill_draft(
@@ -1013,8 +1013,8 @@ class SkillCatalogService:
                 raise
             except Exception as e:
                 last_error = e
-                logger.warning(f"对话提炼第{tier + 1}/{len(self._llm_chain)}档失败: {e}")
-        logger.warning(f"对话提炼全档失败,降级原文模板: {last_error}")
+                logger.warning(f"conversation distillation tier {tier + 1}/{len(self._llm_chain)} failed: {e}")
+        logger.warning(f"conversation distillation all tiers failed, degraded to original template: {last_error}")
         return None
 
     @staticmethod
@@ -1203,7 +1203,7 @@ class SkillCatalogService:
                     )
                     await uow.skill_catalog.set_state(user_id, created.id, installed=True, enabled=True)
         except Exception as e:
-            logger.warning(f"保存技能失败(用户[{user_id}], 技能[{name}]): {e}")
+            logger.warning(f"failed to save skill (user[{user_id}], skills[{name}]): {e}")
             return False, f"保存技能失败: {e}"
         await self._refresh_runtime()
         return True, "技能已保存"
@@ -1220,7 +1220,7 @@ class SkillCatalogService:
                     user_id, include_content=False, limit=50,
                 )
         except Exception as e:
-            logger.warning(f"查询技能索引失败(降级为空): user={user_id}, error={e}")
+            logger.warning(f"failed to query skill index (degraded to empty): user={user_id}, error={e}")
             return None
         lines = [f"- {r.name}: {r.description}" for r in records if r.enabled]
         return "\n".join(lines) if lines else None
@@ -1241,7 +1241,7 @@ class SkillCatalogService:
                 return None
             return record.content
         except Exception as e:
-            logger.warning(f"加载技能指南失败(降级为空): user={user_id}, skill={name}, error={e}")
+            logger.warning(f"failed to load skill guide (degraded to empty): user={user_id}, skill={name}, error={e}")
             return None
 
     # ── 运行时缓存刷新 ────────────────────────────────────
@@ -1254,7 +1254,7 @@ class SkillCatalogService:
             await self._skill_service.refresh()
             await SkillsPromptCache.refresh(self._skill_service)
         except Exception as e:
-            logger.warning(f"技能运行时缓存刷新失败(不影响已保存数据): {e}")
+            logger.warning(f"skill runtime cache refresh failed (does not affect saved data): {e}")
 
     async def usage_stats(self) -> List[dict]:
         """管理端: 按稳定技能ID聚合使用效果, 并补充技能名"""

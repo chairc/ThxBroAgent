@@ -191,7 +191,7 @@ class BaseAgent(ABC):
             self._parallel_enabled = True
             self._max_concurrency = tool_execution_config.max_concurrency
             logger.info(
-                f"Agent[{self.name}]启用并行工具执行, 最大并发: {self._max_concurrency}"
+                f"Agent[{self.name}] enabled parallel tool execution, max concurrency: {self._max_concurrency}"
             )
         else:
             self._concurrency_classifier = None
@@ -246,8 +246,8 @@ class BaseAgent(ABC):
         for url in images:
             if appended >= _MAX_USER_IMAGES_PER_MESSAGE:
                 logger.warning(
-                    f"Agent[{self.name}]user消息图片超上限"
-                    f"({len(images)}>{_MAX_USER_IMAGES_PER_MESSAGE}),超出部分仅保留文本引用"
+                    f"Agent[{self.name}] user message images exceed limit "
+                    f"({len(images)}>{_MAX_USER_IMAGES_PER_MESSAGE}), excess kept as text references only"
                 )
                 break
             if isinstance(url, str) and url.startswith("data:image"):
@@ -281,8 +281,8 @@ class BaseAgent(ABC):
                 return filtered
             # 过滤后工具数不足,回退全量装配(保证 LLM 选择空间)
             logger.debug(
-                f"Agent[{self.name}]工具过滤后仅{len(filtered)}个,低于阈值"
-                f"{self._agent_config.tool_filter_min_tools},回退全量装配"
+                f"Agent[{self.name}] only {len(filtered)} tools after filtering, below threshold "
+                f"{self._agent_config.tool_filter_min_tools}, falling back to full assembly"
             )
         return available_tools
 
@@ -397,7 +397,7 @@ class BaseAgent(ABC):
         # 2.无任何命中时返回空列表(由调用方决定是否回退全量)
         if not matched_packages:
             logger.debug(
-                f"Agent[{self.name}]步骤描述未命中任何工具关键词,过滤结果为空"
+                f"Agent[{self.name}] step description matched no tool keywords, filter result is empty"
             )
             return []
 
@@ -424,8 +424,8 @@ class BaseAgent(ABC):
                     break
 
         logger.info(
-            f"Agent[{self.name}]工具按需装配: 命中工具包{sorted(matched_packages)}, "
-            f"过滤后工具数={len(filtered)}/{len(all_tools)}"
+            f"Agent[{self.name}] on-demand tool assembly: matched packages {sorted(matched_packages)}, "
+            f"filtered tools={len(filtered)}/{len(all_tools)}"
         )
         return filtered
 
@@ -451,7 +451,7 @@ class BaseAgent(ABC):
             tokens = self._token_counter.count_messages(self._memory.get_messages())
             observe_llm_context_tokens(self.name, tokens)
         except Exception as e:
-            logger.debug(f"Agent[{self.name}]上下文token规模埋点失败(降级忽略): {e}")
+            logger.debug(f"Agent[{self.name}] failed to record context token scale (fallback ignored): {e}")
 
     async def _invoke_llm(
             self,
@@ -475,16 +475,16 @@ class BaseAgent(ABC):
         )
         if pressure["should_emergency_compress"]:
             logger.warning(
-                f"Agent[{self.name}]token压力critical"
-                f"({pressure['projected_ratio']:.1%}),执行紧急压缩"
+                f"Agent[{self.name}] token pressure critical "
+                f"({pressure['projected_ratio']:.1%}), performing emergency compression"
             )
             await self._overflow_recovery()
             if self._metrics:
                 self._metrics.increment("emergency_compression_count")
         elif pressure["should_proactive_compress"] and self._should_proactive_compress():
             logger.info(
-                f"Agent[{self.name}]token压力{pressure['pressure_level']}"
-                f"({pressure['projected_ratio']:.1%}),执行主动压缩"
+                f"Agent[{self.name}] token pressure {pressure['pressure_level']} "
+                f"({pressure['projected_ratio']:.1%}), performing proactive compression"
             )
             await self.compact_memory()
             if self._metrics:
@@ -535,7 +535,7 @@ class BaseAgent(ABC):
 
                 if message.get("role") == "assistant":
                     if not message.get("content") and not message.get("tool_calls"):
-                        logger.warning("LLM回复了空内容，执行重试")
+                        logger.warning("LLM returned empty content, retrying")
                         await self._add_to_memory([
                             {"role": "assistant", "content": ""},
                             {"role": "user", "content": "AI无响应内容，请继续。"}
@@ -557,7 +557,7 @@ class BaseAgent(ABC):
                                 self._metrics.increment("llm_token_input_total", in_tokens)
                                 self._metrics.increment("llm_token_output_total", out_tokens)
                             except Exception as e:
-                                logger.debug(f"token计数埋点失败(降级忽略): {e}")
+                                logger.debug(f"failed to record token count (fallback ignored): {e}")
 
                     # 构建过滤后的assistant消息，保留必要字段
                     filtered_message = {"role": "assistant", "content": message.get("content")}
@@ -579,7 +579,7 @@ class BaseAgent(ABC):
                         filtered_message["reasoning_content"] = message.get("reasoning_content")
                 else:
                     # 10.非AI消息则记录日志并存储message
-                    logger.warning(f"LLM响应内容无法确认消息角色: {message.get('role')}")
+                    logger.warning(f"cannot confirm message role from LLM response: {message.get('role')}")
                     filtered_message = message
 
                 # 11.将消息添加到记忆中
@@ -599,12 +599,12 @@ class BaseAgent(ABC):
                 error_detail = str(e) or type(e).__name__
                 error = error_detail
                 if "context_length_exceeded" in error_detail or "maximum context" in error_detail.lower():
-                    logger.warning(f"LLM上下文溢出，执行紧急压缩后重试 (尝试{attempt + 1}/{self._agent_config.max_retries})")
+                    logger.warning(f"LLM context overflow, performing emergency compression before retry (attempt {attempt + 1}/{self._agent_config.max_retries})")
                     await self._overflow_recovery()
                     continue
                 # DeepSeek V4思考模式：reasoning_content缺失导致400错误时自动修复
                 if "400" in error_detail and "reasoning_content" in error_detail.lower():
-                    logger.warning(f"reasoning_content缺失导致400错误，尝试修复记忆后重试 (尝试{attempt + 1}/{self._agent_config.max_retries})")
+                    logger.warning(f"missing reasoning_content caused 400 error, attempting memory repair before retry (attempt {attempt + 1}/{self._agent_config.max_retries})")
                     await self._repair_missing_reasoning()
                     continue
                 # tool消息配对破坏导致400错误时,清理孤立tool消息后重试
@@ -621,12 +621,12 @@ class BaseAgent(ABC):
                     or "must be followed by tool messages" in err_lower
                 ):
                     logger.warning(
-                        f"tool消息配对破坏导致400错误,执行配对修复后重试 "
-                        f"(尝试{attempt + 1}/{self._agent_config.max_retries})"
+                        f"broken tool message pairing caused 400 error, performing pairing repair before retry "
+                        f"(attempt {attempt + 1}/{self._agent_config.max_retries})"
                     )
                     await self._repair_tool_message_pairing()
                     continue
-                logger.error(f"调用语言模型发生错误 (尝试{attempt + 1}/{self._agent_config.max_retries}): {error_detail}")
+                logger.error(f"error calling language model (attempt {attempt + 1}/{self._agent_config.max_retries}): {error_detail}")
                 await asyncio.sleep(self._retry_interval)
                 continue
 
@@ -679,16 +679,16 @@ class BaseAgent(ABC):
         )
         if pressure["should_emergency_compress"]:
             logger.warning(
-                f"Agent[{self.name}]token压力critical"
-                f"({pressure['projected_ratio']:.1%}),执行紧急压缩"
+                f"Agent[{self.name}] token pressure critical "
+                f"({pressure['projected_ratio']:.1%}), performing emergency compression"
             )
             await self._overflow_recovery()
             if self._metrics:
                 self._metrics.increment("emergency_compression_count")
         elif pressure["should_proactive_compress"] and self._should_proactive_compress():
             logger.info(
-                f"Agent[{self.name}]token压力{pressure['pressure_level']}"
-                f"({pressure['projected_ratio']:.1%}),执行主动压缩"
+                f"Agent[{self.name}] token pressure {pressure['pressure_level']} "
+                f"({pressure['projected_ratio']:.1%}), performing proactive compression"
             )
             await self.compact_memory()
             if self._metrics:
@@ -752,7 +752,7 @@ class BaseAgent(ABC):
             cleaned_content = strip_dsml_artifacts(accumulated_content) if accumulated_content else ""
 
             if not cleaned_content and not accumulated_tool_calls:
-                logger.warning(f"Agent[{self.name}]LLM流式响应为空内容")
+                logger.warning(f"Agent[{self.name}] LLM streaming response had empty content")
 
             filtered_message: Dict[str, Any] = {"role": "assistant", "content": cleaned_content}
 
@@ -764,9 +764,9 @@ class BaseAgent(ABC):
                 ]
                 if empty_arg_calls:
                     logger.warning(
-                        f"Agent[{self.name}]检测到{len(empty_arg_calls)}个空参数tool_call,"
-                        f"函数名: {[tc['function']['name'] for tc in empty_arg_calls]},"
-                        f"可能是流式累积丢失arguments分片或LLM异常输出"
+                        f"Agent[{self.name}] detected {len(empty_arg_calls)} tool_calls with empty arguments, "
+                        f"function names: {[tc['function']['name'] for tc in empty_arg_calls]}, "
+                        f"possibly due to lost argument fragments in streaming accumulation or abnormal LLM output"
                     )
                 if self._parallel_enabled:
                     filtered_message["tool_calls"] = accumulated_tool_calls
@@ -791,7 +791,7 @@ class BaseAgent(ABC):
                         self._metrics.increment("llm_token_input_total", in_tokens)
                         self._metrics.increment("llm_token_output_total", out_tokens)
                     except Exception as e:
-                        logger.debug(f"token计数埋点失败(降级忽略): {e}")
+                        logger.debug(f"failed to record token count (fallback ignored): {e}")
 
             # 5.将完整message添加到内存
             await self._add_to_memory([filtered_message])
@@ -817,7 +817,7 @@ class BaseAgent(ABC):
 
             # 降级到非流式_invoke_llm
             logger.warning(
-                f"Agent[{self.name}]流式LLM调用失败,降级到非流式: {str(e)[:200]}"
+                f"Agent[{self.name}] streaming LLM call failed, falling back to non-streaming: {str(e)[:200]}"
             )
             try:
                 # 传入空messages: messages已在上方_add_to_memory添加到内存,
@@ -849,7 +849,7 @@ class BaseAgent(ABC):
                             yield evt
                 yield message
             except Exception as fallback_err:
-                logger.error(f"Agent[{self.name}]非流式降级也失败: {str(fallback_err)}")
+                logger.error(f"Agent[{self.name}] non-streaming fallback also failed: {str(fallback_err)}")
                 raise
 
     async def _invoke_llm_stream(self, messages: List[Dict[str, Any]]) -> AsyncGenerator[LLMStreamChunk, None]:
@@ -962,7 +962,7 @@ class BaseAgent(ABC):
             )
         except Exception as e:
             logger.warning(
-                f"Agent[{self.name}]流式切片异常,降级一次性返回: {e}"
+                f"Agent[{self.name}] streaming chunking raised an error, falling back to one-shot return: {e}"
             )
             yield MessageEvent(
                 message=content,
@@ -1002,7 +1002,7 @@ class BaseAgent(ABC):
             # 最终聚合思考事件(is_streaming=False → 写DB,历史回放可见; is_final=True → 前端替换累积)
             yield MessageEvent(message=reasoning, is_thinking=True, is_final=True)
         except Exception as e:
-            logger.warning(f"Agent[{self.name}]思考切片异常,降级跳过: {e}")
+            logger.warning(f"Agent[{self.name}] thinking chunking raised an error, skipped as fallback: {e}")
 
     @staticmethod
     def _split_content_into_chunks(
@@ -1196,8 +1196,8 @@ class BaseAgent(ABC):
         # L2工具级检查在前(更强约束,覆盖一切参数变体)
         if tool_streaks.get(tool_name, 0) >= self._TOOL_LEVEL_FAILURE_STREAK_LIMIT:
             logger.warning(
-                f"Agent[{self.name}]工具[{tool_name}]已连续失败"
-                f"{tool_streaks[tool_name]}次(含不同参数尝试),工具级熔断本次调用并引导止损"
+                f"Agent[{self.name}] tool [{tool_name}] has failed consecutively "
+                f"{tool_streaks[tool_name]} times (including varied arguments); tool-level circuit breaker tripped for this call, guiding stop-loss"
             )
             return ToolResult(
                 success=False,
@@ -1211,8 +1211,8 @@ class BaseAgent(ABC):
         # L1参数级检查
         if streaks.get(key, 0) >= self._TOOL_FAILURE_STREAK_LIMIT:
             logger.warning(
-                f"Agent[{self.name}]工具[{tool_name}]相同调用已连续失败"
-                f"{streaks[key]}次,熔断本次调用并引导止损"
+                f"Agent[{self.name}] tool [{tool_name}] same call has failed consecutively "
+                f"{streaks[key]} times, circuit breaker tripped for this call, guiding stop-loss"
             )
             return ToolResult(
                 success=False,
@@ -1252,13 +1252,13 @@ class BaseAgent(ABC):
             try:
                 cached = await self._tool_cache.get(self._session_id, tool_name, arguments)
                 if cached is not None:
-                    logger.info(f"Agent[{self.name}]工具[{tool_name}]命中缓存,跳过实际调用")
+                    logger.info(f"Agent[{self.name}] tool [{tool_name}] cache hit, skipping actual call")
                     # 可观测性: 缓存命中埋点
                     if self._metrics:
                         self._metrics.increment("tool_cache_hit_count")
                     return cached
             except Exception as e:
-                logger.warning(f"工具[{tool_name}]缓存读取异常,降级到实际调用: {e}")
+                logger.warning(f"tool [{tool_name}] cache read raised an error, falling back to actual call: {e}")
             # 可观测性: 缓存未命中埋点(仅白名单工具可走此路径)
             if self._metrics:
                 self._metrics.increment("tool_cache_miss_count")
@@ -1269,7 +1269,7 @@ class BaseAgent(ABC):
             try:
                 dedup_result = await self._idempotent_registry.get(self._session_id, tool_name, arguments)
                 if dedup_result is not None:
-                    logger.info(f"Agent[{self.name}]工具[{tool_name}]命中幂等去重,返回上次调用结果")
+                    logger.info(f"Agent[{self.name}] tool [{tool_name}] idempotent dedup hit, returning previous call result")
                     # 在message中追加去重提示,引导LLM基于已有结果继续处理
                     dedup_msg = dedup_result.message or ""
                     hint = pick_localized(
@@ -1284,7 +1284,7 @@ class BaseAgent(ABC):
                         self._metrics.increment("tool_idempotent_dedup_count")
                     return dedup_result
             except Exception as e:
-                logger.warning(f"工具[{tool_name}]幂等去重读取异常,降级到实际调用: {e}")
+                logger.warning(f"tool [{tool_name}] idempotent dedup read raised an error, falling back to actual call: {e}")
 
         # 浏览器工具重试1次(超时已包含容错),其他工具重试max_retries次
         is_browser_tool = tool_name.startswith("browser_")
@@ -1317,7 +1317,7 @@ class BaseAgent(ABC):
                             self._strip_archive_reference(result),
                         )
                     except Exception as e:
-                        logger.warning(f"工具[{tool_name}]缓存写入异常,跳过: {e}")
+                        logger.warning(f"tool [{tool_name}] cache write raised an error, skipped: {e}")
 
                 # 幂等工具调用去重: 成功结果写入注册表(仅配置的幂等写操作工具)
                 # 记录本次调用结果,后续相同参数调用直接返回此结果(引用同理剥离)
@@ -1328,7 +1328,7 @@ class BaseAgent(ABC):
                             self._strip_archive_reference(result),
                         )
                     except Exception as e:
-                        logger.warning(f"工具[{tool_name}]幂等去重写入异常,跳过: {e}")
+                        logger.warning(f"tool [{tool_name}] idempotent dedup write raised an error, skipped: {e}")
 
                 # 可观测性: 工具调用成功埋点(区分MCP/普通工具)
                 if result.success and self._metrics:
@@ -1351,12 +1351,12 @@ class BaseAgent(ABC):
                         self._budget_tracker.check_and_warn(tool_name, self._metrics)
                         self._observe_budget_exceeded(tool_name)
                     except Exception as e:
-                        logger.debug(f"预算观测异常(降级忽略): {e}")
+                        logger.debug(f"budget observation raised an error (fallback ignored): {e}")
 
                 return result
             except Exception as e:
                 err = str(e)
-                logger.exception(f"调用工具[{tool_name}]出错(第{attempt + 1}次): {str(e)}")
+                logger.exception(f"error calling tool [{tool_name}] (attempt {attempt + 1}): {str(e)}")
                 if attempt < max_retries - 1:
                     await asyncio.sleep(self._retry_interval)
                     continue
@@ -1432,10 +1432,10 @@ class BaseAgent(ABC):
                             )
                         )
                     except Exception as reg_err:
-                        logger.debug(f"溢出句柄登记异常(退化纯路径引用): {reg_err}")
+                        logger.debug(f"overflow handle registration raised an error (fallback to pure path reference): {reg_err}")
                 result = result.model_copy(update={"message": f"{result.message}{reference}"})
         except Exception as e:
-            logger.debug(f"工具[{tool_name}]超长结果归档前置处理异常(跳过,不影响主链路): {e}")
+            logger.debug(f"tool [{tool_name}] oversized result pre-archive processing raised an error (skipped, non-blocking): {e}")
         return result
 
     @staticmethod
@@ -1483,8 +1483,8 @@ class BaseAgent(ABC):
                 return result
 
             logger.info(
-                f"Agent[{self.name}]token压力{pressure['pressure_level']},"
-                f"预截断工具[{tool_name}]结果: {len(data_str)} -> {_HIGH_PRESSURE_TRUNCATE_MAX}字符"
+                f"Agent[{self.name}] token pressure {pressure['pressure_level']}, "
+                f"pre-truncating tool [{tool_name}] result: {len(data_str)} -> {_HIGH_PRESSURE_TRUNCATE_MAX} chars"
             )
             truncated = data_str[:_HIGH_PRESSURE_TRUNCATE_MAX]
             # 尝试闭合JSON,保留结构标记
@@ -1637,7 +1637,7 @@ class BaseAgent(ABC):
                 await uow.session.save_memory(self._session_id, self.name, self._memory)
             self._memory.mark_clean()
         except Exception as e:
-            logger.error(f"Agent[{self.name}]记忆批量化持久化失败: {str(e)}")
+            logger.error(f"Agent[{self.name}] batch memory persistence failed: {str(e)}")
 
     def _should_proactive_compress(self) -> bool:
         """根据压缩策略判断是否执行主动压缩(自适应压缩策略)
@@ -1667,23 +1667,23 @@ class BaseAgent(ABC):
         try:
             level = self._memory.auto_compact()
             if level != CompressionLevel.NONE:
-                logger.info(f"Agent[{self.name}]执行压缩: Level {level.name}, 消息数: {len(self._memory.messages)}")
+                logger.info(f"Agent[{self.name}] performing compression: Level {level.name}, message count: {len(self._memory.messages)}")
             else:
                 # 优化: 压缩级别为NONE时,记忆内容未实际变更,跳过save_memory数据库写入
                 # 原逻辑: 无条件save_memory,每步骤~50-100ms数据库IO浪费
                 # 仅当记忆有未持久化修改(_dirty)时才执行save_memory
                 if not getattr(self._memory, "_dirty", False):
-                    logger.debug(f"Agent[{self.name}]压缩级别NONE且记忆无变更,跳过持久化")
+                    logger.debug(f"Agent[{self.name}] compression level NONE and memory unchanged, skipping persistence")
                     return
         except Exception as e:
-            logger.error(f"Agent[{self.name}]记忆压缩失败: {str(e)}")
+            logger.error(f"Agent[{self.name}] memory compression failed: {str(e)}")
             return
         try:
             async with self._uow_factory() as uow:
                 await uow.session.save_memory(self._session_id, self.name, self._memory)
             self._memory.mark_clean()
         except Exception as e:
-            logger.error(f"Agent[{self.name}]压缩后持久化失败: {str(e)}")
+            logger.error(f"Agent[{self.name}] persistence failed after compression: {str(e)}")
 
     async def compact_memory_if_needed(self) -> bool:
         """条件化压缩 — 基于token压力决定是否执行compact_memory(优化)
@@ -1704,14 +1704,14 @@ class BaseAgent(ABC):
         )
         if pressure["should_proactive_compress"]:
             logger.info(
-                f"Agent[{self.name}]步骤后token压力{pressure['pressure_level']}"
-                f"({pressure['projected_ratio']:.1%}),执行压缩"
+                f"Agent[{self.name}] post-step token pressure {pressure['pressure_level']} "
+                f"({pressure['projected_ratio']:.1%}), performing compression"
             )
             await self.compact_memory()
             return True
         logger.debug(
-            f"Agent[{self.name}]步骤后token压力{pressure['pressure_level']}"
-            f"({pressure['projected_ratio']:.1%}),跳过压缩"
+            f"Agent[{self.name}] post-step token pressure {pressure['pressure_level']} "
+            f"({pressure['projected_ratio']:.1%}), skipping compression"
         )
         return False
 
@@ -1722,20 +1722,20 @@ class BaseAgent(ABC):
         """
         await self._ensure_memory()
         recovery_layers = [
-            ("常规压缩", lambda: self._memory.compact()),
-            ("紧急压缩", lambda: self._memory.emergency_compact()),
+            ("normal compression", lambda: self._memory.compact()),
+            ("emergency compression", lambda: self._memory.emergency_compact()),
         ]
         for layer_name, compress_fn in recovery_layers:
             try:
                 compress_fn()
-                logger.info(f"Agent[{self.name}]溢出恢复: {layer_name}, 消息数: {len(self._memory.messages)}")
+                logger.info(f"Agent[{self.name}] overflow recovery: {layer_name}, message count: {len(self._memory.messages)}")
                 async with self._uow_factory() as uow:
                     await uow.session.save_memory(self._session_id, self.name, self._memory)
                 self._memory.mark_clean()
                 if not self._memory.is_context_overflow():
                     return
             except Exception as e:
-                logger.error(f"Agent[{self.name}]{layer_name}失败: {str(e)}")
+                logger.error(f"Agent[{self.name}] {layer_name} failed: {str(e)}")
                 continue
 
     async def _repair_missing_reasoning(self) -> None:
@@ -1755,13 +1755,13 @@ class BaseAgent(ABC):
                     msg["reasoning_content"] = REASONING_BACKFILL_PLACEHOLDER
                     repaired = True
         if repaired:
-            logger.info(f"Agent[{self.name}]修复了缺失/空串的reasoning_content字段")
+            logger.info(f"Agent[{self.name}] fixed missing/empty reasoning_content fields")
             try:
                 async with self._uow_factory() as uow:
                     await uow.session.save_memory(self._session_id, self.name, self._memory)
                 self._memory.mark_clean()
             except Exception as e:
-                logger.error(f"Agent[{self.name}]reasoning修复后持久化失败: {str(e)}")
+                logger.error(f"Agent[{self.name}] failed to persist after reasoning repair: {str(e)}")
 
     async def _repair_tool_message_pairing(self) -> None:
         """修复tool消息与assistant(tool_calls)的配对完整性
@@ -1778,13 +1778,13 @@ class BaseAgent(ABC):
         await self._ensure_memory()
         removed = self._memory.sanitize_tool_message_pairing()
         if removed > 0:
-            logger.info(f"Agent[{self.name}]修复了{removed}处tool消息配对破坏")
+            logger.info(f"Agent[{self.name}] fixed {removed} broken tool message pairings")
             try:
                 async with self._uow_factory() as uow:
                     await uow.session.save_memory(self._session_id, self.name, self._memory)
                 self._memory.mark_clean()
             except Exception as e:
-                logger.error(f"Agent[{self.name}]tool配对修复后持久化失败: {str(e)}")
+                logger.error(f"Agent[{self.name}] failed to persist after tool pairing repair: {str(e)}")
 
     async def roll_back(self, message: Message) -> None:
         """Agent的状态回滚，该函数用于确保Agent的消息列表状态是正确，用于发送新消息、暂停/停止任务、通知用户
@@ -1848,7 +1848,7 @@ class BaseAgent(ABC):
         #    否则 assistant(tool_calls) 的该 tool_call_id 无对应 tool 消息, 触发 API 400
         if not tool_call.get("function"):
             malformed_id = tool_call.get("id") or str(uuid.uuid4())
-            logger.warning(f"LLM返回畸形tool_call(无function字段): id={malformed_id}")
+            logger.warning(f"LLM returned malformed tool_call (missing function field): id={malformed_id}")
             return _ParsedToolCall(
                 tool_call_id=malformed_id,
                 tool=None,
@@ -1867,24 +1867,24 @@ class BaseAgent(ABC):
             function_args = await self._json_parser.invoke(raw_arguments)
         except Exception as e:
             logger.warning(
-                f"工具[{function_name}]参数解析失败,使用空字典: {e}"
-                f"(原始参数长度: {len(raw_arguments)}, 内容: {raw_arguments[:200]})"
+                f"Failed to parse arguments for tool [{function_name}], using empty dict: {e} "
+                f"(raw arguments length: {len(raw_arguments)}, content: {raw_arguments[:200]})"
             )
             function_args = {}
 
         # 4.参数类型修正: list → {"items": list}, 其他非 dict → {}
         if isinstance(function_args, list):
-            logger.warning(f"工具[{function_name}]参数为列表格式,自动转换为字典")
+            logger.warning(f"Tool [{function_name}] arguments are in list format, auto-converted to dict")
             function_args = {"items": function_args}
         elif not isinstance(function_args, dict):
-            logger.warning(f"工具[{function_name}]参数类型异常({type(function_args).__name__}),使用空字典")
+            logger.warning(f"Tool [{function_name}] argument type is invalid ({type(function_args).__name__}), using empty dict")
             function_args = {}
 
         # 5.工具查找,未知工具时返回错误消息(含可用工具列表提示)
         try:
             tool = self._get_tool(function_name)
         except ValueError as e:
-            logger.warning(f"LLM调用了未知工具[{function_name}]: {e}")
+            logger.warning(f"LLM called unknown tool [{function_name}]: {e}")
             available_names = [t["function"]["name"] for t in self._get_available_tools()]
             hint = pick_localized(
                 f"工具[{function_name}]不存在。可用工具列表: {available_names[:10]}"
@@ -1973,7 +1973,7 @@ class BaseAgent(ABC):
                 if self._metrics:
                     self._metrics.increment("strategy_switch_count")
                 logger.info(
-                    f"Agent[{self.name}]策略切换: {self._last_exceeded_tool} → {tool_name}"
+                    f"Agent[{self.name}] strategy switch: {self._last_exceeded_tool} → {tool_name}"
                 )
             else:
                 # LLM 重试相同工具 → 策略未切换(可能未注意到预算超限提示)
@@ -1988,7 +1988,7 @@ class BaseAgent(ABC):
                 self._metrics.increment("budget_exceeded_count")
             self._last_exceeded_tool = exceeded_tool
             logger.info(
-                f"Agent[{self.name}]工具[{exceeded_tool}]预算超限,LLM需切换策略"
+                f"Agent[{self.name}] tool [{exceeded_tool}] budget exceeded, LLM needs to switch strategy"
             )
 
     def _inject_budget_warnings(
@@ -2038,8 +2038,8 @@ class BaseAgent(ABC):
                 if not session_timeout_injected:
                     # 首次触发硬超时: 注入完整强制总结指令
                     logger.warning(
-                        f"Agent[{self.name}]会话[{self._session_id}]已运行{int(elapsed)}s, "
-                        f"超过硬超时{session_timeout}s, 注入强制总结指令"
+                        f"Agent[{self.name}] session [{self._session_id}] has run {int(elapsed)}s, "
+                        f"exceeding hard timeout {session_timeout}s, injecting forced summary instruction"
                     )
                     tool_messages.append({
                         "role": "user",
@@ -2056,8 +2056,8 @@ class BaseAgent(ABC):
                     })
             elif elapsed >= session_warning and not session_timeout_injected:
                 logger.info(
-                    f"Agent[{self.name}]会话[{self._session_id}]已运行{int(elapsed)}s, "
-                    f"超过软阈值{session_warning}s, 注入收敛提示(四步交付引导)"
+                    f"Agent[{self.name}] session [{self._session_id}] has run {int(elapsed)}s, "
+                    f"exceeding soft threshold {session_warning}s, injecting convergence hint (four-step delivery guidance)"
                 )
                 # 批次45 软警告增强为"停止查询→生成文件→声明路径→总结"四步操作指令
                 # 根因: 批次44会话1751s接近超时仍0附件,原"请尽快总结"无附件交付引导
@@ -2087,7 +2087,7 @@ class BaseAgent(ABC):
                         "content": budget_hints,
                     })
             except Exception as e:
-                logger.debug(f"工具预算告警注入异常(降级忽略): {e}")
+                logger.debug(f"Failed to inject tool budget warnings (fallback ignored): {e}")
 
         # 4.shell_execute 频次主动引导(批次45 )
         # 累计调用达阈值时注入脚本合并建议,每会话仅注入一次
@@ -2096,7 +2096,7 @@ class BaseAgent(ABC):
             if shell_guidance:
                 tool_messages.append({"role": "user", "content": shell_guidance})
         except Exception as e:
-            logger.debug(f"shell_execute频次引导注入异常(降级忽略): {e}")
+            logger.debug(f"Failed to inject shell_execute frequency guidance (fallback ignored): {e}")
 
         return session_timeout_injected
 
@@ -2116,8 +2116,8 @@ class BaseAgent(ABC):
             return ""
         self._shell_guidance_injected = True
         logger.info(
-            f"Agent[{self.name}]会话[{self._session_id}]shell_execute累计{total}次,"
-            f"注入频次合并引导"
+            f"Agent[{self.name}] session [{self._session_id}] shell_execute called {total} times, "
+            f"injecting frequency-merge guidance"
         )
         return (
             f"【系统效率提示】当前已累计调用 shell_execute {total} 次,建议将后续同类操作"
@@ -2275,7 +2275,7 @@ class BaseAgent(ABC):
                             )
                             return (idx, tool_call_id, tool, function_name, function_args, result, None)
                         except Exception as e:
-                            logger.exception(f"并行执行工具[{function_name}]异常: {e}")
+                            logger.exception(f"Error executing tool [{function_name}] in parallel: {e}")
                             return (idx, tool_call_id, tool, function_name, function_args, None, str(e))
 
                 parallel_results = await asyncio.gather(
@@ -2291,7 +2291,7 @@ class BaseAgent(ABC):
                         )
                         serial_results.append((idx, tool_call_id, tool, function_name, function_args, result, None))
                     except Exception as e:
-                        logger.exception(f"串行执行工具[{function_name}]异常: {e}")
+                        logger.exception(f"Error executing tool [{function_name}] serially: {e}")
                         serial_results.append((idx, tool_call_id, tool, function_name, function_args, None, str(e)))
 
                 # 阶段C: 按原始顺序合并结果 + 产出CALLED事件 + 组装tool_messages
@@ -2392,7 +2392,7 @@ class BaseAgent(ABC):
                     yield evt
         else:
             # 14.超过最大迭代次数 - 执行强制总结而非硬错误
-            logger.warning(f"Agent[{self.name}]达到最大迭代次数({max_iter})，执行强制总结")
+            logger.warning(f"Agent[{self.name}] reached max iterations ({max_iter}), performing forced summary")
             try:
                 summary_message = await self._invoke_llm([{
                     "role": "user",
@@ -2408,7 +2408,7 @@ class BaseAgent(ABC):
                         yield evt
                     return
             except Exception as e:
-                logger.error(f"Agent[{self.name}]强制总结失败: {str(e)}")
+                logger.error(f"Agent[{self.name}] forced summary failed: {str(e)}")
 
             yield ErrorEvent(error=f"Agent迭代超过最大迭代次数: {max_iter}, 任务处理失败")
             return

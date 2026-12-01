@@ -463,7 +463,7 @@ class MCPClientManager:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logger.warning(f"MCP会话[{server_name}]心跳失败: {e}")
+            logger.warning(f"MCP session [{server_name}] heartbeat failed: {e}")
             return False
 
     async def initialize(self) -> None:
@@ -479,13 +479,13 @@ class MCPClientManager:
 
         try:
             # 3.记录日志并连接MCP服务器
-            logger.info(f"从config.yaml中加载了{len(self._mcp_config.mcpServers)}个MCP服务器")
+            logger.info(f"Loaded {len(self._mcp_config.mcpServers)} MCP servers from config.yaml")
             await self._connect_mcp_servers()
             self._initialized = True
-            logger.info("MCP客户端管理器加载成功")
+            logger.info("MCP client manager loaded successfully")
         except Exception as e:
             # 4.记录错误信息并直接抛出
-            logger.error(f"MCP客户端管理器加载失败: {str(e)}")
+            logger.error(f"Failed to load MCP client manager: {str(e)}")
             raise
 
     async def _refresh_user_api_keys(self) -> None:
@@ -503,9 +503,9 @@ class MCPClientManager:
                 api_key = await self._user_api_key_provider(server_name)
                 if api_key:
                     self._user_api_keys[server_name] = api_key
-                    logger.debug(f"MCP用户密钥已实时获取: server={server_name}")
+                    logger.debug(f"MCP user key fetched in real time: server={server_name}")
             except Exception as e:
-                logger.warning(f"获取MCP用户密钥失败(server={server_name}, 保留旧值): {e}")
+                logger.warning(f"Failed to fetch MCP user key (server={server_name}, keeping old value): {e}")
 
     async def _refresh_service_tokens(self) -> None:
         """实时获取全部service_account策略服务的令牌(初始化前调用)
@@ -522,9 +522,9 @@ class MCPClientManager:
                 token = await self._service_token_provider(server_config)
                 if token:
                     self._service_tokens[server_name] = token
-                    logger.debug(f"MCP服务令牌已实时获取: server={server_name}")
+                    logger.debug(f"MCP service token fetched in real time: server={server_name}")
             except Exception as e:
-                logger.warning(f"获取MCP服务令牌失败(server={server_name}, 保留旧值): {e}")
+                logger.warning(f"Failed to fetch MCP service token (server={server_name}, keeping old value): {e}")
 
     @staticmethod
     async def _check_server_reachable(
@@ -577,7 +577,7 @@ class MCPClientManager:
                 current = asyncio.current_task()
                 if current is not None and hasattr(current, "uncancel"):
                     current.uncancel()
-                    logger.warning("已中和MCP连接阶段泄漏到宿主任务的取消信号(排干)")
+                    logger.warning("Neutralized cancellation signal leaked into host task during MCP connection (drained)")
                     continue
                 raise  # Python<3.11无uncancel,保守传播(由runner取消处理器兜底可见化)
 
@@ -623,7 +623,7 @@ class MCPClientManager:
             except asyncio.TimeoutError:
                 # 预检整体超时降级: 未返回的服务按不可达处理,不阻塞初始化与会话主流程
                 logger.warning(
-                    f"MCP服务预检整体超时(>{_MCP_PRECHECK_TIMEOUT}s),未完成服务按不可达处理"
+                    f"MCP service precheck overall timed out (>{_MCP_PRECHECK_TIMEOUT}s), unfinished services treated as unreachable"
                 )
                 results = [None] * len(reachability_tasks)
             reachable_results = dict(zip(reachability_tasks.keys(), results))
@@ -635,7 +635,7 @@ class MCPClientManager:
             if server_name in reachable_results:
                 result = reachable_results[server_name]
                 if isinstance(result, Exception) or result is None:
-                    logger.warning(f"MCP服务器[{server_name}]预检不可达,跳过连接")
+                    logger.warning(f"MCP server [{server_name}] precheck unreachable, skipping connection")
                     failed_servers.append(server_name)
                     self._record_init_failure(
                         server_name, MCP_HEALTH_CAUSE_UNREACHABLE,
@@ -646,8 +646,8 @@ class MCPClientManager:
                     # 鉴权拒绝的握手失败伴随anyio取消泄漏(生产cb362859根因),
                     # 直接跳过,不进入连接流程
                     logger.warning(
-                        f"MCP服务器[{server_name}]预检返回{result}鉴权拒绝,跳过连接"
-                        f"(需有效凭证,如SSO用户凭证)"
+                        f"MCP server [{server_name}] precheck returned {result} auth rejection, skipping connection "
+                        f"(valid credentials required, e.g. SSO user credentials)"
                     )
                     failed_servers.append(server_name)
                     self._record_init_failure(
@@ -659,7 +659,7 @@ class MCPClientManager:
             try:
                 await self._connect_mcp_server(server_name, server_config)
             except asyncio.CancelledError:
-                logger.error(f"连接MCP服务器[{server_name}]时任务被取消（通常是服务不可达）")
+                logger.error(f"Task cancelled while connecting MCP server [{server_name}] (usually service unreachable)")
                 failed_servers.append(server_name)
                 self._record_init_failure(
                     server_name, MCP_HEALTH_CAUSE_UNREACHABLE,
@@ -671,7 +671,7 @@ class MCPClientManager:
                 continue
             except Exception as e:
                 cause = self._classify_connect_exception(e)
-                logger.error(f"连接MCP服务器[{server_name}]出错: {str(e)}")
+                logger.error(f"Error connecting MCP server [{server_name}]: {str(e)}")
                 failed_servers.append(server_name)
                 self._record_init_failure(server_name, cause, f"连接异常: {e}")
                 continue
@@ -679,7 +679,7 @@ class MCPClientManager:
             # E5: 连接成功后再按工具清单状态细分成因——握手后列表失败/零注册/健康
             listing_error = self._tools_listing_failures.get(server_name)
             if listing_error:
-                logger.warning(f"MCP服务器[{server_name}]握手成功但工具列表获取失败: {listing_error}")
+                logger.warning(f"MCP server [{server_name}] handshake succeeded but tool listing failed: {listing_error}")
                 failed_servers.append(server_name)
                 self._record_init_failure(
                     server_name, MCP_HEALTH_CAUSE_HANDSHAKE,
@@ -688,7 +688,7 @@ class MCPClientManager:
                 continue
             if not self._tools.get(server_name):
                 logger.warning(
-                    f"MCP服务器[{server_name}]可达且握手成功,但服务端注册0个工具"
+                    f"MCP server [{server_name}] reachable and handshake succeeded, but the server registered 0 tools"
                 )
                 # 零注册不是连接失败: 不计入failed_servers,但记录成因供管理端与指标区分
                 self._record_init_failure(
@@ -707,9 +707,9 @@ class MCPClientManager:
         total = len(self._mcp_config.mcpServers)
         succeeded = total - len(failed_servers)
         if failed_servers:
-            logger.warning(f"MCP服务器连接完成: 成功{succeeded}/{total}, 失败: {failed_servers}")
+            logger.warning(f"MCP server connection complete: {succeeded}/{total} succeeded, failed: {failed_servers}")
         else:
-            logger.info(f"MCP服务器连接完成: 全部{succeeded}个服务器连接成功")
+            logger.info(f"MCP server connection complete: all {succeeded} servers connected successfully")
 
     def _record_init_failure(self, server_name: str, cause: str, reason: str) -> None:
         """记录单服务探测失败/异常成因(视图明细与指标同源,指标失败不影响业务)
@@ -765,7 +765,7 @@ class MCPClientManager:
                 raise ValueError(f"MCP服务[{server_name}]使用了不支持的传输协议: {transport}")
         except Exception as e:
             # 3.记录日志并抛出异常
-            logger.error(f"连接MCP服务器[{server_name}]出错: {str(e)}")
+            logger.error(f"Error connecting MCP server [{server_name}]: {str(e)}")
             raise
 
     def _build_auth_headers(
@@ -800,7 +800,7 @@ class MCPClientManager:
             try:
                 get_mcp_event_bus().publish_notification(server_name, message)
             except Exception as e:
-                logger.debug(f"MCP通知转发失败(忽略): server={server_name}, err={e}")
+                logger.debug(f"Failed to forward MCP notification (ignored): server={server_name}, err={e}")
 
         return _handler
 
@@ -849,10 +849,10 @@ class MCPClientManager:
 
             # 8.缓存对应mcp服务的工具列表
             await self._cache_mcp_server_tools(server_name, session)
-            logger.info(f"连接stdio-mcp服务器成功: {server_name}")
+            logger.info(f"Connected to stdio-mcp server successfully: {server_name}")
         except Exception as e:
             # 记录错误日志并直接抛出异常
-            logger.error(f"连接stdio-mcp服务器失败: {str(e)}")
+            logger.error(f"Failed to connect to stdio-mcp server: {str(e)}")
             raise
 
     async def _connect_sse_server(self, server_name: str, server_config: MCPServerConfig) -> None:
@@ -895,10 +895,10 @@ class MCPClientManager:
 
             # 7.缓存对应mcp服务的工具列表
             await self._cache_mcp_server_tools(server_name, session)
-            logger.info(f"连接sse-mcp服务器成功: {server_name}")
+            logger.info(f"Connected to sse-mcp server successfully: {server_name}")
         except Exception as e:
             # 8.记录错误日志并直接抛出异常
-            logger.error(f"连接sse-mcp服务器失败: {str(e)}")
+            logger.error(f"Failed to connect to sse-mcp server: {str(e)}")
             raise
 
     async def _connect_streamable_http_server(self, server_name: str, server_config: MCPServerConfig) -> None:
@@ -946,10 +946,10 @@ class MCPClientManager:
 
             # 8.缓存对应mcp服务的工具列表
             await self._cache_mcp_server_tools(server_name, session)
-            logger.info(f"连接streamable-http-mcp服务器成功: {server_name}")
+            logger.info(f"Connected to streamable-http-mcp server successfully: {server_name}")
         except Exception as e:
             # 9.记录错误日志并直接抛出异常
-            logger.error(f"连接streamable-http-mcp服务器失败: {str(e)}")
+            logger.error(f"Failed to connect to streamable-http-mcp server: {str(e)}")
             raise
 
     async def _cache_mcp_server_tools(self, server_name: str, session: ClientSession) -> None:
@@ -964,17 +964,17 @@ class MCPClientManager:
             self._tools[server_name] = tools
             # 列表成功: 清掉历史失败标记,空列表才是真正的"服务端零注册"
             self._tools_listing_failures.pop(server_name, None)
-            logger.info(f"MCP服务器[{server_name}]提供了{len(tools)}个工具")
+            logger.info(f"MCP server [{server_name}] provided {len(tools)} tools")
         except TimeoutError:
             # 超时设置空工具列表，允许连接成功（不阻断整个连接流程）
-            logger.warning(f"获取MCP服务器[{server_name}]工具列表超时(>{_MCP_LIST_TOOLS_TIMEOUT}s)，设置为空列表")
+            logger.warning(f"Timed out fetching tool list for MCP server [{server_name}] (>{_MCP_LIST_TOOLS_TIMEOUT}s), set to empty list")
             self._tools[server_name] = []
             self._tools_listing_failures[server_name] = (
                 f"工具列表获取超时(>{_MCP_LIST_TOOLS_TIMEOUT}s)"
             )
         except Exception as e:
             # 记录日志并将缓存设置为空
-            logger.error(f"获取MCP服务器[{server_name}]工具列表失败: {str(e)}")
+            logger.error(f"Failed to fetch tool list for MCP server [{server_name}]: {str(e)}")
             self._tools[server_name] = []
             self._tools_listing_failures[server_name] = f"工具列表获取异常: {e}"
 
@@ -1048,7 +1048,7 @@ class MCPClientManager:
                 with anyio.fail_after(_MCP_INVOKE_TIMEOUT):
                     result = await session.call_tool(original_tool_name, arguments)
             except TimeoutError:
-                logger.error(f"调用MCP工具[{tool_name}]超时(>{_MCP_INVOKE_TIMEOUT}s)")
+                logger.error(f"Calling MCP tool [{tool_name}] timed out (>{_MCP_INVOKE_TIMEOUT}s)")
                 # 返回含超时标记的 ToolResult,由 MCPTool.invoke() 调用 _auto_fallback_to_async
                 return ToolResult(
                     success=False,
@@ -1080,8 +1080,8 @@ class MCPClientManager:
                 # 自愈失败再打结构化标记由ReAct层暂停任务等待用户重新登录
                 if _is_auth_expired_response(text_data):
                     logger.warning(
-                        f"MCP工具[{tool_name}]返回登录态失效响应(server={original_server_name}),"
-                        f"尝试获取新凭证自愈重连"
+                        f"MCP tool [{tool_name}] returned a login-expired response (server={original_server_name}), "
+                        f"attempting self-healing reconnect with new credentials"
                     )
                     healed = await self._reconnect_and_retry(
                         original_server_name, original_tool_name, arguments
@@ -1089,7 +1089,7 @@ class MCPClientManager:
                     if healed is not None:
                         return healed
                     logger.warning(
-                        f"MCP工具[{tool_name}]自愈重连失败,任务将暂停等待用户重新登录"
+                        f"MCP tool [{tool_name}] self-healing reconnect failed, task will pause awaiting user re-login"
                     )
                     return ToolResult(
                         success=False,
@@ -1121,7 +1121,7 @@ class MCPClientManager:
                 return ToolResult(success=True, data="工具执行成功")
         except Exception as e:
             # 记录错误日志并返回失败的工具结果
-            logger.error(f"调用MCP工具[{tool_name}]失败: {str(e)}")
+            logger.error(f"Failed to call MCP tool [{tool_name}]: {str(e)}")
             return ToolResult(
                 success=False,
                 message=pick_localized(
@@ -1181,7 +1181,7 @@ class MCPClientManager:
                 fresh_token = await self._user_api_key_provider(server_name)
                 current_token = self._user_api_keys.get(server_name)
         except Exception as e:
-            logger.warning(f"自愈重连获取凭证失败(server={server_name}): {e}")
+            logger.warning(f"Self-healing reconnect failed to fetch credentials (server={server_name}): {e}")
             return None
         if not fresh_token or fresh_token == current_token:
             return None
@@ -1195,11 +1195,11 @@ class MCPClientManager:
         try:
             await self._connect_mcp_server(server_name, server_config)
         except asyncio.CancelledError:
-            logger.warning(f"自愈重连被取消(server={server_name})")
+            logger.warning(f"Self-healing reconnect cancelled (server={server_name})")
             await self._drain_leaked_cancellations()
             return None
         except Exception as e:
-            logger.warning(f"自愈重连失败(server={server_name}): {e}")
+            logger.warning(f"Self-healing reconnect failed (server={server_name}): {e}")
             await self._drain_leaked_cancellations()
             return None
 
@@ -1212,7 +1212,7 @@ class MCPClientManager:
             with anyio.fail_after(_MCP_INVOKE_TIMEOUT):
                 result = await session.call_tool(original_tool_name, arguments)
         except TimeoutError:
-            logger.warning(f"自愈重连后重试调用超时(server={server_name}, tool={original_tool_name})")
+            logger.warning(f"Retry call after self-healing reconnect timed out (server={server_name}, tool={original_tool_name})")
             return None
         if not result:
             return None
@@ -1221,10 +1221,10 @@ class MCPClientManager:
         text_data = "\n".join(text_parts) if text_parts else "工具执行成功"
         if _is_auth_expired_response(text_data):
             # 新token仍被拒绝: 凭证链可能已断裂,走标准失效流程
-            logger.warning(f"自愈重连后仍返回登录失效响应(server={server_name})")
+            logger.warning(f"Still returns login-expired response after self-healing reconnect (server={server_name})")
             return None
 
-        logger.info(f"MCP登录失效自愈成功(server={server_name}, tool={original_tool_name})")
+        logger.info(f"MCP login-expiry self-healing succeeded (server={server_name}, tool={original_tool_name})")
         text_data = _truncate_tool_response(text_data)
         if images:
             return ToolResult(success=True, data={"text": text_data, "images": images})
@@ -1349,26 +1349,26 @@ class MCPClientManager:
 
         try:
             await self._exit_stack.aclose()
-            logger.info("清除MCP客户端管理器成功")
+            logger.info("MCP client manager cleaned up successfully")
         except RuntimeError as e:
             # 防御性处理：anyio.create_task_group() 在不同任务中退出的已知问题
             if "Attempted to exit cancel scope in a different task" in str(e):
-                logger.warning(f"清理MCP客户端管理器时遇到任务上下文切换警告（可忽略）: {str(e)}")
+                logger.warning(f"Task context switch warning while cleaning up MCP client manager (can be ignored): {str(e)}")
             else:
-                logger.error(f"清理MCP客户端管理器失败: {str(e)}")
+                logger.error(f"Failed to clean up MCP client manager: {str(e)}")
         except asyncio.CancelledError:
             # 清理过程被取消(真停止触发或泄漏重投): finally排干后照常收尾,
             # 停止语义由runner持有(与连接路径的吞掉策略一致)
-            logger.warning("清理MCP客户端管理器时被取消(排干后继续收尾)")
+            logger.warning("Cancelled while cleaning up MCP client manager (drained and continuing cleanup)")
         except BaseExceptionGroup as e:
             # BT: anyio TaskGroup退出抛的组异常含CancelledError子异常时为
             # BaseExceptionGroup(不继承Exception, except Exception接不住;
             # 生产74f39151: "unhandled errors in a TaskGroup"后宿主仍被
             # 再取消击杀); 捕获后由finally排干重投取消, 会话不被清理误杀。
             # KeyboardInterrupt/SystemExit不匹配任何分支, 自然传播不吞掉
-            logger.error(f"清理MCP客户端管理器失败: {type(e).__name__}: {str(e)}")
+            logger.error(f"Failed to clean up MCP client manager: {type(e).__name__}: {str(e)}")
         except Exception as e:
-            logger.error(f"清理MCP客户端管理器失败: {str(e)}")
+            logger.error(f"Failed to clean up MCP client manager: {str(e)}")
         finally:
             # 排干aclose期间anyio作用域退出向宿主重投的取消: 不排空则残留
             # 取消在宿主(runner)下一checkpoint复现, 好会话被"内部取消泄漏"误杀
@@ -1493,7 +1493,7 @@ class MCPTool(BaseTool):
             }
             skipped = set(mcp_config.mcpServers.keys()) - set(enabled_servers.keys())
             if skipped:
-                logger.info(f"跳过已禁用的MCP服务: {skipped}")
+                logger.info(f"Skipped disabled MCP services: {skipped}")
             filtered_config = MCPConfig(mcpServers=enabled_servers)
 
             # 鉴权集成: 传递用户个人密钥/服务级令牌获取闭包(供需鉴权策略的MCP服务)。
@@ -1556,7 +1556,7 @@ class MCPTool(BaseTool):
 
                 self._tools = await self._manager.get_all_tools()
             self._initialized = True
-            logger.info(f"MCP工具直接加载完成: {len(self._tools)}个工具(pool={use_pool})")
+            logger.info(f"MCP tool direct load complete: {len(self._tools)} tools (pool={use_pool})")
 
     async def ensure_pending_tools(
         self, wait_seconds: float = _PENDING_TOOLS_WAIT_SECONDS
@@ -1607,8 +1607,8 @@ class MCPTool(BaseTool):
                 added += 1
         if added:
             logger.info(
-                f"MCP按需补装完成: 新增{added}个工具,"
-                f"等待{int((time.monotonic() - started) * 1000)}ms"
+                f"MCP on-demand tool loading complete: {added} new tools, "
+                f"waited {int((time.monotonic() - started) * 1000)}ms"
             )
         return added
 
@@ -1894,7 +1894,7 @@ class MCPTool(BaseTool):
             调用方降级为原超时引导(向后兼容)
         """
         if not self._callback_manager:
-            logger.info(f"自动转异步跳过: 无callback_manager, tool={tool_name}")
+            logger.info(f"Skipped auto async fallback: no callback_manager, tool={tool_name}")
             return None
         try:
             mcp_task_id = f"mcp_{uuid.uuid4().hex[:12]}"
@@ -1938,7 +1938,7 @@ class MCPTool(BaseTool):
                 },
             )
         except Exception as e:
-            logger.warning(f"自动转异步失败,降级原超时引导: tool={tool_name}, error={e}")
+            logger.warning(f"Auto async fallback failed, reverting to original timeout guidance: tool={tool_name}, error={e}")
             return None
 
     async def _run_mcp_async_polling(
@@ -1969,7 +1969,7 @@ class MCPTool(BaseTool):
                     min(attempt, len(_MCP_POLL_BACKOFF_SECONDS) - 1)
                 ]
                 logger.info(
-                    f"MCP 异步任务轮询: task_id={task_id}, "
+                    f"MCP async task polling: task_id={task_id}, "
                     f"attempt={attempt + 1}/{_MCP_POLL_MAX_ATTEMPTS}, "
                     f"wait={wait_seconds}s, tool={target_name}"
                 )
@@ -1981,8 +1981,8 @@ class MCPTool(BaseTool):
 
             if is_pending:
                 logger.warning(
-                    f"MCP 异步任务超时: task_id={task_id}, tool={target_name}, "
-                    f"已轮询{_MCP_POLL_MAX_ATTEMPTS}次仍处理中"
+                    f"MCP async task timed out: task_id={task_id}, tool={target_name}, "
+                    f"still processing after {_MCP_POLL_MAX_ATTEMPTS} polls"
                 )
                 payload = {
                     "success": False,
@@ -1995,7 +1995,7 @@ class MCPTool(BaseTool):
                 }
             else:
                 logger.info(
-                    f"MCP 异步任务完成: task_id={task_id}, tool={target_name}"
+                    f"MCP async task completed: task_id={task_id}, tool={target_name}"
                 )
                 payload = {
                     "success": result.success,
@@ -2003,12 +2003,12 @@ class MCPTool(BaseTool):
                     "data": result.data,
                 }
         except asyncio.CancelledError:
-            logger.info(f"MCP 异步任务被取消: task_id={task_id}")
+            logger.info(f"MCP async task cancelled: task_id={task_id}")
             payload = {"success": False, "message": "任务已取消", "data": None}
             raise
         except Exception as e:
             logger.exception(
-                f"MCP 异步任务异常: task_id={task_id}, tool={target_name}, error={e}"
+                f"MCP async task raised an error: task_id={task_id}, tool={target_name}, error={e}"
             )
             payload = {
                 "success": False,
@@ -2020,7 +2020,7 @@ class MCPTool(BaseTool):
                 await self._callback_manager.notify(task_id, payload)
             except Exception as notify_err:
                 logger.error(
-                    f"MCP 异步任务通知失败: task_id={task_id}, error={notify_err}"
+                    f"Failed to notify MCP async task: task_id={task_id}, error={notify_err}"
                 )
             # E3白名单扩展: 进程内完成回流(挂起会话由此通知器驱动唤醒,
             # 未注入/异常均不影响notify已完成的事实)
@@ -2030,7 +2030,7 @@ class MCPTool(BaseTool):
                     await completion_notifier(task_id, payload)
                 except Exception as wake_err:
                     logger.warning(
-                        f"MCP 异步任务回流唤醒调度失败: task_id={task_id}, error={wake_err}"
+                        f"Failed to schedule MCP async task wake-up: task_id={task_id}, error={wake_err}"
                     )
             self._background_tasks.pop(task_id, None)
 
@@ -2045,7 +2045,7 @@ class MCPTool(BaseTool):
         for task_id, task in list(self._background_tasks.items()):
             if not task.done():
                 task.cancel()
-                logger.info(f"取消 MCP 异步任务: task_id={task_id}")
+                logger.info(f"Cancelled MCP async task: task_id={task_id}")
         self._background_tasks.clear()
 
     async def _resolve_sandbox_paths(
@@ -2067,16 +2067,16 @@ class MCPTool(BaseTool):
 
             upload_url = self._get_upload_url(tool_name)
             if not upload_url:
-                logger.warning(f"无法确定MCP工具[{tool_name}]的上传端点，跳过沙箱路径解析")
+                logger.warning(f"Cannot determine upload endpoint for MCP tool [{tool_name}], skipping sandbox path resolution")
                 continue
 
             try:
                 upload_ref = await self._upload_sandbox_file(value, upload_url)
                 if upload_ref:
-                    logger.info(f"沙箱文件自动上传: {value} -> {upload_ref}")
+                    logger.info(f"Sandbox file auto-uploaded: {value} -> {upload_ref}")
                     resolved[key] = upload_ref
             except Exception as e:
-                logger.error(f"沙箱文件上传失败[{value}]: {e}")
+                logger.error(f"Sandbox file upload failed [{value}]: {e}")
 
         return resolved
 

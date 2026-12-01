@@ -88,7 +88,7 @@ def report_llm_usage(stats: LLMUsageStats) -> None:
     try:
         sink(stats)
     except Exception as e:
-        logger.debug(f"LLM用量上报失败(降级忽略): {e}")
+        logger.debug(f"LLM usage reporting failed (degraded, ignored): {e}")
 
 
 class llm_usage_scope:
@@ -120,7 +120,7 @@ class llm_usage_scope:
             try:
                 self._extra_sink(stats)
             except Exception as e:
-                logger.debug(f"LLM用量扩展sink失败(降级忽略): {e}")
+                logger.debug(f"LLM usage extension sink failed (degraded, ignored): {e}")
         metrics = self._metrics
         if metrics is None:
             return

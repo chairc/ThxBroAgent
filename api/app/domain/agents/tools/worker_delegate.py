@@ -115,7 +115,7 @@ class WorkerDelegateTool(BaseTool):
         try:
             return str(router(task.instruction, task.role) or "")
         except Exception as e:
-            logger.warning(f"群任务角色路由失败(回落本地Worker): {e}")
+            logger.warning(f"Group task role routing failed (fallback to local Worker): {e}")
             return ""
 
     def _route_local_bot(self, task: WorkerTask) -> str:
@@ -126,7 +126,7 @@ class WorkerDelegateTool(BaseTool):
         try:
             return str(router(task.instruction, task.role) or "")
         except Exception as e:
-            logger.warning(f"群成员Bot路由失败(回落普通Worker): {e}")
+            logger.warning(f"Group member Bot routing failed (fallback to regular Worker): {e}")
             return ""
 
     def _reserve_child_budgets(self, worker_count: int) -> Dict[str, int]:
@@ -148,7 +148,7 @@ class WorkerDelegateTool(BaseTool):
             )
             return tracker.reserve_budget(reservation)
         except Exception as e:
-            logger.warning(f"Worker子预算切分失败(降级为Worker默认预算): {e}")
+            logger.warning(f"Failed to split Worker sub-budgets (fallback to Worker default budget): {e}")
             return {}
 
     def set_progress_notifier(self, notifier: Callable[[str], Any]) -> None:
@@ -170,7 +170,7 @@ class WorkerDelegateTool(BaseTool):
                 # 后台消费协程结果,不阻塞委派路径(心跳尽力而为)
                 asyncio.ensure_future(result)
         except Exception as e:
-            logger.debug(f"Worker委派进度心跳失败(降级忽略): {e}")
+            logger.debug(f"Worker delegation progress heartbeat failed (fallback ignored): {e}")
 
     @staticmethod
     def _validate_tasks(tasks: Any) -> Tuple[List[WorkerTask], Optional[str]]:
@@ -247,7 +247,7 @@ class WorkerDelegateTool(BaseTool):
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logger.warning(f"Worker委派异常(按失败聚合): {task.instruction[:50]}, error: {e}")
+                logger.warning(f"Worker delegation raised an error (aggregated as failure): {task.instruction[:50]}, error: {e}")
                 return {
                     "instruction": task.instruction,
                     "success": False,

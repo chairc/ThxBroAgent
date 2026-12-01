@@ -57,7 +57,7 @@ async def _get_user_mcp_api_key(user_id: str, server_name: str) -> Optional[str]
         async with get_uow() as uow:
             return await uow.permission.get_user_mcp_api_key(user_id, server_name)
     except Exception as e:
-        logger.warning(f"获取用户MCP密钥失败(user_id={user_id}, server={server_name}): {e}")
+        logger.warning(f"Failed to get user MCP API key (user_id={user_id}, server={server_name}): {e}")
         return None
 
 
@@ -148,7 +148,7 @@ async def _build_agent_service() -> AgentService:
     planner_llm = create_llm(app_config.planner_llm_config) if app_config.planner_llm_config else None
     if planner_llm is not None:
         logger.info(
-            f"PlannerAgent启用专用LLM: model={app_config.planner_llm_config.model_name}, "
+            f"PlannerAgent uses dedicated LLM: model={app_config.planner_llm_config.model_name}, "
             f"thinking={app_config.planner_llm_config.thinking_mode.value}"
         )
     # 多模态LLM(可选): 浏览器visual_click视觉点击兜底专用,需支持图像输入的视觉模型。
@@ -158,19 +158,19 @@ async def _build_agent_service() -> AgentService:
     if multimodal_config is None and app_config.llm_config.resolved_image_support:
         multimodal_config = derive_vision_fallback_config(app_config.llm_config)
         logger.info(
-            f"multimodal_llm_config未配置,主LLM[{multimodal_config.model_name}]"
-            f"支持图像输入,已自动派生轻量化视觉兜底配置"
+            f"multimodal_llm_config not configured, main LLM [{multimodal_config.model_name}]"
+            f"supports image input, derived lightweight vision fallback config automatically"
         )
     multimodal_llm = create_llm(multimodal_config) if multimodal_config else None
     if multimodal_llm is not None:
-        logger.info(f"浏览器视觉兜底启用多模态LLM: model={multimodal_config.model_name}")
+        logger.info(f"Browser vision fallback uses multimodal LLM: model={multimodal_config.model_name}")
     # E1快慢分级: 轻量任务快档LLM,未配置时明确告警而非静默退化(见fast_tier_warning)
     from app.domain.agents.core.llm_tier_router import fast_tier_warning
 
     fast_llm = create_llm(app_config.fast_llm_config) if app_config.fast_llm_config else None
     if fast_llm is not None:
         logger.info(
-            f"轻量任务启用快档LLM: model={app_config.fast_llm_config.model_name}, "
+            f"Light tasks use fast-tier LLM: model={app_config.fast_llm_config.model_name}, "
             f"thinking={app_config.fast_llm_config.thinking_mode.value}"
         )
     tier_warning = fast_tier_warning(app_config.llm_config, app_config.fast_llm_config)
@@ -200,16 +200,16 @@ async def _build_agent_service() -> AgentService:
     ) if tool_cache_config.enabled else None
     if tool_cache is not None:
         logger.info(
-            f"工具结果缓存已启用: ttl={tool_cache_config.ttl_seconds}s, "
+            f"Tool result cache enabled: ttl={tool_cache_config.ttl_seconds}s, "
             f"cacheable_tools={tool_cache_config.cacheable_tools}, "
-            f"cacheable_mcp_tools(DB)={len(cacheable_mcp_tools)}项"
+            f"cacheable_mcp_tools(DB)={len(cacheable_mcp_tools)} items"
         )
 
     # 工具并行执行配置(默认关闭,启用后多工具调用并行化)
     tool_execution_config = app_config.tool_execution_config
     if tool_execution_config.enabled:
         logger.info(
-            f"工具并行执行已启用: max_concurrency={tool_execution_config.max_concurrency}, "
+            f"Parallel tool execution enabled: max_concurrency={tool_execution_config.max_concurrency}, "
             f"stateful_prefixes={tool_execution_config.stateful_tool_prefixes}"
         )
 
@@ -229,9 +229,9 @@ async def _build_agent_service() -> AgentService:
     ) if idempotent_dedup_config.enabled else None
     if idempotent_registry is not None:
         logger.info(
-            f"幂等工具调用去重已启用: ttl={idempotent_dedup_config.ttl_seconds}s, "
+            f"Idempotent tool call dedup enabled: ttl={idempotent_dedup_config.ttl_seconds}s, "
             f"idempotent_tools(yaml)={idempotent_dedup_config.idempotent_tools}, "
-            f"idempotent_tools(DB)={len(idempotent_mcp_tools)}项"
+            f"idempotent_tools(DB)={len(idempotent_mcp_tools)} items"
         )
 
     # 会话级提示词缓存(可选,L1内存+L2 Redis): 持久化MCP/Skills/A2A提示词,降低token消耗
@@ -337,7 +337,7 @@ async def get_agent_service() -> AgentService:
             if queued_service is not None:
                 service.set_queued_execution(queued_service)
         except Exception as exc:
-            logger.warning(f"排队执行服务注入失败(排队能力降级为关闭): {exc}")
+            logger.warning(f"Queued execution service injection failed (queueing disabled as fallback): {exc}")
 
         # 长生命周期单例(TaskExecutor)同步刷新AgentService引用,避免自动化任务使用过期LLM
         # 自动化装配依赖 Agent 装配, 这里同样用函数内导入打断循环导入
@@ -352,9 +352,9 @@ async def get_agent_service() -> AgentService:
             _automation_wiring._task_executor_singleton.set_agent_service(service)
 
         if previous is not _AGENT_SERVICE_UNINITIALIZED:
-            logger.info("检测到应用配置变更,AgentService单例已热重建(新会话生效)")
+            logger.info("App config change detected, AgentService singleton hot-rebuilt (effective for new sessions)")
         else:
-            logger.info("AgentService单例初始化完成(MCP/A2A配置从DB加载)")
+            logger.info("AgentService singleton initialized (MCP/A2A config loaded from DB)")
         return service
 
 
@@ -386,7 +386,7 @@ def get_sandbox_pool() -> Optional[SandboxPool]:
         max_idle_seconds=settings.sandbox_pool_max_idle_seconds,
     )
     logger.info(
-        f"SandboxPool单例已创建: min={settings.sandbox_pool_min_size}, "
+        f"SandboxPool singleton created: min={settings.sandbox_pool_min_size}, "
         f"max={settings.sandbox_pool_max_size}"
     )
     return _sandbox_pool_singleton
@@ -460,7 +460,7 @@ async def reclaim_orphan_pool_sandboxes() -> None:
             async with get_uow() as uow:
                 referenced = await uow.session.exists_by_sandbox_id(info.name)
         except Exception as e:
-            logger.warning(f"沙箱[{info.name}]会话引用查询失败,保守跳过回收: {e}")
+            logger.warning(f"Sandbox [{info.name}] session reference lookup failed, skipping reclamation conservatively: {e}")
             continue
         if referenced:
             continue
@@ -469,8 +469,8 @@ async def reclaim_orphan_pool_sandboxes() -> None:
 
     if reclaimed:
         logger.info(
-            f"启动时回收无主预热池沙箱: 已清理{reclaimed}个"
-            f"(候选{len(candidates)}个, 年龄阈值{min_age}s)"
+            f"Startup orphan pool sandbox reclamation: {reclaimed} cleaned "
+            f"({len(candidates)} candidates, age threshold {min_age}s)"
         )
 
 
@@ -502,7 +502,7 @@ def get_redis_session_lock() -> RedisSessionLock:
     hardened = is_session_lock_hardened()
     ttl = settings.session_lock_ttl_seconds if hardened else _SESSION_LOCK_LEGACY_TTL
     _redis_lock_singleton = RedisSessionLock(get_redis(), ttl=ttl, hardened=hardened)
-    logger.info("RedisSessionLock单例已创建: hardened=%s ttl=%ss", hardened, ttl)
+    logger.info("RedisSessionLock singleton created: hardened=%s ttl=%ss", hardened, ttl)
     return _redis_lock_singleton  # type: ignore[return-value]
 
 
@@ -516,7 +516,7 @@ def get_sandbox_ttl_manager() -> SandboxTtlManager:
     if _ttl_manager_singleton is not _TTL_MANAGER_UNINITIALIZED:
         return _ttl_manager_singleton  # type: ignore[return-value]
     _ttl_manager_singleton = SandboxTtlManager(get_redis())
-    logger.info("SandboxTtlManager单例已创建")
+    logger.info("SandboxTtlManager singleton created")
     return _ttl_manager_singleton  # type: ignore[return-value]
 
 
@@ -562,7 +562,7 @@ async def reconcile_sandbox_ttl() -> int:
         if await agent_service.refresh_sandbox_ttl(session_id):
             repaired += 1
             logger.warning(
-                f"会话[{session_id}]沙箱[{sandbox_id}]不在任何TTL队列中，已重新登记(泄漏兜底)"
+                f"Session [{session_id}] sandbox [{sandbox_id}] not in any TTL queue, re-registered (leak fallback)"
             )
     return repaired
 
@@ -579,11 +579,11 @@ async def start_sandbox_ttl_reconcile() -> None:
             try:
                 repaired = await reconcile_sandbox_ttl()
                 if repaired:
-                    logger.info(f"沙箱TTL对账完成: 重新登记{repaired}个会话")
+                    logger.info(f"Sandbox TTL reconcile completed: re-registered {repaired} sessions")
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.warning(f"沙箱TTL对账异常(不影响主流程): {e}")
+                logger.warning(f"Sandbox TTL reconcile error (non-blocking): {e}")
             await asyncio.sleep(_SANDBOX_TTL_RECONCILE_INTERVAL_SECONDS)
 
     _sandbox_ttl_reconcile_task = asyncio.create_task(_loop())

@@ -277,8 +277,8 @@ async def classify_query_with_llm(
             result = QUERY_TYPE_SIMPLE_QA
         else:
             result = QUERY_TYPE_COMPLEX
-        logger.info(f"查询意图LLM分类: text='{text[:50]}', result={result}")
+        logger.info(f"Query intent LLM classification: text='{text[:50]}', result={result}")
         return result
     except Exception as e:
-        logger.debug(f"查询意图LLM分类失败(降级到complex): {e}")
+        logger.debug(f"Query intent LLM classification failed (fallback to complex): {e}")
         return QUERY_TYPE_COMPLEX

@@ -78,14 +78,14 @@ class OpenaiLlmStreamMixin:
             if not keep_response_format:
                 create_kwargs.pop("response_format", None)
 
-            logger.info(f"调用OpenAI客户端向LLM发起流式请求: {self._model_name}")
+            logger.info(f"Calling OpenAI client to send streaming LLM request: {self._model_name}")
             request_start = time.monotonic()
             try:
                 response = await self._client.chat.completions.create(**create_kwargs)
             except APIStatusError as e:
                 # 部分兼容网关不支持stream_options(400): 降级重发,仅丢失流式usage统计
                 if getattr(e, "status_code", None) == 400 and "stream_options" in create_kwargs:
-                    logger.warning("LLM网关不支持stream_options,已降级重发(丢失流式usage统计)")
+                    logger.warning("LLM gateway does not support stream_options, resending with fallback (streaming usage stats lost)")
                     create_kwargs.pop("stream_options", None)
                     response = await self._client.chat.completions.create(**create_kwargs)
                 elif (getattr(e, "status_code", None) == 400
@@ -96,8 +96,8 @@ class OpenaiLlmStreamMixin:
                     # (流式路径tenacity不适用,局部重发;降级后不再发送tool_choice并恢复思考)
                     self._tool_choice_rejected = True
                     logger.warning(
-                        f"tool_choice='required'被网关拒绝(流式,模型{self._model_name}),"
-                        f"降级为不发送该参数后重发: {str(e)}"
+                        f"tool_choice='required' rejected by gateway (streaming, model {self._model_name}), "
+                        f"degraded to omitting the parameter and resending: {str(e)}"
                     )
                     create_kwargs = self._build_create_kwargs(
                         messages, tools, response_format, None,
@@ -117,14 +117,14 @@ class OpenaiLlmStreamMixin:
                     if kind == "capability" or getattr(self, "_image_downscale_done", False):
                         self._images_rejected = True
                         logger.warning(
-                            f"image_url内容被网关拒绝(流式,模型{self._model_name},kind={kind}),"
-                            f"降级为剥离图片后重发(本次会话后续请求不再携带图片): {str(e)}"
+                            f"image_url content rejected by gateway (streaming, model {self._model_name}, kind={kind}), "
+                            f"degraded to stripping images and resending (subsequent requests in this session will omit images): {str(e)}"
                         )
                     else:
                         self._image_downscale_done = True
                         logger.warning(
-                            f"图片体积被网关拒绝(流式,模型{self._model_name}),"
-                            f"降档(半预算/半宽)重压缩后重发以保留多模态能力: {str(e)}"
+                            f"Image size rejected by gateway (streaming, model {self._model_name}), "
+                            f"downscaled (half budget/half width) and recompressed before resend to preserve multimodal capability: {str(e)}"
                         )
                     create_kwargs = self._build_create_kwargs(
                         messages, tools, response_format, tool_choice,
@@ -147,8 +147,8 @@ class OpenaiLlmStreamMixin:
                 if not first_chunk_seen:
                     first_chunk_seen = True
                     logger.info(
-                        f"LLM流式首chunk到达: model={self._model_name}, "
-                        f"距请求发起{time.monotonic() - request_start:.1f}s"
+                        f"LLM streaming first chunk arrived: model={self._model_name}, "
+                        f"{time.monotonic() - request_start:.1f}s since request start"
                     )
                 # 末块携带usage(include_usage): choices为空,先提取再跳过
                 if getattr(chunk, "usage", None) is not None:
@@ -198,23 +198,23 @@ class OpenaiLlmStreamMixin:
             ttft = (first_token_ts - request_start) if first_token_ts is not None else None
             report_llm_usage(with_ttft(extract_usage(pending_usage), ttft))
         except RateLimitError as e:
-            logger.warning(f"LLM流式触发限流(429): {str(e)}")
+            logger.warning(f"LLM streaming rate limited (429): {str(e)}")
             observe_llm_rate_limited("stream")
             raise RetryableLLMError(str(e), status_code=429) from e
         except APITimeoutError as e:
-            logger.warning(f"LLM流式请求超时: {str(e)}")
+            logger.warning(f"LLM streaming request timed out: {str(e)}")
             raise RetryableLLMError(str(e)) from e
         except APIConnectionError as e:
-            logger.warning(f"LLM流式网络连接失败: {str(e)}")
+            logger.warning(f"LLM streaming network connection failed: {str(e)}")
             raise RetryableLLMError(str(e)) from e
         except APIStatusError as e:
             status_code = getattr(e, "status_code", None) or (
                 getattr(e.response, "status_code", None) if hasattr(e, "response") else None
             )
             if status_code in _RETRYABLE_STATUS_CODES:
-                logger.warning(f"LLM流式返回{status_code}错误: {str(e)}")
+                logger.warning(f"LLM streaming returned {status_code} error: {str(e)}")
                 raise RetryableLLMError(str(e), status_code=status_code) from e
-            logger.error(f"LLM流式返回不可重试的{status_code}错误: {str(e)}")
+            logger.error(f"LLM streaming returned non-retryable {status_code} error: {str(e)}")
             raise NonRetryableLLMError(str(e), status_code=status_code) from e
         except APIError as e:
             status_code = getattr(e, "status_code", None)
@@ -222,7 +222,7 @@ class OpenaiLlmStreamMixin:
                 raise RetryableLLMError(str(e), status_code=status_code) from e
             raise NonRetryableLLMError(str(e), status_code=status_code) from e
         except Exception as e:
-            logger.error(f"流式调用OpenAI客户端发生未知错误: {str(e)}")
+            logger.error(f"Unknown error while calling OpenAI client in streaming mode: {str(e)}")
             raise ServerRequestsError("流式调用OpenAI客户端出错") from e
         finally:
             # 确保generator正常结束/异常/被关闭时都释放信号量

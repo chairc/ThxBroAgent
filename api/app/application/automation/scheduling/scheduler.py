@@ -74,7 +74,7 @@ class TaskScheduler:
         try:
             return pytz.timezone(task.timezone or self._config.timezone)
         except pytz.UnknownTimeZoneError:
-            logger.warning(f"任务[{task.id}]时区[{task.timezone}]无效, 降级默认时区")
+            logger.warning(f"task[{task.id}] timezone[{task.timezone}] invalid, falling back to default timezone")
             return pytz.timezone(self._config.timezone)
 
     def _build_trigger(self, task: ScheduledTask):
@@ -87,7 +87,7 @@ class TaskScheduler:
         try:
             if task.schedule_type == ScheduleType.ONCE:
                 if not task.run_at:
-                    logger.warning(f"任务[{task.id}]once类型未设置run_at, 跳过")
+                    logger.warning(f"task[{task.id}] once type missing run_at, skipped")
                     return None
                 # run_at为naive, 需localize为aware
                 run_date = tz.localize(task.run_at)
@@ -101,7 +101,7 @@ class TaskScheduler:
 
             if task.schedule_type == ScheduleType.WEEKLY:
                 if not task.weekdays:
-                    logger.warning(f"任务[{task.id}]weekly类型未设置weekdays, 跳过")
+                    logger.warning(f"task[{task.id}] weekly type missing weekdays, skipped")
                     return None
                 # weekdays: 0=周一…6=周日, APScheduler day_of_week 0-6 周一-周日
                 dow = ",".join(str(w) for w in task.weekdays)
@@ -109,20 +109,20 @@ class TaskScheduler:
 
             if task.schedule_type == ScheduleType.MONTHLY:
                 if not task.day_of_month:
-                    logger.warning(f"任务[{task.id}]monthly类型未设置day_of_month, 跳过")
+                    logger.warning(f"task[{task.id}] monthly type missing day_of_month, skipped")
                     return None
                 return CronTrigger(day=task.day_of_month, hour=hour, minute=minute, timezone=tz)
 
             if task.schedule_type == ScheduleType.CRON:
                 if not task.cron_expression:
-                    logger.warning(f"任务[{task.id}]cron类型未设置cron_expression, 跳过")
+                    logger.warning(f"task[{task.id}] cron type missing cron_expression, skipped")
                     return None
                 return CronTrigger.from_crontab(task.cron_expression, timezone=tz)
 
-            logger.warning(f"任务[{task.id}]未知调度类型[{task.schedule_type}], 跳过")
+            logger.warning(f"task[{task.id}] unknown schedule type[{task.schedule_type}], skipped")
             return None
         except Exception as e:
-            logger.error(f"任务[{task.id}]Trigger构建失败: {e}")
+            logger.error(f"task[{task.id}] Trigger build failed: {e}")
             return None
 
     @staticmethod
@@ -132,7 +132,7 @@ class TaskScheduler:
             parts = (time_of_day or "09:00").split(":")
             return int(parts[0]), int(parts[1])
         except (ValueError, IndexError):
-            logger.warning(f"时间格式[{time_of_day}]无效, 降级09:00")
+            logger.warning(f"time format[{time_of_day}] invalid, falling back to 09:00")
             return 9, 0
 
     def _to_naive_local(self, aware_dt: Optional[datetime], task: ScheduledTask) -> Optional[datetime]:
@@ -152,7 +152,7 @@ class TaskScheduler:
         启动失败仅降级记录日志, 不阻断应用(§2.6-4)。
         """
         if not self._config.enabled:
-            logger.info("自动化任务调度器未启用(配置enabled=false), 跳过启动")
+            logger.info("automation task scheduler not enabled (config enabled=false), skipping startup")
             return
 
         try:
@@ -161,7 +161,7 @@ class TaskScheduler:
                 timezone=pytz.timezone(self._config.timezone),
             )
             self._scheduler.start()
-            logger.info("定时任务调度器已启动")
+            logger.info("scheduled task scheduler started")
             await self._reconcile()
             # 清理租约已过期的孤儿running执行记录(§2.6-5)
             # 仅回收租约过期记录,不会误伤其他副本仍在心跳的活跃任务
@@ -169,7 +169,7 @@ class TaskScheduler:
             # 跨副本一致性: 订阅任务变更事件 + 周期全量对账
             self._start_consistency_tasks()
         except Exception as e:
-            logger.error(f"定时任务调度器启动失败(不影响主流程): {e}", exc_info=True)
+            logger.error(f"scheduled task scheduler start failed (does not affect main flow): {e}", exc_info=True)
             self._scheduler = None
 
     def _start_consistency_tasks(self) -> None:
@@ -189,7 +189,7 @@ class TaskScheduler:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logger.error(f"任务变更事件监听异常退出: {e}", exc_info=True)
+            logger.error(f"task change event listener exited abnormally: {e}", exc_info=True)
 
     async def _periodic_reconcile(self) -> None:
         """周期全量对账: 修复Pub/Sub丢事件/重连窗口的排程漂移,并回收过期租约"""
@@ -201,7 +201,7 @@ class TaskScheduler:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logger.warning(f"调度器周期对账失败(下轮重试): {e}")
+                logger.warning(f"scheduler periodic reconcile failed (retry next round): {e}")
 
     async def notify_task_changed(self, task_id: str, action: str = "upsert") -> None:
         """广播任务变更事件(供CRUD/启停后调用,失败由周期对账兜底)
@@ -222,7 +222,7 @@ class TaskScheduler:
             async with self._uow_factory() as uow:
                 task = await uow.scheduled_task.get_by_id(event.task_id)
         except Exception as e:
-            logger.warning(f"任务[{event.task_id}]变更事件处理失败(下轮对账兜底): {e}")
+            logger.warning(f"task[{event.task_id}] change event handling failed (next reconcile fallback): {e}")
             return
         # 无论事件是delete还是upsert,均以DB当前状态决定注册/移除:
         # 若删除事件晚于重新启用事件到达,任务仍enabled则保持调度,不会被临时移除。
@@ -263,9 +263,9 @@ class TaskScheduler:
                 if self._add_job_internal(task):
                     added += 1
                     await self._sync_next_run_at(task)
-            logger.info(f"调度器reconcile完成: 共加载{len(tasks)}个enabled任务, 成功注册{added}个job")
+            logger.info(f"scheduler reconcile completed: loaded {len(tasks)} enabled tasks, successfully registered {added} jobs")
         except Exception as e:
-            logger.error(f"调度器reconcile失败(不影响已注册任务): {e}", exc_info=True)
+            logger.error(f"scheduler reconcile failed (does not affect registered tasks): {e}", exc_info=True)
 
     def _add_job_internal(self, task: ScheduledTask) -> bool:
         """注册job(内部方法, 不含异常兜底), 返回是否成功"""
@@ -287,7 +287,7 @@ class TaskScheduler:
             )
             return True
         except Exception as e:
-            logger.warning(f"任务[{task.id}]注册job失败: {e}")
+            logger.warning(f"task[{task.id}] failed to register job: {e}")
             return False
 
     async def add_job_for_task(self, task: ScheduledTask) -> None:
@@ -338,7 +338,7 @@ class TaskScheduler:
             next_run_naive = self._to_naive_local(job.next_run_time if job else None, task)
             await self._update_next_run_at_in_db(task.id, next_run_naive)
         except Exception as e:
-            logger.warning(f"任务[{task.id}]同步next_run_at失败: {e}")
+            logger.warning(f"task[{task.id}] failed to sync next_run_at: {e}")
 
     async def _update_next_run_at_in_db(
             self, task_id: str, next_run_at: Optional[datetime],
@@ -348,7 +348,7 @@ class TaskScheduler:
             async with self._uow_factory() as uow:
                 await uow.scheduled_task.update_next_run_at(task_id, next_run_at)
         except Exception as e:
-            logger.warning(f"任务[{task_id}]更新next_run_at失败: {e}")
+            logger.warning(f"task[{task_id}] failed to update next_run_at: {e}")
 
     async def shutdown(self) -> None:
         """优雅关闭调度器(wait=False不打断在跑执行)"""
@@ -362,7 +362,7 @@ class TaskScheduler:
         if self._scheduler is not None and self._scheduler.running:
             try:
                 self._scheduler.shutdown(wait=False)
-                logger.info("定时任务调度器已关闭")
+                logger.info("scheduled task scheduler stopped")
             except Exception as e:
-                logger.warning(f"调度器关闭异常(不阻断): {e}")
+                logger.warning(f"scheduler shutdown error (non-blocking): {e}")
         self._scheduler = None

@@ -49,9 +49,9 @@ async def invalidate_user_tool_config(user_id: Optional[str] = None) -> None:
         for batch_start in range(0, len(keys), _SCAN_BATCH_SIZE):
             await client.delete(*keys[batch_start:batch_start + _SCAN_BATCH_SIZE])
         if keys:
-            logger.info(f"用户工具配置缓存全量失效: 已清除{len(keys)}个用户快照")
+            logger.info(f"User tool config cache fully invalidated: cleared {len(keys)} user snapshots")
     except Exception as e:
         # 失效失败由TTL兜底(最大延迟=缓存TTL), 不阻断变更主流程
         logger.warning(
-            f"用户工具配置缓存失效失败(TTL兜底): user={user_id or 'ALL'}, error={e}"
+            f"User tool config cache invalidation failed (TTL fallback): user={user_id or 'ALL'}, error={e}"
         )

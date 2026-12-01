@@ -281,25 +281,25 @@ class OpenaiLlmRequestMixin:
             if forced_tool_call:
                 if getattr(self, "_thinking_always_on", False):
                     logger.info(
-                        f"强制工具调用: 模型{self._model_name}思考不可关闭,"
-                        f"保持enabled提交tool_choice='required'(被拒时自愈降级)"
+                        f"Forced tool call: thinking cannot be disabled for model {self._model_name}, "
+                        f"submitting tool_choice='required' with enabled (self-healing fallback if rejected)"
                     )
                 else:
                     logger.info(
-                        f"强制工具调用: 本次请求关闭思考模式以启用tool_choice='required'"
-                        f"(模型: {self._model_name})"
+                        f"Forced tool call: disabling thinking mode for this request to enable tool_choice='required' "
+                        f"(model: {self._model_name})"
                     )
             elif self._thinking_enabled and tool_choice is not None:
                 # 非强制tool_choice(auto等,语义等价None)降级丢弃,保留思考模式
                 logger.warning(
-                    f"思考模式开启时tool_choice={tool_choice!r}不被支持,"
-                    f"自动降级为None让LLM自主决策(模型: {self._model_name})"
+                    f"tool_choice={tool_choice!r} is not supported when thinking mode is enabled, "
+                    f"automatically degraded to None to let the LLM decide (model: {self._model_name})"
                 )
                 tool_choice = None
-            logger.info(f"调用OpenAI客户端向LLM发起请求并携带工具信息: {self._model_name}")
+            logger.info(f"Calling OpenAI client to send LLM request with tool info: {self._model_name}")
             create_kwargs.update(tools=tools, tool_choice=tool_choice, parallel_tool_calls=False)
         else:
-            logger.info(f"调用OpenAI客户端向LLM发起请求: {self._model_name}")
+            logger.info(f"Calling OpenAI client to send LLM request: {self._model_name}")
 
         # 强制轮次关闭思考以启用tool_choice='required'(DeepSeek语义);
         # 始终思考模型(GLM-5.3-Flash系)不支持disabled,保持enabled提交required,

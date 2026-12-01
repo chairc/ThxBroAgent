@@ -83,7 +83,7 @@ class DirectReplyRunner(TaskRunner):
                 event.id = event_id
                 user_text = getattr(event, "message", "") or ""
                 if not user_text.strip():
-                    logger.warning(f"会话[{self._session_id}]直答收到空消息,跳过")
+                    logger.warning(f"session[{self._session_id}] direct reply received empty message, skipped")
                     continue
 
                 # 直答开始前推送"正在思考"心跳,替换创建任务阶段的通用等待文案;
@@ -121,14 +121,14 @@ class DirectReplyRunner(TaskRunner):
                         await uow.session.increment_unread_message_count(self._session_id)
                 except Exception as e:
                     # 展示侧更新失败不阻断回复交付(事件已入输出流)
-                    logger.warning(f"会话[{self._session_id}]直答更新最新消息失败: {e}")
+                    logger.warning(f"session[{self._session_id}] direct reply failed to update latest message: {e}")
 
             await self._put_and_add_event(task, DoneEvent())
         except asyncio.CancelledError:
-            logger.info(f"会话[{self._session_id}]简单问题直答被取消")
+            logger.info(f"session[{self._session_id}] simple-question direct reply cancelled")
             raise
         except Exception as e:
-            logger.exception(f"会话[{self._session_id}]简单问题直答运行失败: {e}")
+            logger.exception(f"session[{self._session_id}] simple-question direct reply run failed: {e}")
             try:
                 await self._put_and_add_event(
                     task, ErrorEvent(error=pick_localized(
@@ -140,13 +140,13 @@ class DirectReplyRunner(TaskRunner):
                     ))
                 )
             except Exception as put_err:
-                logger.warning(f"会话[{self._session_id}]直答错误事件写入失败: {put_err}")
+                logger.warning(f"session[{self._session_id}] direct reply error event write failed: {put_err}")
         finally:
             try:
                 async with self._uow_factory() as uow:
                     await uow.session.update_status(self._session_id, SessionStatus.COMPLETED)
             except Exception as e:
-                logger.warning(f"会话[{self._session_id}]直答会话状态更新失败: {e}")
+                logger.warning(f"session[{self._session_id}] direct reply session state update failed: {e}")
 
     async def _ensure_title(self, task: Task, user_text: str) -> None:
         """首次直答时生成会话标题(已有标题不覆盖,避免覆盖用户重命名)
@@ -165,7 +165,7 @@ class DirectReplyRunner(TaskRunner):
                 await uow.session.update_title(self._session_id, title)
             await self._put_and_add_event(task, TitleEvent(title=title))
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]直答标题生成失败(不阻断): {e}")
+            logger.warning(f"session[{self._session_id}] direct reply title generation failed (non-blocking): {e}")
 
     async def _generate_reply(self, user_text: str) -> str:
         """单次轻量 LLM 调用生成直答内容(失败返回兜底文案)"""
@@ -189,9 +189,9 @@ class DirectReplyRunner(TaskRunner):
             content = strip_dsml_artifacts((response.get("content") or "").strip())
             if content:
                 return content
-            logger.warning(f"会话[{self._session_id}]直答LLM返回空内容,使用兜底文案")
+            logger.warning(f"session[{self._session_id}] direct reply LLM returned empty content, using fallback text")
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]直答LLM调用失败,使用兜底文案: {e}")
+            logger.warning(f"session[{self._session_id}] direct reply LLM call failed, using fallback text: {e}")
         return fallback
 
     async def _put_and_add_event(self, task: Task, event: BaseEvent) -> None:
@@ -207,7 +207,7 @@ class DirectReplyRunner(TaskRunner):
             async with self._uow_factory() as uow:
                 await uow.session.add_event(self._session_id, event)
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]直答事件持久化失败: {e}")
+            logger.warning(f"session[{self._session_id}] direct reply event persistence failed: {e}")
 
     async def destroy(self) -> None:
         """无执行环境需要释放"""

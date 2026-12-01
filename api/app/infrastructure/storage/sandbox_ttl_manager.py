@@ -76,11 +76,11 @@ class SandboxTtlManager:
                 {session_id: now + destroy_ttl_seconds},
             )
             logger.debug(
-                f"会话[{session_id}]沙箱TTL已注册: "
+                f"Session [{session_id}] sandbox TTL registered: "
                 f"hibernate={hibernate_ttl_seconds}s, destroy={destroy_ttl_seconds}s"
             )
         except Exception as e:
-            logger.warning(f"会话[{session_id}]沙箱TTL注册失败(不阻断): {e}")
+            logger.warning(f"Session [{session_id}] sandbox TTL registration failed (non-blocking): {e}")
 
     async def cancel(self, session_id: str) -> None:
         """取消延迟销毁(续接会话复用沙箱时调用)
@@ -93,9 +93,9 @@ class SandboxTtlManager:
         try:
             await self._redis.client.zrem(_HIBERNATE_QUEUE_KEY, session_id)
             await self._redis.client.zrem(_DESTROY_QUEUE_KEY, session_id)
-            logger.debug(f"会话[{session_id}]沙箱TTL已取消(沙箱将被复用)")
+            logger.debug(f"Session [{session_id}] sandbox TTL cancelled (sandbox will be reused)")
         except Exception as e:
-            logger.warning(f"会话[{session_id}]沙箱TTL取消失败(不阻断): {e}")
+            logger.warning(f"Session [{session_id}] sandbox TTL cancellation failed (non-blocking): {e}")
 
     async def is_scheduled(self, session_id: str) -> bool:
         """会话是否仍在任一TTL队列中(泄漏对账用)
@@ -114,7 +114,7 @@ class SandboxTtlManager:
             )
             return destroy_score is not None
         except Exception as e:
-            logger.warning(f"会话[{session_id}]查询TTL队列失败(视为已登记): {e}")
+            logger.warning(f"Session [{session_id}] TTL queue lookup failed (treated as scheduled): {e}")
             return True
 
     async def consume_hibernate_expired(self) -> List[str]:
@@ -159,10 +159,10 @@ class SandboxTtlManager:
                     result.append(session_id)
 
             if result:
-                logger.info(f"TTL消费: {len(result)}个会话需要{action}沙箱")
+                logger.info(f"TTL consume: {len(result)} sessions require sandbox {action}")
             return result
         except Exception as e:
-            logger.warning(f"TTL{action}队列消费异常: {e}")
+            logger.warning(f"TTL queue {action} consume error: {e}")
             return []
 
     # ==================== 后台消费循环 ====================
@@ -181,11 +181,11 @@ class SandboxTtlManager:
             poll_interval: 轮询间隔(秒)
         """
         if self._consumer_task and not self._consumer_task.done():
-            logger.warning("TTL消费循环已在运行,无需重复启动")
+            logger.warning("TTL consumer loop already running, no need to start again")
             return
 
         async def _consumer_loop():
-            logger.info(f"TTL消费循环已启动,轮询间隔={poll_interval}s")
+            logger.info(f"TTL consumer loop started, poll interval={poll_interval}s")
             while True:
                 try:
                     # 1.消费休眠队列
@@ -204,7 +204,7 @@ class SandboxTtlManager:
                 except asyncio.CancelledError:
                     break
                 except Exception as e:
-                    logger.warning(f"TTL消费循环异常: {e}")
+                    logger.warning(f"TTL consumer loop error: {e}")
 
                 await asyncio.sleep(poll_interval)
 
@@ -218,7 +218,7 @@ class SandboxTtlManager:
                 await self._consumer_task
             except asyncio.CancelledError:
                 pass
-            logger.info("TTL消费循环已停止")
+            logger.info("TTL consumer loop stopped")
 
     async def _safe_callback(
             self,
@@ -240,8 +240,8 @@ class SandboxTtlManager:
             attempts = await self._bump_retry(session_id, action)
             if attempts > _MAX_CALLBACK_RETRY:
                 logger.error(
-                    f"会话[{session_id}]沙箱{action}回调连续失败{attempts}次,"
-                    f"放弃重排(交给TTL对账兜底): {e}"
+                    f"Session [{session_id}] sandbox {action} callback failed {attempts} times consecutively, "
+                    f"requeue abandoned (left to TTL reconciliation): {e}"
                 )
                 return
             delay = _RETRY_BASE_DELAY_SECONDS * attempts
@@ -250,12 +250,12 @@ class SandboxTtlManager:
                     queue_key, {session_id: time.time() + delay},
                 )
                 logger.warning(
-                    f"会话[{session_id}]沙箱{action}回调失败(第{attempts}次),"
-                    f"{delay}s后重试: {e}"
+                    f"Session [{session_id}] sandbox {action} callback failed (attempt {attempts}), "
+                    f"retrying in {delay}s: {e}"
                 )
             except Exception as requeue_error:
                 logger.error(
-                    f"会话[{session_id}]沙箱{action}回调失败且重排失败: {requeue_error}"
+                    f"Session [{session_id}] sandbox {action} callback failed and requeue failed: {requeue_error}"
                 )
 
     async def _bump_retry(self, session_id: str, action: str) -> int:

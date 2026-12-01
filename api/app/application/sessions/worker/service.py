@@ -142,7 +142,7 @@ class WorkerSessionService:
                 bot_id=bot_id, bot_version_id=bot_version_id,
             )
         except Exception as e:
-            logger.warning(f"Worker会话创建失败(父会话[{parent_session_id}]): {e}")
+            logger.warning(f"Worker session creation failed (parent session[{parent_session_id}]): {e}")
             return {
                 "success": False,
                 "summary": pick_localized(
@@ -173,7 +173,7 @@ class WorkerSessionService:
                     self._uow_factory, parent_session_id,
                 )
             except Exception as e:
-                logger.warning(f"父群[{parent_session_id}]共享上下文投影失败: {e}")
+                logger.warning(f"parent group[{parent_session_id}] shared context projection failed: {e}")
                 shared_block = ""
             if shared_block:
                 apply_shared(session_id, shared_block)
@@ -185,7 +185,7 @@ class WorkerSessionService:
             event = "completed" if success else "failed"
         except asyncio.TimeoutError:
             logger.warning(
-                f"Worker会话[{session_id}]执行超时({timeout_seconds}s),停止会话"
+                f"Worker session[{session_id}] execution timed out ({timeout_seconds}s), stopping session"
             )
             await self._stop_worker_session(session_id)
             event = "timeout"
@@ -287,7 +287,7 @@ class WorkerSessionService:
                 if asyncio.iscoroutine(result):
                     await result
             except Exception as e:
-                logger.debug(f"Worker进度心跳失败(降级忽略): {e}")
+                logger.debug(f"Worker progress heartbeat failed (degraded, ignored): {e}")
 
         await _publish_progress(force=True)
         async for event in self._agent_service.chat(
@@ -314,7 +314,7 @@ class WorkerSessionService:
         try:
             await self._agent_service.stop_session(session_id)
         except Exception as e:
-            logger.warning(f"Worker会话[{session_id}]停止失败(降级忽略): {e}")
+            logger.warning(f"Worker session[{session_id}] stop failed (degraded, ignored): {e}")
 
     async def _collect_worker_files(self, session_id: str) -> List[Dict[str, Any]]:
         """收集Worker会话交付物清单(文件id/名/OSS key,回流与清单展示共用)"""
@@ -333,7 +333,7 @@ class WorkerSessionService:
                 if getattr(f, "filename", "")
             ]
         except Exception as e:
-            logger.debug(f"Worker会话[{session_id}]交付物收集失败(降级空清单): {e}")
+            logger.debug(f"Worker session[{session_id}] artifact collection failed (degraded to empty list): {e}")
             return []
 
     async def _ingest_files_to_parent(
@@ -367,6 +367,6 @@ class WorkerSessionService:
                     item["parent_path"] = target
             except Exception as e:
                 logger.warning(
-                    f"Worker交付物回流失败(保留OSS清单兜底): {filename}, error: {e}"
+                    f"Worker artifact return failed (falling back to OSS manifest): {filename}, error: {e}"
                 )
         return files

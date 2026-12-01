@@ -84,12 +84,12 @@ class ExperimentResolver:
                 if config_path.exists():
                     with open(config_path, "r", encoding="utf-8") as f:
                         data = yaml.safe_load(f)
-                        logger.info(f"实验配置已加载: {config_path}")
+                        logger.info(f"Experiment config loaded: {config_path}")
                         return data
         except ImportError:
-            logger.debug("PyYAML 未安装,实验分组降级到默认配置")
+            logger.debug("PyYAML not installed, experiment grouping degraded to default config")
         except Exception as e:
-            logger.debug(f"实验配置加载失败(降级到默认): {e}")
+            logger.debug(f"Experiment config load failed (degraded to default): {e}")
         return None
 
     def resolve(self, session_id: str) -> Tuple[str, Dict[str, Dict[str, int]]]:
@@ -120,8 +120,8 @@ class ExperimentResolver:
         group_config = groups.get(group_name, {})
 
         logger.info(
-            f"会话[{session_id}]分配到实验组[{group_name}], "
-            f"实验={experiment.get('name', 'unknown')}"
+            f"Session[{session_id}] assigned to experiment group[{group_name}], "
+            f"experiment={experiment.get('name', 'unknown')}"
         )
         return group_name, group_config
 

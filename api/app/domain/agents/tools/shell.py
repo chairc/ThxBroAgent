@@ -199,7 +199,7 @@ class ShellTool(BaseTool):
         """获取(懒初始化)默认Shell会话id: 同步路径复用锚点"""
         if self._default_session_id is None:
             self._default_session_id = f"shell_msg_{uuid.uuid4().hex[:8]}"
-            logger.debug(f"shell_execute 初始化消息级默认会话: {self._default_session_id}")
+            logger.debug(f"shell_execute initialized message-level default session: {self._default_session_id}")
         return self._default_session_id
 
     @tool(
@@ -266,10 +266,10 @@ class ShellTool(BaseTool):
         if not session_id:
             if async_mode or not self._callback_manager:
                 session_id = f"shell_{uuid.uuid4().hex[:12]}"
-                logger.debug(f"shell_execute 未传入 session_id,生成独立会话: {session_id}")
+                logger.debug(f"shell_execute no session_id passed, created an independent session: {session_id}")
             else:
                 session_id = self._get_default_session_id()
-                logger.debug(f"shell_execute 未传入 session_id,复用默认会话: {session_id}")
+                logger.debug(f"shell_execute no session_id passed, reusing default session: {session_id}")
         if not exec_dir:
             exec_dir = "/home/ubuntu"
 
@@ -280,8 +280,8 @@ class ShellTool(BaseTool):
         # 异步模式: 需要回调管理器,未注入时降级为同步
         if not self._callback_manager:
             logger.info(
-                f"shell_execute async_mode=true 但未注入 TaskCallbackManager, "
-                f"降级为同步执行: session_id={session_id}, command={command[:50]}"
+                f"shell_execute async_mode=true but TaskCallbackManager not injected, "
+                f"falling back to synchronous execution: session_id={session_id}, command={command[:50]}"
             )
             return await self._exec_sync_and_inject_session(session_id, exec_dir, command, timeout)
 
@@ -298,7 +298,7 @@ class ShellTool(BaseTool):
             )
             if p11_success:
                 logger.info(
-                    f"shell_execute P11 异步任务已启动: task_id={task_id}, "
+                    f"shell_execute P11 async task started: task_id={task_id}, "
                     f"session_id={session_id}, command={command[:50]}"
                 )
                 # E3异步工具事件化: 登记task_id→会话绑定,使沙箱完成回调可跨副本
@@ -322,7 +322,7 @@ class ShellTool(BaseTool):
                         "command": command,
                     },
                 )
-            logger.info(f"shell_execute P11 模式失败,降级到 asyncio.Task: task_id={task_id}")
+            logger.info(f"shell_execute P11 mode failed, falling back to asyncio.Task: task_id={task_id}")
 
         # 降级模式: asyncio.Task 后台执行(原始路径)
         # E3白名单扩展: 该路径完成通知不经沙箱回调端点,依赖注入的进程内完成
@@ -342,7 +342,7 @@ class ShellTool(BaseTool):
         self._background_tasks[task_id] = background_task
 
         logger.info(
-            f"shell_execute 异步任务已启动(asyncio.Task模式): task_id={task_id}, "
+            f"shell_execute async task started (asyncio.Task mode): task_id={task_id}, "
             f"session_id={session_id}, command={command[:50]}, timeout={effective_timeout}s"
         )
 
@@ -392,7 +392,7 @@ class ShellTool(BaseTool):
 
         # 沙箱返回 running 时进入收割轮询,直至命令完成或总超时
         if self._is_running_result(result):
-            logger.info(f"同步命令仍在运行,进入轮询收割: session={session_id}, timeout={timeout}s")
+            logger.info(f"synchronous command still running, entering poll-harvest: session={session_id}, timeout={timeout}s")
             result = await self._poll_until_completed(session_id, command, timeout)
 
         # 回注 session_id 供前端控制台读取(批次42)
@@ -405,7 +405,7 @@ class ShellTool(BaseTool):
                 # 沙箱返回非 dict 类型(如纯字符串),包装保留原数据
                 result.data = {"session_id": session_id, "output": result.data}
         except Exception as e:
-            logger.warning(f"shell_execute 注入 session_id 失败(不影响主流程): {e}")
+            logger.warning(f"shell_execute failed to inject session_id (non-blocking): {e}")
         return result
 
     @staticmethod
@@ -434,7 +434,7 @@ class ShellTool(BaseTool):
             ))
         except Exception as e:
             logger.warning(
-                f"收割心跳发布失败(不阻断轮询): session={session_id}, error={e}"
+                f"harvest heartbeat publish failed (does not block polling): session={session_id}, error={e}"
             )
 
     async def _poll_until_completed(
@@ -471,7 +471,7 @@ class ShellTool(BaseTool):
             except Exception as e:
                 consecutive_errors += 1
                 logger.warning(
-                    f"wait_process 异常({consecutive_errors}次): session={session_id}, error={e}"
+                    f"wait_process raised an error ({consecutive_errors} times): session={session_id}, error={e}"
                 )
                 if consecutive_errors >= 3:
                     return ToolResult(
@@ -494,7 +494,7 @@ class ShellTool(BaseTool):
             # 立即终止轮询并提示LLM重新执行(省略session_id会自动新建默认会话),
             # 避免僵尸循环空转打满收割deadline
             if wait_ret.code == 404:
-                logger.warning(f"Shell会话已被沙箱回收,终止收割轮询: session={session_id}")
+                logger.warning(f"Shell session reclaimed by sandbox, terminating harvest polling: session={session_id}")
                 return ToolResult(
                     success=False,
                     message=pick_localized(
@@ -517,14 +517,14 @@ class ShellTool(BaseTool):
             await asyncio.sleep(0.2)
 
         # 总超时: 返回当前输出与 running 状态供 LLM 决策(续读或放弃)
-        logger.warning(f"同步命令收割总超时({total_seconds}s): session={session_id}")
+        logger.warning(f"synchronous command harvest overall timeout ({total_seconds}s): session={session_id}")
         read_data = {}
         try:
             read_ret = await self.sandbox.read_shell_output(session_id)
             if isinstance(read_ret.data, dict):
                 read_data = read_ret.data
         except Exception as e:
-            logger.warning(f"超时后读取输出失败: session={session_id}, error={e}")
+            logger.warning(f"failed to read output after timeout: session={session_id}, error={e}")
         partial_output = read_data.get("output", "")
         return ToolResult(
             success=True,
@@ -561,7 +561,7 @@ class ShellTool(BaseTool):
             if isinstance(read_ret.data, dict):
                 read_data = read_ret.data
         except Exception as e:
-            logger.warning(f"读取命令输出失败(返回退出码即可): session={session_id}, error={e}")
+            logger.warning(f"failed to read command output (return code is sufficient): session={session_id}, error={e}")
         return ToolResult(
             success=True,
             message=read_ret.message if (read_ret and read_data) else "",
@@ -614,7 +614,7 @@ class ShellTool(BaseTool):
             # exec_command 返回即表示后台启动成功(不等待命令完成)
             if not result.success:
                 logger.warning(
-                    f"P11 wrapper 启动失败: task_id={task_id}, msg={result.message}"
+                    f"P11 wrapper start failed: task_id={task_id}, msg={result.message}"
                 )
                 return False
 
@@ -629,16 +629,16 @@ class ShellTool(BaseTool):
             )
             if not probe.success:
                 logger.warning(
-                    f"P11 wrapper 启动自检失败(状态文件未生成,疑似wrapper"
-                    f"启动期崩溃): task_id={task_id}, 降级 asyncio 路径"
+                    f"P11 wrapper startup self-check failed (status file not generated, likely wrapper "
+                    f"crashed during startup): task_id={task_id}, falling back to asyncio path"
                 )
                 return False
 
-            logger.info(f"P11 wrapper 已后台启动: task_id={task_id}, wrapper={wrapper_path}")
+            logger.info(f"P11 wrapper started in background: task_id={task_id}, wrapper={wrapper_path}")
             return True
 
         except Exception as e:
-            logger.warning(f"P11 模式异常(降级到 asyncio.Task): task_id={task_id}, error={e}")
+            logger.warning(f"P11 mode raised an error (falling back to asyncio.Task): task_id={task_id}, error={e}")
             return False
 
     async def _bind_async_handle(
@@ -660,7 +660,7 @@ class ShellTool(BaseTool):
             if await self._async_registry.bind(task_id, self._agent_session_id):
                 observe_async_tool("bound")
         except Exception as e:
-            logger.warning(f"E3句柄绑定登记失败(降级阻塞等待): task_id={task_id}, error={e}")
+            logger.warning(f"E3 handle binding registration failed (fallback to blocking wait): task_id={task_id}, error={e}")
 
     async def _run_shell_background(
             self,
@@ -683,11 +683,11 @@ class ShellTool(BaseTool):
                 "data": result.data,
             }
             logger.info(
-                f"shell_execute 异步任务完成: task_id={task_id}, "
+                f"shell_execute async task completed: task_id={task_id}, "
                 f"success={result.success}"
             )
         except asyncio.CancelledError:
-            logger.info(f"shell_execute 异步任务被取消: task_id={task_id}")
+            logger.info(f"shell_execute async task cancelled: task_id={task_id}")
             payload = {
                 "success": False,
                 "message": pick_localized("任务已取消", "Task cancelled", active_language()),
@@ -696,7 +696,7 @@ class ShellTool(BaseTool):
             raise
         except Exception as e:
             logger.exception(
-                f"shell_execute 异步任务异常: task_id={task_id}, error={e}"
+                f"shell_execute async task raised an error: task_id={task_id}, error={e}"
             )
             payload = {
                 "success": False,
@@ -713,7 +713,7 @@ class ShellTool(BaseTool):
                 await self._callback_manager.notify(task_id, payload)
             except Exception as notify_err:
                 logger.error(
-                    f"shell_execute 异步任务通知失败: task_id={task_id}, "
+                    f"shell_execute async task notification failed: task_id={task_id}, "
                     f"error={notify_err}"
                 )
             # E3白名单扩展: 进程内完成回流(本路径不经沙箱回调端点,挂起会话
@@ -723,7 +723,7 @@ class ShellTool(BaseTool):
                     await self._async_completion_notifier(task_id, payload)
                 except Exception as wake_err:
                     logger.warning(
-                        f"shell_execute 异步任务回流唤醒调度失败: task_id={task_id}, "
+                        f"shell_execute async task wake-up scheduling failed: task_id={task_id}, "
                         f"error={wake_err}"
                     )
             # 清理后台任务追踪表
@@ -740,7 +740,7 @@ class ShellTool(BaseTool):
         for task_id, task in list(self._background_tasks.items()):
             if not task.done():
                 task.cancel()
-                logger.info(f"取消 shell 异步任务: task_id={task_id}")
+                logger.info(f"cancelled shell async task: task_id={task_id}")
         self._background_tasks.clear()
 
     @tool(
@@ -798,7 +798,7 @@ class ShellTool(BaseTool):
             registered = await self._callback_manager.is_registered(task_id)
         except Exception as e:
             logger.warning(
-                f"task_cancel 查询任务注册状态异常(继续取消): task_id={task_id}, error={e}"
+                f"task_cancel failed to query task registration status (continuing to cancel): task_id={task_id}, error={e}"
             )
             registered = True
         if not registered:
@@ -816,7 +816,7 @@ class ShellTool(BaseTool):
         background_task = self._background_tasks.get(task_id)
         if background_task is not None and not background_task.done():
             background_task.cancel()
-            logger.info(f"task_cancel 已取消asyncio后台任务: task_id={task_id}")
+            logger.info(f"task_cancel cancelled asyncio background task: task_id={task_id}")
             return ToolResult(
                 success=True,
                 message=pick_localized(
@@ -842,7 +842,7 @@ class ShellTool(BaseTool):
                 # kill 失败不阻断取消语义: wrapper 有自身 timeout 兜底,
                 # 取消通知仍发出(等待方按已取消处理,不再消费该任务)
                 logger.warning(
-                    f"task_cancel 沙箱侧清理失败(继续通知取消): task_id={task_id}, error={e}"
+                    f"task_cancel sandbox-side cleanup failed (continuing to notify cancellation): task_id={task_id}, error={e}"
                 )
             cancel_mode = "p11_sandbox"
         else:
@@ -865,7 +865,7 @@ class ShellTool(BaseTool):
                 },
             )
         except Exception as e:
-            logger.error(f"task_cancel 通知失败: task_id={task_id}, error={e}")
+            logger.error(f"task_cancel notification failed: task_id={task_id}, error={e}")
 
         remote_note = (
             "" if cancel_mode == "p11_sandbox"

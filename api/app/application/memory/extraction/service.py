@@ -109,7 +109,7 @@ class MemoryExtractionService:
                 memory_scope=scope, bot_id=scope_bot_id, project_id=scope_project_id,
             )
         except Exception as e:
-            logger.debug(f"会话[{session_id}]记忆自动提取降级放弃: {e}")
+            logger.debug(f"session[{session_id}] memory auto extraction degraded, abandoned: {e}")
 
     # ── 内部步骤 ─────────────────────────────────────────────
 
@@ -126,7 +126,7 @@ class MemoryExtractionService:
                 nx=True, ex=_EXTRACT_LOCK_TTL_SECONDS,
             ))
         except Exception as e:
-            logger.debug(f"提取频控检查失败(降级放行放弃): {e}")
+            logger.debug(f"extraction frequency control check failed (degraded to allow, abandoning): {e}")
             return False  # Redis异常时放弃(频控宁严勿滥)
 
     async def _load_recent_dialog(self, session_id: str) -> str:
@@ -205,5 +205,5 @@ class MemoryExtractionService:
                 saved_skills += int(created)
         if saved_memories or saved_skills:
             logger.info(
-                f"会话[{session_id}]自动提取完成: 记忆{saved_memories}条, 技能{saved_skills}条"
+                f"session[{session_id}] auto extraction completed: memories={saved_memories}, skills={saved_skills}"
             )

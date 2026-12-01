@@ -69,7 +69,7 @@ async def liveness_probe(
 
     if any(item.status == "error" for item in statues):
         # 刻意不返回组件数据: 异常细节走日志与需认证的/api/status查看
-        logger.warning("存活探针: 依赖组件存在异常(详情见日志或/api/status)")
+        logger.warning("Liveness probe: dependent component unhealthy (see logs or /api/status)")
         return JSONResponse(
             status_code=503,
             content={"code": 503, "msg": "unhealthy", "data": None},

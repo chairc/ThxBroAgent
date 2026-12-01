@@ -36,5 +36,5 @@ def get_status_service(
     redis_checker = RedisHealthChecker(redis_client)
 
     # 2.创建服务并返回
-    logger.info("加载获取StatusService")
+    logger.info("Loading StatusService")
     return StatusService(checkers=[postgres_checker, redis_checker])

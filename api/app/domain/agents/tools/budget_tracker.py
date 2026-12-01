@@ -197,7 +197,7 @@ class ToolBudgetTracker:
             self._budgets[tool_name] = budget - take
             granted[tool_name] = take
         if granted:
-            logger.info(f"父会话为Worker切分工具预算: {granted}")
+            logger.info(f"Parent session split tool budgets for Worker: {granted}")
         return granted
 
     def is_exceeded(self, tool_name: str) -> bool:
@@ -252,8 +252,8 @@ class ToolBudgetTracker:
             budget = self._budgets.get(tool_name, 0)
             count = self._counts.get(tool_name, 0)
             logger.info(
-                f"工具[{tool_name}]调用次数达告警阈值: {count}/{budget} "
-                f"({ratio:.0%}), LLM 接近预算上限"
+                f"Tool [{tool_name}] call count reached warning threshold: {count}/{budget} "
+                f"({ratio:.0%}), LLM approaching budget limit"
             )
             self._warned.add(tool_name)
             # Batch 39 / 方向3: 联动 metrics 记录预算告警事件
@@ -265,7 +265,7 @@ class ToolBudgetTracker:
                         round(ratio, 4),
                     )
                 except Exception as e:
-                    logger.debug(f"预算告警 metrics 联动失败(降级忽略): {e}")
+                    logger.debug(f"Budget warning metrics linkage failed (fallback ignored): {e}")
             return True
         return False
 
@@ -331,7 +331,7 @@ class ToolBudgetTracker:
             if current and current > 0:
                 self._budgets[tool_name] = current + increment
                 logger.info(
-                    f"任务类型[{task_type}]调整工具[{tool_name}]预算: "
+                    f"Task type [{task_type}] adjusted tool [{tool_name}] budget: "
                     f"{current} → {current + increment}"
                 )
         self._task_type = task_type
@@ -357,8 +357,8 @@ class ToolBudgetTracker:
             return False
         self._budgets[tool_name] = new_budget
         logger.info(
-            f"工具[{tool_name}]预算动态上调: {current} → {new_budget} "
-            f"(复杂页面自适应放宽)"
+            f"Tool [{tool_name}] budget dynamically increased: {current} → {new_budget} "
+            f"(adaptive relaxation for complex pages)"
         )
         return True
 

@@ -31,8 +31,8 @@ class FallbackSearchEngine(SearchEngine):
         if result.success and result.data and len(result.data.results) >= self._min_results:
             return result
 
-        primary_info = f"主引擎返回{len(result.data.results) if result.data else 0}条结果" if result.success else f"主引擎失败: {result.message}"
-        logger.info(f"搜索降级触发 - {primary_info}，切换备用引擎")
+        primary_info = f"Primary engine returned {len(result.data.results) if result.data else 0} results" if result.success else f"Primary engine failed: {result.message}"
+        logger.info(f"Search fallback triggered - {primary_info}, switching to backup engine")
 
         fallback_result = await self._fallback.invoke(query, date_range)
 

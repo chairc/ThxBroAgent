@@ -121,7 +121,7 @@ class IdempotentToolRegistry:
             return ToolResult.model_validate_json(data)
         except Exception as e:
             logger.warning(
-                f"幂等去重记录读取失败,放行实际调用: tool={tool_name}, session={session_id}, error={str(e)}"
+                f"Idempotent dedup record read failed, allowing actual call: tool={tool_name}, session={session_id}, error={str(e)}"
             )
             return None
 
@@ -145,5 +145,5 @@ class IdempotentToolRegistry:
             await self._redis_client.client.set(key, result.model_dump_json(), ex=self._ttl)
         except Exception as e:
             logger.warning(
-                f"幂等去重记录写入失败,跳过: tool={tool_name}, session={session_id}, error={str(e)}"
+                f"Idempotent dedup record write failed, skipped: tool={tool_name}, session={session_id}, error={str(e)}"
             )

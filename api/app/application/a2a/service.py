@@ -161,7 +161,7 @@ class A2AInboundService:
         try:
             profile = BotRuntimeProfile.from_records(bot, version)
         except ValueError as exc:
-            logger.warning("Bot[%s] 入站 Card 配置非法: %s", bot.id, exc)
+            logger.warning("Bot[%s] invalid inbound Card config: %s", bot.id, exc)
             raise self._bot_not_found() from exc
 
         active_schemes = sorted({
@@ -445,7 +445,7 @@ class A2AInboundService:
             raise
         except Exception as exc:
             # advisory lock 超时 / 数据库异常统一返回可重试错误
-            logger.warning("入站任务提交失败 bot=%s: %s", identity.bot.id, exc)
+            logger.warning("inbound task submission failed bot=%s: %s", identity.bot.id, exc)
             raise A2AInboundError(
                 503, "A2A_TEMPORARILY_UNAVAILABLE",
                 "服务繁忙，请稍后重试", retryable=True,
@@ -529,11 +529,11 @@ class A2AInboundService:
             self._last_purge_at = time.monotonic()
             if expired or purged:
                 logger.info(
-                    "A2A 入站启动恢复: 超期任务=%s 清理过期任务=%s",
+                    "A2A inbound startup recovery: overdue tasks=%s purged expired tasks=%s",
                     expired, purged,
                 )
         except Exception as exc:
-            logger.warning("A2A 入站启动恢复失败(不阻断启动): %s", exc)
+            logger.warning("A2A inbound startup recovery failed (non-blocking startup): %s", exc)
         finally:
             # 开关关闭时不执行任何入站任务，只保留数据清理
             if is_a2a_inbound_enabled():
@@ -556,7 +556,7 @@ class A2AInboundService:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.warning("A2A 入站租约接管扫描失败: %s", exc)
+                logger.warning("A2A inbound lease takeover scan failed: %s", exc)
 
     async def _reclaim_expired_once(self) -> int:
         """扫描 queued / 租约过期的 running 并尝试接管执行"""
@@ -565,7 +565,7 @@ class A2AInboundService:
         for task_id in task_ids:
             _spawn_background(self._execute_task(task_id))
         if task_ids:
-            logger.info("A2A 入站租约扫描: 候选任务 %s 个", len(task_ids))
+            logger.info("A2A inbound lease scan: %s candidate tasks", len(task_ids))
         return len(task_ids)
 
     # ==================== 内部：鉴权 ====================
@@ -705,7 +705,7 @@ class A2AInboundService:
         ):
             observe_a2a_lease_event("taken_over")
             logger.warning(
-                "A2A 入站任务[%s]租约过期被接管: %s -> %s",
+                "A2A inbound task[%s] lease expired and taken over: %s -> %s",
                 task_id, previous_owner, self._worker_id,
             )
         else:
@@ -797,7 +797,7 @@ class A2AInboundService:
                 await self._stop_session(session_id)
                 observe_a2a_lease_event("lost")
                 logger.warning(
-                    "A2A 入站任务[%s]租约丢失，停止本实例执行", task_id,
+                    "A2A inbound task[%s] lease lost, stopping execution on this instance", task_id,
                 )
                 return
 
@@ -806,7 +806,7 @@ class A2AInboundService:
             await self._stop_session(session_id)
             raise
         except Exception as exc:
-            logger.exception("入站任务[%s]执行异常", task_id)
+            logger.exception("inbound task[%s] execution error", task_id)
             await self._stop_session(session_id)
             await self._finish(
                 task_id, A2AInboundTaskStatus.FAILED,
@@ -836,7 +836,7 @@ class A2AInboundService:
             )
         if not finished:
             logger.warning(
-                "A2A 入站任务[%s]终态写入失败（租约已易主或已终态）", task_id,
+                "A2A inbound task[%s] terminal state write failed (lease transferred or already terminal)", task_id,
             )
             return
         audit_logger.info(
@@ -862,7 +862,7 @@ class A2AInboundService:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logger.warning("A2A 入站任务[%s]租约续期异常: %s", task_id, exc)
+            logger.warning("A2A inbound task[%s] lease renewal error: %s", task_id, exc)
             lease_lost.set()
 
     async def _consume_chat(
@@ -889,7 +889,7 @@ class A2AInboundService:
         try:
             await self._agent_service.stop_session(session_id)
         except Exception as exc:
-            logger.warning("入站任务停止会话[%s]失败: %s", session_id, exc)
+            logger.warning("inbound task failed to stop session[%s]: %s", session_id, exc)
 
     # ==================== 内部：数据访问 ====================
 
@@ -1010,11 +1010,11 @@ class A2AInboundService:
             raise
         except (asyncio.TimeoutError, TimeoutError):
             logger.warning(
-                "入站限流 Redis 超出端到端预算(%.2fs)，降级进程内兜底", budget,
+                "inbound rate limit Redis exceeded end-to-end budget (%.2fs), degrading to in-process fallback", budget,
             )
             self._enforce_local_rate_limit(client_id, "budget_exceeded")
         except Exception as exc:
-            logger.warning("入站限流 Redis 不可用，降级进程内兜底: %s", exc)
+            logger.warning("inbound rate limit Redis unavailable, degrading to in-process fallback: %s", exc)
             self._enforce_local_rate_limit(client_id, "redis_unavailable")
 
     async def _redis_within_budget(self, operation, deadline: float):
@@ -1082,9 +1082,9 @@ class A2AInboundService:
                     retention_before,
                 )
             if purged:
-                logger.info("A2A 入站清理过期终态任务: %s", purged)
+                logger.info("A2A inbound purged expired terminal tasks: %s", purged)
         except Exception as exc:
-            logger.warning("A2A 入站过期任务清理失败: %s", exc)
+            logger.warning("A2A inbound expired task cleanup failed: %s", exc)
 
     async def _require_manage(self, user: User, bot_id: str) -> BotDescriptor:
         async with self._uow_factory() as uow:

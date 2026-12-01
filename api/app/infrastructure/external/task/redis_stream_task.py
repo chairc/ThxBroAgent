@@ -80,7 +80,7 @@ class RedisStreamTask(Task):
         """清除类全局变量中当前注册的任务"""
         if self._id in RedisStreamTask._task_registry:
             del RedisStreamTask._task_registry[self._id]
-            logger.info(f"任务[{self._id}]从注册中心移除")
+            logger.info(f"Task [{self._id}] removed from registry")
 
     async def _set_redis_status(self, status: str, ttl: int) -> None:
         """更新Redis中的任务状态(跨Worker可见)
@@ -98,7 +98,7 @@ class RedisStreamTask(Task):
             )
         except Exception as e:
             # Redis状态更新失败不阻断主流程(内存注册表仍可用)
-            logger.warning(f"任务[{self._id}]更新Redis状态[{status}]失败: {e}")
+            logger.warning(f"Task [{self._id}] failed to update Redis status [{status}]: {e}")
 
     async def _cleanup_streams(self) -> None:
         """清理任务关联的Redis Stream，防止内存泄漏"""
@@ -106,15 +106,15 @@ class RedisStreamTask(Task):
             try:
                 await stream.clear()
             except Exception as e:
-                logger.warning(f"任务[{self._id}]清理Redis Stream失败: {str(e)}")
-        logger.info(f"任务[{self._id}]关联的Redis Stream已清理")
+                logger.warning(f"Task [{self._id}] failed to clean up Redis Stream: {str(e)}")
+        logger.info(f"Redis Stream associated with task [{self._id}] cleaned up")
 
     async def _cleanup_input_stream(self) -> None:
         """仅清理输入流（任务结束后不再需要输入），保留输出流供chat()读取剩余事件"""
         try:
             await self._input_stream.clear()
         except Exception as e:
-            logger.warning(f"任务[{self._id}]清理输入流失败: {str(e)}")
+            logger.warning(f"Task [{self._id}] failed to clean up input stream: {str(e)}")
 
     def _on_task_done(self) -> None:
         """任务结束时的回调函数"""
@@ -123,7 +123,7 @@ class RedisStreamTask(Task):
             try:
                 asyncio.create_task(self._task_runner.on_done(self))
             except RuntimeError:
-                logger.warning(f"任务[{self._id}]无法创建后台任务执行on_done回调")
+                logger.warning(f"Task [{self._id}] could not create background task to run on_done callback")
 
         # 2.清除当前任务对应的资源(进程内注册表)
         self._cleanup_registry()
@@ -135,7 +135,7 @@ class RedisStreamTask(Task):
                 self._TASK_STATUS_DONE, self._TASK_STATUS_TTL_DONE
             ))
         except RuntimeError:
-            logger.warning(f"任务[{self._id}]无法创建后台任务更新Redis状态为done")
+            logger.warning(f"Task [{self._id}] could not create background task to update Redis status to done")
 
     async def _execute_task(self) -> None:
         """使用TaskRunner执行任务
@@ -147,18 +147,18 @@ class RedisStreamTask(Task):
         try:
             await self._task_runner.invoke(self)
         except asyncio.CancelledError:
-            logger.info(f"任务[{self._id}]执行被取消")
+            logger.info(f"Task [{self._id}] execution cancelled")
             raise
         except Exception as e:
-            logger.error(f"任务[{self._id}]执行出现异常: {str(e)}")
+            logger.error(f"Task [{self._id}] execution raised an exception: {str(e)}")
             # 将错误事件写入输出流,让chat()能读取并通知前端
             # 必须在_on_task_done()之前写入,确保task.done=True时事件已在流中
             try:
                 error_event = ErrorEvent(error=f"任务执行异常: {str(e)}")
                 await self._output_stream.put(error_event.model_dump_json())
-                logger.info(f"任务[{self._id}]已将错误事件写入输出流")
+                logger.info(f"Task [{self._id}] wrote error event to output stream")
             except Exception as put_err:
-                logger.error(f"任务[{self._id}]写入错误事件失败: {put_err}")
+                logger.error(f"Task [{self._id}] failed to write error event: {put_err}")
         finally:
             self._on_task_done()
             # 仅清理输入流，保留输出流供chat()方法读取剩余事件（如summarize的is_final消息和DoneEvent）
@@ -175,7 +175,7 @@ class RedisStreamTask(Task):
             await self._set_redis_status(
                 self._TASK_STATUS_RUNNING, self._TASK_STATUS_TTL_RUNNING
             )
-            logger.info(f"任务[{self._id}]开始执行")
+            logger.info(f"Task [{self._id}] started execution")
 
     async def _set_cancel_flag(self) -> None:
         """写入跨副本取消标记(仅只读代理cancel时调用)
@@ -192,7 +192,7 @@ class RedisStreamTask(Task):
                 ex=self._CANCEL_FLAG_TTL,
             )
         except Exception as e:
-            logger.warning(f"任务[{self._id}]写入跨副本取消标记失败: {e}")
+            logger.warning(f"Task [{self._id}] failed to write cross-replica cancel flag: {e}")
 
     async def is_cancel_requested(self) -> bool:
         """检查是否被跨副本请求取消(真身与只读代理通用)
@@ -208,7 +208,7 @@ class RedisStreamTask(Task):
             )
             return bool(exists)
         except Exception as e:
-            logger.debug(f"任务[{self._id}]查询跨副本取消标记失败(视为未取消): {e}")
+            logger.debug(f"Task [{self._id}] failed to query cross-replica cancel flag (treated as not cancelled): {e}")
             return False
 
     def cancel(self) -> bool:
@@ -218,16 +218,16 @@ class RedisStreamTask(Task):
             # 写入Redis取消标记,由执行副本的runner节流检查后自我终止
             # (补齐清理: cancel_background_tasks/cleanup_browser在代理上是空操作,
             #  由执行副本终止路径统一执行)。
-            logger.info(f"只读代理[{self._id}]不支持直接cancel,已调度跨副本取消标记")
+            logger.info(f"Read-only proxy [{self._id}] does not support direct cancel, scheduled cross-replica cancel flag")
             try:
                 asyncio.create_task(self._set_cancel_flag())
             except RuntimeError:
-                logger.warning(f"任务[{self._id}]无法调度跨副本取消标记写入")
+                logger.warning(f"Task [{self._id}] could not schedule cross-replica cancel flag write")
             return False
         if not self.done:
             # 1.取消任务
             self._execution_task.cancel()
-            logger.info(f"任务[{self._id}]已取消")
+            logger.info(f"Task [{self._id}] cancelled")
 
         # 2.清除注册的当前任务
         self._cleanup_registry()
@@ -236,7 +236,7 @@ class RedisStreamTask(Task):
         try:
             asyncio.create_task(self._cleanup_streams())
         except RuntimeError:
-            logger.warning(f"任务[{self._id}]无法创建后台任务清理Stream")
+            logger.warning(f"Task [{self._id}] could not create background task to clean up Stream")
         return True
 
     async def cleanup_browser(self) -> None:
@@ -250,7 +250,7 @@ class RedisStreamTask(Task):
         try:
             await self._task_runner.cleanup_browser()
         except Exception as e:
-            logger.warning(f"任务[{self._id}]清理浏览器状态失败(不影响主流程): {e}")
+            logger.warning(f"Task [{self._id}] failed to clean up browser state (non-blocking): {e}")
 
     async def cancel_background_tasks(self) -> None:
         """取消所有后台异步任务(委托给TaskRunner实现)
@@ -263,7 +263,7 @@ class RedisStreamTask(Task):
         try:
             await self._task_runner.cancel_background_tasks()
         except Exception as e:
-            logger.warning(f"任务[{self._id}]取消后台异步任务失败(不影响主流程): {e}")
+            logger.warning(f"Task [{self._id}] failed to cancel background async tasks (non-blocking): {e}")
 
     @property
     def input_stream(self) -> MessageQueue:
@@ -323,12 +323,12 @@ class RedisStreamTask(Task):
             status = await redis.client.get(status_key)
             if status == cls._TASK_STATUS_RUNNING:
                 # task在其他Worker中运行,创建只读代理恢复输出流
-                logger.info(f"任务[{task_id}]在其他Worker中运行,创建只读代理恢复输出流")
+                logger.info(f"Task [{task_id}] is running in another Worker, creating read-only proxy to resume output stream")
                 return cls._create_readonly_proxy(task_id)
             # status=done或None: 任务已结束,返回None
             return None
         except Exception as e:
-            logger.warning(f"查询任务[{task_id}]Redis状态失败: {e},降级返回None")
+            logger.warning(f"Failed to query Redis status for task [{task_id}]: {e}, falling back to None")
             return None
 
     @classmethod
@@ -361,7 +361,7 @@ class RedisStreamTask(Task):
                 redis = get_redis()
                 await redis.client.delete(f"{cls._TASK_STATUS_KEY_PREFIX}{task_id}")
             except Exception as e:
-                logger.warning(f"清理任务[{task_id}]Redis状态键失败: {e}")
+                logger.warning(f"Failed to clean up Redis status key for task [{task_id}]: {e}")
 
         # 5.清除全局变量
         cls._task_registry.clear()

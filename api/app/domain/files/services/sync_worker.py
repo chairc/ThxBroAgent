@@ -93,8 +93,8 @@ class OSSCircuitBreaker:
         if len(self._failure_times) >= self._failure_threshold:
             if not self.is_open:
                 logger.warning(
-                    f"OSS熔断器开启: {self._window_seconds:.0f}s窗口内"
-                    f"连续失败{len(self._failure_times)}次,后续上传直接PENDING"
+                    f"OSS circuit breaker opened: within {self._window_seconds:.0f}s window "
+                    f"{len(self._failure_times)} consecutive failures, subsequent uploads go straight to PENDING"
                 )
             self._opened_at = now
 
@@ -177,9 +177,9 @@ class FileSyncWorker:
         self._started = True
         self._reconcile_task = asyncio.create_task(self._reconcile_loop())
         logger.info(
-            f"FileSyncWorker已启动: 退避={self._backoff}s, "
-            f"对账周期={self._reconcile_interval}s, "
-            f"熔断阈值={self.breaker.failure_threshold}"
+            f"FileSyncWorker started: backoff={self._backoff}s, "
+            f"reconcile interval={self._reconcile_interval}s, "
+            f"circuit breaker threshold={self.breaker.failure_threshold}"
         )
 
     async def stop(self) -> None:
@@ -189,7 +189,7 @@ class FileSyncWorker:
             self._reconcile_task.cancel()
         for task in self._session_tasks.values():
             task.cancel()
-        logger.info("FileSyncWorker已停止")
+        logger.info("FileSyncWorker stopped")
 
     # ---------- 任务入队 ----------
 
@@ -235,11 +235,11 @@ class FileSyncWorker:
                     raise
                 except Exception as e:
                     # 兜底: 单作业异常不允许杀死会话循环
-                    logger.error(f"文件同步作业异常: {job.filepath}, error={e}")
+                    logger.error(f"File sync job error: {job.filepath}, error={e}")
                 finally:
                     queue.task_done()
         except asyncio.CancelledError:
-            logger.debug(f"会话[{session_id}]文件同步循环退出")
+            logger.debug(f"Session[{session_id}] file sync loop exited")
 
     async def _process_with_backoff(self, job: FileSyncJob) -> None:
         """单作业处理: 首试+退避重试,全部失败后挂起PENDING等Reconciler"""
@@ -259,7 +259,7 @@ class FileSyncWorker:
 
             if str(error) == self.LOCKED_BY_OTHER:
                 # 他副本正在上传该会话: 让出不消耗退避轮次,由他副本完成或Reconciler兜底
-                logger.debug(f"会话同步锁被他副本持有,让出: session={job.session_id}, filepath={job.filepath}")
+                logger.debug(f"Session sync lock held by another replica, yielding: session={job.session_id}, filepath={job.filepath}")
                 self._forget(job)
                 return
 
@@ -279,13 +279,13 @@ class FileSyncWorker:
                 await self._update_file_status(job, "PENDING", last_error=str(error)[:200])
                 self._forget(job)
                 logger.warning(
-                    f"文件同步退避轮次耗尽挂起PENDING: session={job.session_id}, "
+                    f"File sync backoff rounds exhausted, suspended as PENDING: session={job.session_id}, "
                     f"filepath={job.filepath}, retries={job.retries}"
                 )
                 return
             wait = self._backoff[job.retries - 1]
             logger.info(
-                f"文件同步失败退避{wait}s后重试({job.retries}/{len(self._backoff)}): "
+                f"File sync failed, retrying after {wait}s backoff ({job.retries}/{len(self._backoff)}): "
                 f"filepath={job.filepath}, error={error}"
             )
             await asyncio.sleep(wait)
@@ -329,7 +329,7 @@ class FileSyncWorker:
             try:
                 await self._session_lock.release(job.session_id)
             except Exception as e:
-                logger.warning(f"会话同步锁释放失败(等TTL过期): session={job.session_id}, {e}")
+                logger.warning(f"Session sync lock release failed (waiting for TTL expiry): session={job.session_id}, {e}")
 
     async def _attempt(self, job: FileSyncJob):
         """单次上传尝试: 挂沙箱→下载→上传OSS
@@ -386,7 +386,7 @@ class FileSyncWorker:
         await self._emit(job, FileEvent(file=lost, status=FileSyncStatus.LOST))
         self._forget(job)
         logger.warning(
-            f"文件标记LOST({reason}): session={job.session_id}, filepath={job.filepath}"
+            f"File marked LOST ({reason}): session={job.session_id}, filepath={job.filepath}"
         )
 
     async def _update_file_status(
@@ -420,7 +420,7 @@ class FileSyncWorker:
         try:
             await self._event_publisher(job.output_stream, event)
         except Exception as e:
-            logger.debug(f"file事件推送失败(不阻断): {job.filepath}, error={e}")
+            logger.debug(f"Failed to push file event (non-blocking): {job.filepath}, error={e}")
 
     def _forget(self, job: FileSyncJob) -> None:
         """移除在途登记(终态/挂起后由DB对账接管)"""
@@ -437,7 +437,7 @@ class FileSyncWorker:
             except asyncio.CancelledError:
                 return
             except Exception as e:
-                logger.error(f"文件同步对账循环异常(继续): {e}")
+                logger.error(f"File sync reconcile loop error (continuing): {e}")
 
     async def reconcile(self) -> int:
         """扫描DB中未完结文件并重建队列;沙箱已不存在的直接标LOST
@@ -472,7 +472,7 @@ class FileSyncWorker:
                         )
                         await self._write_file(session_id, external_file)
                         logger.info(
-                            f"非沙箱路径文件对账终态化SYNCED(不入队): session={session_id}, "
+                            f"Non-sandbox path file finalized as SYNCED during reconcile (not enqueued): session={session_id}, "
                             f"filepath={filepath[:120]}"
                         )
                         continue
@@ -489,10 +489,10 @@ class FileSyncWorker:
                     if self.enqueue(job):
                         rebuilt += 1
             if rebuilt:
-                logger.info(f"文件同步对账重建{rebuilt}个作业")
+                logger.info(f"File sync reconcile rebuilt {rebuilt} jobs")
         except Exception as e:
             # DB不支持新查询方法等场景: 对账静默降级(在途内存队列不受影响)
-            logger.debug(f"文件同步对账降级跳过: {e}")
+            logger.debug(f"File sync reconcile degraded and skipped: {e}")
         return rebuilt
 
     # ---------- 沙箱销毁守卫(P2.5) ----------
@@ -517,11 +517,11 @@ class FileSyncWorker:
             if not unfinished:
                 return 0
             logger.info(
-                f"沙箱销毁守卫: 会话[{session_id}]存在{len(unfinished)}个未同步文件,"
-                f"强制同步(上限{timeout:.0f}s)"
+                f"Sandbox teardown guard: session[{session_id}] has {len(unfinished)} unsynced files, "
+                f"forcing sync (timeout {timeout:.0f}s)"
             )
         except Exception as e:
-            logger.warning(f"销毁守卫查询失败(放行销毁,防误杀): session={session_id}, {e}")
+            logger.warning(f"Teardown guard query failed (allowing teardown, preventing false kill): session={session_id}, {e}")
             return 0
 
         saved = 0
@@ -537,7 +537,7 @@ class FileSyncWorker:
                 if isinstance(result, bool) and result:
                     saved += 1
         except asyncio.TimeoutError:
-            logger.warning(f"销毁守卫超时({timeout:.0f}s): 未完成文件标LOST")
+            logger.warning(f"Teardown guard timed out ({timeout:.0f}s): unfinished files marked LOST")
             await self._mark_remaining_lost(session_id, unfinished)
         # 超时路径外,成功/失败均已由_finalize_one落库
         return saved
@@ -551,7 +551,7 @@ class FileSyncWorker:
             async with self._uow_factory() as uow:
                 session = await uow.session.get_by_id(session_id)
         except Exception as e:
-            logger.warning(f"销毁守卫会话查询失败(标LOST): session={session_id}, {e}")
+            logger.warning(f"Teardown guard session lookup failed (marking LOST): session={session_id}, {e}")
             session = None
         sandbox_id = (session.sandbox_id if session else "") or ""
         job = FileSyncJob(
@@ -570,7 +570,7 @@ class FileSyncWorker:
         ok, synced, error = await self._attempt_locked(job)
         if str(error) == self.LOCKED_BY_OTHER:
             # 他副本正在上传: 不标LOST(有望被他副本完成),超时残余逻辑兜底
-            logger.debug(f"销毁守卫会话锁被他副本持有,让出: session={session_id}, filepath={file.filepath}")
+            logger.debug(f"Teardown guard session lock held by another replica, yielding: session={session_id}, filepath={file.filepath}")
             return False
         if ok and synced is not None:
             synced.source = file.source
@@ -601,4 +601,4 @@ class FileSyncWorker:
                     "finalize_timeout",
                 )
             except Exception as e:
-                logger.error(f"标记LOST失败: {file.filepath}, {e}")
+                logger.error(f"Failed to mark LOST: {file.filepath}, {e}")

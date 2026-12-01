@@ -48,7 +48,7 @@ class SessionSpillRegistry:
             await redis.client.expire(key, _SPILL_TTL_SECONDS)
             return int(seq)
         except Exception as e:
-            logger.warning(f"溢出句柄共享序号分配失败(降级进程内自增): session={session_id}, err={e}")
+            logger.warning(f"Overflow handle shared sequence allocation failed (degraded to in-process increment): session={session_id}, err={e}")
             return None
 
     async def save(self, session_id: str, record: Dict[str, Any]) -> bool:
@@ -74,7 +74,7 @@ class SessionSpillRegistry:
             return True
         except Exception as e:
             logger.warning(
-                f"溢出句柄写穿Redis失败(降级本副本内存,跨副本召回不可用): "
+                f"Overflow handle write-through to Redis failed (degraded to local replica memory, cross-replica recall unavailable): "
                 f"session={session_id}, handle={handle}, err={e}"
             )
             return False
@@ -93,7 +93,7 @@ class SessionSpillRegistry:
             raw = await redis.client.get(f"{_KEY_PREFIX}{session_id}:{handle}")
             return json.loads(raw) if raw else None
         except Exception as e:
-            logger.debug(f"溢出句柄回源失败(按未命中处理): session={session_id}, handle={handle}, err={e}")
+            logger.debug(f"Overflow handle source lookup failed (treated as miss): session={session_id}, handle={handle}, err={e}")
             return None
 
     async def list_records(self, session_id: str) -> List[Dict[str, Any]]:
@@ -114,5 +114,5 @@ class SessionSpillRegistry:
             records = [json.loads(raw) for raw in raws if raw]
             return sorted(records, key=lambda item: item.get("seq", 0))
         except Exception as e:
-            logger.debug(f"溢出句柄清单回源失败(按空处理): session={session_id}, err={e}")
+            logger.debug(f"Overflow handle list source lookup failed (treated as empty): session={session_id}, err={e}")
             return []

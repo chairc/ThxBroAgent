@@ -70,7 +70,7 @@ class SessionLifecycleGuard:
                 is_heartbeat=language is not None,
             ))
         except Exception as e:
-            logger.warning(f"发送心跳事件失败(不阻断任务): {str(e)}")
+            logger.warning(f"Failed to send heartbeat event (non-blocking for task): {str(e)}")
 
     def bind_shell_progress_publisher(self, task: Task) -> None:
         """绑定长任务进度发布器(方案C)
@@ -177,7 +177,7 @@ class SessionLifecycleGuard:
                 is_final=True,
             ))
         except Exception as e:
-            logger.warning(f"生成降级总结失败: {str(e)}")
+            logger.warning(f"Failed to generate degraded summary: {str(e)}")
 
     # ---------- 终局副作用 ----------
 
@@ -202,7 +202,7 @@ class SessionLifecycleGuard:
                 )
             )
         except Exception as e:
-            logger.debug(f"会话[{self._r._session_id}]记忆提取调度失败(降级忽略): {e}")
+            logger.debug(f"Session[{self._r._session_id}] memory extraction scheduling failed (degraded, ignored): {e}")
 
     async def emit_metrics_snapshot(self) -> None:
         """会话结束指标快照输出(结构化日志+Redis持久化,全链路降级不阻断)"""
@@ -218,7 +218,7 @@ class SessionLifecycleGuard:
                     budget_report = flow._budget_tracker.get_usage_report()
                     metrics.set_gauge("tool_budget_report", budget_report)
                 except Exception as budget_err:
-                    logger.debug(f"会话[{self._r._session_id}]预算报告合并失败(降级忽略): {budget_err}")
+                    logger.debug(f"Session[{self._r._session_id}] budget report merge failed (degraded, ignored): {budget_err}")
             # Batch 40 / 方向2: 合并实验组标识到指标快照(供 A/B 分析)
             if flow and hasattr(flow, "_experiment_group"):
                 metrics.set_gauge("experiment_group", flow._experiment_group)
@@ -228,7 +228,7 @@ class SessionLifecycleGuard:
                     shell_profile = flow._shell_profiler.get_profile_summary()
                     metrics.set_gauge("shell_call_profile", shell_profile)
                 except Exception as shell_err:
-                    logger.debug(f"会话[{self._r._session_id}]shell画像合并失败(降级忽略): {shell_err}")
+                    logger.debug(f"Session[{self._r._session_id}] shell profile merge failed (degraded, ignored): {shell_err}")
             metrics.log_snapshot()
             # Batch 40 / 方向2+3: 持久化指标到 Redis(供离线 A/B 分析 + 合并引导效果量化)
             try:
@@ -237,6 +237,6 @@ class SessionLifecycleGuard:
                 experiment_group = getattr(flow, "_experiment_group", "default") if flow else "default"
                 await persister.persist(self._r._session_id, metrics.snapshot(), experiment_group)
             except Exception as persist_err:
-                logger.debug(f"会话[{self._r._session_id}]指标持久化失败(降级忽略): {persist_err}")
+                logger.debug(f"Session[{self._r._session_id}] metrics persistence failed (degraded, ignored): {persist_err}")
         except Exception as metrics_err:
-            logger.debug(f"会话[{self._r._session_id}]指标快照输出失败(降级忽略): {metrics_err}")
+            logger.debug(f"Session[{self._r._session_id}] metrics snapshot output failed (degraded, ignored): {metrics_err}")

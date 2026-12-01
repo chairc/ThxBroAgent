@@ -55,13 +55,13 @@ def register_ppt_parse(mcp, deps: ToolDependencies):
         try:
             file_bytes, _ = await load_url_bytes(ppt_source)
         except FileLoadError as e:
-            logger.error(f"PPT文件下载失败: {e}")
+            logger.error(f"Failed to download PPT file: {e}")
             return error_response(f"PPT下载失败: {str(e)}")
 
         try:
             slides_data = _extract_ppt_slides(file_bytes)
         except Exception as e:
-            logger.error(f"PPT幻灯片提取异常: {e}")
+            logger.error(f"PPT slide extraction error: {e}")
             return error_response(f"PPT解析失败: {str(e)}")
 
         total_slides = len(slides_data)
@@ -84,7 +84,7 @@ def register_ppt_parse(mcp, deps: ToolDependencies):
                         f"\n[时间保护: 已解析至第{parsed}页(共{total_slides}页)，"
                         f"请用 page_range=\"{parsed + 1}-{total_slides}\" 继续解析剩余页]"
                     )
-                    logger.warning(f"PPT解析触发时间保护: 共{total_slides}页, 解析至第{parsed}页")
+                    logger.warning(f"PPT parsing hit the time budget: {total_slides} pages total, parsed through page {parsed}")
                     break
 
                 slide_info = slides_data[page_index]
@@ -114,10 +114,10 @@ def register_ppt_parse(mcp, deps: ToolDependencies):
                 all_results.append(f"\n[注: 文档共{total_slides}页，本次解析第{start + 1}-{end}页]")
             return "\n\n".join(all_results)
         except BigModelAPIError as e:
-            logger.error(f"PPT解析API失败: {e}")
+            logger.error(f"PPT parse API failed: {e}")
             return error_response(f"PPT解析失败: {str(e)}")
         except Exception as e:
-            logger.error(f"PPT解析失败: {e}")
+            logger.error(f"PPT parsing failed: {e}")
             return error_response(f"PPT解析失败: {str(e)}")
 
     return ppt_multimodal_parse

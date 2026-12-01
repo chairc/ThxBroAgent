@@ -134,14 +134,14 @@ class MCPAdminService(AdminSubService):
                 if status is None:
                     # 兜底: 未采集到成因码(旧调用方)时按文案粗分,保证不丢原因
                     status = "auth_required" if "鉴权拒绝" in reason else "unreachable"
-                logger.warning(f"MCP服务[{server_name}]探测失败(cause={cause}): {reason}")
+                logger.warning(f"MCP service[{server_name}] probe failed (cause={cause}): {reason}")
                 return {"tools": [], "status": status, "error": reason}
             return {"tools": [], "status": "ok"}
         except asyncio.TimeoutError:
-            logger.warning(f"获取MCP服务[{server_name}]工具列表超时(>{_MCP_TOOLS_PROBE_TIMEOUT}s)")
+            logger.warning(f"get MCP service[{server_name}] tool list timed out (>{_MCP_TOOLS_PROBE_TIMEOUT}s)")
             return {"tools": [], "status": "timeout"}
         except Exception as e:
-            logger.warning(f"获取MCP服务[{server_name}]工具列表失败: {e}")
+            logger.warning(f"get MCP service[{server_name}] tool list failed: {e}")
             return {"tools": [], "status": "error", "error": str(e)}
         finally:
             await client_manager.cleanup()

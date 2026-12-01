@@ -89,7 +89,7 @@ class FileService:
         try:
             # 1.检测在当前权限下能否获取该文件
             if not os.path.exists(filepath) and not sudo:
-                logger.error(f"要读取的文件不存在或无权限: {filepath}")
+                logger.error(f"File to read does not exist or permission denied: {filepath}")
                 raise NotFoundException(f"要读取的文件不存在或无权限: {filepath}")
 
             # 2.ubuntu系统下统一使用utf-8编码
@@ -251,7 +251,7 @@ class FileService:
             )
         except Exception as e:
             # 14.根据不同的错误执行不同的操作
-            logger.error(f"文件内容写入失败: {str(e)}")
+            logger.error(f"Failed to write file content: {str(e)}")
             if isinstance(e, BadRequestException):
                 raise
             raise AppException(f"文件内容写入失败: {str(e)}")
@@ -367,7 +367,7 @@ class FileService:
             )
         except asyncio.TimeoutError:
             logger.warning(
-                f"find_files超时(>{timeout}s): dir_path={dir_path}, pattern={glob_pattern}"
+                f"find_files timed out (>{timeout}s): dir_path={dir_path}, pattern={glob_pattern}"
             )
             raise AppException(
                 f"在[{dir_path}]中搜索[{glob_pattern}]超时(>{timeout}s)，"
@@ -407,7 +407,7 @@ class FileService:
                 success=True,
             )
         except Exception as e:
-            logger.error(f"上传文件到沙箱出错: {str(e)}")
+            logger.error(f"Failed to upload file to sandbox: {str(e)}")
             raise AppException(f"上传文件到沙箱出错: {str(e)}")
 
     @classmethod
@@ -434,5 +434,5 @@ class FileService:
             os.remove(filepath)
             return FileDeleteResult(filepath=filepath, deleted=True)
         except Exception as e:
-            logger.error(f"删除文件{filepath}失败: {str(e)}")
+            logger.error(f"Failed to delete file {filepath}: {str(e)}")
             raise AppException(f"删除文件{filepath}失败: {str(e)}")

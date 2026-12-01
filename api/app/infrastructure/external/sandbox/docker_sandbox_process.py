@@ -46,13 +46,13 @@ class DockerSandboxProcessMixin:
             )
             return ToolResult.from_sandbox(**response.json())
         except httpx.TimeoutException as e:
-            logger.error(f"沙箱Shell命令执行HTTP超时: {str(e)}")
+            logger.error(f"Sandbox shell command execution HTTP timed out: {str(e)}")
             return ToolResult(
                 success=False,
                 message="沙箱通信超时，命令可能仍在后台执行。请使用shell_read_output查看结果或shell_kill_process终止进程",
             )
         except httpx.ConnectError as e:
-            logger.error(f"沙箱连接失败: {str(e)}")
+            logger.error(f"Sandbox connection failed: {str(e)}")
             return ToolResult(
                 success=False,
                 message="沙箱连接失败，容器可能正在重启或已销毁",

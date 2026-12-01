@@ -120,12 +120,12 @@ class RedisSessionLock:
                 key, "locked", nx=True, ex=self._ttl
             )
             if result:
-                logger.debug(f"[{self._key_prefix}][{session_id}]分布式锁获取成功")
+                logger.debug(f"[{self._key_prefix}][{session_id}]distributed lock acquired")
                 return True
-            logger.debug(f"[{self._key_prefix}][{session_id}]分布式锁已被持有,获取失败")
+            logger.debug(f"[{self._key_prefix}][{session_id}]distributed lock already held, acquire failed")
             return False
         except Exception as e:
-            logger.error(f"[{self._key_prefix}][{session_id}]分布式锁获取异常: {e}")
+            logger.error(f"[{self._key_prefix}][{session_id}]distributed lock acquire error: {e}")
             return False
 
     async def acquire_with_wait(
@@ -144,7 +144,7 @@ class RedisSessionLock:
             if await self.acquire(session_id):
                 return True
             await asyncio.sleep(_ACQUIRE_POLL_INTERVAL)
-        logger.warning(f"[{self._key_prefix}][{session_id}]等待分布式锁超时({timeout}s)")
+        logger.warning(f"[{self._key_prefix}][{session_id}]timed out waiting for distributed lock ({timeout}s)")
         return False
 
     async def release(self, session_id: str) -> None:
@@ -159,9 +159,9 @@ class RedisSessionLock:
         key = self._key(session_id)
         try:
             await self._redis.client.delete(key)
-            logger.debug(f"[{self._key_prefix}][{session_id}]分布式锁已释放")
+            logger.debug(f"[{self._key_prefix}][{session_id}]distributed lock released")
         except Exception as e:
-            logger.warning(f"[{self._key_prefix}][{session_id}]分布式锁释放异常(不阻断): {e}")
+            logger.warning(f"[{self._key_prefix}][{session_id}]distributed lock release error (non-blocking): {e}")
 
     def is_lost(self, session_id: str) -> bool:
         """会话锁是否已确认丢失(加固态)
@@ -191,16 +191,16 @@ class RedisSessionLock:
         try:
             result = await self._redis.client.set(key, token, nx=True, ex=self._ttl)
         except Exception as e:
-            logger.error(f"[{self._key_prefix}][{session_id}]分布式锁获取异常: {e}")
+            logger.error(f"[{self._key_prefix}][{session_id}]distributed lock acquire error: {e}")
             return False
         if not result:
-            logger.debug(f"[{self._key_prefix}][{session_id}]分布式锁已被持有,获取失败")
+            logger.debug(f"[{self._key_prefix}][{session_id}]distributed lock already held, acquire failed")
             return False
         self._tokens[session_id] = token
         self._lost.discard(session_id)
         self._last_renew_ok[session_id] = time.monotonic()
         self._start_renewal(session_id)
-        logger.debug(f"[{self._key_prefix}][{session_id}]分布式锁获取成功(加固)")
+        logger.debug(f"[{self._key_prefix}][{session_id}]distributed lock acquired (hardened)")
         return True
 
     async def _release_hardened(self, session_id: str) -> None:
@@ -210,15 +210,15 @@ class RedisSessionLock:
         self._last_renew_ok.pop(session_id, None)
         if token is None:
             # 非持有者(如其它副本代删会话)不得删除他人的锁
-            logger.debug(f"[{self._key_prefix}][{session_id}]非持有者释放忽略")
+            logger.debug(f"[{self._key_prefix}][{session_id}]release by non-owner ignored")
             return
         try:
             await self._redis.client.eval(
                 _RELEASE_SCRIPT, 1, self._key(session_id), token
             )
-            logger.debug(f"[{self._key_prefix}][{session_id}]分布式锁已释放(加固)")
+            logger.debug(f"[{self._key_prefix}][{session_id}]distributed lock released (hardened)")
         except Exception as e:
-            logger.warning(f"[{self._key_prefix}][{session_id}]分布式锁释放异常(不阻断): {e}")
+            logger.warning(f"[{self._key_prefix}][{session_id}]distributed lock release error (non-blocking): {e}")
 
     def _start_renewal(self, session_id: str) -> None:
         """拉起续期Task(独立Task, 不绑定调用方context/cancel scope)"""
@@ -226,7 +226,7 @@ class RedisSessionLock:
         try:
             task = asyncio.create_task(self._renew_loop(session_id))
         except RuntimeError:
-            logger.warning(f"[{self._key_prefix}][{session_id}]无法创建续期任务(事件循环已关闭)")
+            logger.warning(f"[{self._key_prefix}][{session_id}]cannot create renewal task (event loop closed)")
             return
         self._renew_tasks[session_id] = task
         task.add_done_callback(lambda t: self._after_renew(session_id, t))
@@ -249,7 +249,7 @@ class RedisSessionLock:
             return
         exc = task.exception()
         if exc is not None:
-            logger.warning(f"[{self._key_prefix}][{session_id}]续期任务退出异常: {exc}")
+            logger.warning(f"[{self._key_prefix}][{session_id}]renewal task exited with error: {exc}")
 
     async def _renew_loop(self, session_id: str) -> None:
         """续期循环: 间隔ttl/3, 失败按tick重试, 确认丢失后重抢或标记丢失"""
@@ -271,7 +271,7 @@ class RedisSessionLock:
             # 瞬时异常: 未超过TTL窗口则下个tick继续尝试
             last_ok = self._last_renew_ok.get(session_id, 0.0)
             if time.monotonic() - last_ok < self._ttl:
-                logger.warning(f"[{self._key_prefix}][{session_id}]续期失败, 下个周期重试")
+                logger.warning(f"[{self._key_prefix}][{session_id}]renewal failed, retrying next cycle")
                 continue
             if not await self._handle_lost(session_id):
                 return
@@ -290,17 +290,17 @@ class RedisSessionLock:
             except Exception as e:
                 metrics.session_lock_renew_failed()
                 logger.warning(
-                    f"[{self._key_prefix}][{session_id}]续期异常(第{attempt}次): {e}"
+                    f"[{self._key_prefix}][{session_id}]renewal error (attempt {attempt}): {e}"
                 )
                 if attempt < _RENEW_RETRY_ATTEMPTS:
                     await asyncio.sleep(_RENEW_RETRY_INTERVAL)
                 continue
             if int(result or 0) == 1:
                 metrics.session_lock_renewed()
-                logger.debug(f"[{self._key_prefix}][{session_id}]续期成功")
+                logger.debug(f"[{self._key_prefix}][{session_id}]renewal succeeded")
                 return True
             metrics.session_lock_renew_failed()
-            logger.warning(f"[{self._key_prefix}][{session_id}]续期比对失败(锁已丢失)")
+            logger.warning(f"[{self._key_prefix}][{session_id}]renewal compare failed (lock lost)")
             return False
         return None
 
@@ -314,18 +314,18 @@ class RedisSessionLock:
         try:
             regained = await self._redis.client.set(key, token, nx=True, ex=self._ttl)
         except Exception as e:
-            logger.error(f"[{self._key_prefix}][{session_id}]锁丢失后重抢异常: {e}")
+            logger.error(f"[{self._key_prefix}][{session_id}]reacquire after lock loss error: {e}")
             regained = None
         if regained:
             self._tokens[session_id] = token
             self._last_renew_ok[session_id] = time.monotonic()
-            logger.warning(f"[{self._key_prefix}][{session_id}]锁丢失后重抢成功, 恢复续期")
+            logger.warning(f"[{self._key_prefix}][{session_id}]reacquire after lock loss succeeded, renewal resumed")
             return True
         self._tokens.pop(session_id, None)
         self._lost.add(session_id)
         metrics.session_lock_lost()
         logger.error(
-            f"[{self._key_prefix}][{session_id}]锁已丢失且重抢失败(存在其它持有者或Redis不可用), "
-            f"本轮将中止以防并发双跑"
+            f"[{self._key_prefix}][{session_id}]lock lost and reacquire failed (another holder exists or Redis unavailable), "
+            f"aborting this round to prevent concurrent double-run"
         )
         return False

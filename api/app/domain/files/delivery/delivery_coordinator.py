@@ -79,7 +79,7 @@ def sanitize_filename(filename: str) -> str:
         sanitized = sanitized.replace(char, replacement)
     sanitized = re.sub(r'[<>:"|?*]', '_', sanitized)
     if sanitized != filename:
-        logger.info(f"文件名已清理: {filename} -> {sanitized}")
+        logger.info(f"Filename sanitized: {filename} -> {sanitized}")
     return sanitized
 
 
@@ -179,9 +179,9 @@ class DeliveryCoordinator:
                 async with self._r._uow_factory() as uow:
                     await uow.file.save(file)
                 return file
-            logger.warning(f"文件上传沙箱失败: file_id={file_id}, filename={file.filename}")
+            logger.warning(f"File upload to sandbox failed: file_id={file_id}, filename={file.filename}")
         except Exception as e:
-            logger.exception(f"AgentTaskRunner同步文件[{file_id}]失败: {str(e)}")
+            logger.exception(f"AgentTaskRunner failed to sync file[{file_id}]: {str(e)}")
         return None
 
     async def sync_message_attachments_to_sandbox(self, event: MessageEvent) -> None:
@@ -211,18 +211,18 @@ class DeliveryCoordinator:
             for i, result in enumerate(results):
                 original = event.attachments[i]
                 if isinstance(result, Exception):
-                    logger.warning(f"附件同步到沙箱失败, 保留原始附件信息: id={original.id}, error={str(result)}")
+                    logger.warning(f"Attachment sync to sandbox failed, keeping original attachment info: id={original.id}, error={str(result)}")
                     synced.append(original)
                 elif result:
                     synced.append(result)
                     async with self._r._uow_factory() as uow:
                         await uow.session.add_file(self._r._session_id, result)
                 else:
-                    logger.warning(f"附件同步到沙箱失败, 保留原始附件信息: id={original.id}, filename={original.filename}")
+                    logger.warning(f"Attachment sync to sandbox failed, keeping original attachment info: id={original.id}, filename={original.filename}")
                     synced.append(original)
             event.attachments = synced
         except Exception as e:
-            logger.exception(f"AgentTaskRunner并发同步消息附件到沙箱失败: {str(e)}")
+            logger.exception(f"AgentTaskRunner failed to concurrently sync message attachments to sandbox: {str(e)}")
 
     async def build_message_image_parts(self, event: MessageEvent) -> List[AttachmentImage]:
         """为多模态主LLM构建用户图片附件(压缩后data URL)
@@ -245,14 +245,14 @@ class DeliveryCoordinator:
             return []
         compressor = getattr(self._r, "_image_compressor", None)
         if compressor is None:
-            logger.warning("图片压缩能力未启用(跳过用户图片附件直发)")
+            logger.warning("Image compression capability not enabled (skipping direct delivery of user image attachments)")
             return []
         images: List[AttachmentImage] = []
         for attachment in event.attachments:
             if len(images) >= MAX_MESSAGE_IMAGES:
                 logger.warning(
-                    f"图片附件超上限({len(event.attachments)}>{MAX_MESSAGE_IMAGES}),"
-                    f"超出部分仅保留文本引用"
+                    f"Image attachments exceed limit ({len(event.attachments)}>{MAX_MESSAGE_IMAGES}), "
+                    f"excess kept as text references only"
                 )
                 break
             if not is_supported_image(attachment.filename, attachment.mime_type):
@@ -262,7 +262,7 @@ class DeliveryCoordinator:
                 raw_bytes = file_data.read()
                 if len(raw_bytes) > IMAGE_INPUT_MAX_RAW_BYTES:
                     logger.warning(
-                        f"图片附件体积超限({len(raw_bytes)}字节),跳过: {attachment.filename}"
+                        f"Image attachment size exceeded ({len(raw_bytes)} bytes), skipped: {attachment.filename}"
                     )
                     continue
                 data_url = compressor.compress_image_to_data_url(raw_bytes)
@@ -270,10 +270,10 @@ class DeliveryCoordinator:
                     images.append(AttachmentImage(name=attachment.filename, data_url=data_url))
             except Exception as e:
                 logger.warning(
-                    f"构建图片附件[{attachment.filename}]失败(跳过,不影响主流程): {e}"
+                    f"Failed to build image attachment[{attachment.filename}] (skipped, non-blocking): {e}"
                 )
         if images:
-            logger.info(f"多模态图片附件就绪: {len(images)}张({[img.name for img in images]})")
+            logger.info(f"Multimodal image attachments ready: {len(images)} image(s) ({[img.name for img in images]})")
         return images
 
     # ---------- 交付决策层(P1/P2/P4/P5,文件交付链路优化) ----------
@@ -344,7 +344,7 @@ class DeliveryCoordinator:
                         )
                 except Exception as e:
                     logger.debug(
-                        f"外部路径按key复用查询失败(降级走外部登记): {filepath}, error: {e}"
+                        f"External path key-based reuse lookup failed (degraded to external registration): {filepath}, error: {e}"
                     )
                     delivered = None
                 if delivered is not None:
@@ -382,7 +382,7 @@ class DeliveryCoordinator:
                     async with self._r._uow_factory() as uow:
                         latest = await uow.session.get_file_by_path(self._r._session_id, filepath)
                 except Exception as e:
-                    logger.debug(f"重复登记读取DB现值失败(退回内存态覆写): filepath={filepath}, error={e}")
+                    logger.debug(f"Failed to read current DB value on duplicate registration (falling back to in-memory overwrite): filepath={filepath}, error={e}")
                 if latest is not None:
                     latest.source = merged_source
                     latest.is_final = merged_is_final
@@ -398,7 +398,7 @@ class DeliveryCoordinator:
             try:
                 size = await self._r._sandbox.get_file_size(filepath)
             except Exception as e:
-                logger.debug(f"登记前大小预检查失败(按0处理交同步路径): filepath={filepath}, error={e}")
+                logger.debug(f"Pre-registration size pre-check failed (treating as 0, deferring to sync path): filepath={filepath}, error={e}")
                 size = 0
             if size <= 0 or size > FILE_SIZE_BLOCK_THRESHOLD:
                 # size<=0(含-1): 沙箱侧对不存在/异常文件返回非正值,预检查不通过
@@ -437,7 +437,7 @@ class DeliveryCoordinator:
             return registered
         except Exception as e:
             logger.warning(
-                f"文件异步登记失败(降级同步路径): filepath={filepath}, error={e}"
+                f"File async registration failed (degraded to sync path): filepath={filepath}, error={e}"
             )
             return None
 
@@ -462,7 +462,7 @@ class DeliveryCoordinator:
         try:
             await task.output_stream.put(event.model_dump_json())
         except Exception as e:
-            logger.debug(f"file事件推送失败(不阻断任务流): {event.file.filepath}, error: {e}")
+            logger.debug(f"Failed to push file event (non-blocking for task flow): {event.file.filepath}, error: {e}")
 
     async def scan_incremental_deliverables(self) -> None:
         """P4渐进上传: 步骤完成边界增量扫描工作目录,新交付物立即登记后台同步
@@ -477,7 +477,7 @@ class DeliveryCoordinator:
                 try:
                     result = await self._r._sandbox.find_files(SANDBOX_WORKDIR, pattern)
                 except Exception as e:
-                    logger.debug(f"步骤增量扫描glob[{pattern}]失败,跳过: {e}")
+                    logger.debug(f"Step incremental scan glob[{pattern}] failed, skipped: {e}")
                     continue
                 paths = (
                     result.data
@@ -495,7 +495,7 @@ class DeliveryCoordinator:
                         path, source="scan", is_final=path in self.get_attachment_paths(),
                     )
         except Exception as e:
-            logger.warning(f"步骤增量扫描失败(降级由SUMMARIZING兜底): {e}")
+            logger.warning(f"Step incremental scan failed (degraded, SUMMARIZING fallback): {e}")
 
     def spawn_file_sync_background(self, filepath: str) -> None:
         """file工具事件的OSS同步后台化(P0): 上传不再阻塞事件热路径
@@ -552,7 +552,7 @@ class DeliveryCoordinator:
                 raise
             except Exception as e:
                 logger.warning(
-                    f"后台文件同步OSS失败(不影响任务事件流): "
+                    f"Background file sync to OSS failed (task event stream unaffected): "
                     f"session={self._r._session_id}, filepath={filepath}, error={e}"
                 )
 
@@ -568,7 +568,7 @@ class DeliveryCoordinator:
             task.add_done_callback(_cleanup)
         except RuntimeError:
             # 事件循环已关闭(应用停机): 无法后台同步,由对账恢复兜底
-            logger.warning(f"无法创建后台文件同步任务(事件循环可能已关闭): filepath={filepath}")
+            logger.warning(f"Cannot create background file sync task (event loop may be closed): filepath={filepath}")
 
     async def sync_file_to_storage(
         self, filepath: str, max_retries: int = FILE_SYNC_MAX_RETRIES,
@@ -604,7 +604,7 @@ class DeliveryCoordinator:
         try:
             file_size = await self._r._sandbox.get_file_size(filepath)
             if file_size > FILE_SIZE_BLOCK_THRESHOLD:
-                logger.warning(f"文件过大跳过同步: filepath={filepath}, size={file_size}")
+                logger.warning(f"File too large, sync skipped: filepath={filepath}, size={file_size}")
                 async with self._r._uow_factory() as uow:
                     existing = await uow.session.get_file_by_path(self._r._session_id, filepath)
                     if not existing:
@@ -617,10 +617,10 @@ class DeliveryCoordinator:
                         await uow.session.add_file(self._r._session_id, pending_file)
                 return None
             if file_size == 0:
-                logger.warning(f"文件大小为0，跳过同步: filepath={filepath}")
+                logger.warning(f"File size is 0, sync skipped: filepath={filepath}")
                 return None
         except Exception as e:
-            logger.debug(f"文件大小预检查失败(降级无预检查): filepath={filepath}, error={str(e)}")
+            logger.debug(f"File size pre-check failed (degraded, no pre-check): filepath={filepath}, error={str(e)}")
 
         # 3.重试循环: 下载沙箱→上传OSS→更新DB
         for attempt in range(max_retries + 1):
@@ -650,13 +650,13 @@ class DeliveryCoordinator:
                 if attempt < max_retries:
                     wait = 0.5 * (2 ** attempt)  # 指数退避: 0.5s, 1s, 2s
                     logger.warning(
-                        f"文件同步OSS失败(第{attempt + 1}次),{wait}s后重试: "
+                        f"File sync to OSS failed (attempt {attempt + 1}), retrying in {wait}s: "
                         f"filepath={filepath}, error={str(e)}"
                     )
                     await asyncio.sleep(wait)
                 else:
                     logger.exception(
-                        f"文件同步OSS失败(已重试{max_retries}次),标记PENDING: "
+                        f"File sync to OSS failed (retried {max_retries} times), marking PENDING: "
                         f"filepath={filepath}, error={str(e)}"
                     )
                     # 标记为PENDING,供后续补偿恢复
@@ -672,7 +672,7 @@ class DeliveryCoordinator:
                                 )
                                 await uow.session.add_file(self._r._session_id, pending_file)
                     except Exception as mark_e:
-                        logger.error(f"标记PENDING失败: filepath={filepath}, error={str(mark_e)}")
+                        logger.error(f"Failed to mark PENDING: filepath={filepath}, error={str(mark_e)}")
         return None
 
     async def sync_message_attachments_to_storage(self, event: MessageEvent) -> None:
@@ -701,7 +701,7 @@ class DeliveryCoordinator:
             # 记warning供提示词治理效果回归观测(合法多交付物任务不受影响)
             if len(event.attachments) > ATTACHMENTS_INFLATION_WARN_THRESHOLD:
                 logger.warning(
-                    f"单消息附件声明数超阈值(交付膨胀回潮观测): "
+                    f"Single message attachment declarations exceed threshold (delivery inflation regression observation): "
                     f"session={self._r._session_id}, count={len(event.attachments)}, "
                     f"files={[a.filepath for a in event.attachments]}"
                 )
@@ -721,12 +721,12 @@ class DeliveryCoordinator:
                     filtered_paths.append(att.filepath)  # 态3: 过程文件过滤
             if intent_paths:
                 logger.info(
-                    f"用户消息命中编程/可视化交付意图,以下非标准交付格式附件尊重声明交付: "
+                    f"User message hit coding/visualization delivery intent, respecting declared delivery for non-standard deliverable format attachments: "
                     f"{intent_paths}"
                 )
             if filtered_paths:
                 logger.info(
-                    f"以下附件非最终交付格式,已从交付列表过滤(过程文件): {filtered_paths}"
+                    f"Following attachments are not final deliverable format, filtered from delivery list (intermediate files): {filtered_paths}"
                 )
             if not deliverable_atts:
                 event.attachments = []
@@ -760,10 +760,10 @@ class DeliveryCoordinator:
                     # 同步失败(0B文件/沙箱中不存在): 丢弃占位File,不展示给用户
                     failed_paths.append(original.filepath)
             if failed_paths:
-                logger.warning(f"以下附件同步到存储桶失败,已从交付列表移除: {failed_paths}")
+                logger.warning(f"Following attachments failed to sync to storage bucket, removed from delivery list: {failed_paths}")
             event.attachments = synced
         except Exception as e:
-            logger.exception(f"AgentTaskRunner并发同步消息附件到存储桶失败: {str(e)}")
+            logger.exception(f"AgentTaskRunner failed to concurrently sync message attachments to storage bucket: {str(e)}")
 
     # ---------- 扫描兜底与SSE保护 ----------
 
@@ -786,7 +786,7 @@ class DeliveryCoordinator:
         if not deliverable_paths:
             return
         logger.info(
-            f"并发同步{len(deliverable_paths)}个沙箱扫描交付物: "
+            f"Concurrently syncing {len(deliverable_paths)} sandbox scan deliverables: "
             f"{deliverable_paths}"
         )
         semaphore = asyncio.Semaphore(ATTACHMENT_SYNC_CONCURRENCY)
@@ -807,7 +807,7 @@ class DeliveryCoordinator:
             if r is not None and not isinstance(r, Exception)
         )
         logger.info(
-            f"沙箱扫描交付物同步完成 {success}/{len(deliverable_paths)}"
+            f"Sandbox scan deliverables sync completed: {success}/{len(deliverable_paths)}"
         )
 
     async def read_file_content_with_protection(self, filepath: str) -> str:
@@ -831,12 +831,12 @@ class DeliveryCoordinator:
                 timeout=FILE_HOTPATH_TIMEOUT_SECONDS,
             )
         except Exception as e:
-            logger.debug(f"获取文件大小失败,降级完整读取: filepath={filepath}, error={str(e)}")
+            logger.debug(f"Failed to get file size, degraded to full read: filepath={filepath}, error={str(e)}")
             file_size = -1
 
         # 超大文件: 仅回传元信息,避免下载阻塞SSE
         if file_size > FILE_SIZE_BLOCK_THRESHOLD:
-            logger.warning(f"文件过大,SSE仅回传元信息: filepath={filepath}, size={file_size}")
+            logger.warning(f"File too large, SSE returns metadata only: filepath={filepath}, size={file_size}")
             return f"(文件过大: {file_size}字节,请使用shell工具分块读取)"
 
         # 读取文件内容
@@ -847,19 +847,19 @@ class DeliveryCoordinator:
             )
         except asyncio.TimeoutError:
             logger.warning(
-                f"读取沙箱文件超时(>{FILE_HOTPATH_TIMEOUT_SECONDS}s,沙箱疑似无响应): "
-                f"filepath={filepath},降级返回占位符"
+                f"Sandbox file read timed out (>{FILE_HOTPATH_TIMEOUT_SECONDS}s, sandbox unresponsive suspected): "
+                f"filepath={filepath}, returning placeholder"
             )
             return "(读取文件失败)"
         except Exception as e:
-            logger.warning(f"读取沙箱文件失败: filepath={filepath}, error={str(e)}")
+            logger.warning(f"Failed to read sandbox file: filepath={filepath}, error={str(e)}")
             return "(读取文件失败)"
 
         content: str = (file_read_result.data or {}).get("content", "") if file_read_result else ""
 
         # 中等文件: 截断保护
         if len(content) > FILE_CONTENT_SSE_MAX:
-            logger.info(f"文件内容超过SSE上限,已截断: filepath={filepath}, total={len(content)}")
+            logger.info(f"File content exceeds SSE limit, truncated: filepath={filepath}, total={len(content)}")
             return content[:FILE_CONTENT_SSE_MAX] + f"\n...(truncated, total {len(content)} chars)"
 
         return content

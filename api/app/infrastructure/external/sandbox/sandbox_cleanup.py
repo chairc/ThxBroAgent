@@ -170,7 +170,7 @@ class SandboxContainerCleaner:
             return orphans
 
         except Exception as e:
-            logger.error(f"列举孤儿容器失败: {e}")
+            logger.error(f"Failed to list orphan containers: {e}")
             return []
         finally:
             if docker_client:
@@ -204,16 +204,16 @@ class SandboxContainerCleaner:
 
         if not orphans:
             result.elapsed_seconds = time.time() - start_time
-            logger.info("未发现需要清理的孤儿沙箱容器")
+            logger.info("No orphan sandbox containers to clean up")
             return result
 
-        logger.info(f"发现 {len(orphans)} 个孤儿沙箱容器, dry_run={dry_run}")
+        logger.info(f"Found {len(orphans)} orphan sandbox containers, dry_run={dry_run}")
 
         if dry_run:
             for info in orphans:
                 result.skipped.append((info.name, "dry_run"))
             result.elapsed_seconds = time.time() - start_time
-            logger.info(f"[预演] 将清理 {len(orphans)} 个容器: {[o.name for o in orphans]}")
+            logger.info(f"[Dry run] Would clean up {len(orphans)} containers: {[o.name for o in orphans]}")
             return result
 
         # 2.逐个删除(单容器失败不阻断批次)
@@ -226,16 +226,16 @@ class SandboxContainerCleaner:
                     container = docker_client.containers.get(info.name)
                     container.remove(force=True)
                     result.cleaned.append(info.name)
-                    logger.info(f"已清理孤儿容器: {info.name} (状态: {info.status})")
+                    logger.info(f"Cleaned up orphan container: {info.name} (status: {info.status})")
                 except NotFound:
                     # 容器在列举后已被其他途径删除,记录跳过
                     result.skipped.append((info.name, "not_found_during_cleanup"))
                 except APIError as e:
                     result.failed.append((info.name, str(e)))
-                    logger.warning(f"清理容器 {info.name} 失败(Docker API错误): {e}")
+                    logger.warning(f"Failed to clean up container {info.name} (Docker API error): {e}")
                 except Exception as e:
                     result.failed.append((info.name, str(e)))
-                    logger.warning(f"清理容器 {info.name} 失败(未知错误): {e}")
+                    logger.warning(f"Failed to clean up container {info.name} (unknown error): {e}")
 
         finally:
             if docker_client:
@@ -246,9 +246,9 @@ class SandboxContainerCleaner:
 
         result.elapsed_seconds = time.time() - start_time
         logger.info(
-            f"清理完成: 扫描={result.scanned}, 清理={result.cleaned_count}, "
-            f"跳过={len(result.skipped)}, 失败={len(result.failed)}, "
-            f"耗时={result.elapsed_seconds:.2f}s"
+            f"Cleanup complete: scanned={result.scanned}, cleaned={result.cleaned_count}, "
+            f"skipped={len(result.skipped)}, failed={len(result.failed)}, "
+            f"elapsed={result.elapsed_seconds:.2f}s"
         )
         return result
 
@@ -293,7 +293,7 @@ class SandboxContainerCleaner:
                 ))
             return orphans
         except Exception as e:
-            logger.error(f"列举超龄running沙箱失败: {e}")
+            logger.error(f"Failed to list aged running sandboxes: {e}")
             return []
         finally:
             if docker_client:
@@ -312,13 +312,13 @@ class SandboxContainerCleaner:
         try:
             docker_client = self._docker_client_factory()
             docker_client.containers.get(name).remove(force=True)
-            logger.info(f"已清理无主沙箱容器: {name}")
+            logger.info(f"Cleaned up unowned sandbox container: {name}")
             return True
         except NotFound:
             # 容器在列举后已被其他途径删除,视为成功
             return True
         except Exception as e:
-            logger.warning(f"清理容器 {name} 失败: {e}")
+            logger.warning(f"Failed to clean up container {name}: {e}")
             return False
         finally:
             if docker_client:
@@ -361,5 +361,5 @@ class SandboxContainerCleaner:
                     created = created.replace(tzinfo=timezone.utc)
                 return created
         except (ValueError, TypeError) as e:
-            logger.debug(f"解析容器创建时间失败: {created}, 错误: {e}")
+            logger.debug(f"Failed to parse container creation time: {created}, error: {e}")
         return None

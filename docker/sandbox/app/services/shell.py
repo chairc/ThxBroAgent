@@ -62,7 +62,7 @@ class ShellService:
         if self._monitor_task is not None and not self._monitor_task.done():
             return
         self._monitor_task = asyncio.create_task(self._process_timeout_monitor())
-        logger.info("Shell进程超时监控已启动")
+        logger.info("Shell process timeout monitor started")
 
     @staticmethod
     def _truncate_session_output(shell: Shell) -> None:
@@ -87,7 +87,7 @@ class ShellService:
         self._cancel_reader_task(shell)
         self.active_shells.pop(session_id, None)
         metrics.SHELL_ACTIVE_SESSIONS.set(len(self.active_shells))
-        logger.info(f"Shell会话已回收: {session_id}, 剩余活跃会话: {len(self.active_shells)}")
+        logger.info(f"Shell session reclaimed: {session_id}, remaining active sessions: {len(self.active_shells)}")
 
     def _find_reusable_session(self) -> Optional[str]:
         """查找可复用的空闲会话: 进程已结束且最久未执行命令的会话id
@@ -157,7 +157,7 @@ class ShellService:
 
                 for session_id, shell, elapsed in expired_sessions:
                     logger.warning(
-                        f"Shell会话[{session_id}]进程超时({elapsed:.0f}s/{shell.timeout}s)，执行终止"
+                        f"Shell session [{session_id}] process timed out ({elapsed:.0f}s/{shell.timeout}s), terminating"
                     )
                     try:
                         # 以进程组方式终止，避免孙进程(nohup/后台任务)残留为孤儿
@@ -172,23 +172,23 @@ class ShellService:
                             shell.console_records[-1].output += timeout_msg
                         self._truncate_session_output(shell)
                     except Exception as e:
-                        logger.error(f"终止超时进程[{session_id}]失败: {str(e)}")
+                        logger.error(f"Failed to terminate timed-out process [{session_id}]: {str(e)}")
 
                 # 空闲会话回收(S1.1): 进程已结束且长时间无新命令,释放内存
                 for session_id, shell in idle_sessions:
-                    logger.info(f"Shell会话[{session_id}]空闲超时,执行回收")
+                    logger.info(f"Shell session [{session_id}] idle timeout, reclaiming")
                     try:
                         self._remove_session(session_id, shell)
                     except Exception as e:
-                        logger.error(f"回收空闲会话[{session_id}]失败: {str(e)}")
+                        logger.error(f"Failed to reclaim idle session [{session_id}]: {str(e)}")
 
                 metrics.SHELL_ACTIVE_SESSIONS.set(len(self.active_shells))
 
             except asyncio.CancelledError:
-                logger.info("Shell进程超时监控已停止")
+                logger.info("Shell process timeout monitor stopped")
                 return
             except Exception as e:
-                logger.error(f"Shell进程超时监控异常: {str(e)}")
+                logger.error(f"Shell process timeout monitor error: {str(e)}")
 
     @classmethod
     def _get_display_path(cls, path: str) -> str:
@@ -212,7 +212,7 @@ class ShellService:
         start_new_session=True 使子进程成为独立会话/进程组 leader(PGID=PID)，
         便于后续对整个进程组(含孙进程)发送终止信号，避免孤儿进程残留。
         """
-        logger.debug(f"在目录 {exec_dir} 下使用命令 {command} 创建一个子进程")
+        logger.debug(f"Creating a child process in directory {exec_dir} with command {command}")
         shell_exec = "/bin/bash"
         return await asyncio.create_subprocess_shell(
             command,
@@ -227,7 +227,7 @@ class ShellService:
 
     async def _start_output_reader(self, session_id: str, process: asyncio.subprocess.Process) -> None:
         """启动协程以连续读取进程输出并将其存储到会话中"""
-        logger.debug(f"正在启用会话输出读取器: {session_id}")
+        logger.debug(f"Enabling session output reader: {session_id}")
         encoding = "utf-8"
         decoder = codecs.getincrementaldecoder(encoding)(errors="replace")
         shell = self.active_shells.get(session_id)
@@ -246,12 +246,12 @@ class ShellService:
                         # 输出环形截断(S1.1): 防止长任务输出无限累积
                         self._truncate_session_output(shell)
                 except Exception as e:
-                    logger.error(f"读取进程输出时错误: {str(e)}")
+                    logger.error(f"Error while reading process output: {str(e)}")
                     break
             else:
                 break
 
-        logger.debug(f"会话 {session_id} 的输出读取器已完成")
+        logger.debug(f"Output reader for session {session_id} has completed")
 
     def _spawn_output_reader(self, session_id: str, process: asyncio.subprocess.Process) -> asyncio.Task:
         """以后台任务方式启动输出读取器(fire-and-forget)
@@ -266,10 +266,10 @@ class ShellService:
             try:
                 await self._start_output_reader(session_id, process)
             except asyncio.CancelledError:
-                logger.debug(f"会话输出读取器已取消: {session_id}")
+                logger.debug(f"Session output reader cancelled: {session_id}")
                 raise
             except Exception:
-                logger.exception(f"会话输出读取器异常退出: {session_id}")
+                logger.exception(f"Session output reader exited with exception: {session_id}")
 
         task = asyncio.create_task(_reader_safe(), name=f"shell-reader-{session_id[:8]}")
         if shell is not None:
@@ -297,9 +297,9 @@ class ShellService:
         try:
             await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
         except asyncio.TimeoutError:
-            logger.debug(f"等待输出读取器收尾超时，剩余输出将由后台继续采集")
+            logger.debug(f"Timed out waiting for output reader to drain; remaining output will continue to be collected in background")
         except Exception as e:
-            logger.warning(f"等待输出读取器收尾异常: {str(e)}")
+            logger.warning(f"Exception while waiting for output reader to drain: {str(e)}")
 
     @classmethod
     def _signal_process_group(cls, process: asyncio.subprocess.Process, sig: int) -> None:
@@ -334,7 +334,7 @@ class ShellService:
             except ProcessLookupError:
                 break
             except OSError as e:
-                logger.warning(f"向进程组发送信号失败(pid={process.pid}): {str(e)}")
+                logger.warning(f"Failed to send signal to process group (pid={process.pid}): {str(e)}")
                 break
             try:
                 await asyncio.wait_for(process.wait(), timeout=grace_seconds)
@@ -346,7 +346,7 @@ class ShellService:
             process.kill()
             await process.wait()
         except Exception as e:
-            logger.warning(f"强制结束进程失败(pid={process.pid}): {str(e)}")
+            logger.warning(f"Failed to force-kill process (pid={process.pid}): {str(e)}")
 
     @classmethod
     def _remove_ansi_escape_codes(cls, text: str) -> str:
@@ -358,7 +358,7 @@ class ShellService:
     def create_session_id(cls) -> str:
         """创建会话id"""
         session_id = str(uuid.uuid4())
-        logger.info(f"创建一个新的Shell会话ID: {session_id}")
+        logger.info(f"Created a new Shell session ID: {session_id}")
         return session_id
 
     def _resolve_timeout(self, timeout: Optional[int] = None) -> int:
@@ -373,9 +373,9 @@ class ShellService:
 
     def get_console_records(self, session_id: str) -> List[ConsoleRecord]:
         """从指定会话中获取控制台记录"""
-        logger.debug(f"正在获取Shell会话的控制台记录: {session_id}")
+        logger.debug(f"Fetching console records of Shell session: {session_id}")
         if session_id not in self.active_shells:
-            logger.error(f"Shell会话不存在: {session_id}")
+            logger.error(f"Shell session does not exist: {session_id}")
             raise NotFoundException(f"Shell会话不存在: {session_id}")
 
         console_records = self.active_shells[session_id].console_records
@@ -392,9 +392,9 @@ class ShellService:
 
     async def wait_process(self, session_id: str, seconds: Optional[int] = None) -> ShellWaitResult:
         """传递会话id+时间，等待子进程结束"""
-        logger.debug(f"正在Shell会话中等待进程: {session_id}, 超时: {seconds}s")
+        logger.debug(f"Waiting for process in Shell session: {session_id}, timeout: {seconds}s")
         if session_id not in self.active_shells:
-            logger.error(f"Shell会话不存在: {session_id}")
+            logger.error(f"Shell session does not exist: {session_id}")
             raise NotFoundException(f"Shell会话不存在: {session_id}")
 
         shell = self.active_shells[session_id]
@@ -404,7 +404,7 @@ class ShellService:
             seconds = 60 if seconds is None or seconds <= 0 else seconds
             await asyncio.wait_for(process.wait(), timeout=seconds)
 
-            logger.info(f"进程已完成, 返回代码为: {process.returncode}")
+            logger.info(f"Process completed, return code: {process.returncode}")
 
             if process.returncode == _TIMEOUT_EXIT_CODE:
                 timeout_msg = (
@@ -418,10 +418,10 @@ class ShellService:
 
             return ShellWaitResult(returncode=process.returncode)
         except asyncio.TimeoutError:
-            logger.warning(f"Shell会话进程等待超时: {seconds}s")
+            logger.warning(f"Timed out waiting for Shell session process: {seconds}s")
             raise BadRequestException(f"Shell会话进程等待超时: {seconds}s")
         except Exception as e:
-            logger.error(f"Shell会话进程等待过程出错: {str(e)}")
+            logger.error(f"Error while waiting for Shell session process: {str(e)}")
             raise AppException(f"Shell会话进程等待过程出错: {str(e)}")
 
     async def read_shell_output(
@@ -436,9 +436,9 @@ class ShellService:
         仅返回该位置之后的新增输出,避免轮询场景全量传输;
         未传或越界时返回全量(兼容既有调用方)。
         """
-        logger.debug(f"查看Shell会话内容: {session_id}, 游标: {offset}")
+        logger.debug(f"Viewing Shell session content: {session_id}, offset: {offset}")
         if session_id not in self.active_shells:
-            logger.error(f"Shell会话不存在: {session_id}")
+            logger.error(f"Shell session does not exist: {session_id}")
             raise NotFoundException(f"Shell会话不存在: {session_id}")
 
         shell = self.active_shells[session_id]
@@ -470,11 +470,11 @@ class ShellService:
             timeout: Optional[int] = None,
     ) -> ShellExecuteResult:
         """传递会话id+执行目录+命令在沙箱中执行后返回"""
-        logger.info(f"正在会话 {session_id} 中执行命令: {command}, 超时: {timeout}s")
+        logger.info(f"Executing command in session {session_id}: {command}, timeout: {timeout}s")
         if not exec_dir or exec_dir == "":
             exec_dir = os.path.expanduser("~")
         if not os.path.exists(exec_dir):
-            logger.error(f"当前目录不存在: {exec_dir}")
+            logger.error(f"Current directory does not exist: {exec_dir}")
             raise BadRequestException(f"当前目录不存在: {exec_dir}")
 
         resolved_timeout = self._resolve_timeout(timeout)
@@ -491,7 +491,7 @@ class ShellService:
             metrics.SHELL_EXEC_TOTAL.inc()
 
             if session_id not in self.active_shells:
-                logger.debug(f"创建一个新的Shell会话: {session_id}")
+                logger.debug(f"Creating a new Shell session: {session_id}")
                 process = await self._create_process(exec_dir, wrapped_command)
                 self.active_shells[session_id] = Shell(
                     process=process,
@@ -504,7 +504,7 @@ class ShellService:
 
                 self._spawn_output_reader(session_id, process)
             else:
-                logger.debug(f"使用现有的Shell会话: {session_id}")
+                logger.debug(f"Using existing Shell session: {session_id}")
                 shell = self.active_shells[session_id]
                 old_process = shell.process
 
@@ -512,11 +512,11 @@ class ShellService:
                 self._cancel_reader_task(shell)
 
                 if old_process.returncode is None:
-                    logger.debug(f"正在终止会话中的上一个进程: {session_id}")
+                    logger.debug(f"Terminating previous process in session: {session_id}")
                     try:
                         await self.terminate_process_group(old_process, grace_seconds=1)
                     except Exception as e:
-                        logger.warning(f"终止会话旧进程失败[{session_id}]: {str(e)}")
+                        logger.warning(f"Failed to terminate old process in session [{session_id}]: {str(e)}")
 
                 process = await self._create_process(exec_dir, wrapped_command)
 
@@ -535,11 +535,11 @@ class ShellService:
             self._ensure_monitor()
 
             try:
-                logger.debug(f"正在等待会话中的进程完成: {session_id}")
+                logger.debug(f"Waiting for process in session to complete: {session_id}")
                 wait_result = await self.wait_process(session_id, seconds=5)
 
                 if wait_result.returncode is not None:
-                    logger.debug(f"Shell会话进程已结束, 代码: {wait_result.returncode}")
+                    logger.debug(f"Shell session process finished, code: {wait_result.returncode}")
                     # 等待读取器采集完管道内残留输出，保证completed结果完整
                     await self._drain_reader(self.active_shells[session_id])
                     view_result = await self.read_shell_output(session_id)
@@ -552,10 +552,10 @@ class ShellService:
                         output=view_result.output,
                     )
             except BadRequestException as _:
-                logger.warning(f"进程在会话超时后仍在运行: {session_id}")
+                logger.warning(f"Process still running after session timeout: {session_id}")
                 pass
             except Exception as e:
-                logger.warning(f"等待进程时出现异常: {str(e)}")
+                logger.warning(f"Exception occurred while waiting for process: {str(e)}")
                 pass
 
             return ShellExecuteResult(
@@ -564,7 +564,7 @@ class ShellService:
                 status="running",
             )
         except Exception as e:
-            logger.error(f"命令执行失败: {str(e)}", exc_info=True)
+            logger.error(f"Command execution failed: {str(e)}", exc_info=True)
             raise AppException(
                 msg=f"命令执行失败: {str(e)}",
                 data={"session_id": session_id, "command": command}
@@ -577,9 +577,9 @@ class ShellService:
             press_enter: bool
     ) -> ShellWriteResult:
         """根据传递的数据向指定子进程写入数据"""
-        logger.debug(f"写入Shell会话中的子进程: {session_id}, 是否按下回车键: {press_enter}")
+        logger.debug(f"Writing to child process in Shell session: {session_id}, press enter: {press_enter}")
         if session_id not in self.active_shells:
-            logger.error(f"Shell会话不存在: {session_id}")
+            logger.error(f"Shell session does not exist: {session_id}")
             raise NotFoundException(f"Shell会话不存在: {session_id}")
 
         shell = self.active_shells[session_id]
@@ -587,7 +587,7 @@ class ShellService:
 
         try:
             if process.returncode is not None:
-                logger.error(f"子进程已结束, 无法写入输入: {session_id}")
+                logger.error(f"Child process has finished, cannot write input: {session_id}")
                 raise BadRequestException("子进程已结束, 无法写入输入")
 
             encoding = "utf-8"
@@ -608,20 +608,20 @@ class ShellService:
             process.stdin.write(input_data)
             await process.stdin.drain()
 
-            logger.info("成功向子进程写入数据")
+            logger.info("Successfully wrote data to child process")
             return ShellWriteResult(status="success")
         except UnicodeError as e:
-            logger.error(f"编码错误: {str(e)}")
+            logger.error(f"Encoding error: {str(e)}")
             raise AppException(f"编码错误: {str(e)}")
         except Exception as e:
-            logger.error(f"向子进程写入数据出错: {str(e)}")
+            logger.error(f"Failed to write data to child process: {str(e)}")
             raise AppException(f"向子进程写入数据出错: {str(e)}")
 
     async def kill_process(self, session_id: str) -> ShellKillResult:
         """根据传递的Shell会话id关闭对应进程"""
-        logger.debug(f"正在终止会话中的进程: {session_id}")
+        logger.debug(f"Terminating process in session: {session_id}")
         if session_id not in self.active_shells:
-            logger.error(f"Shell会话不存在: {session_id}")
+            logger.error(f"Shell session does not exist: {session_id}")
             raise NotFoundException(f"Shell会话不存在: {session_id}")
 
         shell = self.active_shells[session_id]
@@ -629,7 +629,7 @@ class ShellService:
 
         try:
             if process.returncode is None:
-                logger.info(f"尝试优雅终止进程组: {session_id}")
+                logger.info(f"Attempting graceful process group termination: {session_id}")
                 await self.terminate_process_group(process)
 
                 # 进程组终止后returncode理论必已就绪，兜底返回SIGKILL约定值
@@ -637,11 +637,11 @@ class ShellService:
                 if returncode is None:
                     returncode = -_TIMEOUT_KILL_EXIT_CODE
 
-                logger.info(f"进程已终止, 返回代码为: {returncode}")
+                logger.info(f"Process terminated, return code: {returncode}")
                 return ShellKillResult(status="terminated", returncode=returncode)
             else:
-                logger.info(f"进程已终止, 返回代码为: {process.returncode}")
+                logger.info(f"Process terminated, return code: {process.returncode}")
                 return ShellKillResult(status="already_terminated", returncode=process.returncode)
         except Exception as e:
-            logger.error(f"关闭进程失败: {str(e)}", exc_info=True)
+            logger.error(f"Failed to close process: {str(e)}", exc_info=True)
             raise AppException(f"关闭进程失败: {str(e)}")

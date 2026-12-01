@@ -97,13 +97,13 @@ class DBUnitOfWork(IUnitOfWork):
         except asyncio.CancelledError:
             # SSE断连等场景下cancel scope取消了commit/rollback操作，
             # 记录警告但不让异常传播，避免后续close操作也被跳过
-            logger.warning("UoW提交/回滚操作被取消(可能是客户端断开连接)")
+            logger.warning("UoW commit/rollback cancelled (client likely disconnected)")
         except Exception as e:
-            logger.warning(f"UoW提交/回滚操作失败: {e}")
+            logger.warning(f"UoW commit/rollback failed: {e}")
         finally:
             try:
                 await self.db_session.close()
             except asyncio.CancelledError:
-                logger.warning("UoW关闭数据库会话被取消(可能是客户端断开连接)")
+                logger.warning("UoW database session close cancelled (client likely disconnected)")
             except Exception as e:
-                logger.warning(f"UoW关闭数据库会话失败: {e}")
+                logger.warning(f"UoW database session close failed: {e}")

@@ -48,12 +48,12 @@ async def get_sandbox_scheduler() -> SandboxScheduler:
             if mode == "swarm":
                 _scheduler_singleton = SwarmScheduler(settings)
                 logger.info(
-                    f"沙箱调度后端: Swarm(多宿主, "
+                    f"Sandbox scheduler backend: Swarm (multi-host, "
                     f"network={settings.sandbox_swarm_network})"
                 )
             elif mode == "standalone":
                 _scheduler_singleton = StandaloneScheduler(settings)
-                logger.info("沙箱调度后端: Standalone(单机)")
+                logger.info("Sandbox scheduler backend: Standalone (single host)")
             else:
                 raise ValueError(
                     f"未知的 sandbox_scheduler_mode: {mode} (支持: standalone/swarm)"

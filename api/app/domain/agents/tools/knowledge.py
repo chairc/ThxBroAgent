@@ -81,7 +81,7 @@ class KnowledgeTool(BaseTool):
                 self._user_id, self._kb_ids,
             )
         except Exception as e:
-            logger.warning(f"构建知识库能力摘要失败(降级为无知识库): {e}")
+            logger.warning(f"Failed to build knowledge base capability summary (fallback to no knowledge base): {e}")
             self._capability_hint = None
         return self._capability_hint
 
@@ -103,7 +103,7 @@ class KnowledgeTool(BaseTool):
             # 2.查询该用户的知识库列表
             kbs = await self._knowledge_service.list_knowledge_bases(self._user_id)
         except Exception as e:
-            logger.warning(f"查询知识库列表失败(用户[{self._user_id}]): {e}")
+            logger.warning(f"Failed to list knowledge bases (user [{self._user_id}]): {e}")
             return ToolResult(success=False, message=pick_localized(
                 f"查询知识库列表失败: {e}",
                 f"Failed to list knowledge bases: {e}",
@@ -197,7 +197,7 @@ class KnowledgeTool(BaseTool):
                 expansion_groups=self._expansion_groups,
             )
         except Exception as e:
-            logger.warning(f"知识库检索失败(用户[{self._user_id}], query={query[:50]}): {e}")
+            logger.warning(f"Knowledge base retrieval failed (user [{self._user_id}], query={query[:50]}): {e}")
             return ToolResult(success=False, message=pick_localized(
                 f"知识库检索失败: {e}",
                 f"Knowledge base search failed: {e}",

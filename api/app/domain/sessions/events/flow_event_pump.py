@@ -57,7 +57,7 @@ class FlowEventPump:
         """
         # 1.判断传递的消息是否为空
         if not message.message:
-            logger.warning("AgentTaskRunner接收了一条空消息")
+            logger.warning("AgentTaskRunner received an empty message")
             yield ErrorEvent(error="空消息错误")
             return
 
@@ -82,8 +82,8 @@ class FlowEventPump:
             except BaseException as flow_err:  # noqa: BLE001 - GeneratorExit等非Exception的BaseException
                 if isinstance(flow_err, GeneratorExit):
                     logger.error(
-                        f"会话[{self._r._session_id}]Flow被GeneratorExit中断"
-                        f"(可能由GC或aclose触发),转换为RuntimeError传播",
+                        f"Session[{self._r._session_id}] Flow interrupted by GeneratorExit"
+                        f"(possibly triggered by GC or aclose), converting to RuntimeError for propagation",
                         exc_info=True,
                     )
                     await queue.put(
@@ -102,7 +102,7 @@ class FlowEventPump:
                 # 跨副本停止感知: 命中停止请求则主动终止(finally清理生产者与轮询任务,
                 # CancelledError由调用方收尾: 推送DoneEvent+状态兜底COMPLETED)
                 if await self._r._check_stop_requested():
-                    logger.info(f"会话[{self._r._session_id}]感知到停止请求,主动终止任务执行")
+                    logger.info(f"Session[{self._r._session_id}] stop request detected, actively terminating task execution")
                     raise asyncio.CancelledError()
 
                 # 3.哨兵: flow 消费完毕
@@ -177,7 +177,7 @@ class FlowEventPump:
             if not event.step.attachments:
                 event.step.attachments = attachments_to_sync
                 logger.info(
-                    f"批次38兜底提取: 从步骤结果中提取{len(attachments_to_sync)}个交付物路径: "
+                    f"Batch 38 fallback extraction: extracted {len(attachments_to_sync)} deliverable paths from step results: "
                     f"{attachments_to_sync}"
                 )
             for filepath in attachments_to_sync:
@@ -189,7 +189,7 @@ class FlowEventPump:
                     filepath, source="attachment", is_final=True,
                 )
                 if synced is None:
-                    logger.warning(f"步骤附件同步失败: filepath={filepath}")
+                    logger.warning(f"Step attachment sync failed: filepath={filepath}")
         # P4渐进上传: 步骤边界增量扫描,新交付物立即登记后台同步
         await self._r._scan_incremental_deliverables()
 
@@ -226,7 +226,7 @@ async def poll_shell_console(
             # 流式增强本为尽力而为,终止后仍由CALLED事件兜底展示
             if not shell_result.success:
                 logger.info(
-                    f"shell控制台回读失败,终止轮询(降级为CALLED一次性返回): "
+                    f"shell console read-back failed, terminating polling (degraded to one-shot return on CALLED): "
                     f"session={shell_session_id}, msg={shell_result.message}"
                 )
                 return
@@ -254,4 +254,4 @@ async def poll_shell_console(
         raise
     except Exception as e:
         # 轮询异常不阻断主流程(降级为只在 CALLED 时一次性返回)
-        logger.debug(f"shell输出轮询异常(降级忽略): {e}")
+        logger.debug(f"shell output polling error (degraded, ignored): {e}")

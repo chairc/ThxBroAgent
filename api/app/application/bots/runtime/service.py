@@ -106,7 +106,7 @@ class BotRuntimeService:
             origin="user",
         )
         logger.info(
-            "创建 Bot 1v1 会话: session=%s bot=%s version=%s",
+            "created Bot 1v1 session: session=%s bot=%s version=%s",
             session.id, bot.id, version.id,
         )
         return session
@@ -159,7 +159,7 @@ async def load_session_profile(
     try:
         return BotRuntimeProfile.from_records(bot, version)
     except ValueError as exc:
-        logger.warning("会话[%s]固定版本配置非法: %s", session.id, exc)
+        logger.warning("session[%s] invalid pinned version config: %s", session.id, exc)
         raise BotUnavailableError(
             "The Bot version configuration is invalid, so this session cannot continue", reason="config_invalid",
         ) from exc

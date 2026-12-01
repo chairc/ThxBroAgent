@@ -79,15 +79,15 @@ class ChatTaskWaitMixin:
                     )
                 if round_failed:
                     logger.warning(
-                        f"会话[{session_id}]创建阶段失败已落库,立即退出等待"
+                        f"session[{session_id}] creation-stage failure persisted, exiting wait immediately"
                     )
                     break
             if await self._is_task_creating(session_id):
                 _marker_seen = True
             elif _marker_seen:
                 logger.warning(
-                    f"会话[{session_id}]后台任务创建标记消失且新任务未就绪,"
-                    f"本轮创建失败/被停止,退出等待"
+                    f"session[{session_id}] background task creation marker disappeared and new task not ready,"
+                    f" creation failed or was stopped this round, exiting wait"
                 )
                 break
             # 60秒软警告(等待文案按问题类型区分)

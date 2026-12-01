@@ -35,7 +35,7 @@ class RedisClient:
         """完成redis客户端的初始化"""
         # 1.判断客户端是否存在，如果存在则表示已连接上，无需重复连接
         if self._client:
-            logger.warning("Redis客户端已初始化，无需重复操作")
+            logger.warning("Redis client already initialized, no need to reinitialize")
             return
 
         try:
@@ -54,9 +54,9 @@ class RedisClient:
 
             # 3.测试连接redis缓存
             await self._client.ping()
-            logger.info("Redis客户端初始化成功")
+            logger.info("Redis client initialized")
         except Exception as e:
-            logger.error(f"初始化Redis客户端失败: {str(e)}")
+            logger.error(f"Failed to initialize Redis client: {str(e)}")
             raise
 
     async def shutdown(self) -> None:
@@ -65,7 +65,7 @@ class RedisClient:
         if self._client is not None:
             await self._client.aclose()
             self._client = None
-            logger.info("Redis客户端成功关闭")
+            logger.info("Redis client closed")
 
         # 2.清除缓存
         get_redis.cache_clear()

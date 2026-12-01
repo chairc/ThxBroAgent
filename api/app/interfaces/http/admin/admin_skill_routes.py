@@ -364,7 +364,7 @@ async def _set_skill_enabled(name: str, enabled: bool, skill_service) -> Respons
             detail=localized("Skill [{name}] does not exist or the file could not be written", name=name),
         )
     action = "启用" if enabled else "停用"
-    logger.info(f"管理端{action}系统技能[{name}]")
+    logger.info(f"Admin {'enabled' if enabled else 'disabled'} system skill [{name}]")
     return Response.success(msg=f"已{action}技能[{name}]", data=_to_skill_item(skill))
 
 
@@ -386,5 +386,5 @@ async def update_system_skill_content(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=localized("Skill [{name}] does not exist or the file could not be written", name=name),
         )
-    logger.info(f"管理端编辑系统技能[{name}]正文({len(request.content)}字符)")
+    logger.info(f"Admin edited system skill [{name}] content ({len(request.content)} chars)")
     return Response.success(msg=f"技能[{name}]正文已更新", data=_to_skill_item(skill))

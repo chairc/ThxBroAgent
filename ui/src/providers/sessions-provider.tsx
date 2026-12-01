@@ -185,7 +185,7 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
       const raw = await sessionApi.getSessions()
       setSessionsFromServer(normalizeSessions(raw))
     } catch (err) {
-      console.error('[Sessions] REST 获取失败:', err)
+      console.error('[Sessions] REST fetch failed:', err)
       setError(err instanceof Error ? err.message : translate(resolveClientLocale(), 'sessions.loadListFailed'))
     } finally {
       setLoading(false)
@@ -208,7 +208,7 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
         setError(null)
       })
       .catch((err) => {
-        console.error('[Sessions] 初始获取失败:', err)
+        console.error('[Sessions] initial fetch failed:', err)
         setError(err instanceof Error ? err.message : translate(resolveClientLocale(), 'sessions.loadListFailed'))
         setLoading(false)
       })
@@ -245,14 +245,14 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
 
           // 401 认证失败不重连，由 401 拦截器处理跳转
           if (err instanceof ApiError && err.code === 401) {
-            console.warn('[Sessions] SSE 认证失败，停止重连')
+            console.warn('[Sessions] SSE authentication failed, stopping reconnect')
             return
           }
 
-          console.warn('[Sessions] SSE 断开:', err.message)
+          console.warn('[Sessions] SSE disconnected:', err.message)
 
           if (retryCount >= RETRY_CONFIG.maxRetries) {
-            console.error('[Sessions] 超过最大重试次数，停止重连')
+            console.error('[Sessions] max retries exceeded, stopping reconnect')
             return
           }
 
@@ -261,7 +261,7 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
             RETRY_CONFIG.maxDelay,
           )
           retryCount++
-          console.log(`[Sessions] ${delay}ms 后尝试重连（第 ${retryCount} 次）`)
+          console.log(`[Sessions] reconnecting in ${delay}ms (attempt ${retryCount})`)
           retryTimerRef.current = setTimeout(connect, delay)
         },
       )

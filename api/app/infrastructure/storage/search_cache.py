@@ -74,7 +74,7 @@ class SearchCache:
                 return None
             return SearchResults.model_validate_json(data)
         except Exception as e:
-            logger.warning(f"搜索缓存读取失败，跳过缓存: query={query}, error={str(e)}")
+            logger.warning(f"Search cache read failed, skipping cache: query={query}, error={str(e)}")
             return None
 
     async def set(self, results: SearchResults, session_id: str) -> None:
@@ -88,4 +88,4 @@ class SearchCache:
             key = self._make_key(results.query, results.date_range, session_id)
             await self._redis_client.client.set(key, results.model_dump_json(), ex=self._ttl)
         except Exception as e:
-            logger.warning(f"搜索缓存写入失败，跳过缓存: query={results.query}, error={str(e)}")
+            logger.warning(f"Search cache write failed, skipping cache: query={results.query}, error={str(e)}")

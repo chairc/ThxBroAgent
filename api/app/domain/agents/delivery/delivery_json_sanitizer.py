@@ -385,8 +385,8 @@ def sanitize_delivery_json(text: str) -> Tuple[str, List[str]]:
         cleaned = fallback_body.strip()
 
     logger.info(
-        f"最终答复清洗: 剥离{len(leaks)}个JSON泄漏块, "
-        f"提取附件{len(extracted_attachments)}个"
+        f"Final answer sanitized: stripped {len(leaks)} JSON leak blocks, "
+        f"extracted {len(extracted_attachments)} attachments"
     )
     return cleaned, extracted_attachments
 

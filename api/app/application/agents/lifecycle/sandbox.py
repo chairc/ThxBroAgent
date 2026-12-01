@@ -23,7 +23,7 @@ class SandboxLifecycleMixin:
         if self._ttl_manager:
             await self._ttl_manager.cancel(session_id)
             return
-        logger.debug(f"会话[{session_id}]TTL管理器未注入,跳过TTL取消(孤儿清理器兜底)")
+        logger.debug(f"session[{session_id}] TTL manager not injected, skipping TTL cancel (orphan cleaner fallback)")
 
     async def refresh_sandbox_ttl(self, session_id: str) -> bool:
         """重新登记会话沙箱TTL(复用沙箱/泄漏对账时调用)
@@ -53,7 +53,7 @@ class SandboxLifecycleMixin:
         try:
             return await self._sandbox_cls.get(session.sandbox_id)
         except Exception as e:
-            logger.warning(f"会话[{session_id}]获取沙箱失败: {e}")
+            logger.warning(f"session[{session_id}] failed to acquire sandbox: {e}")
             return None
 
     async def _schedule_sandbox_ttl(self, session_id: str) -> None:
@@ -77,8 +77,8 @@ class SandboxLifecycleMixin:
         """
         if not self._ttl_manager:
             logger.warning(
-                f"会话[{session_id}]TTL管理器未注入,跳过TTL注册"
-                f"(Redis不可用属基础设施故障,沙箱由预热池/孤儿清理器兜底)"
+                f"session[{session_id}] TTL manager not injected, skipping TTL registration"
+                f" (Redis unavailable is an infrastructure failure; sandbox relies on warm pool/orphan cleaner)"
             )
             return
 
@@ -94,13 +94,13 @@ class SandboxLifecycleMixin:
         )
         if hibernate_ttl > 0:
             logger.info(
-                f"会话[{session_id}]分布式TTL已注册: "
-                f"{hibernate_ttl}s后休眠, {destroy_ttl}s后销毁"
+                f"session[{session_id}] distributed TTL registered: "
+                f"{hibernate_ttl}s then hibernate, {destroy_ttl}s then destroy"
             )
         else:
             logger.info(
-                f"会话[{session_id}]分布式TTL已注册: "
-                f"{destroy_ttl}s后销毁"
+                f"session[{session_id}] distributed TTL registered: "
+                f"{destroy_ttl}s then destroy"
             )
 
     async def _destroy_session_sandbox(self, session_id: str) -> None:
@@ -123,17 +123,17 @@ class SandboxLifecycleMixin:
             try:
                 saved = await self._file_sync_worker.finalize_session(session_id)
                 if saved:
-                    logger.info(f"会话[{session_id}]销毁守卫挽救{saved}个未同步文件")
+                    logger.info(f"session[{session_id}] destroy guard saved {saved} unsynced files")
             except Exception as e:
                 # 守卫自身异常放行销毁: 沙箱TTL到期必须释放,防OOM误杀宿主
-                logger.warning(f"会话[{session_id}]文件销毁守卫异常(放行销毁): {e}")
+                logger.warning(f"session[{session_id}] file destroy guard error (allowing destroy): {e}")
         try:
             sandbox = await self._sandbox_cls.get(session.sandbox_id)
             if sandbox:
                 await sandbox.destroy()
-                logger.info(f"会话[{session_id}]沙箱[{session.sandbox_id}]已销毁")
+                logger.info(f"session[{session_id}] sandbox[{session.sandbox_id}] destroyed")
         except Exception as e:
-            logger.warning(f"会话[{session_id}]沙箱[{session.sandbox_id}]销毁失败: {e}")
+            logger.warning(f"session[{session_id}] sandbox[{session.sandbox_id}] destroy failed: {e}")
         # 无论销毁是否成功,都清除sandbox_id(沙箱已不可用)
         async with uow:
             session.sandbox_id = None
@@ -149,6 +149,6 @@ class SandboxLifecycleMixin:
         if sandbox:
             try:
                 await sandbox.hibernate()
-                logger.info(f"会话[{session_id}]沙箱已休眠(pause),释放CPU")
+                logger.info(f"session[{session_id}] sandbox hibernated (pause), CPU released")
             except Exception as e:
-                logger.warning(f"会话[{session_id}]沙箱休眠失败(不阻断后续销毁): {e}")
+                logger.warning(f"session[{session_id}] sandbox hibernate failed (non-blocking subsequent destroy): {e}")

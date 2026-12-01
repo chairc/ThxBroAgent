@@ -57,17 +57,17 @@ class ChatEventStreamMixin:
             if not found and last_event_id:
                 # last_event_id未命中(可能已过期或来自旧会话): 记录回退日志便于排查
                 logger.warning(
-                    f"会话[{session_id}]last_event_id[{last_event_id}]未在历史事件中找到, "
-                    f"回退补发最近{_FALLBACK_REPLAY_COUNT}条事件"
+                    f"session[{session_id}] last_event_id[{last_event_id}] not found in history events, "
+                    f"falling back to replay last {_FALLBACK_REPLAY_COUNT} events"
                 )
 
             for event in missed:
                 yield event
 
             if missed:
-                logger.info(f"会话[{session_id}]补发{len(missed)}条断连事件")
+                logger.info(f"session[{session_id}] replayed {len(missed)} disconnected events")
         except Exception as e:
-            logger.warning(f"会话[{session_id}]补发断连事件失败: {e}")
+            logger.warning(f"session[{session_id}] failed to replay disconnected events: {e}")
 
     # 重构: chat()方法拆分,提取输出流消费为独立方法
     # 原chat()约170行,输出流消费循环占30行且逻辑独立,提取后chat()聚焦于
@@ -132,8 +132,8 @@ class ChatEventStreamMixin:
                 idle_seconds = time.time() - last_event_time
                 if idle_seconds >= TASK_NO_EVENT_TIMEOUT:
                     logger.error(
-                        f"会话[{session_id}]任务[{task.id}]无事件超时"
-                        f"({TASK_NO_EVENT_TIMEOUT}秒),取消卡死任务"
+                        f"session[{session_id}] task[{task.id}] no-event timeout"
+                        f" ({TASK_NO_EVENT_TIMEOUT}s), cancelling stuck task"
                     )
                     # P1修复(生产a419e1c9): 取消前先持久化准确超时事件并写停止标记。
                     # 原实现超时ErrorEvent仅推SSE不落库,刷新后历史只可见runner取消
@@ -171,7 +171,7 @@ class ChatEventStreamMixin:
                     try:
                         asyncio.create_task(self._safe_complete_session(session_id))
                     except RuntimeError:
-                        logger.warning(f"会话[{session_id}]无法创建后台任务完结会话")
+                        logger.warning(f"session[{session_id}] unable to create background task completion session")
                     await self._schedule_sandbox_ttl(session_id)
                     yield apply_guidance(ErrorEvent(
                         error=timeout_error, error_code="TASK_TIMEOUT", retryable=True,
@@ -203,7 +203,7 @@ class ChatEventStreamMixin:
                     )
                     last_warning_time = now
 
-                logger.debug(f"在会话[{session_id}]输出队列中未发现事件内容")
+                logger.debug(f"in session[{session_id}] no event content found in output queue")
                 continue
 
             # 收到事件,重置超时计时器
@@ -212,7 +212,7 @@ class ChatEventStreamMixin:
             # 反序列化事件并设置ID
             event = TypeAdapter(Event).validate_json(event_str)
             event.id = event_id
-            logger.debug(f"从会话[{session_id}]中获取事件: {type(event).__name__}")
+            logger.debug(f"from session[{session_id}] got event: {type(event).__name__}")
 
             yield event
 
@@ -229,7 +229,7 @@ class ChatEventStreamMixin:
                     try:
                         asyncio.create_task(self._safe_complete_session(session_id))
                     except RuntimeError:
-                        logger.warning(f"会话[{session_id}]无法创建后台任务完结会话")
+                        logger.warning(f"session[{session_id}] unable to create background task completion session")
                     # S2桌面终局通知: 用户有在线节点时推送(节流去重, 自身全降级)
                     if user_id:
                         try:
@@ -265,10 +265,10 @@ class ChatEventStreamMixin:
             await asyncio.sleep(_TASK_POLL_INTERVAL)
             task = await self._get_task(session)
             if task is not None:
-                logger.info(f"会话[{session_id}]任务宽限期内恢复可见,恢复输出流")
+                logger.info(f"session[{session_id}] task became visible within grace period, resuming output stream")
                 return task
         logger.warning(
-            f"会话[{session_id}]任务[{session.task_id}]{_TASK_VISIBILITY_GRACE}s内仍不可见"
-            f"(执行副本可能已崩溃),按任务丢失收敛"
+            f"session[{session_id}] task[{session.task_id}]{_TASK_VISIBILITY_GRACE}s still not visible"
+            f" (executing replica may have crashed), converging as task lost"
         )
         return None

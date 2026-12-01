@@ -179,7 +179,7 @@ def normalize_acceptance_criteria(plan) -> List[str]:
             kept.append(text)
         step.acceptance_criteria = kept
     if dropped:
-        logger.warning(f"计划期剔除不可解析验收判据{len(dropped)}条(降级为不校验): {dropped}")
+        logger.warning(f"Dropped {len(dropped)} unparseable acceptance criteria during planning (fallback to no verification): {dropped}")
         try:
             from app.core.metrics import AGENT_DELIVERY_GUARD
             AGENT_DELIVERY_GUARD.labels(stage="criteria_plan", result="dropped").inc(len(dropped))
@@ -269,9 +269,9 @@ class DeliverableVerifier:
                     f"沙箱读取异常,无法核验内容: {e}",
                 )
         logger.info(
-            f"交付验证环核验完成: session={self._session_id}, "
-            f"判据{len(report.checks)}条, 通过{report.passed_count}条, "
-            f"失败{report.failed_count}条, 无法判定{report.unverifiable_count}条"
+            f"Delivery verification loop completed: session={self._session_id}, "
+            f"criteria={len(report.checks)}, passed={report.passed_count}, "
+            f"failed={report.failed_count}, unverifiable={report.unverifiable_count}"
         )
         return report
 
@@ -300,7 +300,7 @@ class DeliverableVerifier:
         try:
             result = await self._sandbox.check_file_exists(candidate)
         except Exception as e:
-            logger.debug(f"判据路径[{path}]沙箱存在性探测异常(无法判定): {e}")
+            logger.debug(f"Sandbox existence probe for criterion path [{path}] raised (cannot determine): {e}")
             return False, None
         if result is None or not result.success:
             return False, None

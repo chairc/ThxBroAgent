@@ -21,7 +21,7 @@ class PlaywrightBrowserNetworkMixin:
             self.page.on("request", self._on_network_request)
             self.page.on("response", self._on_network_response)
         except Exception as e:
-            logger.debug(f"网络请求监听挂载失败(不影响主流程): {str(e)}")
+            logger.debug(f"Failed to attach network request listener (non-blocking): {str(e)}")
 
     def _on_network_request(self, request) -> None:
         """请求回调: 仅记录xhr/fetch类型,排除图片/脚本/样式等静态资源。回调内全try/except绝不影响页面"""

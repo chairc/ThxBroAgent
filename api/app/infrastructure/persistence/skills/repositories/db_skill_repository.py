@@ -129,7 +129,7 @@ class DatabaseSkillRepository(ISkillRepository):
                 ]
             return skills, total
         except Exception as e:
-            logger.warning(f"数据库技能分页查询失败(回退内存): {e}")
+            logger.warning(f"DB skill paginated query failed (falling back to memory): {e}")
             await self._load()
             keyword = (q or "").strip().lower()
             skills = [
@@ -146,7 +146,7 @@ class DatabaseSkillRepository(ISkillRepository):
         """刷新记录状态
         """
         await self._load()
-        logger.info(f"数据库技能缓存已刷新, 共{len(self._cache)}个系统技能")
+        logger.info(f"DB skill cache refreshed, {len(self._cache)} system skills total")
 
     def stat_fingerprint(self) -> str:
         """当前缓存指纹(同步): TTL 到期时返回带时间桶的 stale 标记,
@@ -200,7 +200,7 @@ class DatabaseSkillRepository(ISkillRepository):
                 self._fingerprint = self._compute_fingerprint(cache)
         except Exception as e:
             # 读路径降级: 保留旧缓存, 不给会话主链路抛错
-            logger.warning(f"数据库技能加载失败(保留旧缓存): {e}")
+            logger.warning(f"Failed to load DB skills (keeping old cache): {e}")
 
     def _compute_fingerprint(self, cache: Dict[str, Skill]) -> str:
         items = sorted(
@@ -270,7 +270,7 @@ class DatabaseSkillRepository(ISkillRepository):
             self._bump()
             return True
         except Exception as e:
-            logger.error(f"数据库启停技能[{name}]失败: {e}")
+            logger.error(f"Failed to toggle DB skill [{name}]: {e}")
             return False
 
     async def write_content(self, name: str, content: str) -> bool:
@@ -328,7 +328,7 @@ class DatabaseSkillRepository(ISkillRepository):
             self._bump()
             return True
         except Exception as e:
-            logger.error(f"数据库编辑技能[{name}]正文失败: {e}")
+            logger.error(f"Failed to edit DB skill [{name}] content: {e}")
             return False
 
     async def read_asset(self, name: str, relative_path: str) -> Optional[bytes]:
@@ -362,7 +362,7 @@ class DatabaseSkillRepository(ISkillRepository):
                     return base64.b64decode(asset.content or "")
                 return (asset.content or "").encode("utf-8")
         except Exception as e:
-            logger.warning(f"读取技能资源失败[{name}/{relative_path}]: {e}")
+            logger.warning(f"Failed to read skill asset [{name}/{relative_path}]: {e}")
             return None
 
     def _bump(self) -> None:

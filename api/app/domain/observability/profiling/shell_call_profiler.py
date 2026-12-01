@@ -101,7 +101,7 @@ class ShellCallProfiler:
                 "success": success,
             })
         except Exception as e:
-            logger.debug(f"shell 调用画像记录失败(降级忽略): {e}")
+            logger.debug(f"shell call profile recording failed (degraded, ignored): {e}")
 
     def get_profile_summary(self) -> Dict[str, Any]:
         """生成会话级 shell 调用画像汇总

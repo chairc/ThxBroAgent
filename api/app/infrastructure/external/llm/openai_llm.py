@@ -87,8 +87,8 @@ class OpenAILLM(OpenaiLlmRequestMixin, OpenaiLlmInvocationMixin, OpenaiLlmStream
         watchdog_ceiling = get_settings().task_no_event_timeout_seconds - _WATCHDOG_TIMEOUT_MARGIN_SECONDS
         if configured_timeout > watchdog_ceiling:
             logger.warning(
-                f"LLM读超时{configured_timeout}s不低于看门狗裕量上限{watchdog_ceiling}s,"
-                f"已clamp至{watchdog_ceiling}s保障超时重试自愈先于看门狗触发"
+                f"LLM read timeout {configured_timeout}s is not below watchdog margin ceiling {watchdog_ceiling}s, "
+                f"clamped to {watchdog_ceiling}s so timeout retry self-healing triggers before watchdog"
             )
         self._timeout = max(30, min(configured_timeout, watchdog_ceiling))
         # 由配置显式控制思考模式，不再从模型名推断
@@ -102,8 +102,8 @@ class OpenAILLM(OpenaiLlmRequestMixin, OpenaiLlmInvocationMixin, OpenaiLlmStream
         self._thinking_always_on = llm_config.resolved_thinking_always_on
         if self._thinking_always_on and llm_config.thinking_mode == ThinkingMode.DISABLED:
             logger.warning(
-                f"模型{llm_config.model_name}思考模式不可关闭(thinking.type仅支持enabled),"
-                f"配置thinking_mode=disabled将被400拒绝,已自愈为等效enabled"
+                f"Model {llm_config.model_name} thinking mode cannot be disabled (thinking.type only supports enabled), "
+                f"thinking_mode=disabled would be rejected with 400, self-healed to equivalent enabled"
             )
             self._thinking_enabled = True
             self._send_thinking_param = True
@@ -131,9 +131,9 @@ class OpenAILLM(OpenaiLlmRequestMixin, OpenaiLlmInvocationMixin, OpenaiLlmStream
             inferred = infer_image_support(llm_config.model_name)
             if llm_config.supports_image_input != inferred:
                 logger.warning(
-                    f"supports_image_input显式声明为{llm_config.supports_image_input},"
-                    f"与模型{llm_config.model_name}的注册表推断({inferred})不一致,"
-                    f"以显式声明为准;若为误配请在前端改回'自动推断'"
+                    f"supports_image_input explicitly declared as {llm_config.supports_image_input}, "
+                    f"which conflicts with registry inference ({inferred}) for model {llm_config.model_name}, "
+                    f"explicit declaration takes precedence; revert to 'auto' in the UI if misconfigured"
                 )
         # 并发限流: 每个LLM实例独立信号量(max_concurrency=0时不限制)
         # 信号量仅在_invoke_once/astream实际API调用期间持有,重试等待期间释放

@@ -78,7 +78,7 @@ class ToolEventPresenter:
             elif event.tool_name == "deep_research":
                 self._present_deep_research(event)
         except Exception as e:
-            logger.exception(f"AgentTaskRunner生成工具内容失败: {str(e)}")
+            logger.exception(f"AgentTaskRunner failed to generate tool content: {str(e)}")
 
     async def _present_browser(self, event: ToolEvent) -> None:
         """浏览器: 分级节流截图,失败降级为操作摘要"""
@@ -94,10 +94,10 @@ class ToolEventPresenter:
                     break
                 except Exception as screenshot_err:
                     if attempt == 0:
-                        logger.debug(f"浏览器截图首次失败,重试中: {screenshot_err}")
+                        logger.debug(f"Browser screenshot first attempt failed, retrying: {screenshot_err}")
                         await asyncio.sleep(0.5)
                     else:
-                        logger.warning(f"浏览器截图重试仍失败,降级展示操作摘要: {screenshot_err}")
+                        logger.warning(f"Browser screenshot retry still failed, degraded to operation summary: {screenshot_err}")
             if screenshot_url:
                 event.tool_content = BrowserToolContent(screenshot=screenshot_url)
             else:
@@ -187,10 +187,10 @@ class ToolEventPresenter:
 
     async def _present_mcp_or_a2a(self, event: ToolEvent) -> None:
         """mcp/a2a: 结果归一 + MCP多模态图片剥离上传OSS"""
-        logger.info(f"处理MCP/A2A工具事件, function_result: {event.function_result}")
+        logger.info(f"Processing MCP/A2A tool event, function_result: {event.function_result}")
         result = event.function_result
         if not result:
-            logger.warning("MCP/A2A工具调用结果未发现")
+            logger.warning("MCP/A2A tool call result not found")
             event.tool_content = (
                 MCPToolContent(result="(MCP工具无可用结果)")
                 if event.tool_name == "mcp"
@@ -199,7 +199,7 @@ class ToolEventPresenter:
             return
 
         if hasattr(result, "data") and result.data:
-            logger.info(f"MCP/A2A工具调用结果: {result.data}")
+            logger.info(f"MCP/A2A tool call result: {result.data}")
             if event.tool_name == "mcp":
                 # MCP工具: 检测并剥离images base64,上传OSS后填充images URL列表
                 result_data, image_urls = await self._r._extract_mcp_images(result.data)
@@ -210,7 +210,7 @@ class ToolEventPresenter:
                 event.tool_content = A2AToolContent(a2a_result=result.data)
         elif hasattr(result, "success") and result.success:
             # mcp/a2a工具调用正常，但无结果产生
-            logger.info(f"MCP/A2A工具调用成功返回，但无结果: {result}")
+            logger.info(f"MCP/A2A tool call returned successfully but with no result: {result}")
             result_data = (
                 result.model_dump() if hasattr(result, "model_dump") else str(result)
             )
@@ -221,7 +221,7 @@ class ToolEventPresenter:
             )
         else:
             # 其他情况将结果转换成字符串进行传递
-            logger.info(f"MCP/A2A工具调用结果: {result}")
+            logger.info(f"MCP/A2A tool call result: {result}")
             event.tool_content = (
                 MCPToolContent(result=str(result))
                 if event.tool_name == "mcp"

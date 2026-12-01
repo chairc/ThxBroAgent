@@ -29,7 +29,7 @@ def create_llm(config: LLMConfig) -> LLM:
     from app.domain.app_config.models.app_config import LLMProvider
 
     if config.provider == LLMProvider.OPENAI:
-        logger.info(f"创建OpenAI兼容LLM实例: model={config.model_name}, base_url={config.base_url}")
+        logger.info(f"Creating OpenAI-compatible LLM instance: model={config.model_name}, base_url={config.base_url}")
         return OpenAILLM(config)
 
     raise ValueError(f"未知的 LLM Provider: {config.provider}")

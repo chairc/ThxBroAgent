@@ -42,13 +42,13 @@ def register_ocr_extract(mcp, deps: ToolDependencies):
             )
             return result
         except FileLoadError as e:
-            logger.error(f"OCR图片下载失败: {e}")
+            logger.error(f"Failed to download OCR image: {e}")
             return error_response(f"图片下载失败: {str(e)}")
         except BigModelAPIError as e:
-            logger.error(f"OCR API失败: {e}")
+            logger.error(f"OCR API failed: {e}")
             return error_response(f"OCR文字提取失败: {str(e)}")
         except Exception as e:
-            logger.error(f"OCR文字提取异常: {e}")
+            logger.error(f"OCR text extraction error: {e}")
             return error_response(f"OCR文字提取失败: {str(e)}")
 
     return ocr_extract

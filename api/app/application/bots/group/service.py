@@ -283,7 +283,7 @@ async def load_group_shared_context(
                 session_id, limit=120,
             )
     except Exception as exc:
-        logger.warning(f"群聊[{session_id}]共享上下文投影失败(按空处理): {exc}")
+        logger.warning(f"group chat[{session_id}] shared context projection failed (treated as empty): {exc}")
         return ""
     return build_shared_context_block(events, exclude_bot_id=exclude_bot_id)
 
@@ -305,7 +305,7 @@ async def load_group_shared_context_for_session(
         async with uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
     except Exception as exc:
-        logger.warning(f"会话[{session_id}]共享上下文检查失败(按空处理): {exc}")
+        logger.warning(f"session[{session_id}] shared context check failed (treated as empty): {exc}")
         return ""
     if session is None or getattr(session, "bot_mode", None) != "group":
         return ""
@@ -384,7 +384,7 @@ class BotGroupService:
             coordinator=coordinator_id, members=ordered,
         )
         logger.info(
-            "创建群聊会话: session=%s coordinator=%s members=%s",
+            "created group session: session=%s coordinator=%s members=%s",
             session.id, coordinator_id, ordered,
         )
         return session

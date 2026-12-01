@@ -417,7 +417,7 @@ async def resolve_session_working_language(
             and not is_injected_user_text(item["message"])
         ]
     except Exception as exc:
-        logger.debug(f"会话[{session_id}]读取历史消息失败，仅用当前消息判定语言: {exc}")
+        logger.debug(f"Session [{session_id}] failed to read history messages, determining language from current message only: {exc}")
     return resolve_working_language(current_text, history)
 
 

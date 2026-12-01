@@ -79,7 +79,7 @@ class WebContentFetcher(ContentFetcher):
         host = self._extract_host(url)
         fast_fail = self._fast_fail_reason(host)
         if fast_fail:
-            logger.info(f"抓取快速失败[{url}]: {fast_fail}")
+            logger.info(f"Fetch fast-failed [{url}]: {fast_fail}")
             return ToolResult(success=False, message=f"跳过抓取: {fast_fail}")
         async with self._semaphore:
             return await self._fetch_with_retry(url, host)
@@ -113,19 +113,19 @@ class WebContentFetcher(ContentFetcher):
             except httpx.TimeoutException as e:
                 last_error = f"请求超时: {str(e)}"
                 unreachable = True
-                logger.debug(f"抓取[{url}]超时(第{attempt}次)")
+                logger.debug(f"Fetch [{url}] timed out (attempt {attempt})")
             except httpx.HTTPStatusError as e:
                 last_error = f"HTTP {e.response.status_code}"
                 # 4xx客户端错误不重试(除429外)
                 if 400 <= e.response.status_code < 500 and e.response.status_code != 429:
                     self._record_host_success(host)
                     return ToolResult(success=False, message=f"抓取失败: {last_error}")
-                logger.debug(f"抓取[{url}]HTTP错误(第{attempt}次): {last_error}")
+                logger.debug(f"Fetch [{url}] HTTP error (attempt {attempt}): {last_error}")
             except Exception as e:
                 last_error = str(e)
                 # 传输层错误(TCP/TLS 不可达)计入域名不可达,HTTP 错误不计
                 unreachable = unreachable or isinstance(e, httpx.TransportError)
-                logger.debug(f"抓取[{url}]异常(第{attempt}次): {last_error}")
+                logger.debug(f"Fetch [{url}] exception (attempt {attempt}): {last_error}")
         if unreachable:
             self._record_host_failure(host)
         return ToolResult(success=False, message=f"抓取失败(重试{self._max_retries}次): {last_error}")
@@ -173,7 +173,7 @@ class WebContentFetcher(ContentFetcher):
         self._host_failures.pop(host, None)
         self._host_blocked_until[host] = time.monotonic() + self._host_cooldown_seconds
         logger.warning(
-            f"域名[{host}]连续{failures}次不可达,熔断{self._host_cooldown_seconds}秒"
+            f"Host [{host}] unreachable {failures} times consecutively, circuit opened for {self._host_cooldown_seconds}s"
         )
 
     def _extract_text(self, html: str) -> str:

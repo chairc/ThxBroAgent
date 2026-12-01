@@ -305,7 +305,7 @@ def apply_app_config_overrides(app_config: Any) -> Any:
             return app_config
         return AppConfig.model_validate(data)
     except Exception as e:
-        logger.error(f"数据库配置覆盖应用失败,已回退config.yaml原值: {e}")
+        logger.error(f"Applying DB config overrides failed, reverted to original config.yaml values: {e}")
         return app_config
 
 
@@ -330,7 +330,7 @@ async def get_system_settings_version() -> str:
         version = await get_redis().client.get(SYSTEM_SETTINGS_VERSION_KEY)
         return str(version) if version is not None else "0"
     except Exception as e:
-        logger.warning(f"系统设置版本号读取失败(退化为本进程已加载值): {e}")
+        logger.warning(f"System settings version read failed (degraded to values loaded in this process): {e}")
         return ""
 
 
@@ -340,9 +340,9 @@ async def bump_system_settings_version() -> None:
         from app.infrastructure.storage.redis import get_redis
 
         await get_redis().client.incr(SYSTEM_SETTINGS_VERSION_KEY)
-        logger.info("系统设置版本号已递增(各副本将重读DB配置)")
+        logger.info("System settings version bumped (all replicas will reload DB config)")
     except Exception as e:
-        logger.warning(f"系统设置版本号递增失败(重启进程兜底): {e}")
+        logger.warning(f"System settings version bump failed (process restart as fallback): {e}")
 
 
 async def refresh_system_settings_overlay(force: bool = False) -> str:
@@ -368,10 +368,10 @@ async def refresh_system_settings_overlay(force: bool = False) -> str:
         async with get_uow() as uow:
             values = await uow.system_setting.get_all()
     except Exception as e:
-        logger.warning(f"系统设置加载失败(沿用已加载覆盖值): {e}")
+        logger.warning(f"System settings load failed (keeping already-loaded override values): {e}")
         return remote
 
     _overrides = dict(values or {})
     _loaded_version = remote
-    logger.info(f"系统设置已加载: {len(_overrides)}项(version={remote or '-'})")
+    logger.info(f"System settings loaded: {len(_overrides)} items (version={remote or '-'})")
     return remote

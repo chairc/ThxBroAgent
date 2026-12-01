@@ -295,7 +295,7 @@ class BotBudgetTracker:
                 self._redis.hgetall(self._key), timeout=timeout,
             )
         except Exception as exc:
-            logger.debug("Bot预算[%s]会话基线读取失败(按0基线): %s", self._session_id, exc)
+            logger.debug("Bot budget[%s] session baseline read failed (using 0 baseline): %s", self._session_id, exc)
             return
         if not values:
             return
@@ -303,7 +303,7 @@ class BotBudgetTracker:
             self._session_tokens = int(float(values.get(_DIM_TOKENS, 0) or 0))
             self._session_cost = float(values.get(_DIM_COST, 0) or 0)
         except (TypeError, ValueError) as exc:
-            logger.debug("Bot预算[%s]会话基线解析失败(按0基线): %s", self._session_id, exc)
+            logger.debug("Bot budget[%s] session baseline parse failed (using 0 baseline): %s", self._session_id, exc)
 
     # ---- 用量累计（由 llm_usage_scope 的 sink 同步调用） ----
 
@@ -334,7 +334,7 @@ class BotBudgetTracker:
             observe_bot_budget_consumed(self._bot_key, tokens, cost)
             self._persist_delta(tokens, cost)
         except Exception as exc:  # 用量统计绝不影响LLM主流程
-            logger.debug("Bot预算[%s]用量记录失败(降级忽略): %s", self._session_id, exc)
+            logger.debug("Bot budget[%s] usage recording failed (degraded, ignored): %s", self._session_id, exc)
 
     def _persist_delta(self, tokens: int, cost: float) -> None:
         """增量写回会话累计（fire-and-forget，失败静默）"""
@@ -353,7 +353,7 @@ class BotBudgetTracker:
                 await self._redis.expire(self._key, _SESSION_USAGE_TTL_SECONDS)
             except Exception as exc:
                 logger.debug(
-                    "Bot预算[%s]会话累计写回失败(降级忽略): %s",
+                    "Bot budget[%s] session usage write-back failed (degraded, ignored): %s",
                     self._session_id, exc,
                 )
 

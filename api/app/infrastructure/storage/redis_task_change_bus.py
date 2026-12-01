@@ -39,7 +39,7 @@ class RedisTaskChangeBus(TaskChangeBus):
             )
             await self._redis.client.publish(_CHANNEL, payload)
         except Exception as e:
-            logger.warning(f"任务变更事件广播失败(依赖周期对账兜底): {e}")
+            logger.warning(f"Task change event broadcast failed (relies on periodic reconciliation): {e}")
 
     async def subscribe(self) -> AsyncIterator[TaskChangeEvent]:
         """订阅任务变更事件;连接异常时关闭旧pubsub并重连"""
@@ -61,7 +61,7 @@ class RedisTaskChangeBus(TaskChangeBus):
                 raise
             except Exception as e:
                 logger.warning(
-                    f"任务变更事件订阅中断({e}),{_RECONNECT_DELAY_SECONDS}s后重连"
+                    f"Task change event subscription interrupted ({e}), reconnecting in {_RECONNECT_DELAY_SECONDS}s"
                 )
                 await asyncio.sleep(_RECONNECT_DELAY_SECONDS)
             finally:

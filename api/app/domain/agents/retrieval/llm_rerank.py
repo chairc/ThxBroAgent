@@ -77,7 +77,7 @@ class LLMReranker:
         try:
             order = await self._request_order(query, candidates, text_getter)
         except Exception as e:
-            logger.warning(f"LLM重排失败(降级原序): {e}")
+            logger.warning(f"LLM rerank failed (fallback to original order): {e}")
             return items[:top_k]
         if not order:
             return items[:top_k]

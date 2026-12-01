@@ -101,7 +101,7 @@ def parse_dsml_to_tool_calls(content: str) -> Tuple[str, List[Dict[str, Any]]]:
 
     if tool_calls:
         logger.warning(
-            f"DSML标记解析: 从content中提取{len(tool_calls)}个工具调用"
+            f"DSML marker parsing: extracted {len(tool_calls)} tool calls from content"
             f"(functions={[tc['function']['name'] for tc in tool_calls]})"
         )
 
@@ -222,7 +222,7 @@ class StreamingDSMLFilter:
         """
         if self._in_dsml:
             logger.warning(
-                f"流式DSML过滤器: 未闭合DSML块被丢弃, 缓冲长度={len(self._buffer)}"
+                f"Streaming DSML filter: unclosed DSML block discarded, buffer length={len(self._buffer)}"
             )
             self._buffer = ""
             self._in_dsml = False

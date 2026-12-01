@@ -55,7 +55,7 @@ async def api_token_auth_middleware(request: Request, call_next):
     ):
         provided = request.headers.get(TOKEN_HEADER, "")
         if not secrets.compare_digest(provided, token):
-            logger.warning(f"拒绝未授权的沙箱API访问: path={request.url.path}")
+            logger.warning(f"Rejected unauthorized sandbox API access: path={request.url.path}")
             return JSONResponse(
                 status_code=401,
                 content=Response(code=401, msg="无效的沙箱访问令牌", data={}).model_dump(),

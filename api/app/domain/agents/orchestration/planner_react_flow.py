@@ -451,7 +451,7 @@ class PlannerReActFlow(BaseFlow):
         # PlannerAgent仅做JSON规划输出,无需thinking=high,降级到flash+disabled可节省70%+ token成本
         effective_planner_llm = planner_llm if planner_llm is not None else llm
         if planner_llm is not None:
-            logger.info(f"PlannerAgent启用专用LLM(会话[{session_id}]),降级到轻量化模型")
+            logger.info(f"PlannerAgent using dedicated LLM (session [{session_id}]), falling back to lightweight model")
         # 保存轻量LLM引用,供classify_with_llm等简单判断复用(避免用主LLM thinking=high浪费~20s)
         self._planner_llm = effective_planner_llm
         # E1快慢分级: 快档LLM(可选),任务分类等小输出调用优先;未配置时回退轻量规划档
@@ -469,7 +469,7 @@ class PlannerReActFlow(BaseFlow):
         )
         if skills_prompt:
             self.planner._system_prompt += "\n\n" + skills_prompt
-        logger.debug(f"创建规划Agent成功, 会话id: {self._session_id}")
+        logger.debug(f"Planning Agent created successfully, session id: {self._session_id}")
 
         self.react = ReActAgent(
             uow_factory=uow_factory,
@@ -497,7 +497,7 @@ class PlannerReActFlow(BaseFlow):
             self.react._system_prompt += "\n\n" + bot_persona
         # Batch 40 / 方向3: 从 ReActAgent 获取 shell 画像器引用(供 snapshot 合并)
         self._shell_profiler = self.react._shell_profiler
-        logger.debug(f"创建执行Agent成功, 会话id: {self._session_id}")
+        logger.debug(f"Execution Agent created successfully, session id: {self._session_id}")
 
     def _status_text(self, key: str, **params) -> str:
         """按当前计划的工作语言取用户可见过程文案
@@ -540,7 +540,7 @@ class PlannerReActFlow(BaseFlow):
             AGENT_DELIVERY_GUARD.labels(stage="criteria_verify", result=report.verdict).inc()
             return report
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]交付验证环异常(降级放行): {e}")
+            logger.warning(f"Session [{self._session_id}] delivery verification loop raised an error (fallback pass-through): {e}")
             return VerificationReport()
 
     async def cancel_background_tasks(self) -> None:
@@ -556,7 +556,7 @@ class PlannerReActFlow(BaseFlow):
                 self._shell_tool.cancel_background_tasks()
             except Exception as e:
                 logger.warning(
-                    f"会话[{self._session_id}]取消 ShellTool 后台异步任务失败(不影响主流程): {e}"
+                    f"Session [{self._session_id}] failed to cancel ShellTool background async tasks (non-blocking): {e}"
                 )
         # 2. 取消 MCPTool 后台任务
         if self._mcp_tool:
@@ -564,7 +564,7 @@ class PlannerReActFlow(BaseFlow):
                 self._mcp_tool.cancel_background_tasks()
             except Exception as e:
                 logger.warning(
-                    f"会话[{self._session_id}]取消 MCPTool 后台异步任务失败(不影响主流程): {e}"
+                    f"Session [{self._session_id}] failed to cancel MCPTool background async tasks (non-blocking): {e}"
                 )
 
     @property
@@ -606,7 +606,7 @@ class PlannerReActFlow(BaseFlow):
                 f"elapsed_ms={int((time.monotonic() - t0) * 1000)}"
             )
         except Exception as e:
-            logger.debug(f"首响应埋点上报失败(忽略): {e}")
+            logger.debug(f"Failed to report first-response timing (ignored): {e}")
 
     async def invoke(self, message: Message) -> AsyncGenerator[BaseEvent, None]:
         """传递消息，运行流，在六中调用planner&react智能体组合完成任务并返回对应事件
@@ -638,8 +638,8 @@ class PlannerReActFlow(BaseFlow):
         self._budget_tracker.adjust_for_task_type(task_type, adjustments=adjustments)
         if task_type != "general":
             logger.info(
-                f"会话[{self._session_id}]任务类型[{task_type}],实验组[{self._experiment_group}],"
-                f"已动态调整工具预算"
+                f"Session [{self._session_id}] task type [{task_type}], experiment group [{self._experiment_group}], "
+                f"tool budgets dynamically adjusted"
             )
         # Batch 30: 重置连续跳过计数器(新用户消息触发新计划周期)
         self._consecutive_skipped_updates = 0
@@ -774,7 +774,7 @@ class PlannerReActFlow(BaseFlow):
             raise ValueError(f"会话[{self._session_id}]不存在, 请核实后尝试")
 
         if session.status != SessionStatus.PENDING:
-            logger.debug(f"会话[{self._session_id}]未处于空闲状态，回滚数据确保消息列表格式正确")
+            logger.debug(f"Session [{self._session_id}] is not idle; rolling back data to ensure the message list format is correct")
             await self.planner.roll_back(message)
             await self.react.roll_back(message)
 
@@ -788,7 +788,7 @@ class PlannerReActFlow(BaseFlow):
             if topic_shift:
                 await self._reset_agents_task_context()
 
-            logger.info(f"会话[{self._session_id}]续接，执行预压缩")
+            logger.info(f"Session [{self._session_id}] resumed, performing pre-compression")
             await self.planner.compact_memory()
             await self.react.compact_memory()
 
@@ -800,11 +800,11 @@ class PlannerReActFlow(BaseFlow):
                 await self._inject_deliverables_context(session)
 
         if session.status == SessionStatus.RUNNING:
-            logger.debug(f"会话[{self._session_id}]处于运行状态并传递了新消息")
+            logger.debug(f"Session [{self._session_id}] is running and a new message was passed")
             self.status = FlowStatus.PLANNING
 
         if session.status == SessionStatus.WAITING:
-            logger.debug(f"会话[{self._session_id}]处于等待状态并传递了新消息")
+            logger.debug(f"Session [{self._session_id}] is waiting and a new message was passed")
             self.status = FlowStatus.EXECUTING
 
         async with self._uow_factory() as uow:
@@ -817,7 +817,7 @@ class PlannerReActFlow(BaseFlow):
         # 之后的文件; WAITING续接属同一轮,不刷新,保证挂起前已生成的文件仍可交付
         if session.status != SessionStatus.WAITING:
             await self._mark_round_start()
-        logger.info(f"Planner&ReAct流接收消息: {message.message[:50]}...")
+        logger.info(f"Planner&ReAct flow received message: {message.message[:50]}...")
 
         attachment_skill_names = await self._detect_and_inject_attachment_skills(message)
         # 技能使用回执: 本轮实际注入的技能名(显式选择+附件自动匹配),
@@ -842,15 +842,15 @@ class PlannerReActFlow(BaseFlow):
                     yield budget_stop
                     break
             if self.status == FlowStatus.IDLE:
-                logger.info(f"Planner&ReAct流状态从{FlowStatus.IDLE}变成{FlowStatus.PLANNING}")
+                logger.info(f"Planner&ReAct flow state changed from {FlowStatus.IDLE} to {FlowStatus.PLANNING}")
                 self.status = FlowStatus.PLANNING
             elif self.status == FlowStatus.PLANNING:
-                logger.info("Planner&ReAct流开始创建计划/Plan")
+                logger.info("Planner&ReAct flow started creating plan")
 
                 async for event in self.planner.create_plan(message):
                     if isinstance(event, PlanEvent) and event.status == PlanEventStatus.CREATED:
                         self.plan = event.plan
-                        logger.info(f"Planner&ReAct流成功创建计划, 共计: {len(event.plan.steps)} 步")
+                        logger.info(f"Planner&ReAct flow created plan successfully, total: {len(event.plan.steps)} steps")
                         # 首响应埋点: Planner首个计划产出(段末, 之后即首个step running)
                         if not getattr(self, "_startup_plan_logged", False):
                             self._startup_plan_logged = True
@@ -861,11 +861,11 @@ class PlannerReActFlow(BaseFlow):
 
                     yield event
 
-                logger.info(f"Planner&ReAct流状态从{FlowStatus.PLANNING}变成{FlowStatus.EXECUTING}")
+                logger.info(f"Planner&ReAct flow state changed from {FlowStatus.PLANNING} to {FlowStatus.EXECUTING}")
                 self.status = FlowStatus.EXECUTING
 
                 if not self.plan or len(self.plan.steps) == 0:
-                    logger.info("Planner&ReAct流创建计划失败或无子步骤")
+                    logger.info("Planner&ReAct flow failed to create plan or has no sub-steps")
                     self.status = FlowStatus.COMPLETED
             elif self.status == FlowStatus.EXECUTING:
                 self.plan.status = ExecutionStatus.RUNNING
@@ -873,7 +873,7 @@ class PlannerReActFlow(BaseFlow):
                 step = self.plan.get_next_step()
 
                 if not step:
-                    logger.info(f"Planner&ReAct流状态从{FlowStatus.EXECUTING}变成{FlowStatus.SUMMARIZING}")
+                    logger.info(f"Planner&ReAct flow state changed from {FlowStatus.EXECUTING} to {FlowStatus.SUMMARIZING}")
                     self.status = FlowStatus.SUMMARIZING
                     # U5: 阶段切换(压缩前)写入任务工作笔记,供下一轮规划读取
                     await self._persist_task_state()
@@ -881,7 +881,7 @@ class PlannerReActFlow(BaseFlow):
                     await self._compress_on_phase_switch()
                     continue
 
-                logger.info(f"Planner&ReAct流开始执行步骤 {step.id}: {step.description[:50]}...")
+                logger.info(f"Planner&ReAct flow started executing step {step.id}: {step.description[:50]}...")
                 # 可观测性: 步骤执行计数(含重试)
                 if self._metrics_collector:
                     self._metrics_collector.increment("step_count")
@@ -931,7 +931,7 @@ class PlannerReActFlow(BaseFlow):
                                     ),
                                 )
                             logger.warning(
-                                f"会话[{self._session_id}]Watchdog介入[{action}]: {assessment.reason}"
+                                f"Session [{self._session_id}] Watchdog intervention [{action}]: {assessment.reason}"
                             )
                             self.status = FlowStatus.SUMMARIZING
                             # U5: 降级进入总结前先落一份工作笔记
@@ -950,10 +950,10 @@ class PlannerReActFlow(BaseFlow):
                                 # 二级介入: 本步结束后强制走计划更新,不留"省调用"跳过
                                 self._force_plan_update = True
                             logger.info(
-                                f"会话[{self._session_id}]Watchdog介入[{action}]: {assessment.reason}"
+                                f"Session [{self._session_id}] Watchdog intervention [{action}]: {assessment.reason}"
                             )
                     except Exception as wd_err:
-                        logger.debug(f"Watchdog评估异常(静默放行): {wd_err}")
+                        logger.debug(f"Watchdog assessment raised an error (silently passing): {wd_err}")
                 async for event in self.react.execute_step(self.plan, step, effective_message):
                     # Q1规则层R2输入: 收集最近工具调用轨迹(同名同参判定用)
                     if isinstance(event, ToolEvent) and event.status == ToolEventStatus.CALLED:
@@ -964,7 +964,7 @@ class PlannerReActFlow(BaseFlow):
                             self._recent_tool_calls = self._recent_tool_calls[-20:]
                     yield event
 
-                logger.info(f"压缩{self.react.name} Agent记忆/上下文")
+                logger.info(f"Compressing {self.react.name} Agent memory/context")
                 # 优化: 步骤后条件化压缩 — 低token压力时跳过compact_memory
                 # 原逻辑: 每步骤无条件compact_memory+save_memory,低压力时数据库IO浪费~50-100ms/次
                 # 新逻辑: compact_memory_if_needed内部基于predict_token_pressure判断,
@@ -976,7 +976,7 @@ class PlannerReActFlow(BaseFlow):
                 # 例外2(Batch 30): 顺序独立步骤成功且产出未被后续引用时,跳过update_plan节省LLM调用
                 if step.status == ExecutionStatus.FAILED and step.error \
                         and _NON_RETRYABLE_ERROR_MARKER in step.error:
-                    logger.warning(f"步骤[{step.id}]因迭代溢出失败,跳过计划更新,直接进入总结")
+                    logger.warning(f"Step [{step.id}] failed due to iteration overflow, skipping plan update and going directly to summary")
                     self.status = FlowStatus.SUMMARIZING
                     # U5: 迭代溢出降级前先落一份工作笔记
                     await self._persist_task_state()
@@ -986,14 +986,14 @@ class PlannerReActFlow(BaseFlow):
                     # 二级介入强制重排: 跳过"省调用"优化,必须走一次update_plan
                     self._force_plan_update = False
                     self._consecutive_skipped_updates = 0
-                    logger.info(f"步骤[{step.id}]Watchdog强制重排,跳过跳过策略直接更新计划")
+                    logger.info(f"Step [{step.id}] Watchdog forced replan, bypassing skip strategy to update the plan directly")
                     self.status = FlowStatus.UPDATING
                 elif should_skip_update_plan(step, self.plan, self._consecutive_skipped_updates):
                     # Batch 30: 条件化跳过 — 成功且产出未被引用且未达安全网上限
                     self._consecutive_skipped_updates += 1
                     logger.info(
-                        f"步骤[{step.id}]完成且产出未被后续引用,跳过update_plan"
-                        f"(连续跳过{self._consecutive_skipped_updates}/{MAX_CONSECUTIVE_SKIPS})"
+                        f"Step [{step.id}] completed with output not referenced later, skipping update_plan "
+                        f"(consecutive skips {self._consecutive_skipped_updates}/{MAX_CONSECUTIVE_SKIPS})"
                     )
                     self.status = FlowStatus.EXECUTING  # 直接执行下一步
                 else:
@@ -1001,14 +1001,14 @@ class PlannerReActFlow(BaseFlow):
                     self._consecutive_skipped_updates = 0  # 重置连续跳过计数
                     self.status = FlowStatus.UPDATING
             elif self.status == FlowStatus.UPDATING:
-                logger.info("Planner&ReAct流开始更新计划")
+                logger.info("Planner&ReAct flow started updating plan")
                 async for event in self.planner.update_plan(self.plan, step):
                     yield event
 
-                logger.info(f"Planner&ReAct流状态从{FlowStatus.UPDATING}变成{FlowStatus.EXECUTING}")
+                logger.info(f"Planner&ReAct flow state changed from {FlowStatus.UPDATING} to {FlowStatus.EXECUTING}")
                 self.status = FlowStatus.EXECUTING
             elif self.status == FlowStatus.SUMMARIZING:
-                logger.info("PlannerReAct流开始总结")
+                logger.info("PlannerReAct flow started summarizing")
 
                 # 交付物智能选择 — 从全量文件中筛选与最终答案相关的文件
                 all_files = await self._get_session_file_paths()
@@ -1029,15 +1029,15 @@ class PlannerReActFlow(BaseFlow):
                     stale_files = [fp for fp in all_files if fp not in set(scanned)]
                     if stale_files:
                         logger.info(
-                            f"会话[{self._session_id}]轮次基线生效,排除{len(stale_files)}个"
-                            f"非本轮交付物: {stale_files[:5]}"
+                            f"Session [{self._session_id}] round baseline active, excluded {len(stale_files)} "
+                            f"non-current-round deliverables: {stale_files[:5]}"
                         )
                     existing_set = set(all_files)
                     new_files = [fp for fp in scanned if fp not in existing_set]
                     if new_files:
                         logger.info(
-                            f"会话[{self._session_id}]批次46沙箱扫描生效,"
-                            f"发现{len(new_files)}个未同步交付物: {new_files}"
+                            f"Session [{self._session_id}] batch 46 sandbox scan active, "
+                            f"found {len(new_files)} unsynced deliverables: {new_files}"
                         )
                         # 通过事件回传给Runner并发同步到OSS+DB
                         yield SandboxScanEvent(file_paths=new_files)
@@ -1047,8 +1047,8 @@ class PlannerReActFlow(BaseFlow):
                     new_files = [fp for fp in scanned if fp not in existing_set]
                     if new_files:
                         logger.info(
-                            f"会话[{self._session_id}]批次46沙箱扫描生效,"
-                            f"发现{len(new_files)}个未同步交付物: {new_files}"
+                            f"Session [{self._session_id}] batch 46 sandbox scan active, "
+                            f"found {len(new_files)} unsynced deliverables: {new_files}"
                         )
                         # 通过事件回传给Runner并发同步到OSS+DB
                         yield SandboxScanEvent(file_paths=new_files)
@@ -1063,9 +1063,9 @@ class PlannerReActFlow(BaseFlow):
                         and self._deliverable_retry_count < _DELIVERABLE_RETRY_MAX):
                     self._deliverable_retry_count += 1
                     logger.warning(
-                        f"会话[{self._session_id}]附件门禁触发: "
-                        f"任务类型[{self._current_task_type}]0交付物,"
-                        f"回退EXECUTING追加生成步骤(第{self._deliverable_retry_count}次)"
+                        f"Session [{self._session_id}] attachment gate triggered: "
+                        f"task type [{self._current_task_type}] has 0 deliverables, "
+                        f"reverting to EXECUTING to append a generation step (attempt {self._deliverable_retry_count})"
                     )
                     yield MessageEvent(
                         role="assistant",
@@ -1102,9 +1102,9 @@ class PlannerReActFlow(BaseFlow):
                     if self._verification_retry_count < _VERIFICATION_RETRY_MAX:
                         self._verification_retry_count += 1
                         logger.warning(
-                            f"会话[{self._session_id}]交付验证环触发: "
-                            f"{len(blocking)}条判据未达,"
-                            f"回退EXECUTING追加修复步骤(第{self._verification_retry_count}次)"
+                            f"Session [{self._session_id}] delivery verification loop triggered: "
+                            f"{len(blocking)} criteria unmet, "
+                            f"reverting to EXECUTING to append a fix step (attempt {self._verification_retry_count})"
                         )
                         yield MessageEvent(
                             role="assistant",
@@ -1119,8 +1119,8 @@ class PlannerReActFlow(BaseFlow):
                         continue
                     # 修复超限: 降级交付,未达项在时间线明示(不阻塞summarize)
                     logger.warning(
-                        f"会话[{self._session_id}]交付验证环修复超限({_VERIFICATION_RETRY_MAX}),"
-                        f"降级交付,未达项: {shown}; 无法判定{criteria_report.unverifiable_count}条"
+                        f"Session [{self._session_id}] delivery verification loop fix limit exceeded ({_VERIFICATION_RETRY_MAX}), "
+                        f"degraded delivery; unmet: {shown}; unverifiable: {criteria_report.unverifiable_count}"
                     )
                     yield MessageEvent(
                         role="assistant",
@@ -1132,8 +1132,8 @@ class PlannerReActFlow(BaseFlow):
                 elif unverifiable_note:
                     # 无硬失败但有无法判定项: 不阻断交付,但结果必须对用户可见
                     logger.warning(
-                        f"会话[{self._session_id}]交付验证环存在无法判定判据"
-                        f"({criteria_report.unverifiable_count}条),按现状交付"
+                        f"Session [{self._session_id}] delivery verification loop has unverifiable criteria "
+                        f"({criteria_report.unverifiable_count}), delivering as-is"
                     )
                     yield MessageEvent(
                         role="assistant",
@@ -1151,7 +1151,7 @@ class PlannerReActFlow(BaseFlow):
                     final_answer_text = ""
                     relevant_files = await self._get_relevant_files(all_files)
                     if relevant_files:
-                        logger.info(f"交付物智能选择: {len(all_files)}个文件 → {len(relevant_files)}个相关")
+                        logger.info(f"Smart deliverable selection: {len(all_files)} files → {len(relevant_files)} relevant")
                     else:
                         relevant_files = all_files
 
@@ -1161,13 +1161,13 @@ class PlannerReActFlow(BaseFlow):
                     # 日志策略: 有过滤时输出完整INFO报告(运维需关注),通过时输出简化INFO(仅声明/有效数,避免噪音)
                     validation_result = await self._validate_deliverables(relevant_files)
                     if validation_result.total_filtered > 0:
-                        logger.info(f"会话[{self._session_id}]交付物校验报告(有过滤): {validation_result.log_report()}")
+                        logger.info(f"Session [{self._session_id}] deliverable validation report (filtered): {validation_result.log_report()}")
                         # 用校验后的有效附件替换relevant_files,确保summarize仅向用户呈现真实可用的交付物
                         relevant_files = validation_result.valid_attachments if validation_result.valid_attachments else relevant_files
                     else:
                         logger.info(
-                            f"会话[{self._session_id}]交付物校验通过: "
-                            f"声明={validation_result.total_declared}, 有效={validation_result.total_valid}"
+                            f"Session [{self._session_id}] deliverable validation passed: "
+                            f"declared={validation_result.total_declared}, valid={validation_result.total_valid}"
                         )
 
                     # summarize失败兜底 — 捕获ErrorEvent，构造基于步骤结果的兜底交付
@@ -1185,7 +1185,7 @@ class PlannerReActFlow(BaseFlow):
                         language=self.plan.language,
                     ):
                         if isinstance(event, ErrorEvent):
-                            logger.warning(f"summarize返回ErrorEvent，启用兜底交付: {event.error}")
+                            logger.warning(f"summarize returned ErrorEvent, enabling fallback delivery: {event.error}")
                             summarize_failed = True
                             continue
                         # 仅最终答案事件（非流式）需要附件兜底，流式delta不携带附件
@@ -1195,7 +1195,7 @@ class PlannerReActFlow(BaseFlow):
                             if not event.attachments and relevant_files:
                                 # HTML安全网: HTML文件仅在LLM显式声明时交付,不自动填充
                                 auto_fill = self._filter_html_from_auto_fill(relevant_files)
-                                logger.warning(f"汇总结果attachments为空，自动补充{len(auto_fill)}个相关文件")
+                                logger.warning(f"Summary result attachments empty, auto-filled {len(auto_fill)} relevant files")
                                 event.attachments = [File(filepath=fp) for fp in auto_fill]
                             # 标记已产出带附件的最终事件(非空attachments视为有效交付)
                             if event.attachments:
@@ -1207,8 +1207,8 @@ class PlannerReActFlow(BaseFlow):
                         fallback_message = self._build_fallback_summary()
                         fallback_attachments = [File(filepath=fp) for fp in self._filter_html_from_auto_fill(relevant_files)]
                         logger.warning(
-                            f"summarize失败兜底生效，构造兜底交付: "
-                            f"消息长度={len(fallback_message)}, 附件数={len(fallback_attachments)}"
+                            f"summarize failure fallback active, constructing fallback delivery: "
+                            f"message length={len(fallback_message)}, attachments={len(fallback_attachments)}"
                         )
                         final_answer_text = fallback_message
                         yield MessageEvent(
@@ -1226,8 +1226,8 @@ class PlannerReActFlow(BaseFlow):
                         fallback_message = self._build_fallback_summary()
                         fallback_attachments = [File(filepath=fp) for fp in self._filter_html_from_auto_fill(relevant_files)]
                         logger.warning(
-                            f"会话[{self._session_id}]summarize未产出带附件事件,补发交付: "
-                            f"附件数={len(fallback_attachments)}"
+                            f"Session [{self._session_id}] summarize produced no event with attachments, re-delivering: "
+                            f"attachments={len(fallback_attachments)}"
                         )
                         final_answer_text = fallback_message
                         yield MessageEvent(
@@ -1241,13 +1241,13 @@ class PlannerReActFlow(BaseFlow):
                     # 终极兜底: 文件筛选/校验/summarize任一环节抛异常时,仍交付已有文件
                     # 防止异常传播到AgentTaskRunner._emit_degraded_summary(该方法attachments=[]导致0附件)
                     logger.exception(
-                        f"会话[{self._session_id}]SUMMARIZING阶段异常,启用终极兜底交付: {summarize_err}"
+                        f"Session [{self._session_id}] SUMMARIZING phase raised an error, enabling ultimate fallback delivery: {summarize_err}"
                     )
                     fallback_message = self._build_fallback_summary()
                     fallback_attachments = [File(filepath=fp) for fp in self._filter_html_from_auto_fill(all_files)]
                     logger.warning(
-                        f"SUMMARIZING终极兜底生效: "
-                        f"消息长度={len(fallback_message)}, 附件数={len(fallback_attachments)}"
+                        f"SUMMARIZING ultimate fallback active: "
+                        f"message length={len(fallback_message)}, attachments={len(fallback_attachments)}"
                     )
                     final_answer_text = fallback_message
                     yield MessageEvent(
@@ -1286,7 +1286,7 @@ class PlannerReActFlow(BaseFlow):
                 ):
                     yield SkillSuggestionEvent()
 
-                logger.info(f"PlannerReAct流状态从{FlowStatus.SUMMARIZING}变成{FlowStatus.COMPLETED}")
+                logger.info(f"PlannerReAct flow state changed from {FlowStatus.SUMMARIZING} to {FlowStatus.COMPLETED}")
                 self.status = FlowStatus.COMPLETED
             elif self.status == FlowStatus.COMPLETED:
                 self.plan.status = ExecutionStatus.COMPLETED
@@ -1294,7 +1294,7 @@ class PlannerReActFlow(BaseFlow):
                 yield PlanEvent(status=PlanEventStatus.COMPLETED, plan=self.plan)
                 break
         yield DoneEvent()
-        logger.info("Planner&ReAct流处理任务消息已完毕")
+        logger.info("Planner&ReAct flow finished processing task messages")
 
     def _check_bot_budget(self, step) -> Optional[ErrorEvent]:
         """U7 Bot 预算判定：软阈值告警；硬上限 observe 记录 / enforce 中断
@@ -1307,7 +1307,7 @@ class PlannerReActFlow(BaseFlow):
         verdict = tracker.soft_breach()
         if verdict is not None:
             logger.warning(
-                "会话[%s]%s", self._session_id, tracker.build_soft_notice(verdict),
+                "Session [%s]%s", self._session_id, tracker.build_soft_notice(verdict),
             )
             observe_bot_budget_event(tracker.bot_key, tracker.mode, "soft_exceeded")
 
@@ -1317,14 +1317,14 @@ class PlannerReActFlow(BaseFlow):
         if not tracker.enforcing:
             # observe: 只告警/metrics，不打断用户任务（文案不宣称“已停止”）
             logger.warning(
-                "会话[%s]Bot预算命中单次硬上限(observe未中断): 已消耗 %s / 上限 %s",
+                "Session [%s] Bot budget hit single hard limit (observe, no interrupt): used %s / limit %s",
                 self._session_id, hard.used, hard.limit,
             )
             observe_bot_budget_event(tracker.bot_key, tracker.mode, "hard_observed")
             return None
         step_no, step_desc = self._bot_budget_position(step)
         notice = tracker.build_notice(hard, step_no, step_desc)
-        logger.warning("会话[%s]Bot预算硬上限中断: %s", self._session_id, notice)
+        logger.warning("Session [%s] Bot budget hard-limit interrupt: %s", self._session_id, notice)
         observe_bot_budget_event(tracker.bot_key, tracker.mode, "hard_blocked")
         if self.plan is not None:
             self.plan.status = ExecutionStatus.FAILED
@@ -1368,7 +1368,7 @@ class PlannerReActFlow(BaseFlow):
                 await uow.session.save_memory(self._session_id, self.react.name, memory)
             memory.mark_clean()
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]任务笔记持久化失败(本副本内仍生效): {e}")
+            logger.warning(f"Session [{self._session_id}] failed to persist task notes (still effective in this replica): {e}")
         logger.info(
             "task_notes_write session=%s phase=%s round=%s done=%d next=%d truncated=%s",
             self._session_id, phase, round_no,
@@ -1385,7 +1385,7 @@ class PlannerReActFlow(BaseFlow):
             async with self._uow_factory() as uow:
                 memory = await uow.session.get_memory(self._session_id, self.react.name)
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]任务笔记读取失败(按无笔记继续): {e}")
+            logger.warning(f"Session [{self._session_id}] failed to read task notes (continuing without notes): {e}")
             return {}
         state = getattr(memory, "task_state", None)
         return state if isinstance(state, dict) and state else {}
@@ -1428,7 +1428,7 @@ class PlannerReActFlow(BaseFlow):
         try:
             await self.react.compact_memory()
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]阶段切换压缩失败(保留原上下文): {e}")
+            logger.warning(f"Session [{self._session_id}] phase-switch compression failed (keeping original context): {e}")
             return False
 
         try:
@@ -1449,7 +1449,7 @@ class PlannerReActFlow(BaseFlow):
             memory.metrics.message_count = len(messages)
             memory._dirty = True
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]状态块重建失败(保留原上下文): {e}")
+            logger.warning(f"Session [{self._session_id}] state block rebuild failed (keeping original context): {e}")
             return False
 
         try:
@@ -1457,9 +1457,9 @@ class PlannerReActFlow(BaseFlow):
                 await uow.session.save_memory(self._session_id, self.react.name, memory)
             memory.mark_clean()
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]状态块持久化失败(本副本内仍生效): {e}")
+            logger.warning(f"Session [{self._session_id}] failed to persist state block (still effective in this replica): {e}")
         logger.info(
-            "会话[%s]阶段切换压缩完成: 阶段=%s 状态块=%d字符 溢出句柄=%d",
+            "Session [%s] phase-switch compression complete: phase=%s state block=%d chars spill handles=%d",
             self._session_id, getattr(self.status, "name", ""), len(block),
             len(self._state_block_spill_records()),
         )
@@ -1498,7 +1498,7 @@ class PlannerReActFlow(BaseFlow):
         try:
             return store.list_records()
         except Exception as e:
-            logger.debug(f"会话[{self._session_id}]溢出句柄读取异常(跳过): {e}")
+            logger.debug(f"Session [{self._session_id}] overflow handle read raised an error (skipped): {e}")
             return []
 
     def _bot_budget_position(self, step) -> tuple:
@@ -1678,12 +1678,12 @@ class PlannerReActFlow(BaseFlow):
             raw = (response.get("content") or "").strip().lower()
             is_shift = "new" in raw and "followup" not in raw
             logger.info(
-                f"会话[{self._session_id}]话题切换判定: '{raw[:20]}' -> "
-                f"{'新任务' if is_shift else '追问/延续'}"
+                f"Session [{self._session_id}] topic shift judgment: '{raw[:20]}' -> "
+                f"{'new task' if is_shift else 'follow-up/continuation'}"
             )
             return is_shift
         except Exception as e:
-            logger.debug(f"会话[{self._session_id}]话题切换判定失败(降级为追问): {e}")
+            logger.debug(f"Session [{self._session_id}] topic shift judgment failed (fallback to follow-up): {e}")
             return False
 
     async def _reset_agents_task_context(self) -> None:
@@ -1708,9 +1708,9 @@ class PlannerReActFlow(BaseFlow):
                     agent._memory.mark_clean()
                 except Exception as e:
                     logger.error(
-                        f"会话[{self._session_id}]话题切换重置Agent[{agent.name}]记忆持久化失败: {e}"
+                        f"Session [{self._session_id}] failed to persist memory after topic-shift reset of Agent [{agent.name}]: {e}"
                     )
-        logger.info(f"会话[{self._session_id}]检测到话题切换,已重置双Agent任务上下文")
+        logger.info(f"Session [{self._session_id}] topic shift detected, reset both agents' task context")
 
     async def _inject_deliverables_context(self, session) -> None:
         """将历史交付物文件列表注入Agent系统提示，防止续接会话时丢失附件上下文"""
@@ -1772,7 +1772,7 @@ class PlannerReActFlow(BaseFlow):
         last_result, verdict = evaluate_final_message(last.result, stage="fallback")
         if not verdict.accepted:
             logger.warning(
-                f"兜底摘要最后步骤result验收未通过(reason={verdict.reason}),改用通用文案: {last.result[:120]}"
+                f"Fallback summary last-step result rejected (reason={verdict.reason}), using generic text: {last.result[:120]}"
             )
             parts = ["任务已执行完成，AI模型汇总遇到异常。请查看执行步骤与生成的文件。"]
         else:
@@ -1801,7 +1801,7 @@ class PlannerReActFlow(BaseFlow):
                 raw = (result.data.get("output") or "").strip()
                 ts = float(raw) if raw else None
         except Exception as e:
-            logger.debug(f"会话[{self._session_id}]获取沙箱时间失败(降级本地时间): {e}")
+            logger.debug(f"Session [{self._session_id}] failed to get sandbox time (fallback to local time): {e}")
         if ts is None:
             ts = time.time()
         self._round_scope_ts = ts
@@ -1812,7 +1812,7 @@ class PlannerReActFlow(BaseFlow):
                 self._round_scope_key(), str(ts), ex=_ROUND_SCOPE_TTL_SECONDS,
             )
         except Exception as e:
-            logger.debug(f"会话[{self._session_id}]轮次基线写入Redis失败(使用进程内基线): {e}")
+            logger.debug(f"Session [{self._session_id}] failed to write round baseline to Redis (using in-process baseline): {e}")
 
     async def _read_round_scope_ts(self) -> Optional[float]:
         """读取本轮起点时间戳(Redis优先, 进程内基线兜底)"""
@@ -1825,7 +1825,7 @@ class PlannerReActFlow(BaseFlow):
                 self._round_scope_ts = value
                 return value
         except Exception as e:
-            logger.debug(f"会话[{self._session_id}]轮次基线读取Redis失败(使用进程内基线): {e}")
+            logger.debug(f"Session [{self._session_id}] failed to read round baseline from Redis (using in-process baseline): {e}")
         return getattr(self, "_round_scope_ts", None)
 
     async def _find_round_deliverables(
@@ -1854,7 +1854,7 @@ class PlannerReActFlow(BaseFlow):
                 self._session_id, SANDBOX_WORKDIR, command, timeout=30,
             )
         except Exception as e:
-            logger.debug(f"会话[{self._session_id}]轮次基线扫描失败(降级全量扫描): {e}")
+            logger.debug(f"Session [{self._session_id}] round baseline scan failed (fallback to full scan): {e}")
             return None
         if not result or not result.success or not isinstance(result.data, dict):
             return None
@@ -1906,7 +1906,7 @@ class PlannerReActFlow(BaseFlow):
                 try:
                     result = await self._sandbox.find_files(SANDBOX_WORKDIR, pattern)
                 except Exception as e:
-                    logger.debug(f"会话[{self._session_id}]沙箱扫描glob[{pattern}]失败,跳过: {e}")
+                    logger.debug(f"Session [{self._session_id}] sandbox scan glob [{pattern}] failed, skipped: {e}")
                     continue
                 if not result or not result.success or not result.data:
                     continue
@@ -1925,7 +1925,7 @@ class PlannerReActFlow(BaseFlow):
                     if len(deliverables) >= _SANDBOX_SCAN_MAX_FILES:
                         return deliverables, False
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]沙箱交付物扫描整体失败(降级返回空): {e}")
+            logger.warning(f"Session [{self._session_id}] sandbox deliverable scan failed entirely (fallback to empty): {e}")
             return [], False
         return deliverables, False
 
@@ -1945,7 +1945,7 @@ class PlannerReActFlow(BaseFlow):
                 if f.filepath and not is_user_upload_path(f.filepath)
             ]
         except Exception as e:
-            logger.warning(f"查询session文件路径失败: {e}")
+            logger.warning(f"Failed to query session file paths: {e}")
             return []
 
     async def _get_relevant_files(self, all_files: list[str]) -> list[str]:
@@ -2008,7 +2008,7 @@ class PlannerReActFlow(BaseFlow):
             session_files = session.files if (session and session.files) else []
         except Exception as e:
             logger.warning(
-                f"会话[{self._session_id}]读取session.files用于交付校验失败,跳过校验(降级为全部有效): {e}"
+                f"Session [{self._session_id}] failed to read session.files for delivery validation, skipping validation (fallback to all valid): {e}"
             )
             return DeliveryValidationResult(
                 valid_attachments=list(declared_attachments),
@@ -2164,12 +2164,12 @@ class PlannerReActFlow(BaseFlow):
         try:
             valid_paths = [fp for fp in message.attachments if fp and "." in fp]
             if not valid_paths:
-                logger.warning(f"附件技能检测: 所有附件路径无效或无扩展名: {message.attachments}")
+                logger.warning(f"Attachment skill detection: all attachment paths invalid or missing extension: {message.attachments}")
                 return []
 
             matched_skills = await self._skill_service.detect_skills_from_attachments(valid_paths)
             if not matched_skills:
-                logger.info(f"附件技能检测: 未匹配到技能, 附件: {valid_paths}")
+                logger.info(f"Attachment skill detection: no matching skills, attachments: {valid_paths}")
                 return []
 
             attachment_list = "\n".join(f"  - {fp}" for fp in message.attachments)
@@ -2246,10 +2246,10 @@ class PlannerReActFlow(BaseFlow):
                     self.react._system_prompt += react_hint
                 await self._append_to_system_prompt(self.react, skill_marker, react_hint)
 
-            logger.info(f"附件技能检测: 匹配到{len(matched_skills)}个技能: {[s.name for s in matched_skills]}")
+            logger.info(f"Attachment skill detection: matched {len(matched_skills)} skills: {[s.name for s in matched_skills]}")
             return [s.name for s in matched_skills if s.name]
         except Exception as e:
-            logger.warning(f"附件技能检测与注入失败(不影响主流程): {e}")
+            logger.warning(f"Attachment skill detection and injection failed (non-blocking): {e}")
             return []
 
     async def _build_scripts_path_hint(self, skill: Skill) -> str:

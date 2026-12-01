@@ -177,7 +177,7 @@ class ContextStore:
             try:
                 seq = await self._spill_registry.allocate_seq(self._session_id)
             except Exception as e:  # 共享序号不可用: 降级进程内,不阻断归档
-                logger.debug(f"共享句柄序号分配异常(降级进程内): {e}")
+                logger.debug(f"Shared handle sequence allocation error (degraded to in-process): {e}")
         handle = self._add_record(
             tool_name, archive_path, summary, len(raw_text), seq,
             step_id=step_id, event_id=event_id,
@@ -186,7 +186,7 @@ class ContextStore:
             try:
                 await self._spill_registry.save(self._session_id, asdict(self._records[handle]))
             except Exception as e:  # 写穿失败: 保留本副本登记,仅跨副本召回不可用
-                logger.debug(f"句柄写穿共享登记异常(降级本副本): handle={handle}, err={e}")
+                logger.debug(f"Handle write-through shared registration error (degraded to local replica): handle={handle}, err={e}")
         return handle
 
     def _add_record(
@@ -238,7 +238,7 @@ class ContextStore:
         oldest = next(iter(self._records))
         self._records.pop(oldest)
         logger.debug(
-            f"上下文句柄登记超上限,淘汰最旧记录: session={self._session_id}, handle={oldest}"
+            f"Context handle registrations exceeded limit, evicted oldest record: session={self._session_id}, handle={oldest}"
         )
 
     def get(self, handle: str) -> Optional[SpillRecord]:
@@ -261,7 +261,7 @@ class ContextStore:
         try:
             payload = await self._spill_registry.fetch(self._session_id, handle)
         except Exception as e:  # 存储不可用: 降级本地未命中,不抛出中断任务
-            logger.debug(f"句柄回源查询异常(降级未命中): handle={handle}, err={e}")
+            logger.debug(f"Handle origin lookup error (degraded, miss): handle={handle}, err={e}")
             return None
         record = _record_from_payload(payload)
         if record is None:
@@ -284,7 +284,7 @@ class ContextStore:
         try:
             payloads = await self._spill_registry.list_records(self._session_id)
         except Exception as e:
-            logger.debug(f"共享句柄清单查询异常(降级本副本): err={e}")
+            logger.debug(f"Shared handle list query error (degraded to local replica): err={e}")
             return local
         merged: Dict[str, SpillRecord] = {}
         for payload in payloads:

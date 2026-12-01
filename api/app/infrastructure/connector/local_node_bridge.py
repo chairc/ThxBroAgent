@@ -186,7 +186,7 @@ class LocalNodeBridge:
             )
             return True
         except Exception as e:
-            logger.warning(f"向用户[{user_id}]推送桌面通知失败(降级忽略): {e}")
+            logger.warning(f"Failed to push desktop notification to user [{user_id}] (degraded, ignored): {e}")
             return False
 
     async def publish_request_dirs(self, node_id: str, dir_path: str,

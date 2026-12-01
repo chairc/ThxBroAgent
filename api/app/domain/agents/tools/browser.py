@@ -151,7 +151,7 @@ class BrowserTool(BaseTool):
         if self._budget_tracker and self._budget_tracker.is_exceeded("browser_navigate"):
             count = self._budget_tracker.get_count("browser_navigate")
             budget = self._budget_tracker.get_budget("browser_navigate")
-            logger.info(f"browser_navigate 调用次数已达上限: {count}/{budget}, 拒绝调用")
+            logger.info(f"browser_navigate call limit reached: {count}/{budget}, refusing call")
             # Batch 39 / 方向3: 标记超限事件,供 BaseAgent 消费联动 metrics
             self._budget_tracker.mark_exceeded("browser_navigate")
             return ToolResult(
@@ -574,7 +574,7 @@ class BrowserTool(BaseTool):
         if self._budget_tracker and self._budget_tracker.is_exceeded("browser_console_exec"):
             count = self._budget_tracker.get_count("browser_console_exec")
             budget = self._budget_tracker.get_budget("browser_console_exec")
-            logger.info(f"browser_console_exec 调用次数已达上限: {count}/{budget}, 拒绝调用")
+            logger.info(f"browser_console_exec call limit reached: {count}/{budget}, refusing call")
             self._budget_tracker.mark_exceeded("browser_console_exec")
             return ToolResult(
                 success=False,

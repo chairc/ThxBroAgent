@@ -132,7 +132,7 @@ class SandboxPool:
             self._reclaim_task = asyncio.create_task(self._reclaim_loop())
 
         logger.info(
-            f"沙箱预热池已启动: min={self._min_size}, max={self._max_size}, "
+            f"Sandbox warm pool started: min={self._min_size}, max={self._max_size}, "
             f"max_idle={self._max_idle_seconds}s"
         )
 
@@ -146,7 +146,7 @@ class SandboxPool:
         # 副本错峰: 0~15s随机延迟(生产3副本场景下有效错开首批创建)
         jitter = random.uniform(0, _INITIAL_FILL_JITTER_MAX_SECONDS)
         if jitter > 0.01:
-            logger.info(f"预热池初始填充错峰延迟{jitter:.1f}s(多副本防风暴)")
+            logger.info(f"Warm pool initial fill staggered delay {jitter:.1f}s (multi-replica storm prevention)")
             await asyncio.sleep(jitter)
 
         filled = 0
@@ -158,7 +158,7 @@ class SandboxPool:
             # 创建间隔摊开冷启动负载(含失败场景,防止密集重试施压Docker daemon)
             await asyncio.sleep(_INITIAL_FILL_INTERVAL_SECONDS)
         if filled:
-            logger.info(f"预热池初始填充完成: 新增{filled}个待命沙箱")
+            logger.info(f"Warm pool initial fill complete: added {filled} standby sandboxes")
 
     def _spawn_replenish(self) -> None:
         """启动一个补充任务并登记在途集合(shutdown据此收敛,避免容器无人销毁)"""
@@ -180,13 +180,13 @@ class SandboxPool:
             # 异步补充池(不阻塞当前请求)
             self._spawn_replenish()
             logger.info(
-                f"从预热池获取沙箱[{pooled.sandbox.id}](执行面={pooled.sandbox.env_type}), "
+                f"Acquired sandbox from warm pool [{pooled.sandbox.id}] (execution_env={pooled.sandbox.env_type}), "
                 f"health_checked={pooled.health_checked}, "
-                f"当前池剩余{self._pool.qsize()}"
+                f"remaining in pool {self._pool.qsize()}"
             )
             return pooled.sandbox, pooled.health_checked
         except asyncio.QueueEmpty:
-            logger.warning("预热池已空,降级为即时创建沙箱(冷启动)")
+            logger.warning("Warm pool empty, falling back to on-demand sandbox creation (cold start)")
             sandbox = await self._factory()
             # 即时创建的沙箱未入池校验,health_checked=False
             return sandbox, False
@@ -221,7 +221,7 @@ class SandboxPool:
                     health_checked = True
                 except Exception as e:
                     logger.warning(
-                        f"预热沙箱[{sandbox.id}]入池前健康校验失败,销毁丢弃: {e}"
+                        f"Warm sandbox [{sandbox.id}] pre-pool health check failed, destroyed and discarded: {e}"
                     )
                     await sandbox.destroy()
                     self._consecutive_failures += 1
@@ -235,40 +235,40 @@ class SandboxPool:
                         await self._prewarm_hook(sandbox)
                     except Exception as e:
                         logger.warning(
-                            f"预热沙箱[{sandbox.id}]预热钩子执行失败(入池降级,任务路径兜底): {e}"
+                            f"Warm sandbox [{sandbox.id}] prewarm hook failed (pool entry degraded, task path fallback): {e}"
                         )
                 # 关闭竞态: 容器创建期间池已关闭,此时入池将无人销毁,就地销毁
                 if self._closed:
-                    logger.info(f"预热池已关闭,销毁在途预热沙箱[{sandbox.id}]")
+                    logger.info(f"Warm pool closed, destroying in-flight warm sandbox [{sandbox.id}]")
                     await sandbox.destroy()
                     return
                 await self._pool.put(_PooledSandbox(sandbox, health_checked=health_checked))
                 self._consecutive_failures = 0  # 成功,重置失败计数
                 logger.debug(
-                    f"预热沙箱[{sandbox.id}]已加入池(health_checked), "
-                    f"当前池大小{self._pool.qsize()}"
+                    f"Warm sandbox [{sandbox.id}] added to pool (health_checked), "
+                    f"current pool size {self._pool.qsize()}"
                 )
             except asyncio.CancelledError:
                 # shutdown取消在途补充任务: 已创建的容器必须销毁(池已不再接管它)
                 if sandbox is not None:
                     try:
                         await sandbox.destroy()
-                        logger.info(f"预热池关闭中,已销毁在途预热沙箱[{sandbox.id}]")
+                        logger.info(f"Warm pool shutting down, destroyed in-flight warm sandbox [{sandbox.id}]")
                     except Exception as e:
-                        logger.warning(f"销毁在途预热沙箱[{sandbox.id}]失败: {e}")
+                        logger.warning(f"Failed to destroy in-flight warm sandbox [{sandbox.id}]: {e}")
                 raise
             except Exception as e:
                 self._consecutive_failures += 1
                 self._log_failure_trend()
-                logger.warning(f"补充预热沙箱失败(连续{self._consecutive_failures}次): {e}")
+                logger.warning(f"Failed to replenish warm sandbox (consecutive {self._consecutive_failures} times): {e}")
 
     def _log_failure_trend(self) -> None:
         """连续失败趋势日志(每5次输出一次WARNING,便于运维发现持续故障)"""
         if self._consecutive_failures % 5 == 0:
             logger.warning(
-                f"沙箱预热池连续补充失败{self._consecutive_failures}次,"
-                f"当前池大小{self._pool.qsize()}/{self._min_size},"
-                f"可能原因: Docker daemon过载/镜像拉取慢/资源不足"
+                f"Sandbox warm pool replenishment failed {self._consecutive_failures} times consecutively, "
+                f"current pool size {self._pool.qsize()}/{self._min_size}, "
+                f"possible causes: Docker daemon overloaded/slow image pull/insufficient resources"
             )
 
     async def _reclaim_loop(self) -> None:
@@ -285,7 +285,7 @@ class SandboxPool:
             except asyncio.CancelledError:
                 break
             except Exception as e:
-                logger.warning(f"预热池空闲回收循环异常: {e}")
+                logger.warning(f"Warm pool idle reclaim loop error: {e}")
 
     async def _reclaim_idle(self) -> None:
         """回收超时未领取的预热沙箱
@@ -317,9 +317,9 @@ class SandboxPool:
         for sandbox in reclaimed:
             try:
                 await sandbox.destroy()
-                logger.debug(f"回收超时预热沙箱[{sandbox.id}]")
+                logger.debug(f"Reclaimed timed-out warm sandbox [{sandbox.id}]")
             except Exception as e:
-                logger.warning(f"回收预热沙箱失败: {e}")
+                logger.warning(f"Failed to reclaim warm sandbox: {e}")
 
         # 回收后异步补充,保持池容量(不阻塞回收循环)
         if reclaimed:
@@ -353,7 +353,7 @@ class SandboxPool:
             task.cancel()
         if pending:
             await asyncio.gather(*pending, return_exceptions=True)
-            logger.info(f"沙箱预热池关闭: 已收敛{len(pending)}个在途补充任务")
+            logger.info(f"Sandbox warm pool closed: converged {len(pending)} in-flight replenish tasks")
 
         # 4.销毁所有待命沙箱
         destroyed = 0
@@ -366,6 +366,6 @@ class SandboxPool:
                 await pooled.sandbox.destroy()
                 destroyed += 1
             except Exception as e:
-                logger.warning(f"关闭预热沙箱失败: {e}")
+                logger.warning(f"Failed to close warm sandbox: {e}")
 
-        logger.info(f"沙箱预热池已关闭,销毁{destroyed}个待命沙箱")
+        logger.info(f"Sandbox warm pool closed, destroyed {destroyed} standby sandboxes")

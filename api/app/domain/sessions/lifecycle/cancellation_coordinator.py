@@ -58,7 +58,7 @@ class CancellationCoordinator:
                 if bool(await self._r._stop_checker(self._r._session_id)):
                     return True
             except Exception as e:
-                logger.warning(f"会话[{self._r._session_id}]停止标记检查异常(视为未停止): {e}")
+                logger.warning(f"Session[{self._r._session_id}] stop flag check error (treating as not stopped): {e}")
 
         # 2.task级标记(防御性getattr: 兼容旧Task实现与测试mock,非bool返回值视为未取消)
         if self._r._task is not None:
@@ -71,7 +71,7 @@ class CancellationCoordinator:
                     if flag is True:
                         return True
                 except Exception as e:
-                    logger.debug(f"会话[{self._r._session_id}]task取消标记检查异常(视为未停止): {e}")
+                    logger.debug(f"Session[{self._r._session_id}] task cancel flag check error (treating as not stopped): {e}")
 
         return False
 
@@ -100,7 +100,7 @@ class CancellationCoordinator:
                 if bool(await stop_checker(self._r._session_id)):
                     return True
             except Exception as e:
-                logger.warning(f"会话[{self._r._session_id}]取消来源检查异常(session级,按真实取消处理): {e}")
+                logger.warning(f"Session[{self._r._session_id}] cancellation source check error (session-level, treating as genuine cancellation): {e}")
                 return True
 
         # 2.task级标记(防御性getattr,与check_stop_requested同款兼容策略)
@@ -113,7 +113,7 @@ class CancellationCoordinator:
                 if flag is True:
                     return True
             except Exception as e:
-                logger.warning(f"会话[{self._r._session_id}]取消来源检查异常(task级,按真实取消处理): {e}")
+                logger.warning(f"Session[{self._r._session_id}] cancellation source check error (task-level, treating as genuine cancellation): {e}")
                 return True
 
         return False
@@ -141,13 +141,13 @@ class CancellationCoordinator:
             # 分类器异常按泄漏处理(可见化优先于静默): 宁可多报一次异常中断,
             # 不可再制造无响应静默路径
             genuine_cancel = False
-            logger.warning(f"会话[{self._r._session_id}]取消来源检查异常(按内部泄漏处理): {e}")
+            logger.warning(f"Session[{self._r._session_id}] cancellation source check error (treating as internal leak): {e}")
         if genuine_cancel:
-            logger.info("AgentTaskRunner任务运行取消")
+            logger.info("AgentTaskRunner task run cancelled")
         else:
             logger.error(
-                f"会话[{self._r._session_id}]任务[{task.id}]在无停止请求情况下被取消"
-                f"(疑似库内部取消泄漏,详情见堆栈)",
+                f"Session[{self._r._session_id}] task[{task.id}] cancelled without a stop request"
+                f"(suspected internal library cancellation leak, see stack for details)",
                 exc_info=cancel_exc_info or True,
             )
         # 跨副本停止: 后台任务/浏览器清理在发起副本对只读代理是空操作,
@@ -156,7 +156,7 @@ class CancellationCoordinator:
             await self._r.cancel_background_tasks()
             await self._r.cleanup_browser()
         except Exception as e:
-            logger.warning(f"会话[{self._r._session_id}]取消清理异常(不阻断终止事件写入): {e}")
+            logger.warning(f"Session[{self._r._session_id}] cancellation cleanup error (non-blocking for termination event write): {e}")
         # 真实取消→DoneEvent(用户主动停止,前端静默收尾);
         # 内部泄漏→ErrorEvent(执行失败,前端可见可重试, C1结构化错误恢复)
         end_event = DoneEvent() if genuine_cancel else apply_guidance(ErrorEvent(
@@ -168,11 +168,11 @@ class CancellationCoordinator:
         try:
             await self._r._put_and_add_event(task, end_event)
         except Exception as e:
-            logger.error(f"会话[{self._r._session_id}]写入取消终止事件失败: {e}")
+            logger.error(f"Session[{self._r._session_id}] failed to write cancellation termination event: {e}")
         # Batch 35: DB写入兜底,stop_session已先于cancel设置COMPLETED,
         # 此处失败仅记录debug(状态已是终态,避免二次写入竞态)
         try:
             async with self._r._uow_factory() as uow:
                 await uow.session.update_status(self._r._session_id, SessionStatus.COMPLETED)
         except Exception as e:
-            logger.debug(f"会话[{self._r._session_id}]取消时兜底状态更新失败(已被stop_session设置): {e}")
+            logger.debug(f"Session[{self._r._session_id}] fallback status update failed during cancellation (already set by stop_session): {e}")

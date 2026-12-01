@@ -42,5 +42,5 @@ def get_file_storage() -> FileStorage:
     else:
         raise ValueError(f"不受支持的 OSS_PROVIDER: {provider}")
 
-    logger.info(f"对象存储适配器初始化: provider={provider}, bucket={bucket}")
+    logger.info(f"Object storage adapter initialized: provider={provider}, bucket={bucket}")
     return storage

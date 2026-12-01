@@ -148,9 +148,9 @@ class KnowledgeService:
         async with self._uow_factory() as uow:
             await uow.knowledge.save_knowledge_base(kb)
         logger.info(
-            f"用户[{user_id}]创建知识库成功: {kb.id} "
-            f"[分段={kb.chunk_mode}/{kb.parent_child_mode}, 索引={kb.index_method}, "
-            f"检索={kb.retrieval_mode}]"
+            f"user[{user_id}] knowledge base created: {kb.id} "
+            f"[chunking={kb.chunk_mode}/{kb.parent_child_mode}, index={kb.index_method}, "
+            f"retrieval={kb.retrieval_mode}]"
         )
         return kb
 
@@ -264,7 +264,7 @@ class KnowledgeService:
         await self._get_owned_kb(user_id, kb_id)
         async with self._uow_factory() as uow:
             await uow.knowledge.delete_knowledge_base(kb_id)
-        logger.info(f"用户[{user_id}]删除知识库[{kb_id}]")
+        logger.info(f"user[{user_id}] deleted knowledge base[{kb_id}]")
 
     # ==================== 文档 ====================
 
@@ -337,9 +337,9 @@ class KnowledgeService:
             await uow.knowledge.save_document(doc)
             await uow.knowledge.save_chunks(chunks)
         logger.info(
-            f"用户[{user_id}]向知识库[{kb_id}]导入文档[{doc.filename}]: "
-            f"{len(content)}字符/{len(pieces)}块 "
-            f"[索引={kb.index_method}, 分段={kb.chunk_mode}]"
+            f"user[{user_id}] knowledge base[{kb_id}] imported document[{doc.filename}]: "
+            f"{len(content)} chars/{len(pieces)} chunks "
+            f"[index={kb.index_method}, chunking={kb.chunk_mode}]"
         )
         return doc
 
@@ -366,7 +366,7 @@ class KnowledgeService:
         await self._get_owned_document(kb_id, doc_id)
         async with self._uow_factory() as uow:
             await uow.knowledge.delete_document(doc_id)
-        logger.info(f"用户[{user_id}]删除知识库[{kb_id}]文档[{doc_id}]")
+        logger.info(f"user[{user_id}] deleted knowledge base[{kb_id}] document[{doc_id}]")
 
     # ==================== 分块与向量(管理页维护) ====================
 
@@ -427,7 +427,7 @@ class KnowledgeService:
             await uow.knowledge.save_chunk(chunk)
             await uow.knowledge.update_document_chunk_count(doc_id, total + 1)
             saved = await uow.knowledge.get_chunk_by_id(chunk.id)
-        logger.info(f"用户[{user_id}]向文档[{doc_id}]新增分块[{chunk.id}]")
+        logger.info(f"user[{user_id}] document[{doc_id}] added chunk[{chunk.id}]")
         return saved or chunk
 
     async def update_chunk(
@@ -501,7 +501,7 @@ class KnowledgeService:
             await uow.knowledge.delete_chunk(chunk_id)
             remaining = await uow.knowledge.count_chunks_by_document(chunk.document_id)
             await uow.knowledge.update_document_chunk_count(chunk.document_id, remaining)
-        logger.info(f"用户[{user_id}]删除文档[{chunk.document_id}]分块[{chunk_id}]")
+        logger.info(f"user[{user_id}] deleted document[{chunk.document_id}] chunk[{chunk_id}]")
 
     # ==================== 分段预览 ====================
 
@@ -673,7 +673,7 @@ class KnowledgeService:
                     all_hits.extend(hits)
                 except Exception as e:
                     logger.warning(
-                        f"知识库[{kb_id}]({kb.name})检索失败(模式={kb.retrieval_mode}): {e}"
+                        f"knowledge base[{kb_id}]({kb.name}) retrieval failed (mode={kb.retrieval_mode}): {e}"
                     )
 
         # 3. 全局按 rank 降序排序 + 截断 + 内容截断
@@ -737,7 +737,7 @@ class KnowledgeService:
             return "\n".join(lines)
         except Exception as e:
             # 知识库不可用绝不影响会话主链路(对齐记忆/connector降级惯例)
-            logger.warning(f"构建知识库能力摘要失败(降级为无知识库): {e}")
+            logger.warning(f"failed to build knowledge base capability summary (degraded to no knowledge base): {e}")
             return None
 
     # ==================== 内部方法 ====================

@@ -55,15 +55,15 @@ def _preload_modules() -> None:
     for mod_name in _PRELOAD_MODULES:
         try:
             __import__(mod_name)
-            logger.debug(f"Python 内核预加载模块成功: {mod_name}")
+            logger.debug(f"Python kernel preload module succeeded: {mod_name}")
         except ImportError as e:
-            logger.warning(f"Python 内核预加载模块失败: {mod_name}: {e}")
+            logger.warning(f"Python kernel preload module failed: {mod_name}: {e}")
     # 设置 matplotlib 非交互式后端,避免无显示环境报错
     try:
         import matplotlib
         matplotlib.use("Agg")
     except Exception as e:
-        logger.debug(f"matplotlib 后端设置跳过: {e}")
+        logger.debug(f"matplotlib backend setup skipped: {e}")
 
 
 def _exec_script_worker(script_path: str, result_queue: multiprocessing.Queue) -> None:
@@ -134,10 +134,10 @@ class PythonKernelService:
         """
         if self._preloaded:
             return
-        logger.info(f"Python 内核预加载模块: {_PRELOAD_MODULES}")
+        logger.info(f"Python kernel preloading modules: {_PRELOAD_MODULES}")
         _preload_modules()
         self._preloaded = True
-        logger.info("Python 内核预加载完成,后续 fork 子进程将复用已加载模块")
+        logger.info("Python kernel preload completed; subsequent forked child processes will reuse loaded modules")
 
     async def exec_script(
         self, script_path: str, timeout: Optional[int] = None
@@ -215,7 +215,7 @@ class PythonKernelService:
         except Exception as e:
             # 其他异常: 清理进程,降级到直接 subprocess
             logger.warning(
-                f"Python 内核 fork 执行异常,降级直接 subprocess: {script_path}, error={e}"
+                f"Python kernel fork execution exception, falling back to direct subprocess: {script_path}, error={e}"
             )
             if proc.is_alive():
                 proc.terminate()
@@ -226,7 +226,7 @@ class PythonKernelService:
         self, proc: multiprocessing.Process, timeout: int
     ) -> Tuple[int, str, str]:
         """终止超时进程并返回超时结果"""
-        logger.warning(f"Python 内核执行超时({timeout}s),终止进程: pid={proc.pid}")
+        logger.warning(f"Python kernel execution timed out ({timeout}s), terminating process: pid={proc.pid}")
         proc.terminate()
         proc.join(timeout=5)
         if proc.is_alive():
@@ -270,7 +270,7 @@ class PythonKernelService:
 
         主进程无需显式关闭,此处仅为接口对称性
         """
-        logger.info("Python 内核服务已停止")
+        logger.info("Python kernel service stopped")
 
 
 # -------------------- 全局单例管理 --------------------

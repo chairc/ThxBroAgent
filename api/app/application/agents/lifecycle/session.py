@@ -34,7 +34,7 @@ class SessionLifecycleMixin:
             async with uow:
                 await uow.session.update_unread_message_count(session_id, 0)
         except Exception as e:
-            logger.warning(f"会话[{session_id}]后台更新未读消息计数失败: {e}")
+            logger.warning(f"session[{session_id}] background unread message count update failed: {e}")
 
     async def _safe_complete_session(self, session_id: str) -> None:
         """在独立的后台任务中安全地将会话状态更新为COMPLETED
@@ -52,11 +52,11 @@ class SessionLifecycleMixin:
                 if session:
                     user_id = session.user_id
                 await uow.session.update_status(session_id, SessionStatus.COMPLETED)
-            logger.info(f"会话[{session_id}]异常后已安全更新为COMPLETED状态")
+            logger.info(f"session[{session_id}] safely updated to COMPLETED after exception")
             # 通知前端SSE会话列表刷新(状态变更: running→completed)
             await self._notify_session_update(user_id)
         except Exception as e:
-            logger.warning(f"会话[{session_id}]后台更新COMPLETED状态失败: {e}")
+            logger.warning(f"session[{session_id}] background update to COMPLETED failed: {e}")
 
     async def _persist_round_error(
             self, session_id: str, error: str,
@@ -86,7 +86,7 @@ class SessionLifecycleMixin:
                     is_final=True,
                 ))
         except Exception as e:
-            logger.warning(f"会话[{session_id}]持久化本轮失败错误事件异常: {e}")
+            logger.warning(f"session[{session_id}] error persisting failure error event for this round: {e}")
 
     async def _notify_desktop_session_end(
             self, session_id: str, user_id: str, is_error: bool,
@@ -112,7 +112,7 @@ class SessionLifecycleMixin:
                     user_id, "task_done", title, "任务已完成，点击查看结果",
                 )
         except Exception as e:
-            logger.debug(f"会话[{session_id}]终局桌面通知降级忽略: {e}")
+            logger.debug(f"session[{session_id}] terminal desktop notification degraded, ignored: {e}")
 
     async def _mark_skill_usage_outcome(self, session_id: str, done: bool) -> None:
         """会话终局回填技能使用记录session_done(C4效果回流, 全降级)
@@ -124,9 +124,9 @@ class SessionLifecycleMixin:
             async with self._uow_factory() as uow:
                 affected = await uow.skill_usage.mark_session_outcome(session_id, done)
             if affected:
-                logger.debug(f"会话[{session_id}]回填{affected}条技能使用记录session_done={done}")
+                logger.debug(f"session[{session_id}] backfilled {affected} skill usage records session_done={done}")
         except Exception as e:
-            logger.debug(f"会话[{session_id}]技能使用终局回填降级忽略: {e}")
+            logger.debug(f"session[{session_id}] skill usage terminal backfill degraded, ignored: {e}")
 
     async def start_zombie_recovery(self) -> None:
         """启动僵尸会话恢复后台任务
@@ -139,15 +139,15 @@ class SessionLifecycleMixin:
         重复标记COMPLETED无副作用(WAITING状态保持不变,等待用户回复)。
         """
         if self._zombie_recovery_task is not None and not self._zombie_recovery_task.done():
-            logger.warning("僵尸会话恢复任务已在运行,跳过重复启动")
+            logger.warning("zombie session recovery task already running, skipping duplicate start")
             return
         settings = get_settings()
         if not settings.zombie_session_recovery_enabled:
-            logger.info("僵尸会话恢复已禁用(zombie_session_recovery_enabled=false)")
+            logger.info("zombie session recovery disabled (zombie_session_recovery_enabled=false)")
             return
         self._zombie_recovery_task = asyncio.create_task(self._zombie_recovery_loop())
         logger.info(
-            f"僵尸会话恢复已启动: interval={settings.zombie_session_recovery_interval}s, "
+            f"zombie session recovery started: interval={settings.zombie_session_recovery_interval}s, "
             f"stale_threshold={settings.zombie_session_stale_threshold}s"
         )
 
@@ -159,7 +159,7 @@ class SessionLifecycleMixin:
                 await self._zombie_recovery_task
             except asyncio.CancelledError:
                 pass
-            logger.info("僵尸会话恢复任务已停止")
+            logger.info("zombie session recovery task stopped")
         self._zombie_recovery_task = None
 
     async def _zombie_recovery_loop(self) -> None:
@@ -175,7 +175,7 @@ class SessionLifecycleMixin:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logger.warning(f"僵尸会话恢复周期执行失败(不阻断): {e}")
+                logger.warning(f"zombie session recovery cycle execution failed (non-blocking): {e}")
             await asyncio.sleep(interval)
 
     async def _recover_zombie_sessions(self, stale_threshold: int) -> None:
@@ -193,8 +193,8 @@ class SessionLifecycleMixin:
         if not stale_sessions:
             return
         logger.warning(
-            f"检测到{len(stale_sessions)}个僵尸会话"
-            f"(RUNNING/PENDING超过{stale_threshold}s),开始恢复"
+            f"detected {len(stale_sessions)} zombie sessions"
+            f" (RUNNING/PENDING over {stale_threshold}s), starting recovery"
         )
         for session in stale_sessions:
             try:
@@ -205,7 +205,7 @@ class SessionLifecycleMixin:
                 try:
                     live_task = await self._get_task(session)
                 except Exception as e:
-                    logger.warning(f"僵尸会话[{session.id}]任务存活检查失败(按已死亡处理): {e}")
+                    logger.warning(f"zombie session[{session.id}] task liveness check failed (treating as dead): {e}")
                     live_task = None
                 if live_task is None:
                     asyncio.create_task(self._persist_round_error(
@@ -213,14 +213,14 @@ class SessionLifecycleMixin:
                     ))
                 asyncio.create_task(self._safe_complete_session(session.id))
                 logger.info(
-                    f"僵尸会话[{session.id}]已调度恢复为COMPLETED"
-                    f"(原状态={session.status}, 距上次更新="
+                    f"zombie session[{session.id}] recovery scheduled as COMPLETED"
+                    f" (previous state={session.status}, since last update="
                     # updated_at为naive UTC, 必须用utc_now同基准计算, 否则东八区下恒为负/偏差8小时
                     f"{(utc_now() - session.updated_at).total_seconds():.0f}s, "
-                    f"任务存活={live_task is not None})"
+                    f"task alive={live_task is not None})"
                 )
             except RuntimeError:
-                logger.warning(f"僵尸会话[{session.id}]恢复调度失败(事件循环可能已关闭)")
+                logger.warning(f"zombie session[{session.id}] recovery scheduling failed (event loop may be closed)")
 
     async def _notify_session_update(self, user_id: Optional[str]) -> None:
         """通过Redis Pub/Sub通知前端SSE会话列表刷新
@@ -254,7 +254,7 @@ class SessionLifecycleMixin:
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if not session:
-            logger.error(f"尝试停止不存在的会话[{session_id}]")
+            logger.error(f"attempted to stop nonexistent session[{session_id}]")
             raise RuntimeError("任务会话不存在, 请核实后重试")
 
         # 2.置COMPLETED(先于cancel,遵循project_memory硬约束,防止竞态)
@@ -267,9 +267,9 @@ class SessionLifecycleMixin:
             try:
                 canceled = await self._queued_execution.cancel_session(session_id)
                 if canceled:
-                    logger.info(f"会话[{session_id}]停止时取消{canceled}条排队消息")
+                    logger.info(f"session[{session_id}] stopped; cancelled {canceled} queued messages")
             except Exception as exc:
-                logger.warning(f"会话[{session_id}]取消排队消息失败(不阻断停止): {exc}")
+                logger.warning(f"session[{session_id}] failed to cancel queued messages (non-blocking stop): {exc}")
 
         # 3.获取任务并立即取消(释放chat持有的会话锁)
         task = await self._get_task(session)
@@ -284,21 +284,21 @@ class SessionLifecycleMixin:
                 # 跨副本场景: 任务在其它副本执行,本实例拿到的是只读代理无法直接取消。
                 # 写入Redis停止标记(TTL=300s),由执行副本的runner在事件循环中
                 # 节流检查(_check_stop_requested)感知并主动自我终止。
-                logger.info(f"会话[{session_id}]任务在其它副本执行,已设置跨副本停止标记")
+                logger.info(f"session[{session_id}] task running on another replica, cross-replica stop marker set")
             else:
-                logger.info(f"会话[{session_id}]任务已取消,等待会话锁释放")
+                logger.info(f"session[{session_id}] task cancelled, waiting for session lock release")
         else:
             # task为None时,_create_task可能仍在后台shield中执行
             # 设置停止标记,后台_create_task完成后检查此标记并跳过task.invoke()
             # 写Redis跨实例共享,即便_create_task在其它API实例执行也能感知停止请求
             await self._add_stop_request(session_id)
-            logger.info(f"会话[{session_id}]task为None,已设置停止标记(后台_create_task完成后不启动任务)")
+            logger.info(f"session[{session_id}] task is None, stop marker set (task will not start after background _create_task completes)")
 
         # 4.尝试获取会话锁(短超时,任务已取消chat应快速释放锁)
         lock_acquired = await self._lock_session_blocking(session_id, timeout=5.0)
         if not lock_acquired:
             logger.warning(
-                f"会话[{session_id}]任务已取消但会话锁仍超时,强制完结(跳过浏览器清理,沙箱TTL兜底)"
+                f"session[{session_id}] task cancelled but session lock still timed out, forcing completion (skipping browser cleanup, sandbox TTL fallback)"
             )
         try:
             # 5.清理(仅锁获取成功时执行,避免与chat竞态)
@@ -309,18 +309,18 @@ class SessionLifecycleMixin:
                         task.cleanup_browser(),
                         timeout=_BROWSER_CLEANUP_TIMEOUT,
                     )
-                    logger.info(f"会话[{session_id}]停止前清理浏览器状态成功")
+                    logger.info(f"session[{session_id}] browser state cleaned up before stop")
                 except asyncio.TimeoutError:
-                    logger.warning(f"会话[{session_id}]停止前清理浏览器超时({_BROWSER_CLEANUP_TIMEOUT}s), 不影响主流程")
+                    logger.warning(f"session[{session_id}] browser cleanup before stop timed out ({_BROWSER_CLEANUP_TIMEOUT}s), does not affect main flow")
                 except Exception as e:
-                    logger.warning(f"会话[{session_id}]停止前清理浏览器失败: {e}, 不影响主流程")
+                    logger.warning(f"session[{session_id}] failed to clean up browser before stop: {e}, does not affect main flow")
 
                 # 取消 shell_execute(async_mode=true) 启动的后台异步任务
                 try:
                     await task.cancel_background_tasks()
-                    logger.info(f"会话[{session_id}]停止前取消后台异步任务成功")
+                    logger.info(f"session[{session_id}] cancelled background async task before stop")
                 except Exception as e:
-                    logger.warning(f"会话[{session_id}]停止前取消后台异步任务失败: {e}, 不影响主流程")
+                    logger.warning(f"session[{session_id}] failed to cancel background async task before stop: {e}, does not affect main flow")
 
             # 6.注册沙箱延迟销毁(保留TTL时间供续接复用)
             await self._schedule_sandbox_ttl(session_id)
@@ -330,4 +330,4 @@ class SessionLifecycleMixin:
                 try:
                     await self._unlock_session(session_id)
                 except Exception as e:
-                    logger.warning(f"会话[{session_id}]停止后释放会话锁失败(不阻断): {e}")
+                    logger.warning(f"session[{session_id}] failed to release session lock after stop (non-blocking): {e}")

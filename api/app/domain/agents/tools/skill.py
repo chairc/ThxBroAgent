@@ -62,7 +62,7 @@ class SkillTool(BaseTool):
             skill_list = [s.to_dict_for_prompt(lightweight=True) for s in skills]
             return ToolResult(success=True, data=skill_list)
         except Exception as e:
-            logger.error(f"列出技能失败: {str(e)}")
+            logger.error(f"Failed to list skills: {str(e)}")
             return ToolResult(success=False, message=pick_localized(
                 f"列出技能失败: {str(e)}",
                 f"Failed to list skills: {str(e)}",
@@ -110,7 +110,7 @@ class SkillTool(BaseTool):
             } for m in matches]
             return ToolResult(success=True, data=result)
         except Exception as e:
-            logger.error(f"匹配技能失败: {str(e)}")
+            logger.error(f"Failed to match skills: {str(e)}")
             return ToolResult(success=False, message=pick_localized(
                 f"匹配技能失败: {str(e)}",
                 f"Failed to match skills: {str(e)}",
@@ -140,7 +140,7 @@ class SkillTool(BaseTool):
                 try:
                     user_guide = await self._skill_guide_provider(skill_name)
                 except Exception as e:
-                    logger.warning(f"个人技能指南加载失败(回退系统技能): {skill_name}, {e}")
+                    logger.warning(f"Failed to load personal skill guide (fallback to system skill): {skill_name}, {e}")
                     user_guide = None
                 if user_guide:
                     return ToolResult(success=True, data={"skill_name": skill_name, "guide": user_guide})
@@ -153,7 +153,7 @@ class SkillTool(BaseTool):
                 ))
             return ToolResult(success=True, data={"skill_name": skill_name, "guide": content})
         except Exception as e:
-            logger.error(f"获取技能指南失败[{skill_name}]: {str(e)}")
+            logger.error(f"Failed to get skill guide [{skill_name}]: {str(e)}")
             return ToolResult(success=False, message=pick_localized(
                 f"获取技能指南失败: {str(e)}",
                 f"Failed to get the skill guide: {str(e)}",

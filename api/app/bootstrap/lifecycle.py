@@ -66,7 +66,7 @@ async def _seed_mcp_a2a_config() -> None:
             "cacheable_tools": ["maps_weather", "maps_geo", "maps_direction"],
         }
     else:
-        logger.warning("未配置AMAP_MCP_KEY,跳过高德地图MCP服务种子化")
+        logger.warning("AMAP_MCP_KEY not configured, skipping AMap MCP service seeding")
 
     # 需幂等backfill的per-server工具白名单字段
     _TOOL_WHITELIST_FIELDS = ("cacheable_tools", "idempotent_tools")
@@ -76,12 +76,12 @@ async def _seed_mcp_a2a_config() -> None:
             # 1.MCP配置种子化(全新DB时执行;用户自建配置不参与全局种子判定)
             existing_mcp = await uow.mcp_server.get_global_as_config()
             if existing_mcp.mcpServers:
-                logger.debug("DB已有MCP配置,跳过种子化")
+                logger.debug("MCP config already exists in DB, skipping seeding")
             else:
                 for name, cfg_data in _SEED_MCP_SERVERS.items():
                     server_config = MCPServerConfig(**cfg_data)
                     await uow.mcp_server.save(server_config, name)
-                logger.info(f"MCP配置种子化完成: {len(_SEED_MCP_SERVERS)}个服务")
+                logger.info(f"MCP config seeding completed: {len(_SEED_MCP_SERVERS)} services")
 
             # 2.工具白名单幂等backfill(按字段独立,所有server的该字段为空时执行)
             # 使用get_all_named获取含服务名的列表(MCPServerConfig无name属性)
@@ -100,14 +100,14 @@ async def _seed_mcp_a2a_config() -> None:
                         await uow.mcp_server.save(cfg, name)
                         backfilled += 1
                 if backfilled > 0:
-                    logger.info(f"{field}回填完成: {backfilled}个MCP服务")
+                    logger.info(f"{field} backfill completed: {backfilled} MCP services")
 
             # 3.A2A配置种子化(当前无A2A服务,保留逻辑供未来扩展)
             existing_a2a = await uow.a2a_server.get_global_as_config()
             if not existing_a2a.a2a_servers:
-                logger.debug("无A2A配置需要种子化")
+                logger.debug("No A2A config needs seeding")
     except Exception as e:
-        logger.error(f"MCP/A2A配置种子化失败(不影响主流程): {str(e)}")
+        logger.error(f"MCP/A2A config seeding failed (non-blocking): {str(e)}")
 
 
 @asynccontextmanager
@@ -121,7 +121,7 @@ async def lifespan(app: FastAPI):
     setup_logging()
 
     # 1.日志打印代码已经开始执行了
-    logger.info("API服务正在初始化")
+    logger.info("API service initializing")
 
     # 2.运行数据库迁移(将数据同步到生产环境)
     # Compose部署由api-migrate服务在API启动前统一执行,避免每个API副本重复迁移;
@@ -151,27 +151,27 @@ async def lifespan(app: FastAPI):
         from app.core.system_settings import refresh_system_settings_overlay
         await refresh_system_settings_overlay(force=True)
     except Exception as e:
-        logger.warning(f"系统设置加载失败(沿用config.yaml默认值): {str(e)}")
+        logger.warning(f"System settings load failed (using config.yaml defaults): {str(e)}")
 
     # 4.初始化Skills提示词缓存
     try:
         skill_service = get_skill_service()
         await SkillsPromptCache.initialize(skill_service)
     except Exception as e:
-        logger.warning(f"Skills提示词缓存初始化失败(不影响主流程): {str(e)}")
+        logger.warning(f"Skills prompt cache initialization failed (non-blocking): {str(e)}")
 
     # 回收无主的空闲沙箱容器(预热池泄漏兜底,须在池初始化之前执行:
     # 先清理上一代进程遗留的超龄running池成员,再让本进程创建新的池成员)
     try:
         await reclaim_orphan_pool_sandboxes()
     except Exception as e:
-        logger.warning(f"无主预热池沙箱回收失败(不影响主流程): {str(e)}")
+        logger.warning(f"Orphan pool sandbox reclamation failed (non-blocking): {str(e)}")
 
     # 初始化沙箱预热池(配置启用时预创建待命沙箱,失败不阻断主流程)
     try:
         await init_sandbox_pool()
     except Exception as e:
-        logger.warning(f"沙箱预热池初始化失败(不影响主流程): {str(e)}")
+        logger.warning(f"Sandbox pool initialization failed (non-blocking): {str(e)}")
 
     # 启动时清理孤儿沙箱容器(防止API重启后TTL任务丢失导致沙箱累积)
     # 清理paused(休眠残留)+exited/dead/removing状态沙箱,不清理running(预热池/活跃会话)
@@ -182,11 +182,11 @@ async def lifespan(app: FastAPI):
         cleanup_result = await asyncio.to_thread(cleaner.cleanup)
         if cleanup_result.cleaned_count > 0:
             logger.info(
-                f"启动时清理孤儿沙箱: {cleanup_result.cleaned_count}个已清理, "
-                f"{len(cleanup_result.skipped)}个跳过, {len(cleanup_result.failed)}个失败"
+                f"Startup orphan sandbox cleanup: {cleanup_result.cleaned_count} cleaned, "
+                f"{len(cleanup_result.skipped)} skipped, {len(cleanup_result.failed)} failed"
             )
     except Exception as e:
-        logger.warning(f"启动时孤儿沙箱清理失败(不影响主流程): {str(e)}")
+        logger.warning(f"Startup orphan sandbox cleanup failed (non-blocking): {str(e)}")
 
     # 启动分布式TTL消费循环(轮询Redis Sorted Set消费过期休眠/销毁任务)
     # 失败不阻断主流程: TTL消费循环异常时沙箱仍可由单机asyncio.Task兜底(若ttl_manager=None)
@@ -198,47 +198,47 @@ async def lifespan(app: FastAPI):
             destroy_callback=agent_service._destroy_session_sandbox,
         )
     except Exception as e:
-        logger.warning(f"分布式TTL消费循环启动失败(不影响主流程): {str(e)}")
+        logger.warning(f"Distributed TTL consumer loop start failed (non-blocking): {str(e)}")
 
     # 启动沙箱TTL泄漏对账循环(兜底: 容器在跑但两个TTL队列都无记录的会话重新登记)
     try:
         await start_sandbox_ttl_reconcile()
     except Exception as e:
-        logger.warning(f"沙箱TTL对账循环启动失败(不影响主流程): {str(e)}")
+        logger.warning(f"Sandbox TTL reconcile loop start failed (non-blocking): {str(e)}")
 
     # 启动文件同步后台Worker(P1文件交付链路优化: Reconciler对账循环+熔断器)
     # 失败不阻断主流程: Worker异常时Runner降级同步上传路径
     try:
         start_file_sync_worker()
     except Exception as e:
-        logger.warning(f"文件同步Worker启动失败(不影响主流程,Runner降级同步路径): {e}")
+        logger.warning(f"File sync worker start failed (non-blocking, Runner falls back to sync path): {e}")
 
     # 5.启动定时任务调度器(从DB reconcile全部enabled任务, 失败仅降级不阻断)
     try:
         scheduler = await get_task_scheduler()
         await scheduler.start()
     except Exception as e:
-        logger.error(f"定时任务调度器启动失败(不影响主流程): {str(e)}")
+        logger.error(f"Scheduled task scheduler start failed (non-blocking): {str(e)}")
 
     # 5.1启动MCP事件常驻订阅器(Q4 mcp_event: 仅为存在启用事件任务的MCP服务建长连接)
     try:
         subscriber = await get_mcp_event_subscriber()
         await subscriber.start()
     except Exception as e:
-        logger.error(f"MCP事件常驻订阅器启动失败(不影响主流程): {str(e)}")
+        logger.error(f"MCP event subscriber start failed (non-blocking): {str(e)}")
 
     # 启动僵尸会话恢复(定时检测RUNNING/PENDING超时会话,防止后台任务异常终止后僵尸会话)
     try:
         agent_service = await get_agent_service()
         await agent_service.start_zombie_recovery()
     except Exception as e:
-        logger.warning(f"僵尸会话恢复启动失败(不影响主流程): {str(e)}")
+        logger.warning(f"Zombie session recovery start failed (non-blocking): {str(e)}")
 
     # P1-3 排队执行: 启动本进程派发循环(开关关闭时无任何副作用)
     try:
         await start_queued_execution()
     except Exception as e:
-        logger.warning(f"排队派发循环启动失败(不影响主流程): {str(e)}")
+        logger.warning(f"Queued dispatch loop start failed (non-blocking): {str(e)}")
 
     # U5 A2A 入站恢复: 超龄活跃任务置失败 + 过期终态任务清理
     # 开关关闭时也安全(仅做数据清理,不暴露任何入站接口)
@@ -246,7 +246,7 @@ async def lifespan(app: FastAPI):
         inbound_service = await get_a2a_inbound_service()
         await inbound_service.startup_recovery()
     except Exception as e:
-        logger.warning(f"A2A 入站启动恢复失败(不影响主流程): {str(e)}")
+        logger.warning(f"A2A inbound startup recovery failed (non-blocking): {str(e)}")
 
     try:
         # 6.lifespan分界点
@@ -256,62 +256,62 @@ async def lifespan(app: FastAPI):
         try:
             await shutdown_queued_execution()
         except Exception as e:
-            logger.warning(f"排队派发循环关闭失败(不阻断): {str(e)}")
+            logger.warning(f"Queued dispatch loop shutdown failed (non-blocking): {str(e)}")
 
         # 7.关闭MCP事件常驻订阅器(断开长连接,停止事件分发)
         try:
             subscriber = await get_mcp_event_subscriber()
             await subscriber.stop()
         except Exception as e:
-            logger.warning(f"MCP事件常驻订阅器关闭失败(不阻断): {str(e)}")
+            logger.warning(f"MCP event subscriber shutdown failed (non-blocking): {str(e)}")
 
         # 7.1关闭定时任务调度器(不打断在跑执行)
         try:
             scheduler = await get_task_scheduler()
             await scheduler.shutdown()
         except Exception as e:
-            logger.warning(f"定时任务调度器关闭失败(不阻断): {str(e)}")
+            logger.warning(f"Scheduled task scheduler shutdown failed (non-blocking): {str(e)}")
 
         # 停止分布式TTL消费循环(取消后台轮询Task)
         try:
             await get_sandbox_ttl_manager().stop_consumer()
         except Exception as e:
-            logger.warning(f"分布式TTL消费循环关闭失败(不阻断): {e}")
+            logger.warning(f"Distributed TTL consumer loop shutdown failed (non-blocking): {e}")
 
         # 停止沙箱TTL泄漏对账循环
         try:
             await stop_sandbox_ttl_reconcile()
         except Exception as e:
-            logger.warning(f"沙箱TTL对账循环关闭失败(不阻断): {e}")
+            logger.warning(f"Sandbox TTL reconcile loop shutdown failed (non-blocking): {e}")
 
         # 停止文件同步后台Worker(取消Reconciler对账循环)
         try:
             await shutdown_file_sync_worker()
         except Exception as e:
-            logger.warning(f"文件同步Worker关闭失败(不阻断): {e}")
+            logger.warning(f"File sync worker shutdown failed (non-blocking): {e}")
 
         # 关闭沙箱预热池(销毁所有待命沙箱)
         try:
             await shutdown_sandbox_pool()
         except Exception as e:
-            logger.warning(f"沙箱预热池关闭失败(不阻断): {e}")
+            logger.warning(f"Sandbox pool shutdown failed (non-blocking): {e}")
 
         # 停止会话订阅多路复用池(T1.1: 关闭专用pubsub连接与读循环)
         try:
             await get_session_pubsub_pool().shutdown()
         except Exception as e:
-            logger.warning(f"会话订阅多路复用池关闭失败(不阻断): {e}")
+            logger.warning(f"Session subscription multiplex pool shutdown failed (non-blocking): {e}")
 
         try:
             # 8.等待agent服务关闭
-            logger.info("Agent服务正在关闭")
+            logger.info("Agent service shutting down")
             agent_service = await get_agent_service()
             await asyncio.wait_for(agent_service.shutdown(), timeout=30.0)
-            logger.info("Agent服务成功关闭")
+            logger.info("Agent service shut down successfully")
         except asyncio.TimeoutError:
-            logger.warning("Agent服务关闭超时, 强制关闭, 部分任务将被释放")
+            logger.warning("Agent service shutdown timed out, forcing shutdown; some tasks will be released")
         except Exception as e:
-            logger.error(f"Agent服务关闭期间出现错误: {str(e)}")
+            logger.error(f"Error during agent service shutdown: {str(e)}")
 
         # 6.关闭其他应用
         await get_redis().shutdown()
@@ -325,4 +325,4 @@ async def lifespan(app: FastAPI):
         except Exception:
             pass
 
-        logger.info("API服务应用关闭成功")
+        logger.info("API service shut down successfully")

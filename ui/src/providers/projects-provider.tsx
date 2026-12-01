@@ -49,7 +49,7 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
       const data = await projectApi.listProjects()
       setProjects(data?.projects ?? [])
     } catch (err) {
-      console.error('[Projects] 获取项目列表失败:', err)
+      console.error('[Projects] failed to fetch project list:', err)
     } finally {
       setLoading(false)
     }
@@ -73,7 +73,7 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
       setProjects((prev) => [created, ...prev])
       return created
     } catch (err) {
-      console.error('[Projects] 创建项目失败:', err)
+      console.error('[Projects] failed to create project:', err)
       return null
     }
   }, [])
@@ -86,7 +86,7 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
       )
       return true
     } catch (err) {
-      console.error('[Projects] 重命名项目失败:', err)
+      console.error('[Projects] failed to rename project:', err)
       return false
     }
   }, [])
@@ -101,7 +101,7 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
       void refreshSessions()
       return true
     } catch (err) {
-      console.error('[Projects] 删除项目失败:', err)
+      console.error('[Projects] failed to delete project:', err)
       return false
     }
   }, [refreshSessions])
@@ -114,7 +114,7 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
         void refreshSessions()
         return true
       } catch (err) {
-        console.error('[Projects] 调整会话归属失败:', err)
+        console.error('[Projects] failed to reassign session ownership:', err)
         return false
       }
     },

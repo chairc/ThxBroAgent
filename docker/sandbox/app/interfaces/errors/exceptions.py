@@ -29,7 +29,7 @@ class AppException(Exception):
         self.data = data
 
         # 2.记录日志并调用父类构造函数
-        logger.error(f"沙箱发生错误: {msg} (code: {status_code})")
+        logger.error(f"Sandbox error occurred: {msg} (code: {status_code})")
         super().__init__(self.msg)
 
 

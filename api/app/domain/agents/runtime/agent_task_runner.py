@@ -271,7 +271,7 @@ class AgentTaskRunner(TaskRunner):
         except Exception as e:
             spill_registry = None
             logger.warning(
-                f"会话[{session_id}]E4句柄共享登记不可用(降级本副本内存,跨副本召回不可用): {e}"
+                f"Session [{session_id}] E4 handle shared registry unavailable (fallback to this replica's memory, cross-replica recall unavailable): {e}"
             )
         self._context_store = ContextStore(
             session_id=session_id, spill_registry=spill_registry,
@@ -286,8 +286,8 @@ class AgentTaskRunner(TaskRunner):
                 session_id, agent_config.tool_approval_enforce_ratio):
             approval_mode = "observe"
             logger.info(
-                f"会话[{session_id}]Q3审批未命中enforce灰度比例"
-                f"({agent_config.tool_approval_enforce_ratio}%),本会话降级observe"
+                f"Session [{session_id}] Q3 approval did not hit the enforce canary ratio "
+                f"({agent_config.tool_approval_enforce_ratio}%), this session falls back to observe"
             )
         # U7 Bot 审批: 显式策略默认全量生效，canary_percent<100 仅用于灰度放量。
         # 不再继承全局审批灰度比例：全局默认 ratio=0 会让 Bot 显式配置的
@@ -303,11 +303,11 @@ class AgentTaskRunner(TaskRunner):
             if bot_active and is_enforce_canary(session_id, bot_ratio):
                 bot_effective = bot_approval
                 logger.info(
-                    f"会话[{session_id}]Bot审批策略已生效(ratio={bot_ratio})"
+                    f"Session [{session_id}] Bot approval policy is now active (ratio={bot_ratio})"
                 )
             elif bot_active:
                 logger.info(
-                    f"会话[{session_id}]Bot审批未命中灰度比例({bot_ratio}%),本会话不启用"
+                    f"Session [{session_id}] Bot approval did not hit the canary ratio ({bot_ratio}%), disabled for this session"
                 )
         if approval_mode != "off" or bot_effective is not None:
             self._tool_approval_gate = ToolApprovalGate(
@@ -320,7 +320,7 @@ class AgentTaskRunner(TaskRunner):
                 bot_approval=bot_effective,
             )
             logger.info(
-                f"会话[{session_id}]Q3工具审批门禁已启用(mode={approval_mode},"
+                f"Session [{session_id}] Q3 tool approval gate enabled (mode={approval_mode}, "
                 f"bot={'on' if bot_effective is not None else 'off'})"
             )
         # Q1进展监督(Watchdog): 规则层常开+fast档语义复核;开关关闭时None(零开销)
@@ -414,14 +414,14 @@ class AgentTaskRunner(TaskRunner):
         if not (agent_config.async_tool_enabled and callback_manager is not None):
             return None
         if factory is None:
-            logger.warning(f"会话[{self._session_id}]E3句柄注册表工厂未注入(降级阻塞等待)")
+            logger.warning(f"Session [{self._session_id}] E3 handle registry factory not injected (fallback to blocking wait)")
             return None
         try:
             registry = factory()
-            logger.info(f"会话[{self._session_id}]E3异步工具事件化已启用(挂起+回流唤醒)")
+            logger.info(f"Session [{self._session_id}] E3 async tool eventization enabled (suspend + wake-up on callback)")
             return registry
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]E3句柄注册表构建失败(降级阻塞等待): {e}")
+            logger.warning(f"Session [{self._session_id}] E3 handle registry build failed (fallback to blocking wait): {e}")
             return None
 
     # ---- 7.0拆分组件访问器(惰性构建,兼容__new__绕构造的测试实例) ----
@@ -530,7 +530,7 @@ class AgentTaskRunner(TaskRunner):
         # 1.从任务task中读取数据
         event_id, event_str = await task.input_stream.pop()
         if event_str is None:
-            logger.warning("AgentTaskRunner接收到空消息")
+            logger.warning("AgentTaskRunner received an empty message")
             return
 
         # 2.使用pydantic+type类型将字符串转换成事件
@@ -746,7 +746,7 @@ class AgentTaskRunner(TaskRunner):
                     # P5交付语义: 记录本轮用户消息,供交付过滤做编程/可视化意图判定
                     self._user_message_text = message
                     await self._sync_message_attachments_to_sandbox(event)
-                    logger.info(f"AgentTaskRunner接收到新消息: {message[:50]}...")
+                    logger.info(f"AgentTaskRunner received a new message: {message[:50]}...")
 
                 # 5.将消息事件转换为消息对象
                 #    附件路径附带OSS地址,供多模态等URL类MCP工具直接使用(见_attachment_prompt_ref)
@@ -791,12 +791,12 @@ class AgentTaskRunner(TaskRunner):
                 await asyncio.shield(handler_task)
             except asyncio.CancelledError:
                 logger.warning(
-                    f"会话[{self._session_id}]取消处理被二次中断,"
-                    f"终止事件写入已移交后台任务兜底完成"
+                    f"Session [{self._session_id}] cancellation handling interrupted twice, "
+                    f"termination event write handed off to background task for fallback completion"
                 )
             raise
         except Exception as e:
-            logger.exception(f"AgentTaskRunner运行出错: {str(e)}")
+            logger.exception(f"AgentTaskRunner run failed: {str(e)}")
             await self._emit_degraded_summary(task, str(e))
             await self._put_and_add_event(task, ErrorEvent(error=f"AgentTaskRunner出错: {str(e)}"))
             async with self._uow_factory() as uow:
@@ -807,7 +807,7 @@ class AgentTaskRunner(TaskRunner):
             # 不被except Exception捕获,导致会话状态停留在中间状态(RUNNING/WAITING)形成僵尸会话。
             # 处理策略: 与CancelledError一致 — 降级交付 + 状态兜底 + 重新抛出(允许上层感知)。
             logger.error(
-                f"AgentTaskRunner被{type(e).__name__}中断: {e}",
+                f"AgentTaskRunner interrupted by {type(e).__name__}: {e}",
                 exc_info=True,
             )
             await self._emit_degraded_summary(task, f"任务被{type(e).__name__}中断")
@@ -824,7 +824,7 @@ class AgentTaskRunner(TaskRunner):
                         )
             except Exception as status_err:
                 logger.warning(
-                    f"会话[{self._session_id}]{type(e).__name__}后状态兜底失败: {status_err}"
+                    f"Session [{self._session_id}] status fallback failed after {type(e).__name__}: {status_err}"
                 )
             raise
         finally:
@@ -866,7 +866,7 @@ class AgentTaskRunner(TaskRunner):
                             version_id = record.current_version_id or ""
                     except Exception as e:
                         # ID补全失败不影响使用记录落库(仅缺失关联字段)
-                        logger.debug(f"技能[{skill_name}]ID补全失败,使用记录降级落库: {e}")
+                        logger.debug(f"Failed to complete ID for skill [{skill_name}], saving usage record with fallback: {e}")
                     await uow.skill_usage.save(SkillUsage(
                         skill_name=skill_name,
                         skill_id=skill_id,
@@ -877,7 +877,7 @@ class AgentTaskRunner(TaskRunner):
                         tool_success=tool_success,
                     ))
             except Exception as e:
-                logger.warning(f"技能使用记录落库失败(不阻断): skill={skill_name}, error={e}")
+                logger.warning(f"Failed to persist skill usage record (non-blocking): skill={skill_name}, error={e}")
 
         try:
             asyncio.get_running_loop().create_task(_persist())
@@ -887,9 +887,9 @@ class AgentTaskRunner(TaskRunner):
     async def destroy(self) -> None:
         """销毁任务运行器并释放资源"""
         # 1.清除沙箱
-        logger.info("开始清除销毁AgentTaskRunner资源")
+        logger.info("Starting cleanup of AgentTaskRunner resources")
         if self._sandbox:
-            logger.info("销毁AgentTaskRunner中的沙箱环境")
+            logger.info("Destroying sandbox environment in AgentTaskRunner")
             await self._sandbox.destroy()
 
         # 2.取消所有后台异步任务,防止服务关闭后仍有孤儿任务在运行
@@ -911,9 +911,9 @@ class AgentTaskRunner(TaskRunner):
             return
         try:
             await browser.navigate("about:blank")
-            logger.info(f"会话[{self._session_id}]浏览器状态清理成功(已导航至about:blank)")
+            logger.info(f"Session [{self._session_id}] browser state cleaned up successfully (navigated to about:blank)")
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]浏览器状态清理失败(不影响主流程): {e}")
+            logger.warning(f"Session [{self._session_id}] browser state cleanup failed (non-blocking): {e}")
 
     async def cancel_background_tasks(self) -> None:
         """取消所有后台异步任务(会话停止时调用)
@@ -929,7 +929,7 @@ class AgentTaskRunner(TaskRunner):
         try:
             await flow.cancel_background_tasks()
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]取消后台异步任务失败(不影响主流程): {e}")
+            logger.warning(f"Session [{self._session_id}] failed to cancel background async tasks (non-blocking): {e}")
 
     async def on_done(self, task: Task) -> None:
         """任务结束时执行的回调函数
@@ -937,4 +937,4 @@ class AgentTaskRunner(TaskRunner):
         Args:
             task: 任务对象
         """
-        logger.info("AgentTaskRunner任务执行结束")
+        logger.info("AgentTaskRunner task execution finished")

@@ -31,9 +31,9 @@ class RepairJSONParser(JSONParser):
             default_value: 默认值
         """
         # 1.记录日志并判断text是否传递
-        logger.info(f"解析json文本: {text}")
+        logger.info(f"Parsing JSON text: {text}")
         if not text or not text.strip():
-            logger.warning("json文本为空,返回空dict(防御性默认)")
+            logger.warning("JSON text is empty, returning empty dict (defensive default)")
             return default_value if default_value is not None else {}
 
         # 2.存在数值则使用json_repair库修复并解析

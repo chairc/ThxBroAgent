@@ -76,7 +76,7 @@ def purge_expired_dlq() -> int:
                 dlq_file.unlink(missing_ok=True)
                 purged += 1
         except OSError as e:
-            print(f"[callback_agent] 清理死信文件失败: {dlq_file}, error={e}")
+            print(f"[callback_agent] Failed to purge dead-letter file: {dlq_file}, error={e}")
     return purged
 
 
@@ -91,9 +91,9 @@ def move_to_dlq(status_file: Path, task_id: str) -> None:
         # 目标已存在时先移除,保证最新现场覆盖
         dlq_target.unlink(missing_ok=True)
         status_file.rename(dlq_target)
-        print(f"[callback_agent] 任务[{task_id}]回调重试耗尽,已移入死信目录: {dlq_target}")
+        print(f"[callback_agent] Callback retries exhausted for task [{task_id}], moved to dead-letter directory: {dlq_target}")
     except OSError as e:
-        print(f"[callback_agent] 移入死信目录失败: {status_file}, error={e}")
+        print(f"[callback_agent] Failed to move to dead-letter directory: {status_file}, error={e}")
         status_file.unlink(missing_ok=True)
 
 
@@ -119,19 +119,19 @@ def send_callback(task_id: str, callback_url: str, payload: dict) -> bool:
             )
             with urllib.request.urlopen(req, timeout=_HTTP_TIMEOUT) as resp:
                 if resp.status == 200:
-                    print(f"[callback_agent] 回调成功: task_id={task_id}")
+                    print(f"[callback_agent] Callback succeeded: task_id={task_id}")
                     return True
                 else:
-                    print(f"[callback_agent] 回调非200: task_id={task_id}, status={resp.status}")
+                    print(f"[callback_agent] Callback returned non-200: task_id={task_id}, status={resp.status}")
         except urllib.error.URLError as e:
-            print(f"[callback_agent] 回调失败(第{attempt+1}次): task_id={task_id}, error={e}")
+            print(f"[callback_agent] Callback failed (attempt {attempt+1}): task_id={task_id}, error={e}")
         except Exception as e:
-            print(f"[callback_agent] 回调异常(第{attempt+1}次): task_id={task_id}, error={e}")
+            print(f"[callback_agent] Callback exception (attempt {attempt+1}): task_id={task_id}, error={e}")
 
         if attempt < _MAX_RETRIES - 1:
             time.sleep(_RETRY_INTERVAL)
 
-    print(f"[callback_agent] 回调最终失败: task_id={task_id}, 已重试{_MAX_RETRIES}次")
+    print(f"[callback_agent] Callback ultimately failed: task_id={task_id}, retried {_MAX_RETRIES} times")
     return False
 
 
@@ -157,7 +157,7 @@ def process_completed_tasks() -> int:
             task_id = task_data.get("task_id", status_file.stem)
             callback_url = task_data.get("api_callback_url", "")
             if not callback_url:
-                print(f"[callback_agent] 任务[{task_id}]无回调URL,跳过")
+                print(f"[callback_agent] Task [{task_id}] has no callback URL, skipped")
                 status_file.unlink(missing_ok=True)
                 continue
 
@@ -186,17 +186,17 @@ def process_completed_tasks() -> int:
                     )
 
         except json.JSONDecodeError as e:
-            print(f"[callback_agent] 状态文件解析失败: {status_file}, error={e}")
+            print(f"[callback_agent] Failed to parse status file: {status_file}, error={e}")
             status_file.unlink(missing_ok=True)
         except Exception as e:
-            print(f"[callback_agent] 处理状态文件异常: {status_file}, error={e}")
+            print(f"[callback_agent] Exception while processing status file: {status_file}, error={e}")
 
     return processed
 
 
 def main() -> None:
     """主循环: 轮询状态目录,处理已完成任务;每600轮顺带清理过期死信"""
-    print("[callback_agent] 启动沙箱回调代理")
+    print("[callback_agent] Starting sandbox callback agent")
     ensure_status_dir()
 
     loop_count = 0
@@ -204,16 +204,16 @@ def main() -> None:
         try:
             count = process_completed_tasks()
             if count > 0:
-                print(f"[callback_agent] 本次处理 {count} 个已完成任务")
+                print(f"[callback_agent] Processed {count} completed tasks")
 
             # 死信清理低频执行(约10分钟一次),避免每秒扫描开销
             loop_count += 1
             if loop_count % 600 == 0:
                 purged = purge_expired_dlq()
                 if purged > 0:
-                    print(f"[callback_agent] 清理过期死信 {purged} 个")
+                    print(f"[callback_agent] Purged {purged} expired dead letters")
         except Exception as e:
-            print(f"[callback_agent] 主循环异常(继续运行): {e}")
+            print(f"[callback_agent] Main loop exception (continuing): {e}")
 
         time.sleep(_POLL_INTERVAL)
 

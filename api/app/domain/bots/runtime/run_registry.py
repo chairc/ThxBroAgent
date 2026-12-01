@@ -95,7 +95,7 @@ class BotRunRegistry:
             if parent is None:
                 depth = 1
                 logger.warning(
-                    f"Bot运行实例父链缺失(按一层委派处理): parent={parent_run_id}"
+                    f"Bot run instance parent chain missing (treating as single-level delegation): parent={parent_run_id}"
                 )
             else:
                 depth = int(parent.get("depth", 0)) + 1
@@ -163,7 +163,7 @@ class BotRunRegistry:
             if raw:
                 return json.loads(raw)
         except Exception as e:
-            logger.debug(f"Bot运行实例读取失败(回退本副本内存): {run_id}, err={e}")
+            logger.debug(f"Bot run instance read failed (falling back to local replica memory): {run_id}, err={e}")
         return self._local.get(run_id)
 
     async def children(self, parent_run_id: str) -> List[Dict[str, Any]]:
@@ -234,7 +234,7 @@ class BotRunRegistry:
                 await self._save(record)
                 await self._deactivate(run_id)
                 cleaned.append(run_id)
-                logger.warning(f"Bot运行实例stale已终止: {run_id}")
+                logger.warning(f"Bot run instance terminated as stale: {run_id}")
         return cleaned
 
     # ==================== 内部实现 ====================
@@ -271,14 +271,14 @@ class BotRunRegistry:
                 await redis.sadd(children_key, run_id)
                 await redis.expire(children_key, _RUN_TTL_SECONDS)
         except Exception as e:
-            logger.warning(f"Bot运行实例登记降级本副本内存(跨副本不可见): {run_id}, err={e}")
+            logger.warning(f"Bot run instance registration degraded to local replica memory (not visible across replicas): {run_id}, err={e}")
 
     async def _deactivate(self, run_id: str) -> None:
         """从活跃集合移除(Redis不可用时忽略,TTL兜底)"""
         try:
             await self._get_redis_client().srem(_ACTIVE_KEY, run_id)
         except Exception as e:
-            logger.debug(f"Bot运行实例移出活跃集合失败(TTL兜底): {run_id}, err={e}")
+            logger.debug(f"Bot run instance removal from active set failed (TTL fallback): {run_id}, err={e}")
 
     def _remember(self, record: Dict[str, Any]) -> None:
         """维护本副本镜像(上限FIFO,仅读降级时兜底)"""

@@ -53,13 +53,15 @@ def fast_tier_warning(main_config: LLMConfig, fast_config: Optional[LLMConfig]) 
     """
     if fast_config is None:
         return (
-            "轻量任务快档(fast_llm_config)未配置: 意图分类/任务分类/检索重排将回退"
-            "planner→主模型,分级路由退化为单模型(收益为0);请在管理端「模型与供应商-轻量LLM」配置后重启"
+            "fast_llm_config is not configured: intent classification / task classification / retrieval rerank "
+            "will fall back to planner -> main model and tiered routing degrades to a single model (zero benefit); "
+            "configure it under Models & Providers - Lightweight LLM in the admin console and restart"
         )
     if fast_config.model_name == main_config.model_name:
         return (
-            f"快档与主模型同名({fast_config.model_name}): 当前仅以 thinking/reasoning 参数分级,"
-            "非模型级分级;网关提供更廉价模型时请更新 fast_llm_config.model_name"
+            f"fast tier uses the same model as the main tier ({fast_config.model_name}): only thinking/reasoning "
+            "parameters differ, so this is parameter-level rather than model-level tiering; "
+            "update fast_llm_config.model_name when the gateway offers a cheaper model"
         )
     return None
 

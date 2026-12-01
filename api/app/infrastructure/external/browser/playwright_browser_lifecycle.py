@@ -164,7 +164,7 @@ class PlaywrightBrowserLifecycleMixin:
                 except Exception:
                     pass
         except Exception as e:
-            logger.warning(f"阻塞元素检测失败: {str(e)}")
+            logger.warning(f"Blocking element detection failed: {str(e)}")
         return dismissed
 
     async def _post_action_sync(self) -> None:
@@ -199,10 +199,10 @@ class PlaywrightBrowserLifecycleMixin:
                 # 等待新标签页就绪,避免操作白屏
                 ready = await self._wait_page_interactive(new_page, _NEW_TAB_READY_TIMEOUT)
                 if not ready:
-                    logger.warning(f"新标签页就绪等待超时,仍切换(可能未完成加载): {new_page.url}")
+                    logger.warning(f"Timed out waiting for new tab readiness, switching anyway (page may still be loading): {new_page.url}")
                 self.page = new_page
         except Exception as e:
-            logger.warning(f"同步新标签页失败: {str(e)}")
+            logger.warning(f"Failed to sync new tab: {str(e)}")
 
     @staticmethod
     def _is_blank_page_url(url: str) -> bool:
@@ -256,10 +256,10 @@ class PlaywrightBrowserLifecycleMixin:
             except Exception as e:
                 await self.cleanup()
                 if attempt == max_retries - 1:
-                    logger.error(f"初始化Playwright浏览器失败(已重试{max_retries}次): {str(e)}")
+                    logger.error(f"Failed to initialize Playwright browser (retried {max_retries} times): {str(e)}")
                     return False
                 retry_interval = min(retry_interval * 2, 10)
-                logger.warning(f"初始化Playwright浏览器失败, 第{attempt + 1}次重试: {str(e)}")
+                logger.warning(f"Failed to initialize Playwright browser, retry {attempt + 1}: {str(e)}")
                 await asyncio.sleep(retry_interval)
         return False
 
@@ -279,7 +279,7 @@ class PlaywrightBrowserLifecycleMixin:
             if self.playwright:
                 await self.playwright.stop()
         except Exception as e:
-            logger.error(f"清理Playwright浏览器资源出错: {str(e)}")
+            logger.error(f"Error cleaning up Playwright browser resources: {str(e)}")
         finally:
             self.page = None
             self.browser = None
@@ -343,8 +343,8 @@ class PlaywrightBrowserLifecycleMixin:
                     if attempt < _NAVIGATE_RETRIES:
                         retry_delay = 2 ** attempt  # 1s, 2s
                         logger.warning(
-                            f"浏览器导航到[{url}]失败(第{attempt + 1}次尝试),"
-                            f"{retry_delay}s后重试: {str(nav_e)}"
+                            f"Browser navigation to [{url}] failed (attempt {attempt + 1}), "
+                            f"retrying in {retry_delay}s: {str(nav_e)}"
                         )
                         await asyncio.sleep(retry_delay)
             if download_blocked and _is_image_direct_url(url):
@@ -414,7 +414,7 @@ class PlaywrightBrowserLifecycleMixin:
             )
             state = await self.page.evaluate(GET_PAGE_STATE_FUNC)
             self._last_url = url  # 保持_last_url指向真实图片地址(页面URL是about:blank)
-            logger.info(f"直链图片导航触发下载语义,已用包装页渲染: {url}")
+            logger.info(f"Direct image URL triggered download semantics, rendered with wrapper page: {url}")
             return ToolResult(success=True, data={
                 "url": url,
                 "title": state.get("title", ""),
@@ -426,7 +426,7 @@ class PlaywrightBrowserLifecycleMixin:
                 "dialog_history": self._get_dialog_history(),
             })
         except Exception as e:
-            logger.warning(f"直链图片包装页渲染失败[{url}]: {e}")
+            logger.warning(f"Failed to render wrapper page for direct image URL [{url}]: {e}")
             return ToolResult(
                 success=False,
                 message=(

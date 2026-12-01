@@ -153,7 +153,7 @@ class KeyFact(BaseModel):
                 normalized = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
             except Exception as e:
                 # URL解析失败保留原始内容(降级处理,不阻断去重)
-                logger.debug(f"URL去重解析失败,保留原始内容: {e}")
+                logger.debug(f"URL dedup parsing failed, keeping original content: {e}")
         elif category == "file":
             normalized = normalized.replace("/home/ubuntu/", "")
         else:

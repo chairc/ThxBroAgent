@@ -165,7 +165,7 @@ class BotRoleRouter:
         )
         if len(ranked) > 1:
             logger.info(
-                f"群任务岗位命中共{len(ranked)}个Bot,按名称/ID确定性选择: "
+                f"Group task matched {len(ranked)} bots for role, selecting deterministically by name/ID: "
                 f"{[p.agent_id for p in ranked]}"
             )
         return ranked[0].agent_id

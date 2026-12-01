@@ -123,8 +123,8 @@ def compress_image_to_data_url(
         # 无法印证的一律放弃,防不安全MIME直发LLM(会话4e380a3a根因)
         if len(image_bytes) > _FALLBACK_MAX_BYTES:
             logger.warning(
-                f"图片压缩降级透传超限({len(image_bytes)}字节>"
-                f"{_FALLBACK_MAX_BYTES}),跳过该图"
+                f"Image compression fallback passthrough exceeds limit ({len(image_bytes)} bytes > "
+                f"{_FALLBACK_MAX_BYTES}), skipping this image"
             )
             return None
         mime = _sniff_mime(image_bytes)
@@ -146,7 +146,7 @@ def compress_image_to_data_url(
         # 损坏图片(含PIL的SyntaxError/DecompressionBombError等)/不支持的编码:
         # 仅魔数印证的栅格图降级透传(限幅),SVG/XML/损坏字节等无法印证的
         # 一律放弃(返回None),不因单图失败阻塞整批附件(调用方有路径文本兜底)
-        logger.warning(f"图片压缩失败({type(e).__name__}: {e}),尝试魔数印证透传")
+        logger.warning(f"Image compression failed ({type(e).__name__}: {e}), attempting magic-number-verified passthrough")
         if len(image_bytes) > _FALLBACK_MAX_BYTES:
             return None
         mime = _sniff_mime(image_bytes)

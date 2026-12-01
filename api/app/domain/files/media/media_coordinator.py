@@ -168,7 +168,7 @@ class MediaCoordinator:
                 url = await self._r._upload_image_bytes_to_storage(img_bytes, ext)
                 image_urls.append(url)
             except Exception as e:
-                logger.warning(f"MCP图片上传OSS失败,跳过该图片: {e}")
+                logger.warning(f"MCP image upload to OSS failed, skipping this image: {e}")
         return result_copy, image_urls
 
     def should_take_screenshot(self, function_name: str) -> bool:

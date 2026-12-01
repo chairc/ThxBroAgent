@@ -113,11 +113,11 @@ async def should_suggest_skill_extraction(
                 or '"extractable":true' in raw
                 or raw.startswith("true")
             )
-        logger.info(f"技能提炼判定: suggested={suggested}, question='{q[:40]}'")
+        logger.info(f"Skill extraction judgment: suggested={suggested}, question='{q[:40]}'")
         return suggested
     except asyncio.TimeoutError:
-        logger.debug("技能提炼判定超时(降级不提示)")
+        logger.debug("Skill extraction judgment timed out (no prompt as fallback)")
         return False
     except Exception as e:
-        logger.debug(f"技能提炼判定失败(降级不提示): {e}")
+        logger.debug(f"Skill extraction judgment failed (no prompt as fallback): {e}")
         return False

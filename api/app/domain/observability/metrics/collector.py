@@ -88,7 +88,7 @@ class MetricsCollector:
         try:
             self._counters[name] = self._counters.get(name, 0) + int(value)
         except Exception as e:
-            logger.debug(f"指标[{name}]累加失败(降级忽略): {e}")
+            logger.debug(f"Metric[{name}] accumulation failed (degraded, ignored): {e}")
 
     def record_duration(self, name: str, seconds: float) -> None:
         """记录耗时型指标(累加,适合多次调用累计耗时)
@@ -100,7 +100,7 @@ class MetricsCollector:
         try:
             self._durations[name] = self._durations.get(name, 0.0) + float(seconds)
         except Exception as e:
-            logger.debug(f"指标[{name}]耗时记录失败(降级忽略): {e}")
+            logger.debug(f"Metric[{name}] duration recording failed (degraded, ignored): {e}")
 
     def set_gauge(self, name: str, value: Any) -> None:
         """设置瞬时值型指标(覆盖,适合快照类指标如当前消息数)
@@ -112,7 +112,7 @@ class MetricsCollector:
         try:
             self._counters[name] = value
         except Exception as e:
-            logger.debug(f"指标[{name}]瞬时值设置失败(降级忽略): {e}")
+            logger.debug(f"Metric[{name}] gauge set failed (degraded, ignored): {e}")
 
     def mark_session_end(self) -> None:
         """标记会话结束,计算会话总耗时"""
@@ -170,7 +170,7 @@ class MetricsCollector:
 
             return result
         except Exception as e:
-            logger.debug(f"指标快照生成失败(降级返回空字典): {e}")
+            logger.debug(f"Metrics snapshot generation failed (degraded, returning empty dict): {e}")
             return {"session_id": self._session_id, "error": "snapshot_failed"}
 
     def to_log_json(self) -> str:
@@ -182,7 +182,7 @@ class MetricsCollector:
         try:
             return json.dumps(self.snapshot(), ensure_ascii=False, default=str)
         except Exception as e:
-            logger.debug(f"指标JSON序列化失败(降级返回空对象): {e}")
+            logger.debug(f"Metrics JSON serialization failed (degraded, returning empty object): {e}")
             return "{}"
 
     def reset(self) -> None:
@@ -199,11 +199,11 @@ class MetricsCollector:
         """
         try:
             logger.info(
-                f"会话[{self._session_id}]指标快照: {self.to_log_json()}",
+                f"Session[{self._session_id}] metrics snapshot: {self.to_log_json()}",
                 extra={"metrics": self.snapshot(), "event_type": "session_metrics"},
             )
         except Exception as e:
-            logger.debug(f"指标日志输出失败(降级忽略): {e}")
+            logger.debug(f"Metrics log output failed (degraded, ignored): {e}")
 
     def start_timer(self, name: str) -> "_TimerContext":
         """启动计时上下文(用于精准测量代码块耗时)
@@ -260,4 +260,4 @@ class _TimerContext:
             elapsed = time.monotonic() - self._start
             self._collector.record_duration(self._name, elapsed)
         except Exception as e:
-            logger.debug(f"计时器[{self._name}]退出失败(降级忽略): {e}")
+            logger.debug(f"Timer[{self._name}] exit failed (degraded, ignored): {e}")

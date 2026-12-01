@@ -125,7 +125,7 @@ class DistributedSemaphore:
                 # 容量满: 退避轮询(等待其他worker释放或持有者租约过期)
             except Exception as e:
                 # Redis不可用: 降级进程内信号量(全局可能短暂超限,由上游429兜底)
-                logger.warning(f"分布式信号量[{self._key}]Redis异常,降级进程内限流: {e}")
+                logger.warning(f"Distributed semaphore [{self._key}] Redis error, falling back to in-process rate limiting: {e}")
                 await self._fallback.acquire()
                 return None
             await asyncio.sleep(interval)
@@ -147,7 +147,7 @@ class DistributedSemaphore:
             await self._release_script(keys=[self._key], args=[lease.member])
         except Exception as e:
             # 释放失败不阻断业务: 租约到期后ZREMRANGEBYSCORE自动回收该槽位
-            logger.warning(f"分布式信号量[{self._key}]释放失败(租约到期自动回收): {e}")
+            logger.warning(f"Distributed semaphore [{self._key}] release failed (slot auto-reclaimed on lease expiry): {e}")
 
 
 class DistributedLease:
@@ -185,10 +185,10 @@ class DistributedLease:
                 if not ok:
                     # 槽位已被回收(持续续期失败/Redis侧清理): 停止续期避免空转
                     logger.warning(
-                        f"分布式信号量[{self._semaphore._key}]租约已失效,停止续期")
+                        f"Distributed semaphore [{self._semaphore._key}] lease expired, stopping renewal")
                     return
             except asyncio.CancelledError:
                 raise
             except Exception as e:
                 # 单次续期失败静默: 租约窗口(30s)吸收短暂Redis抖动
-                logger.debug(f"信号量续期失败(重试): {e}")
+                logger.debug(f"Semaphore renewal failed (will retry): {e}")

@@ -531,7 +531,7 @@ class Settings(BaseSettings):
         ])
         if not oidc_partial:
             logger.warning(
-                "OIDC 未配置(OIDC_ISSUER 为空),生产环境仅手机号密码登录可用"
+                "OIDC not configured (OIDC_ISSUER is empty); only phone/password login is available in production"
             )
         elif not self.is_oidc_configured:
             missing: list[str] = []
@@ -560,8 +560,8 @@ class Settings(BaseSettings):
                 # 内网豁免: 纯内网部署(域名与仓库均在内网)显式声明后允许http回调;
                 # 内外网双域名部署(内网http+公网https)同样依赖此豁免放行内网http回调
                 logger.warning(
-                    "ALLOW_INSECURE_SSO=true: 生产环境已豁免OIDC_REDIRECT_URI(S)的https校验,"
-                    "仅限内网回调地址使用,公网回调仍应保持https"
+                    "ALLOW_INSECURE_SSO=true: production https validation for OIDC_REDIRECT_URI(S) is waived,"
+                    "for internal callback addresses only; public callbacks must still use https"
                 )
             else:
                 insecure_uris = [

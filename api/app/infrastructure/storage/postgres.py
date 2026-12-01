@@ -31,12 +31,12 @@ class Postgres:
         """初始化postgres连接"""
         # 1.判断是否已经创建好引擎，如果连上了则中断程序
         if self._engine is not None:
-            logger.warning("Postgres引擎已初始化，无需重复操作")
+            logger.warning("Postgres engine already initialized, no need to reinitialize")
             return
 
         try:
             # 2.创建异步引擎
-            logger.info("正在初始化Postgres连接...")
+            logger.info("Initializing Postgres connection...")
             self._engine = create_async_engine(
                 self._settings.sqlalchemy_database_uri,
                 echo=True if self._settings.env == "development" else False,
@@ -62,15 +62,15 @@ class Postgres:
                 autoflush=False,
                 bind=self._engine,
             )
-            logger.info("Postgres会话工厂创建完毕")
+            logger.info("Postgres session factory created")
 
             # 4.连接Postgres并执行预操作
             async with self._engine.begin() as async_conn:
                 # 5.检查是否安装了uuid扩展，如果没有的话则安装
                 await async_conn.execute(text('CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'))
-                logger.info("成功连接Postgres并安装uuid-ossp扩展")
+                logger.info("Connected to Postgres and installed uuid-ossp extension")
         except Exception as e:
-            logger.error(f"连接Postgres失败: {str(e)}")
+            logger.error(f"Failed to connect to Postgres: {str(e)}")
             raise
 
     async def shutdown(self) -> None:
@@ -79,7 +79,7 @@ class Postgres:
             await self._engine.dispose()
             self._engine = None
             self._session_factory = None
-            logger.info("成功关闭Postgres连接")
+            logger.info("Postgres connection closed")
 
         # 2.清除缓存
         get_postgres.cache_clear()

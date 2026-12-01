@@ -28,7 +28,7 @@ class RedisHealthChecker(HealthChecker):
             else:
                 return HealthStatus(service="redis", status="error", details="Redis服务Ping失败")
         except Exception as e:
-            logger.error(f"Redis健康检查失败: {str(e)}")
+            logger.error(f"Redis health check failed: {str(e)}")
             return HealthStatus(
                 service="redis",
                 status="error",

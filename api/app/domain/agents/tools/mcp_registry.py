@@ -269,8 +269,8 @@ class _ConnectionOwner:
                     self.first_attempt_failed.set()
                     wait = self._next_backoff()
                     logger.warning(
-                        f"MCP连接[{self.server_name}]建立失败({e}),"
-                        f"{wait:.1f}s后重试"
+                        f"MCP connection [{self.server_name}] failed to establish ({e}), "
+                        f"retrying in {wait:.1f}s"
                     )
                     await asyncio.sleep(wait)
                     continue
@@ -286,7 +286,7 @@ class _ConnectionOwner:
                     raise
                 except Exception as e:
                     # 心跳/传输中断(如对端重启): 记录后走外层退避重建,不终止Owner
-                    logger.warning(f"MCP连接[{self.server_name}]中断({e}),准备重建")
+                    logger.warning(f"MCP connection [{self.server_name}] interrupted ({e}), preparing to rebuild")
                 finally:
                     self.ready.clear()
                     self._on_state_change(self.server_name, False)
@@ -299,7 +299,7 @@ class _ConnectionOwner:
                 try:
                     self._on_close()
                 except Exception as e:
-                    logger.debug(f"MCP连接[{self.server_name}]关闭回调异常(忽略): {e}")
+                    logger.debug(f"MCP connection [{self.server_name}] close callback raised an error (ignored): {e}")
 
     async def _connect(self) -> Any:
         """建立连接(现取最新用户密钥构建请求头),握手并缓存工具列表"""
@@ -321,15 +321,15 @@ class _ConnectionOwner:
 
             self._current_teardown = _close_context
             logger.info(
-                f"MCP连接[{self.server_name}]就绪,"
-                f"提供{len(self.tools)}个工具(凭证指纹{self.token_fingerprint or '无'})"
+                f"MCP connection [{self.server_name}] ready, "
+                f"providing {len(self.tools)} tools (credential fingerprint {self.token_fingerprint or 'none'})"
             )
             return bundle.session
         except BaseException:
             try:
                 await ctx.__aexit__(None, None, None)
             except Exception as cleanup_error:
-                logger.debug(f"MCP连接[{self.server_name}]握手失败清理异常(忽略): {cleanup_error}")
+                logger.debug(f"MCP connection [{self.server_name}] handshake failure cleanup raised an error (ignored): {cleanup_error}")
             raise
 
     async def _serve(self, session: Any) -> None:
@@ -346,10 +346,10 @@ class _ConnectionOwner:
                 # 心跳周期无请求: 依次执行存活探测/轮换检测/空闲回收
                 await self._heartbeat(session)
                 if self._detect_token_rotation():
-                    logger.info(f"MCP连接[{self.server_name}]检测到令牌轮换,主动重建")
+                    logger.info(f"MCP connection [{self.server_name}] token rotation detected, proactively rebuilding")
                     return
                 if idle_ttl > 0 and time.monotonic() - self.last_activity > idle_ttl:
-                    logger.info(f"MCP连接[{self.server_name}]空闲超时回收")
+                    logger.info(f"MCP connection [{self.server_name}] reclaimed after idle timeout")
                     self._close_requested = True
                     return
                 continue
@@ -370,7 +370,7 @@ class _ConnectionOwner:
         except TimeoutError:
             # 与服务端失联(响应可能走SSE回流): 放弃本次并重建连接,避免Owner被卡死
             logger.warning(
-                f"MCP连接[{self.server_name}]调用{request.tool}超时(>{request.timeout}s),准备重建"
+                f"MCP connection [{self.server_name}] call to {request.tool} timed out (>{request.timeout}s), preparing to rebuild"
             )
             if not request.future.done():
                 request.future.set_exception(asyncio.TimeoutError())
@@ -394,7 +394,7 @@ class _ConnectionOwner:
         except NotImplementedError:
             pass  # 服务端/会话不支持ping时跳过(由真实调用暴露故障)
         except Exception as e:
-            logger.warning(f"MCP连接[{self.server_name}]心跳失败({e}),触发重连")
+            logger.warning(f"MCP connection [{self.server_name}] heartbeat failed ({e}), triggering reconnect")
             raise
 
     def _resolve_current_key(self) -> Optional[str]:
@@ -426,7 +426,7 @@ class _ConnectionOwner:
             try:
                 await teardown()
             except Exception as e:
-                logger.debug(f"MCP连接[{self.server_name}]关闭清理异常(忽略): {e}")
+                logger.debug(f"MCP connection [{self.server_name}] close cleanup raised an error (ignored): {e}")
 
     def _next_backoff(self) -> float:
         """指数退避(1→2→4→...封顶+抖动)"""
@@ -525,7 +525,7 @@ class MCPConnectionRegistry:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logger.warning(f"MCP连接[{server_name}]等待就绪异常(本轮跳过): {e}")
+            logger.warning(f"MCP connection [{server_name}] wait-for-ready raised an error (skipped this round): {e}")
             self._mark_background_startup(key, server_name, f"等待异常: {e}")
             return server_name, []
         if status != "ready":
@@ -534,8 +534,8 @@ class MCPConnectionRegistry:
         started = self._background_startups.pop(key, None)
         if started is not None:
             logger.info(
-                f"MCP连接[{server_name}]后台建连完成,"
-                f"耗时{int((time.monotonic() - started) * 1000)}ms,已移出后台启动名单"
+                f"MCP connection [{server_name}] background connection established, "
+                f"took {int((time.monotonic() - started) * 1000)}ms, removed from background startup list"
             )
         self._health.record_tools(server_name, len(entry.tools))
         return server_name, entry.tools
@@ -548,12 +548,12 @@ class MCPConnectionRegistry:
             return
         self._background_startups[key] = time.monotonic()
         detail = {
-            "timeout": f"超过{_READY_WAIT_TURN_TIMEOUT}s未响应",
-            "failed": "建连失败",
+            "timeout": f"no response within {_READY_WAIT_TURN_TIMEOUT}s",
+            "failed": "connection failed",
         }.get(reason, reason)
         logger.warning(
-            f"MCP连接[{server_name}]启动检查未就绪({detail}),"
-            "已转入后台启动名单(前台继续启动,连接由后台按退避重试建立)"
+            f"MCP connection [{server_name}] startup check not ready ({detail}), "
+            "moved to background startup list (foreground continues; connection will be established by background retries with backoff)"
         )
 
     def background_startups(self) -> List[Dict[str, Any]]:
@@ -596,7 +596,7 @@ class MCPConnectionRegistry:
         """取或建Owner连接(配置缺失/Task已结束时重建)"""
         config = self._configs.get(server_name)
         if config is None or not config.url:
-            logger.warning(f"MCP连接注册表缺少服务[{server_name}]配置,跳过")
+            logger.warning(f"MCP connection registry is missing config for service [{server_name}], skipped")
             return None
         key = self._entry_key(server_name, user_id)
         entry = self._entries.get(key)
@@ -677,7 +677,7 @@ class MCPConnectionRegistry:
                 if value:
                     self._user_key_snapshots[(user_id, server_name)] = str(value)
         except Exception as e:
-            logger.debug(f"刷新用户MCP密钥快照失败(user_id={user_id}, server={server_name}): {e}")
+            logger.debug(f"Failed to refresh user MCP key snapshot (user_id={user_id}, server={server_name}): {e}")
 
     # ==================== 调用编排(熔断/背压/自愈) ====================
 
@@ -770,7 +770,7 @@ class MCPConnectionRegistry:
                 breaker.record_failure()
                 self._publish_circuit(server_name, breaker, observe_mcp_circuit_state)
                 self._observe_invoke(server_name, _STATUS_TIMEOUT, started, f"调用超时(>{invoke_timeout}s)")
-                logger.error(f"调用MCP工具[{server_name}.{tool_name}]超时(>{invoke_timeout}s)")
+                logger.error(f"Calling MCP tool [{server_name}.{tool_name}] timed out (>{invoke_timeout}s)")
                 return ToolResult(
                     success=False,
                     message=pick_localized(
@@ -794,7 +794,7 @@ class MCPConnectionRegistry:
                 breaker.record_failure()
                 self._publish_circuit(server_name, breaker, observe_mcp_circuit_state)
                 self._observe_invoke(server_name, _STATUS_ERROR, started, str(e))
-                logger.error(f"调用MCP工具[{server_name}.{tool_name}]失败: {e}")
+                logger.error(f"Failed to call MCP tool [{server_name}.{tool_name}]: {e}")
                 return ToolResult(
                     success=False,
                     message=pick_localized(
@@ -874,29 +874,29 @@ class MCPConnectionRegistry:
         fresh = self._user_key_snapshots.get((user_id, server_name)) if user_id else None
         if not fresh or _token_fingerprint(fresh) == entry.token_fingerprint:
             logger.warning(
-                f"MCP连接[{server_name}]登录失效但无新凭证可用,走标准失效流程"
+                f"MCP connection [{server_name}] login expired but no new credentials available, following standard expiry flow"
             )
             return None
 
-        logger.info(f"MCP连接[{server_name}]登录失效,以新凭证自愈重建")
+        logger.info(f"MCP connection [{server_name}] login expired, self-healing rebuild with new credentials")
         try:
             await entry.request_reconnect()
             await asyncio.wait_for(entry.ready.wait(), timeout=_READY_WAIT_TIMEOUT)
         except asyncio.TimeoutError:
-            logger.warning(f"MCP连接[{server_name}]自愈重建超时")
+            logger.warning(f"MCP connection [{server_name}] self-healing rebuild timed out")
             return None
 
         try:
             result = await entry.call(tool_name, arguments, timeout=invoke_timeout)
         except Exception as e:
-            logger.warning(f"MCP连接[{server_name}]自愈重试调用失败: {e}")
+            logger.warning(f"MCP connection [{server_name}] self-healing retry call failed: {e}")
             return None
         text_parts, images = MCPClientManager._parse_mcp_content(result)
         text_data = "\n".join(text_parts) if text_parts else "工具执行成功"
         if _is_auth_expired_response(text_data):
-            logger.warning(f"MCP连接[{server_name}]自愈重试后仍返回登录失效响应")
+            logger.warning(f"MCP connection [{server_name}] still returns login-expired response after self-healing retry")
             return None
-        logger.info(f"MCP登录失效自愈成功(server={server_name}, tool={tool_name})")
+        logger.info(f"MCP login-expiry self-healing succeeded (server={server_name}, tool={tool_name})")
         text_data = _truncate_tool_response(text_data)
         if images:
             return ToolResult(success=True, data={"text": text_data, "images": images})
@@ -982,7 +982,7 @@ class MCPConnectionRegistry:
             try:
                 await entry.request_close()
             except Exception as e:
-                logger.debug(f"MCP连接[{entry.server_name}]关闭异常(忽略): {e}")
+                logger.debug(f"MCP connection [{entry.server_name}] close raised an error (ignored): {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -996,5 +996,5 @@ def get_mcp_connection_registry() -> MCPConnectionRegistry:
     global _REGISTRY
     if _REGISTRY is None:
         _REGISTRY = MCPConnectionRegistry()
-        logger.info("MCP连接注册表单例已创建(P2连接层)")
+        logger.info("MCP connection registry singleton created (P2 connection layer)")
     return _REGISTRY

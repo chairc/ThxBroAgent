@@ -104,9 +104,9 @@ class DialogSupervisor:
         try:
             page.on("dialog", self._on_dialog)
             self._attached = True
-            logger.info("DialogSupervisor已绑定到页面(policy=%s)", self._policy)
+            logger.info("DialogSupervisor attached to page (policy=%s)", self._policy)
         except Exception as e:
-            logger.warning(f"DialogSupervisor绑定失败(不影响主流程): {str(e)}")
+            logger.warning(f"DialogSupervisor attach failed (non-blocking): {str(e)}")
 
     def _on_dialog(self, dialog: Any) -> None:
         """dialog事件回调 - Playwright自动调度,页面阻塞直到accept/dismiss完成"""
@@ -118,7 +118,7 @@ class DialogSupervisor:
 
         pending = PendingDialog(dialog_id, kind, message, default_prompt)
         self._pending[dialog_id] = pending
-        logger.info(f"捕获对话框[{dialog_id}]: kind={kind}, message={message[:80]}")
+        logger.info(f"Dialog captured [{dialog_id}]: kind={kind}, message={message[:80]}")
 
         try:
             if self._policy == POLICY_AUTO_DISMISS:
@@ -131,7 +131,7 @@ class DialogSupervisor:
                 asyncio.ensure_future(self._handle_must_respond(dialog, dialog_id))
         except RuntimeError:
             # 无事件循环时回退到同步dismiss(防止页面卡死)
-            logger.warning(f"调度对话框[{dialog_id}]处理失败,同步dismiss")
+            logger.warning(f"Failed to schedule dialog [{dialog_id}] handling, dismissing synchronously")
             try:
                 dialog.dismiss()
             except Exception:
@@ -146,7 +146,7 @@ class DialogSupervisor:
             else:
                 await dialog.dismiss()
         except Exception as e:
-            logger.warning(f"自动响应对话框[{dialog_id}]失败: {str(e)}")
+            logger.warning(f"Failed to auto-respond to dialog [{dialog_id}]: {str(e)}")
         finally:
             pending = self._pending.pop(dialog_id, None)
             if pending:
@@ -171,7 +171,7 @@ class DialogSupervisor:
                 self._add_to_history(pending, accept, prompt_text, auto=False)
         except asyncio.TimeoutError:
             logger.warning(
-                f"对话框[{dialog_id}]等待LLM响应超时({_MUST_RESPOND_TIMEOUT}s),自动dismiss"
+                f"Dialog [{dialog_id}] timed out waiting for LLM response ({_MUST_RESPOND_TIMEOUT}s), auto-dismissed"
             )
             try:
                 await dialog.dismiss()
@@ -181,7 +181,7 @@ class DialogSupervisor:
             if pending:
                 self._add_to_history(pending, False, "", auto=True)
         except Exception as e:
-            logger.error(f"处理对话框[{dialog_id}]异常: {str(e)}")
+            logger.error(f"Error handling dialog [{dialog_id}]: {str(e)}")
             try:
                 await dialog.dismiss()
             except Exception:
@@ -207,7 +207,7 @@ class DialogSupervisor:
         if not future or future.done():
             return False
         future.set_result((accept, prompt_text))
-        logger.info(f"LLM响应对话框[{dialog_id}]: accept={accept}")
+        logger.info(f"LLM responded to dialog [{dialog_id}]: accept={accept}")
         return True
 
     def get_pending_dialogs(self) -> List[dict]:

@@ -44,10 +44,10 @@ def register_browser_image(mcp, deps: ToolDependencies):
             )
             return result
         except RuntimeError as e:
-            logger.error(f"网页截图服务异常: {e}")
+            logger.error(f"Webpage screenshot service error: {e}")
             return error_response(f"网页截图服务异常: {str(e)}")
         except Exception as e:
-            logger.error(f"网页视觉分析失败: {e}")
+            logger.error(f"Webpage visual analysis failed: {e}")
             return error_response(f"网页视觉分析失败: {str(e)}")
 
     return webpage_visual_analyse

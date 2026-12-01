@@ -54,12 +54,12 @@ def _normalize_scope(memory_scope: str, bot_id: str, project_id: str = "") -> tu
     if scope == MemoryScope.ISOLATED.value:
         if bot_key:
             return scope, bot_key, ""
-        logger.warning("分域记忆缺少bot_id, 已回退用户域(shared)避免写入不可见的孤立分片")
+        logger.warning("scoped memory missing bot_id, fell back to user scope (shared) to avoid writing invisible orphan shards")
         return MemoryScope.SHARED.value, "", ""
     if scope == MemoryScope.PROJECT.value:
         if project_key:
             return scope, "", project_key
-        logger.warning("项目域记忆缺少project_id, 已回退用户域(shared)避免写入不可见的孤立分片")
+        logger.warning("scoped memory missing project_id, fell back to user scope (shared) to avoid writing invisible orphan shards")
         return MemoryScope.SHARED.value, "", ""
     return MemoryScope.SHARED.value, "", ""
 
@@ -217,7 +217,7 @@ class UserMemoryService:
         if not lines:
             return None
         logger.debug(
-            f"用户[{user_id}]记忆快照注入{len(lines)}条/{used}字符(scope={scope})"
+            f"user[{user_id}] memory snapshot injected {len(lines)} memories/{used} chars (scope={scope})"
         )
         return "\n".join(lines)
 
@@ -301,7 +301,7 @@ class UserMemoryService:
                     project_id=project_id,
                 )
         except Exception as e:
-            logger.warning(f"用户记忆检索失败(降级为空结果): user={user_id}, error={e}")
+            logger.warning(f"user memory retrieval failed (degraded to empty result): user={user_id}, error={e}")
             return []
 
     async def _list_active(
@@ -318,5 +318,5 @@ class UserMemoryService:
                     memory_scope=memory_scope, bot_id=bot_id, project_id=project_id,
                 )
         except Exception as e:
-            logger.warning(f"查询用户记忆失败(降级为空): user={user_id}, error={e}")
+            logger.warning(f"failed to query user memory (degraded to empty): user={user_id}, error={e}")
             return []

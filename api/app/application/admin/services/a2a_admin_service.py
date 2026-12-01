@@ -78,7 +78,7 @@ class A2AAdminService(AdminSubService):
             )
             return dict(manager.agent_cards)
         except Exception as e:
-            logger.warning(f"管理端拉取A2A Agent Card元数据失败(回退服务ID): {e}")
+            logger.warning(f"admin failed to fetch A2A Agent Card metadata (falling back to service ID): {e}")
             return {}
         finally:
             await manager.cleanup()
@@ -89,12 +89,12 @@ class A2AAdminService(AdminSubService):
             invalidated = await invalidate_agent_cards(self._prompt_cache)
             if not invalidated:
                 logger.warning(
-                    "A2A卡片缓存未启用或失效失败,已记录告警;"
-                    "多副本场景将在L1收敛TTL后自动恢复"
+                    "A2A card cache not enabled or invalidation failed, alert recorded;"
+                    " multi-replica scenario will auto-recover after L1 converges TTL"
                 )
         except Exception as e:
             # 兜底: 缓存失效任何异常都不允许影响配置写入结果
-            logger.warning(f"A2A Agent Card缓存失效异常(不影响配置写入): {e}")
+            logger.warning(f"A2A Agent Card cache invalidation error (does not affect config write): {e}")
 
     async def create_a2a_server(self, config: A2AServerConfig) -> A2AServerConfig:
         """新增A2A服务配置

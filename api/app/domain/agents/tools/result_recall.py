@@ -142,7 +142,7 @@ class ResultRecallTool(BaseTool):
             )
         except Exception as e:
             logger.warning(
-                f"归档读回异常: session={self._session_id}, handle={handle}, err={e}"
+                f"Archive recall raised an error: session={self._session_id}, handle={handle}, err={e}"
             )
             return ToolResult(
                 success=False,

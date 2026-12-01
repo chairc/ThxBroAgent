@@ -159,7 +159,7 @@ class RuntimeStateMixin:
             if lock is None:
                 lock = asyncio.Lock()
                 self._session_locks[session_id] = lock
-                logger.debug(f"会话[{session_id}]创建新会话锁实例")
+                logger.debug(f"session[{session_id}] created new session lock instance")
             return lock
 
     async def _try_lock_session(self, session_id: str) -> bool:
@@ -232,7 +232,7 @@ class RuntimeStateMixin:
         # 0.锁已确认丢失(P1-4加固态): 立即按停止处理, 由runner收尾
         is_lost = getattr(getattr(self, "_redis_lock", None), "is_lost", None)
         if callable(is_lost) and is_lost(session_id) is True:
-            logger.warning(f"会话[{session_id}]会话锁已丢失, 本轮按停止处理以防并发双跑")
+            logger.warning(f"session[{session_id}] session lock lost, treating this round as stopped to prevent concurrent double-run")
             return True
         # 1.快路径: 进程内set
         if session_id in self._stop_requested:
@@ -250,7 +250,7 @@ class RuntimeStateMixin:
                 return True
             return False
         except Exception as e:
-            logger.warning(f"会话[{session_id}]查询停止标记Redis异常,降级返回False: {e}")
+            logger.warning(f"session[{session_id}] Redis error querying stop marker, degraded to return False: {e}")
             return False
 
     async def _add_stop_request(self, session_id: str) -> None:
@@ -272,7 +272,7 @@ class RuntimeStateMixin:
             key = self._make_stop_request_key(session_id)
             await self._redis_client.client.set(key, "1", ex=_STOP_REQUESTED_TTL)
         except Exception as e:
-            logger.warning(f"会话[{session_id}]写入停止标记Redis异常(进程内set仍生效): {e}")
+            logger.warning(f"session[{session_id}] Redis error writing stop marker (in-process set still effective): {e}")
 
     async def _remove_stop_request(self, session_id: str) -> None:
         """移除停止请求标记
@@ -293,7 +293,7 @@ class RuntimeStateMixin:
             key = self._make_stop_request_key(session_id)
             await self._redis_client.client.delete(key)
         except Exception as e:
-            logger.warning(f"会话[{session_id}]删除停止标记Redis异常(将依赖TTL={_STOP_REQUESTED_TTL}s自然过期): {e}")
+            logger.warning(f"session[{session_id}] Redis error deleting stop marker (will rely on TTL={_STOP_REQUESTED_TTL}s natural expiry): {e}")
 
     def _make_task_creating_key(self, session_id: str) -> str:
         """构建跨实例"任务创建中"标记的Redis key"""
@@ -314,7 +314,7 @@ class RuntimeStateMixin:
                 self._make_task_creating_key(session_id), "1", ex=_TASK_CREATING_TTL
             )
         except Exception as e:
-            logger.warning(f"会话[{session_id}]写入任务创建标记异常(降级跳过): {e}")
+            logger.warning(f"session[{session_id}] error writing task creation marker (degraded, skipped): {e}")
 
     async def _clear_task_creating(self, session_id: str) -> None:
         """清除"任务创建中"标记(创建流程finally调用,成功/失败/异常均清理)
@@ -326,7 +326,7 @@ class RuntimeStateMixin:
         try:
             await self._redis_client.client.delete(self._make_task_creating_key(session_id))
         except Exception as e:
-            logger.warning(f"会话[{session_id}]清除任务创建标记异常(将依赖TTL={_TASK_CREATING_TTL}s自然过期): {e}")
+            logger.warning(f"session[{session_id}] error clearing task creation marker (will rely on TTL={_TASK_CREATING_TTL}s natural expiry): {e}")
 
     async def _is_task_creating(self, session_id: str) -> bool:
         """检查会话是否正在后台创建任务(跨副本可见)
@@ -339,7 +339,7 @@ class RuntimeStateMixin:
             exists = await self._redis_client.client.exists(self._make_task_creating_key(session_id))
             return bool(exists)
         except Exception as e:
-            logger.warning(f"会话[{session_id}]查询任务创建标记异常(视为未在创建): {e}")
+            logger.warning(f"session[{session_id}] error querying task creation marker (treated as not creating): {e}")
             return False
 
     async def _has_new_round_error(self, uow, session_id: str, cursor_id: str) -> bool:
@@ -355,7 +355,7 @@ class RuntimeStateMixin:
                 session_id, cursor_id, limit=5, fallback_limit=0,
             )
         except Exception as e:
-            logger.warning(f"会话[{session_id}]查询本轮错误事件异常(按未失败处理): {e}")
+            logger.warning(f"session[{session_id}] error querying this round error event (treated as not failed): {e}")
             return False
         return bool(found and any(isinstance(ev, ErrorEvent) for ev in events))
 
@@ -385,7 +385,7 @@ class RuntimeStateMixin:
             else:
                 await self._redis_client.client.delete(key)
         except Exception as e:
-            logger.warning(f"会话[{session_id}]本地作用域Redis写入降级(内存层已生效): {e}")
+            logger.warning(f"session[{session_id}] local scope Redis write degraded (in-memory layer effective): {e}")
 
     async def load_local_prefs(self, session_id: str) -> Optional[dict]:
         """读取会话级本地节点作用域(Redis优先, 异常回退内存降级层)
@@ -407,5 +407,5 @@ class RuntimeStateMixin:
                     return None
                 return None
         except Exception as e:
-            logger.debug(f"会话[{session_id}]本地作用域Redis读取降级(回退内存层): {e}")
+            logger.debug(f"session[{session_id}] local scope Redis read degraded (falling back to in-memory layer): {e}")
         return self._session_local_prefs.get(session_id) or None

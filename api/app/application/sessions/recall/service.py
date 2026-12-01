@@ -87,7 +87,7 @@ class SessionRecallService:
                     exclude_session_id=exclude_session_id,
                 )
         except Exception as e:
-            logger.warning(f"跨会话召回失败(降级为空结果): user={user_id}, error={e}")
+            logger.warning(f"cross-session recall failed (degraded to empty result): user={user_id}, error={e}")
             return []
         return [
             SessionRecallHit(

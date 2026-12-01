@@ -50,7 +50,7 @@ class ProjectService:
         project = Project(user_id=user_id, name=name, description=description)
         async with self._uow_factory() as uow:
             await uow.project.save(project)
-        logger.info(f"用户[{user_id}]创建项目成功: {project.id}")
+        logger.info(f"user[{user_id}] project created: {project.id}")
         return project
 
     async def list_projects(self, user_id: str) -> List[Project]:
@@ -90,7 +90,7 @@ class ProjectService:
         async with self._uow_factory() as uow:
             detached = await uow.session.remove_project_from_sessions(project_id)
             await uow.project.delete_by_id(project_id)
-        logger.info(f"用户[{user_id}]删除项目[{project_id}], 解绑会话{detached}条")
+        logger.info(f"user[{user_id}] deleted project[{project_id}], detached sessions={detached}")
         # 归属变化影响会话列表分组展示, 通知前端刷新
         await self._notify_session_list(user_id)
 
@@ -123,7 +123,7 @@ class ProjectService:
         # 3.更新会话归属
         async with self._uow_factory() as uow:
             await uow.session.update_project_id(session_id, project_id)
-        logger.info(f"用户[{user_id}]将会话[{session_id}]归属调整为项目[{project_id}]")
+        logger.info(f"user[{user_id}]'s session[{session_id}] reassigned to project[{project_id}]")
         # 分组变更通知前端刷新会话列表
         await self._notify_session_list(session.user_id or user_id)
 

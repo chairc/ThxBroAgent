@@ -180,7 +180,7 @@ class SessionCoordinationMixin:
         try:
             return await self._queued_execution.has_pending(session_id)
         except Exception as exc:
-            logger.warning(f"会话[{session_id}]排队状态查询失败(按无排队处理): {exc}")
+            logger.warning(f"session[{session_id}] queue status query failed (treated as not queued): {exc}")
             return False
 
     async def _enqueue_queued_message(
@@ -203,7 +203,7 @@ class SessionCoordinationMixin:
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if session is None or not session.user_id:
-            logger.warning(f"会话[{session_id}]无法确定归属用户, 放弃排队")
+            logger.warning(f"session[{session_id}] unable to determine owner user, giving up queueing")
             return None
         payload = QueuedMessagePayload(
             message=message,
@@ -223,10 +223,10 @@ class SessionCoordinationMixin:
                 "user": "排队任务过多，请稍后",
                 "global": "系统排队已满，请稍后再试",
             }.get(exc.dimension, "排队已满，请稍后")
-            logger.info(f"会话[{session_id}]排队超限[{exc.dimension}]")
+            logger.info(f"session[{session_id}] queue limit exceeded[{exc.dimension}]")
             return ErrorEvent(error=text, error_code="QUEUE_FULL", retryable=False, user_message=text)
         except Exception as exc:
-            logger.error(f"会话[{session_id}]入队失败(回落现状): {exc}", exc_info=True)
+            logger.error(f"session[{session_id}] enqueue failed (falling back to current state): {exc}", exc_info=True)
             return None
         self._queued_execution.kick(session_id)
         return QueuedEvent(

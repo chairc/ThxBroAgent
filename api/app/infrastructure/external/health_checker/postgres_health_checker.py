@@ -27,7 +27,7 @@ class PostgresHealthChecker(HealthChecker):
             await self._db_session.execute(text("SELECT 1"))
             return HealthStatus(service="postgres", status="ok")
         except Exception as e:
-            logger.error(f"Postgres健康检查失败: {str(e)}")
+            logger.error(f"Postgres health check failed: {str(e)}")
             return HealthStatus(
                 service="postgres",
                 status="error",

@@ -159,7 +159,7 @@ class DockerSandboxFilesMixin:
             )
         except httpx.TimeoutException as e:
             logger.warning(
-                f"find_files HTTP 调用超时(>{self._FIND_FILES_TIMEOUT}s): "
+                f"find_files HTTP call timed out (>{self._FIND_FILES_TIMEOUT}s): "
                 f"dir_path={dir_path}, pattern={glob_pattern}, error={e}"
             )
             return ToolResult(
@@ -290,6 +290,6 @@ class DockerSandboxFilesMixin:
                         return -1
             return -1
         except Exception as e:
-            logger.debug(f"获取文件大小失败: filepath={filepath}, error={str(e)}")
+            logger.debug(f"Failed to get file size: filepath={filepath}, error={str(e)}")
             return -1
 

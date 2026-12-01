@@ -52,7 +52,7 @@ def create_mcp_server(config: AppConfig, state: ServiceState) -> FastMCP:
     # 或 URL ?api_key=XXX 在请求时动态注入(见 core/request_context.py)
     if not config.multimodal.api_key:
         logger.warning(
-            "MULTIMODAL_API_KEY未配置, 工具调用时必须通过X-MCP-Api-Key请求头传入"
+            "MULTIMODAL_API_KEY is not configured; tool calls must pass it via the X-MCP-Api-Key request header"
         )
 
     mcp = FastMCP(
@@ -64,7 +64,7 @@ def create_mcp_server(config: AppConfig, state: ServiceState) -> FastMCP:
     )
 
     registered = register_all_tools(mcp, state.tools)
-    logger.info(f"多模态MCP服务初始化完成，共注册{registered}个工具")
+    logger.info(f"Multimodal MCP service initialized, {registered} tools registered")
     return mcp
 
 
@@ -109,7 +109,7 @@ def create_app(config: Optional[AppConfig] = None):
         try:
             await state.screenshot.start()
         except Exception as e:
-            logger.warning(f"Playwright截图服务启动失败(网页视觉分析工具不可用): {e}")
+            logger.warning(f"Failed to start Playwright screenshot service (webpage visual analysis tool unavailable): {e}")
 
         if original_lifespan:
             async with original_lifespan(app):

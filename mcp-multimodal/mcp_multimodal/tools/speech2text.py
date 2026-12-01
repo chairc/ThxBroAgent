@@ -37,13 +37,13 @@ def register_speech2text(mcp, deps: ToolDependencies):
             result = await deps.client.asr_transcribe(audio_bytes=file_bytes)
             return result
         except FileLoadError as e:
-            logger.error(f"音频文件下载失败: {e}")
+            logger.error(f"Failed to download audio file: {e}")
             return error_response(f"音频下载失败: {str(e)}")
         except BigModelAPIError as e:
-            logger.error(f"ASR API失败: {e}")
+            logger.error(f"ASR API failed: {e}")
             return error_response(f"语音转文本失败: {str(e)}")
         except Exception as e:
-            logger.error(f"语音转文本异常: {e}")
+            logger.error(f"Speech-to-text error: {e}")
             return error_response(f"语音转文本失败: {str(e)}")
 
     return asr_speech2text

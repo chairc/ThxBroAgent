@@ -31,7 +31,7 @@ async def connector_ws(websocket: WebSocket) -> None:
     try:
         user_id = _validate_token_type(token, "access")
     except Exception:
-        logger.warning("本地节点连接认证失败,拒绝握手")
+        logger.warning("Local node connection authentication failed, rejecting handshake")
         await websocket.close(code=1008, reason="认证令牌缺失或无效")
         return
 
@@ -58,7 +58,7 @@ async def connector_ws(websocket: WebSocket) -> None:
     }
     await bridge.register(node_id, user_id, meta)
     await websocket.send_json({"type": "registered"})
-    logger.info(f"本地节点已上线: node={node_id}, user={user_id}, platform={meta['platform']}")
+    logger.info(f"Local node online: node={node_id}, user={user_id}, platform={meta['platform']}")
 
     # 3.协议桥主循环: 任一方向断开即结束
     try:
@@ -66,7 +66,7 @@ async def connector_ws(websocket: WebSocket) -> None:
     except (WebSocketDisconnect, StarletteWebSocketDisconnect, RuntimeError):
         pass  # 节点断连属正常生命周期, 不作错误处理
     except Exception as e:
-        logger.warning(f"本地节点桥异常下线: node={node_id}, error={e}")
+        logger.warning(f"Local node bridge went offline abnormally: node={node_id}, error={e}")
     finally:
         await bridge.unregister(node_id)
-        logger.info(f"本地节点已下线: node={node_id}")
+        logger.info(f"Local node offline: node={node_id}")

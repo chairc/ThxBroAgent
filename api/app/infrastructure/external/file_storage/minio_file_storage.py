@@ -115,7 +115,7 @@ class MinioFileStorage(BaseObjectFileStorage):
             }
         try:
             self._client.create_bucket(**kwargs)
-            logger.info(f"MinIO桶创建成功: {self.bucket}")
+            logger.info(f"MinIO bucket created successfully: {self.bucket}")
         except (ClientError, BotoCoreError) as e:
             code = _client_error_code(e)
             if code in {"BucketAlreadyOwnedByYou", "BucketAlreadyExists"}:

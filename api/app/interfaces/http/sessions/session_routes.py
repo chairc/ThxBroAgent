@@ -156,7 +156,7 @@ async def stream_sessions(
             try:
                 sessions = await session_service.get_all_sessions(user_id=current_user_id)
             except Exception as e:
-                logger.warning(f"会话列表查询失败, {session_stream_fallback_interval()}s后重试: {str(e)}")
+                logger.warning(f"Session list query failed, retrying in {session_stream_fallback_interval()}s: {str(e)}")
                 return None
 
             current_signature = _build_session_signature(sessions)
@@ -185,7 +185,7 @@ async def stream_sessions(
                 try:
                     multiplex_queue = await pool.subscribe(current_user_id)
                 except Exception as e:
-                    logger.warning(f"多路复用订阅注册失败,回退直连: {e}")
+                    logger.warning(f"Multiplex subscription registration failed, falling back to direct connection: {e}")
 
         if multiplex_queue is not None:
             fallback_interval = session_stream_fallback_interval()
@@ -212,7 +212,7 @@ async def stream_sessions(
             redis_client = get_redis()
             pubsub = redis_client.client.pubsub()
             await pubsub.subscribe(channel)
-            logger.info(f"SSE会话列表已订阅频道[{channel}], 进入事件驱动模式")
+            logger.info(f"SSE session list subscribed to channel [{channel}], entering event-driven mode")
 
             # 5.事件驱动循环: Pub/Sub消息触发查询 + 兜底轮询(超时触发)
             while True:
@@ -225,13 +225,13 @@ async def stream_sessions(
                         timeout=session_stream_fallback_interval(),
                     )
                     if msg:
-                        logger.debug(f"SSE会话列表收到Pub/Sub消息: {msg.get('type')}")
+                        logger.debug(f"SSE session list received Pub/Sub message: {msg.get('type')}")
                 except asyncio.CancelledError:
                     # SSE客户端断开等场景,向上传播取消信号
                     raise
                 except Exception as e:
                     # 真实异常(连接断开等): 短暂等待后重试,避免紧密循环
-                    logger.warning(f"Pub/Sub接收异常, {session_stream_fallback_interval()}s后重试: {e}")
+                    logger.warning(f"Pub/Sub receive error, retrying in {session_stream_fallback_interval()}s: {e}")
                     await asyncio.sleep(session_stream_fallback_interval())
 
                 event = await fetch_and_emit()
@@ -240,7 +240,7 @@ async def stream_sessions(
 
         except Exception as e:
             # Pub/Sub订阅失败: 降级为纯轮询模式(保证SSE可用性)
-            logger.error(f"SSE Pub/Sub订阅失败,降级为纯轮询模式: {e}")
+            logger.error(f"SSE Pub/Sub subscription failed, falling back to polling-only mode: {e}")
             while True:
                 event = await fetch_and_emit()
                 if event:

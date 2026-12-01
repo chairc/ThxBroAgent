@@ -65,7 +65,7 @@ def _build_search_stack(app_config, settings) -> tuple:
     if not deepseek_ready:
         return searxng, web_fetcher
 
-    logger.info("搜索栈启用DeepSeek官方Search/Fetch(降级链: SearXNG)")
+    logger.info("Search stack using DeepSeek official Search/Fetch (fallback chain: SearXNG)")
     engine = FallbackSearchEngine(
         primary=DeepSeekSearchEngine(api_key=settings.llm_api_key),
         fallback=searxng,
@@ -127,7 +127,7 @@ def get_prompt_cache() -> Optional[SessionPromptCache]:
     cache_config = app_config.session_prompt_cache_config
     if not cache_config.enabled:
         _prompt_cache_singleton = None  # 配置关闭,缓存None结果
-        logger.info("会话级提示词缓存未启用(配置enabled=false),降级纯内存")
+        logger.info("Session-level prompt cache disabled (config enabled=false), falling back to in-memory only")
         return None
     try:
         redis_client = get_redis()
@@ -138,19 +138,19 @@ def get_prompt_cache() -> Optional[SessionPromptCache]:
             enabled=cache_config.enabled,
         )
         logger.info(
-            f"会话级提示词缓存已启用: ttl={cache_config.ttl_seconds}s, "
+            f"Session-level prompt cache enabled: ttl={cache_config.ttl_seconds}s, "
             f"key_prefix={cache_config.key_prefix}"
         )
         return _prompt_cache_singleton
     except Exception as e:
-        logger.warning(f"会话级提示词缓存初始化失败,降级纯内存: {e}")
+        logger.warning(f"Session-level prompt cache initialization failed, falling back to in-memory only: {e}")
         _prompt_cache_singleton = None
         return None
 
 
 def get_app_config_service() -> AppConfigService:
     """获取应用配置服务(MCP/A2A配置从DB读写,LLM/Agent配置从文件读写)"""
-    logger.info("加载获取AppConfigService")
+    logger.info("Loading AppConfigService")
     file_app_config_repository = get_file_app_config_repository()
     return AppConfigService(
         app_config_repository=file_app_config_repository,

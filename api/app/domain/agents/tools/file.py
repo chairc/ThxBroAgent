@@ -93,8 +93,8 @@ class FileTool(BaseTool):
             return filepath, content
 
         logger.warning(
-            f"write_file收到items数组格式(非标准扁平参数),"
-            f"自动规范化提取(filepath+content), items长度={len(items)}"
+            f"write_file received items array format (non-standard flat arguments), "
+            f"auto-normalized to extract (filepath+content), items length={len(items)}"
         )
 
         # 从 items 数组提取首个 filepath
@@ -245,7 +245,7 @@ class FileTool(BaseTool):
                 "do not wrap the arguments in an {\"items\":[...]} array.",
                 active_language(),
             )
-            logger.warning(f"write_file调用失败: 缺少filepath (items={'有' if items else '无'})")
+            logger.warning(f"write_file call failed: missing filepath (items={'present' if items else 'absent'})")
             return ToolResult(success=False, message=error_msg, data=None)
 
         if normalized_content is None:
@@ -258,7 +258,7 @@ class FileTool(BaseTool):
                 "do not wrap the arguments in an {\"items\":[...]} array.",
                 active_language(),
             )
-            logger.warning(f"write_file调用失败: 缺少content (filepath={normalized_filepath})")
+            logger.warning(f"write_file call failed: missing content (filepath={normalized_filepath})")
             return ToolResult(success=False, message=error_msg, data=None)
 
         # 同内容重复写入短路: 同路径同参数同内容连续写入直接跳过沙箱执行,
@@ -269,7 +269,7 @@ class FileTool(BaseTool):
         ).hexdigest()
         if fingerprint == self._write_fingerprints.get(normalized_filepath):
             logger.warning(
-                f"write_file同内容重复写入已短路(第2+次): filepath={normalized_filepath}, "
+                f"write_file duplicate content write short-circuited (2nd+ time): filepath={normalized_filepath}, "
                 f"size={len(normalized_content)}"
             )
             return ToolResult(
@@ -429,7 +429,7 @@ class FileTool(BaseTool):
         normalized_path = posixpath.normpath(dir_path) if dir_path else "/"
         if normalized_path in _FORBIDDEN_SCAN_ROOTS:
             logger.warning(
-                f"find_files拒绝扫描系统目录: dir_path={dir_path}, pattern={glob_pattern}"
+                f"find_files refused to scan system directory: dir_path={dir_path}, pattern={glob_pattern}"
             )
             return ToolResult(
                 success=False,

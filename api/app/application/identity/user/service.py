@@ -62,7 +62,7 @@ class UserService:
             raise BadRequestError("The user has been disabled, please contact an administrator")
 
         access_token, refresh_token = create_token_pair(user.id)
-        logger.info(f"SSO登录成功: {user.username}(role={user.role.value})")
+        logger.info(f"SSO login succeeded: {user.username}(role={user.role.value})")
         return user, access_token, refresh_token
 
     async def password_login(self, phone: str, password: str) -> Tuple[User, str, str]:
@@ -95,7 +95,7 @@ class UserService:
             raise BadRequestError("The user has been disabled, please contact an administrator")
 
         access_token, refresh_token = create_token_pair(user.id)
-        logger.info(f"手机号密码登录成功: {user.username}(role={user.role.value})")
+        logger.info(f"phone and password login succeeded: {user.username}(role={user.role.value})")
         return user, access_token, refresh_token
 
     async def _upsert_user_from_sso(self, claims: OidcUserClaims) -> User:
@@ -162,9 +162,9 @@ class UserService:
                     email=claims.email,
                 )
                 if is_super_admin:
-                    logger.info(f"SSO超管登录: {username}(sso_user_id={sso_user_id})")
+                    logger.info(f"SSO super admin login: {username}(sso_user_id={sso_user_id})")
                 else:
-                    logger.info(f"SSO自动注册新用户(禁用状态,待管理员启用): {username}(sso_user_id={sso_user_id})")
+                    logger.info(f"SSO auto-registered new user (disabled, pending admin enablement): {username}(sso_user_id={sso_user_id})")
             else:
                 # 更新已有用户的 OIDC 信息
                 user.sso_user_id = sso_user_id
@@ -208,7 +208,7 @@ class UserService:
         await self._token_blacklist.add(refresh_token, remaining)
 
         new_access, new_refresh = create_token_pair(user.id)
-        logger.info(f"用户刷新令牌成功: {user.username}")
+        logger.info(f"user token refresh succeeded: {user.username}")
         return new_access, new_refresh
 
     async def logout(self, access_token: str, refresh_token: Optional[str] = None) -> None:
@@ -227,7 +227,7 @@ class UserService:
             if remaining > 0:
                 await self._token_blacklist.add(access_token, remaining)
         except Exception as e:
-            logger.debug(f"登出时access_token已过期或无效(跳过黑名单): {e}")
+            logger.debug(f"access_token expired or invalid at logout (skipping blacklist): {e}")
 
         # refresh_token加入黑名单(过期则跳过)
         if refresh_token:
@@ -237,9 +237,9 @@ class UserService:
                 if refresh_remaining > 0:
                     await self._token_blacklist.add(refresh_token, refresh_remaining)
             except Exception as e:
-                logger.debug(f"登出时refresh_token已过期或无效(跳过黑名单): {e}")
+                logger.debug(f"refresh_token expired or invalid at logout (skipping blacklist): {e}")
 
-        logger.info("用户登出成功")
+        logger.info("user logout succeeded")
 
     async def get_user_by_id(self, user_id: str) -> Optional[User]:
         """根据用户ID查询用户

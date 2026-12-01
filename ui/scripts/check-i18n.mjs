@@ -82,16 +82,6 @@ const WHITELIST = [
     reason: '剥离文案尾部全角括号内容(括号由后端/模型生成), 属数据清洗',
   },
   {
-    file: 'components/chat/session-detail-view.tsx',
-    match: '初始消息发送失败',
-    reason: '重试诊断日志(console.warn 参数跨行), 不面向用户',
-  },
-  {
-    file: 'hooks/use-session-detail.ts',
-    match: /空流|SSE流|SSE消息流/,
-    reason: '空流/对账重连的诊断日志参数(console.error 跨行), 不面向用户',
-  },
-  {
     file: 'i18n/config.ts',
     match: '简体中文',
     reason: '语言自称(各语言用自身文字显示), 不参与翻译',

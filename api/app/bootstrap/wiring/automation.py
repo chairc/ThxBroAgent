@@ -62,7 +62,7 @@ async def get_task_executor() -> TaskExecutor:
         config=config,
         routine_service_provider=get_routine_service,
     )
-    logger.info("TaskExecutor单例初始化完成(DB原子认领+执行租约)")
+    logger.info("TaskExecutor singleton initialized (DB atomic claim + execution lease)")
     return _task_executor_singleton  # type: ignore[return-value]
 
 
@@ -83,7 +83,7 @@ async def get_task_scheduler() -> TaskScheduler:
         config=config,
         change_bus=RedisTaskChangeBus(redis_client=get_redis()),
     )
-    logger.info("TaskScheduler单例初始化完成")
+    logger.info("TaskScheduler singleton initialized")
     return _task_scheduler_singleton  # type: ignore[return-value]
 
 
@@ -129,7 +129,7 @@ async def get_mcp_event_subscriber() -> "MCPEventSubscriber":
         mcp_config_loader=_load_mcp_config_from_db,
         event_publisher=_publish_mcp_event,
     )
-    logger.info("MCP事件常驻订阅器单例初始化完成")
+    logger.info("MCP event subscriber singleton initialized")
     return _mcp_event_subscriber_singleton  # type: ignore[return-value]
 
 
@@ -173,9 +173,9 @@ def get_webhook_semantic_filter(config: "AutomationConfig"):
     _semantic_filter_singleton = WebhookSemanticFilter(llm=llm)
     _semantic_filter_signature = signature
     if llm is not None:
-        logger.info("webhook二级语义过滤器已启用(fast档LLM判定)")
+        logger.info("Webhook secondary semantic filter enabled (fast-tier LLM judging)")
     else:
-        logger.warning("webhook语义过滤已开启但无可用LLM档位(恒放行)")
+        logger.warning("Webhook semantic filtering enabled but no LLM tier available (always allow)")
     return _semantic_filter_singleton
 
 
@@ -199,7 +199,7 @@ def get_routine_service():
     try:
         llm_chain = _resolve_lightweight_llm_chain()
     except Exception as e:
-        logger.warning(f"例程蒸馏LLM解析失败(降级原文模板): {e}")
+        logger.warning(f"Routine distillation LLM resolution failed (falling back to original template): {e}")
         llm_chain = []
     _routine_service_singleton = RoutineService(
         uow_factory=get_uow,
@@ -207,5 +207,5 @@ def get_routine_service():
         fallback_llms=llm_chain[1:],
     )
     _routine_service_signature = signature
-    logger.info(f"RoutineService单例已创建(Q5例程蒸馏+触发渲染,蒸馏档位链={len(llm_chain)}档)")
+    logger.info(f"RoutineService singleton created (Q5 routine distillation + trigger rendering, distillation tier chain={len(llm_chain)})")
     return _routine_service_singleton

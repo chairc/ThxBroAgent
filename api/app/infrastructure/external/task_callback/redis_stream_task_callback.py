@@ -68,7 +68,7 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             task_id: 任务 ID
         """
         if not task_id:
-            logger.warning("注册任务回调失败: task_id 为空")
+            logger.warning("Failed to register task callback: task_id is empty")
             return
         try:
             await self._redis.client.set(
@@ -76,8 +76,8 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             )
         except Exception as e:
             # 注册痕迹写入失败不阻断任务启动(降级为超时语义,与旧行为一致)
-            logger.warning(f"写入任务注册痕迹失败(降级为超时语义): task_id={task_id}, error={e}")
-        logger.info(f"注册任务回调: task_id={task_id}")
+            logger.warning(f"Failed to write task registration marker (degraded to timeout semantics): task_id={task_id}, error={e}")
+        logger.info(f"Registered task callback: task_id={task_id}")
 
     async def is_registered(self, task_id: str) -> bool:
         """查询任务是否已注册(基于注册痕迹 key)
@@ -91,7 +91,7 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             return bool(await self._redis.client.exists(self._reg_key(task_id)))
         except Exception as e:
             # Redis 异常时保守返回 True(维持超时语义,不误杀真实任务)
-            logger.warning(f"查询任务注册痕迹异常(保守视为已注册): task_id={task_id}, error={e}")
+            logger.warning(f"Error querying task registration marker (conservatively treated as registered): task_id={task_id}, error={e}")
             return True
 
     async def peek(self, task_id: str) -> Optional[Dict[str, Any]]:
@@ -115,11 +115,11 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             try:
                 return json.loads(payload_str)
             except Exception as e:
-                logger.warning(f"peek解析任务回调 payload 失败: task_id={task_id}, error={e}")
+                logger.warning(f"Failed to parse task callback payload in peek: task_id={task_id}, error={e}")
                 return None
         except Exception as e:
             # Redis 异常按未完成处理(调用方走既有等待语义,不引入新故障面)
-            logger.warning(f"peek任务回调异常(按未完成处理): task_id={task_id}, error={e}")
+            logger.warning(f"peek task callback error (treated as incomplete): task_id={task_id}, error={e}")
             return None
 
     async def notify(self, task_id: str, payload: Dict[str, Any]) -> bool:
@@ -132,7 +132,7 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             payload: 载荷数据
         """
         if not task_id:
-            logger.warning("通知任务回调失败: task_id 为空")
+            logger.warning("Failed to notify task callback: task_id is empty")
             return False
         try:
             stream_name = self._stream_name(task_id)
@@ -146,13 +146,13 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             try:
                 await self._redis.client.expire(stream_name, _STREAM_TTL_SECONDS)
             except Exception as ttl_err:
-                logger.debug(f"回调流[{stream_name}]TTL刷新失败(不阻断): {ttl_err}")
+                logger.debug(f"Failed to refresh TTL for callback stream [{stream_name}] (non-blocking): {ttl_err}")
             logger.info(
-                f"任务回调通知已推送: task_id={task_id}, success={payload.get('success')}"
+                f"Task callback notification pushed: task_id={task_id}, success={payload.get('success')}"
             )
             return True
         except Exception as e:
-            logger.error(f"推送任务回调通知失败: task_id={task_id}, error={str(e)}")
+            logger.error(f"Failed to push task callback notification: task_id={task_id}, error={str(e)}")
             return False
 
     async def wait(self, task_id: str, timeout: float) -> Optional[Dict[str, Any]]:
@@ -170,7 +170,7 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             timeout: 超时时间
         """
         if not task_id:
-            logger.warning("等待任务回调失败: task_id 为空")
+            logger.warning("Failed to wait for task callback: task_id is empty")
             return None
         if timeout <= 0:
             return None
@@ -187,19 +187,19 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
                 try:
                     payload = json.loads(payload_str)
                     logger.info(
-                        f"任务回调命中已存在事件: task_id={task_id}, "
+                        f"Task callback hit existing event: task_id={task_id}, "
                         f"success={payload.get('success')}"
                     )
                     await self._cleanup_stream(stream_name)
                     return payload
                 except Exception as e:
-                    logger.warning(f"解析任务回调 payload 失败: task_id={task_id}, error={e}")
+                    logger.warning(f"Failed to parse task callback payload: task_id={task_id}, error={e}")
 
         # 循环阻塞读取,直到完成事件或超时
         while True:
             now = asyncio.get_event_loop().time()
             if now >= deadline:
-                logger.info(f"等待任务回调超时: task_id={task_id}, timeout={timeout}s")
+                logger.info(f"Timed out waiting for task callback: task_id={task_id}, timeout={timeout}s")
                 return None
 
             # 单次阻塞时长不超过剩余等待时间
@@ -216,7 +216,7 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
                 )
             except Exception as e:
                 logger.warning(
-                    f"等待任务回调 xread 异常(继续等待): task_id={task_id}, error={e}"
+                    f"Exception in task callback xread while waiting (continuing to wait): task_id={task_id}, error={e}"
                 )
                 await asyncio.sleep(0.1)
                 continue
@@ -236,13 +236,13 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             try:
                 payload = json.loads(payload_str)
                 logger.info(
-                    f"任务回调已收到: task_id={task_id}, "
+                    f"Task callback received: task_id={task_id}, "
                     f"success={payload.get('success')}"
                 )
                 await self._cleanup_stream(stream_name)
                 return payload
             except Exception as e:
-                logger.warning(f"解析任务回调 payload 失败: task_id={task_id}, error={e}")
+                logger.warning(f"Failed to parse task callback payload: task_id={task_id}, error={e}")
                 continue
 
     async def cancel(self, task_id: str) -> None:
@@ -257,7 +257,7 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             return
         stream_name = self._stream_name(task_id)
         await self._cleanup_stream(stream_name)
-        logger.info(f"任务回调已取消: task_id={task_id}")
+        logger.info(f"Task callback cancelled: task_id={task_id}")
 
     async def _cleanup_stream(self, stream_name: str) -> None:
         """清理指定回调 stream 及其注册痕迹 key
@@ -271,4 +271,4 @@ class RedisStreamTaskCallbackManager(TaskCallbackManager):
             if stream_name.startswith("task:callback:"):
                 await self._redis.client.delete(f"task:callback:reg:{stream_name[len('task:callback:'):]}")
         except Exception as e:
-            logger.warning(f"清理回调 stream 失败: stream={stream_name}, error={e}")
+            logger.warning(f"Failed to clean up callback stream: stream={stream_name}, error={e}")

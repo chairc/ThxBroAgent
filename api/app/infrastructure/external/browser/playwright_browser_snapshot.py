@@ -64,10 +64,10 @@ class PlaywrightBrowserSnapshotMixin:
                 return base64.b64encode(jpeg_bytes_within_budget(img)).decode("ascii")
             except ImportError:
                 # PIL不可用: 降级返回原始PNG base64(体积较大但保证视觉信息可用)
-                logger.debug("PIL不可用,view_page截图降级返回原始PNG")
+                logger.debug("PIL unavailable, view_page screenshot falling back to raw PNG")
                 return base64.b64encode(png_bytes).decode("ascii")
         except Exception as e:
-            logger.debug(f"view_page截图失败(不影响主流程): {str(e)}")
+            logger.debug(f"view_page screenshot failed (non-blocking): {str(e)}")
             return None
 
     async def _extract_accessibility_tree(self) -> str:
@@ -82,7 +82,7 @@ class PlaywrightBrowserSnapshotMixin:
             self._flatten_accessibility(snapshot, 0, lines)
             return "\n".join(lines)
         except Exception as e:
-            logger.debug(f"accessibility树提取失败(不影响主流程): {str(e)}")
+            logger.debug(f"accessibility tree extraction failed (non-blocking): {str(e)}")
             return ""
 
     def _flatten_accessibility(self, node: Dict[str, Any], depth: int, lines: List[str]) -> None:
@@ -112,7 +112,7 @@ class PlaywrightBrowserSnapshotMixin:
         try:
             await self._extract_interactive_elements()
         except Exception as e:
-            logger.debug(f"刷新交互元素缓存失败(不影响主流程): {str(e)}")
+            logger.debug(f"Failed to refresh interactive element cache (non-blocking): {str(e)}")
 
     async def _extract_content(self) -> str:
         await self._ensure_page()
@@ -132,10 +132,10 @@ class PlaywrightBrowserSnapshotMixin:
                     if doc_content and doc_content.strip():
                         content = doc_content
                         logger.info(
-                            f"文档容器视口感知提取成功(source={doc_source},长度={len(content)})"
+                            f"Document container viewport-aware extraction succeeded (source={doc_source}, length={len(content)})"
                         )
             except Exception as doc_err:
-                logger.debug(f"文档容器提取失败,回退DOM树遍历: {str(doc_err)}")
+                logger.debug(f"Document container extraction failed, falling back to DOM tree traversal: {str(doc_err)}")
 
         # 通用路径: DOM树结构化遍历(保留交互元素语义,适用于Web App/传统页面)
         if not content.strip():
@@ -144,7 +144,7 @@ class PlaywrightBrowserSnapshotMixin:
                 dom_tree = json.loads(dom_json) if dom_json else {}
                 content = self._dom_tree_to_text(dom_tree)
             except Exception as e:
-                logger.warning(f"DOM结构提取失败，回退到HTML模式: {str(e)}")
+                logger.warning(f"DOM structure extraction failed, falling back to HTML mode: {str(e)}")
                 try:
                     html = await self.page.content()
                     content = markdownify(html) if html else ""
@@ -162,10 +162,10 @@ class PlaywrightBrowserSnapshotMixin:
                 if spa_content:
                     content = spa_content
                     logger.info(
-                        f"DOM树遍历返回空,SPA容器回退成功(长度={len(content)})"
+                        f"DOM tree traversal returned empty, SPA container fallback succeeded (length={len(content)})"
                     )
             except Exception as spa_err:
-                logger.debug(f"SPA容器回退失败: {str(spa_err)}")
+                logger.debug(f"SPA container fallback failed: {str(spa_err)}")
         # 最终回退: body.innerText(SPA容器也为空时的兜底)
         if not content.strip():
             try:
@@ -176,10 +176,10 @@ class PlaywrightBrowserSnapshotMixin:
                 if inner_text:
                     content = inner_text
                     logger.info(
-                        f"DOM树遍历返回空,回退到body.innerText成功(长度={len(content)})"
+                        f"DOM tree traversal returned empty, body.innerText fallback succeeded (length={len(content)})"
                     )
             except Exception as fallback_err:
-                logger.warning(f"body.innerText回退也失败: {str(fallback_err)}")
+                logger.warning(f"body.innerText fallback also failed: {str(fallback_err)}")
 
         if _CONTENT_SUMMARY and self.llm and len(content) > 5000:
             llm_start = time.monotonic()
@@ -193,7 +193,7 @@ class PlaywrightBrowserSnapshotMixin:
                 return response.get("content", content[:_MAX_CONTENT_LENGTH])
             except Exception as e:
                 llm_duration = time.monotonic() - llm_start
-                logger.warning(f"LLM内容摘要失败,降级返回原始内容(耗时{llm_duration:.3f}s): {str(e)}")
+                logger.warning(f"LLM content summarization failed, falling back to raw content (took {llm_duration:.3f}s): {str(e)}")
                 self._log_action("extract_content_llm", False, llm_duration, error=str(e))
 
         return content[:_MAX_CONTENT_LENGTH]
@@ -251,7 +251,7 @@ class PlaywrightBrowserSnapshotMixin:
         try:
             elements = await self.page.evaluate(GET_INTERACTIVE_ELEMENTS_FUNC)
         except Exception as e:
-            logger.warning(f"交互元素提取失败,尝试基础回退: {str(e)}")
+            logger.warning(f"Interactive element extraction failed, trying basic fallback: {str(e)}")
             elements = []
         # 空结果回退: 主选择器可能因Shadow DOM/CSP/复杂SPA结构返回空,
         # 回退到基础选择器确保至少获取a/button/input等原生交互元素
@@ -259,9 +259,9 @@ class PlaywrightBrowserSnapshotMixin:
             try:
                 elements = await self.page.evaluate(_FALLBACK_INTERACTIVE_FUNC)
                 if elements:
-                    logger.info(f"主选择器返回空,基础回退成功(获取{len(elements)}个元素)")
+                    logger.info(f"Primary selector returned empty, basic fallback succeeded ({len(elements)} elements retrieved)")
             except Exception as fallback_err:
-                logger.warning(f"基础回退也失败: {str(fallback_err)}")
+                logger.warning(f"Basic fallback also failed: {str(fallback_err)}")
         self.page.interactive_elements_cache = elements
         # 刷新成功后递增快照版本号，供操作结果对齐与过期检测
         self._snapshot_version += 1
@@ -277,7 +277,7 @@ class PlaywrightBrowserSnapshotMixin:
         try:
             self._ref_map = await build_ref_map(self.page, elements)
         except Exception as e:
-            logger.debug(f"构建 ref_map 失败(不影响主流程): {str(e)}")
+            logger.debug(f"Failed to build ref_map (non-blocking): {str(e)}")
             self._ref_map = {}
 
     def _compute_snapshot_diff(self) -> dict:
@@ -426,7 +426,7 @@ class PlaywrightBrowserSnapshotMixin:
                 # 便于运维定位页面渲染异常(会话4b2ad987: 11次view_page返回空,LLM被迫盲操作)
                 if not content and not formatted_elements:
                     logger.warning(
-                        f"view_page返回空内容(url={state.get('url', '?')}, "
+                        f"view_page returned empty content (url={state.get('url', '?')}, "
                         f"readyState={state.get('readyState', '?')}, "
                         f"scrollHeight={state.get('scrollHeight', 0)})"
                     )
@@ -497,7 +497,7 @@ class PlaywrightBrowserSnapshotMixin:
                     return result
                 except Exception as e:
                     if attempt < _SCREENSHOT_RETRIES:
-                        logger.warning(f"截图失败(第{attempt + 1}次重试): {str(e)}")
+                        logger.warning(f"Screenshot failed (retry {attempt + 1}): {str(e)}")
                         await asyncio.sleep(0.5 * (attempt + 1))
                     else:
                         self._log_action("screenshot", False, time.monotonic() - start, error=str(e))

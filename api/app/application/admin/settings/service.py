@@ -122,7 +122,7 @@ class SystemSettingsService:
         version = await refresh_system_settings_overlay(force=True)
         latest = get_all_overrides()
         logger.info(
-            f"系统设置已更新: 写入{len(to_set)}项/删除{len(to_delete)}项, "
+            f"system settings updated: wrote {len(to_set)} items / deleted {len(to_delete)} items, "
             f"version={version or '-'}, by={updated_by or '-'}"
         )
         return {

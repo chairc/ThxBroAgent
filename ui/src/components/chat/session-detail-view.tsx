@@ -785,7 +785,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
       lastHandledErrorRef.current = error
       initialMessageSentRef.current = false
       console.warn(
-        `初始消息发送失败,正在重试(第${initialMessageRetryRef.current}/${MAX_INITIAL_MESSAGE_RETRIES}次): ${error.message}`
+        `Initial message send failed, retrying (attempt ${initialMessageRetryRef.current}/${MAX_INITIAL_MESSAGE_RETRIES}): ${error.message}`
       )
     }
   }, [error, hasInitialMessage, streaming])

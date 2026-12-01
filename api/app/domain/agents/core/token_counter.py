@@ -54,15 +54,15 @@ class TokenCounter:
             # Level 1: 模型专用编码
             self._encoder = tiktoken.encoding_for_model(model_name)
         except KeyError:
-            logger.warning(f"tiktoken无法识别模型[{model_name}]，降级使用 {self._FALLBACK_ENCODING} 编码")
+            logger.warning(f"tiktoken cannot recognize model [{model_name}], falling back to {self._FALLBACK_ENCODING} encoding")
             try:
                 # Level 2: 通用编码（可能因SSL错误失败）
                 self._encoder = tiktoken.get_encoding(self._FALLBACK_ENCODING)
             except Exception as e:
                 # Level 3: CJK字符估算兜底（Docker容器cl100k_base.tiktoken下载失败时）
                 logger.warning(
-                    f"tiktoken加载{self._FALLBACK_ENCODING}失败(可能SSL错误)，"
-                    f"降级使用CJK字符估算: {str(e)}"
+                    f"tiktoken failed to load {self._FALLBACK_ENCODING} (possibly SSL error), "
+                    f"falling back to CJK character estimation: {str(e)}"
                 )
                 self._encoder = None
 

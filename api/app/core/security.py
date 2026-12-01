@@ -210,7 +210,7 @@ def _get_token_blacklist() -> Optional["TokenBlacklist"]:
     except Exception as e:
         # Redis不可用时降级fail-open: 已登出令牌仍可使用直到自然过期。
         # 记录告警以便运维感知Redis故障,避免静默跳过黑名单校验。
-        logger.warning(f"Redis不可用,Token黑名单校验被跳过(fail-open): {e}")
+        logger.warning(f"Redis unavailable, Token blacklist check skipped (fail-open): {e}")
         return None
 
 

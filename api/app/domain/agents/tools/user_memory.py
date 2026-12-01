@@ -80,7 +80,7 @@ class UserMemoryTool(BaseTool):
                 project_id=self._project_id,
             )
         except Exception as e:
-            logger.warning(f"构建用户记忆快照失败(降级为不注入): {e}")
+            logger.warning(f"Failed to build user memory snapshot (fallback to not injecting): {e}")
             return None
 
     @tool(
@@ -136,7 +136,7 @@ class UserMemoryTool(BaseTool):
                 project_id=self._project_id,
             )
         except Exception as e:
-            logger.warning(f"保存用户记忆失败(用户[{self._user_id}]): {e}")
+            logger.warning(f"Failed to save user memory (user [{self._user_id}]): {e}")
             return ToolResult(success=False, message=pick_localized(
                 f"保存记忆失败: {e}",
                 f"Failed to save memory: {e}",
@@ -203,7 +203,7 @@ class UserMemoryTool(BaseTool):
                 expansion_groups=self._expansion_groups,
             )
         except Exception as e:
-            logger.warning(f"长期记忆检索失败(用户[{self._user_id}]): {e}")
+            logger.warning(f"Long-term memory retrieval failed (user [{self._user_id}]): {e}")
             return ToolResult(success=False, message=pick_localized(
                 f"记忆检索失败: {e}",
                 f"Memory search failed: {e}",

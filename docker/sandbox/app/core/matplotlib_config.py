@@ -82,9 +82,9 @@ def _register_ttc_fonts() -> Set[str]:
     for font_file in sorted(font_files):
         try:
             fm.fontManager.addfont(font_file)
-            logger.debug(f"已注册字体文件: {font_file}")
+            logger.debug(f"Registered font file: {font_file}")
         except Exception as e:
-            logger.warning(f"注册字体文件失败 {font_file}: {e}")
+            logger.warning(f"Failed to register font file {font_file}: {e}")
 
     return {f.name for f in fm.fontManager.ttflist}
 
@@ -102,7 +102,7 @@ def _register_font_aliases(actual_font_path: str) -> None:
     import matplotlib.font_manager as fm
 
     if not os.path.exists(actual_font_path):
-        logger.warning(f"字体别名注册跳过: 文件不存在 {actual_font_path}")
+        logger.warning(f"Font alias registration skipped: file not found {actual_font_path}")
         return
 
     registered_count = 0
@@ -116,12 +116,12 @@ def _register_font_aliases(actual_font_path: str) -> None:
             entry = fm.FontEntry(fname=actual_font_path, name=alias)
             fm.fontManager.ttflist.append(entry)
             registered_count += 1
-            logger.debug(f"已注册字体别名: {alias} -> {actual_font_path}")
+            logger.debug(f"Registered font alias: {alias} -> {actual_font_path}")
         except Exception as e:
-            logger.warning(f"注册字体别名失败 {alias}: {e}")
+            logger.warning(f"Failed to register font alias {alias}: {e}")
 
     if registered_count:
-        logger.info(f"已注册 {registered_count} 个 Windows/macOS 中文字体别名")
+        logger.info(f"Registered {registered_count} Windows/macOS Chinese font aliases")
 
 
 def _find_actual_cjk_font_path() -> str:
@@ -169,7 +169,7 @@ def setup_figure_defaults() -> None:
     matplotlib.rcParams["savefig.dpi"] = _DEFAULT_SAVEFIG_DPI
     matplotlib.rcParams["figure.autolayout"] = True
     logger.debug(
-        f"matplotlib 图片尺寸已约束: figsize={_DEFAULT_FIG_SIZE}, dpi={_DEFAULT_DPI}"
+        f"matplotlib figure size constrained: figsize={_DEFAULT_FIG_SIZE}, dpi={_DEFAULT_DPI}"
     )
 
 
@@ -218,18 +218,18 @@ def setup_chinese_fonts() -> None:
                 matplotlib.rcParams.get("font.sans-serif", [])
             )
             matplotlib.rcParams["font.family"] = "sans-serif"
-            logger.info(f"matplotlib 中文字体已配置: {cjk_font}")
+            logger.info(f"matplotlib Chinese font configured: {cjk_font}")
         else:
-            logger.warning("未找到 CJK 中文字体,图表中文可能无法正常显示")
+            logger.warning("No CJK Chinese font found; Chinese text in charts may not display properly")
 
         # 约束默认图片尺寸,避免 LLM 生成过大图片导致 Word 文档显示异常
         setup_figure_defaults()
 
         _CONFIGURED = True
     except ImportError:
-        logger.debug("matplotlib 未安装,跳过中文字体配置")
+        logger.debug("matplotlib is not installed, skipping Chinese font configuration")
     except Exception as e:
-        logger.warning(f"matplotlib 中文字体配置失败: {e}")
+        logger.warning(f"matplotlib Chinese font configuration failed: {e}")
 
 
 def reset_config_state() -> None:

@@ -126,7 +126,7 @@ class SessionRecallTool(BaseTool):
                 expansion_groups=self._expansion_groups,
             )
         except Exception as e:
-            logger.warning(f"跨会话召回检索失败(用户[{self._user_id}]): {e}")
+            logger.warning(f"Cross-session recall retrieval failed (user [{self._user_id}]): {e}")
             return ToolResult(success=False, message=pick_localized(
                 f"跨会话召回失败: {e}",
                 f"Cross-session recall failed: {e}",

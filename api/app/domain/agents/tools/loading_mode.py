@@ -81,7 +81,7 @@ def load_tool_loading_config() -> ToolLoadingConfig:
 
     if mode not in VALID_MODES:
         warning = f"unknown_mode:{mode}"
-        logger.warning("工具加载模式非法(%s)，回落 full", mode)
+        logger.warning("Invalid tool loading mode (%s), falling back to full", mode)
         mode = MODE_FULL
 
     return ToolLoadingConfig(mode=mode, groups=groups, warning=warning)

@@ -61,7 +61,7 @@ class QueryRefiner:
             refined = f"{site_prefix}{refined}"
 
         if refined != query.strip():
-            logger.info(f"查询精简: [{query}] -> [{refined}]")
+            logger.info(f"Query refined: [{query}] -> [{refined}]")
 
         return refined
 

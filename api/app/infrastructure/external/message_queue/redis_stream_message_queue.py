@@ -58,12 +58,12 @@ class RedisStreamMessageQueue(MessageQueue):
                 last_error = e
                 if attempt < _RETRY_MAX_ATTEMPTS - 1:
                     logger.warning(
-                        f"Redis操作[{op_name}]超时，{attempt + 1}/{_RETRY_MAX_ATTEMPTS}次，"
-                        f"{_RETRY_DELAY}s后重试: {str(e)}"
+                        f"Redis operation [{op_name}] timed out, attempt {attempt + 1}/{_RETRY_MAX_ATTEMPTS}, "
+                        f"retrying in {_RETRY_DELAY}s: {str(e)}"
                     )
                     await asyncio.sleep(_RETRY_DELAY)
                 else:
-                    logger.error(f"Redis操作[{op_name}]重试{_RETRY_MAX_ATTEMPTS}次后仍超时: {str(e)}")
+                    logger.error(f"Redis operation [{op_name}] still timed out after {_RETRY_MAX_ATTEMPTS} retries: {str(e)}")
         raise last_error
 
     async def _acquire_lock(self, lock_key: str, timeout_seconds: int = 5) -> Optional[str]:
@@ -120,7 +120,7 @@ class RedisStreamMessageQueue(MessageQueue):
         Args:
             message: 消息内容
         """
-        logger.debug(f"往消息队列[{self._stream_name}]中添加一条消息: {message}")
+        logger.debug(f"Adding a message to queue [{self._stream_name}]: {message}")
 
         message_id = await self._retry_redis_op(
             self._redis.client.xadd,
@@ -143,7 +143,7 @@ class RedisStreamMessageQueue(MessageQueue):
                 self._stream_name, self.STREAM_TTL_SECONDS,
             )
         except Exception as e:
-            logger.debug(f"刷新流[{self._stream_name}]TTL失败(不阻断): {e}")
+            logger.debug(f"Failed to refresh TTL for stream [{self._stream_name}] (non-blocking): {e}")
 
     async def get(self, start_id: str = None, block_ms: int = None) -> Tuple[str, Any]:
         """从redis-stream获取一条数据
@@ -157,7 +157,7 @@ class RedisStreamMessageQueue(MessageQueue):
             start_id: 起始 ID
             block_ms: 阻塞毫秒数
         """
-        logger.debug(f"从消息队列[{self._stream_name}]中获取一条消息: {start_id}")
+        logger.debug(f"Getting a message from queue [{self._stream_name}]: {start_id}")
 
         # 空值/空白start_id统一兜底为'$'(防御性清洗)
         # 根因: 前端SSE重连时Last-Event-ID可能为空字符串,原样透传xread会触发
@@ -171,7 +171,7 @@ class RedisStreamMessageQueue(MessageQueue):
         # UUID透传到XREAD会触发"Invalid stream ID"错误。
         # '$'表示只读新消息,'0-0'/'数字-数字'为合法ID,其他格式兜底为'$'。
         if start_id != '$' and not _STREAM_ID_PATTERN.match(start_id):
-            logger.warning(f"stream[{self._stream_name}]收到非法start_id[{start_id}],兜底为'$'")
+            logger.warning(f"Stream [{self._stream_name}] received invalid start_id [{start_id}], falling back to '$'")
             start_id = '$'
 
         # 2.从redis流中获取一条数据（含超时重试）
@@ -198,13 +198,13 @@ class RedisStreamMessageQueue(MessageQueue):
         try:
             return message_id, message_data.get("data")
         except Exception as e:
-            logger.error(f"从消息队列[{self._stream_name}]获取数据失败: {str(e)}")
+            logger.error(f"Failed to get data from queue [{self._stream_name}]: {str(e)}")
             return None, None
 
     async def pop(self) -> Tuple[str, Any]:
         """从消息队列中获取第一条消息并删除"""
         # 1.记录日志
-        logger.debug(f"从消息队列[{self._stream_name}]中弹出第一条消息")
+        logger.debug(f"Popping the first message from queue [{self._stream_name}]")
         lock_key = f"lock:{self._stream_name}:pop"
 
         # 2.构建分布式锁，如果分布式锁创建失败则返回None
@@ -226,7 +226,7 @@ class RedisStreamMessageQueue(MessageQueue):
 
             return message_id, message_data.get("data")
         except Exception as e:
-            logger.error(f"解析消息队列[{self._stream_name}]出错: {str(e)}")
+            logger.error(f"Error parsing queue [{self._stream_name}]: {str(e)}")
             return None
         finally:
             await self._release_lock(lock_key, lock_value)

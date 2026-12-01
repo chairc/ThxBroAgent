@@ -27,7 +27,7 @@ class BotOrchestrationMixin:
             async with self._uow_factory() as uow:
                 parent = await uow.session.get_by_id(parent_id)
         except Exception as exc:
-            logger.warning(f"会话[{session.id}]记忆锚点解析失败(按会话自身处理): {exc}")
+            logger.warning(f"session[{session.id}] memory anchor parsing failed (treated as session own): {exc}")
             return None
         if parent is None or getattr(parent, "bot_mode", None) != "group":
             return None
@@ -59,7 +59,7 @@ class BotOrchestrationMixin:
         except BotUnavailableError:
             raise
         except Exception as exc:
-            logger.warning(f"会话[{session.id}]Bot 运行画像解析失败(降级普通会话): {exc}")
+            logger.warning(f"session[{session.id}] Bot runtime profile parsing failed (falling back to normal session): {exc}")
             return None
         if profile is not None:
             # U4 群聊身份打标: 仅群聊会话登记,普通 Bot 1v1 不改变渲染语义
@@ -116,7 +116,7 @@ class BotOrchestrationMixin:
             async with self._uow_factory() as uow:
                 bot = await uow.bot.get_any(bot_id)
         except Exception as exc:
-            logger.warning(f"群成员[{bot_id}]身份读取失败(仅影响展示名): {exc}")
+            logger.warning(f"group member[{bot_id}] identity read failed (only affects display name): {exc}")
         event = MessageEvent(
             role="assistant",
             message=summary,
@@ -132,7 +132,7 @@ class BotOrchestrationMixin:
             async with self._uow_factory() as uow:
                 await uow.session.add_event(session_id, event)
         except Exception as exc:
-            logger.warning(f"群成员[{bot_id}]结果回流失败: {exc}")
+            logger.warning(f"group member[{bot_id}] result return failed: {exc}")
 
     async def _resolve_group_turn_override(self, session, message: str) -> Optional[str]:
         """U4: 解析群聊 @ 直呼并登记本轮 Bot 覆盖
@@ -157,7 +157,7 @@ class BotOrchestrationMixin:
             "bot_version_id": turn.bot_version_id,
         }
         logger.info(
-            "群聊直呼: session=%s bot=%s(%s)",
+            "group direct mention: session=%s bot=%s (%s)",
             session.id, turn.bot_name, turn.bot_id,
         )
         return ""
@@ -193,7 +193,7 @@ class BotOrchestrationMixin:
             llm = create_llm(self._llm_config.model_copy(update=updates))
         except Exception as exc:
             logger.warning(
-                f"Bot[{bot_profile.bot_id}]模型[{model_name}]构造失败(降级部署LLM): {exc}"
+                f"Bot[{bot_profile.bot_id}] model[{model_name}] build failed (falling back to deployment LLM): {exc}"
             )
             return None
         # 模型组合数量有限;超上限时整体清空,避免长期运行无界增长

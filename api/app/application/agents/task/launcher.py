@@ -52,7 +52,7 @@ class TaskLaunchMixin:
                 )
                 self._bind_startup_trace(task, t0)
                 if not task:
-                    logger.error(f"会话[{session_id}]后台创建任务失败")
+                    logger.error(f"session[{session_id}] background task creation failed")
                     await self._persist_round_error(session_id, _ROUND_START_ERROR_TEXT)
                     asyncio.create_task(self._safe_complete_session(session_id))
                     return
@@ -61,7 +61,7 @@ class TaskLaunchMixin:
                 # 跨实例检查,即便stop请求落在其它API实例也能感知
                 if await self._is_stop_requested(session_id):
                     await self._remove_stop_request(session_id)
-                    logger.info(f"会话[{session_id}]_create_task完成但用户已请求停止,不启动任务")
+                    logger.info(f"session[{session_id}] _create_task completed but user requested stop, not starting task")
                     asyncio.create_task(self._safe_complete_session(session_id))
                     return
 
@@ -73,8 +73,8 @@ class TaskLaunchMixin:
                             session_id, SessionStatus.RUNNING
                         )
                         logger.info(
-                            f"会话[{session_id}]_create_task完成,检测到状态已被重连请求改为COMPLETED,"
-                            f"恢复为RUNNING以保障任务输出正常展示"
+                            f"session[{session_id}] _create_task completed, state was changed to COMPLETED by reconnect request,"
+                            f" restored to RUNNING to ensure task output displays properly"
                         )
 
                 # 投递消息并启动任务
@@ -86,10 +86,10 @@ class TaskLaunchMixin:
                     await task.invoke()
                 finally:
                     task_finished()
-                logger.info(f"会话[{session_id}]后台任务已启动,消息已投递: {message_event.message[:50]}...")
+                logger.info(f"session[{session_id}] background task started, message delivered: {message_event.message[:50]}...")
         except BotUnavailableError as e:
             # U3 显式拒绝: Bot 停用/无权限/版本撤回/配置非法 → 用户可见错误,不静默降级
-            logger.warning(f"会话[{session_id}]Bot 不可用: {e.reason} {e.msg}")
+            logger.warning(f"session[{session_id}] Bot unavailable: {e.reason} {e.msg}")
             await self._remove_stop_request(session_id)
             reason = getattr(e, "reason", "")
             # U1: 授权被撤回单独成码（可区分"用户无权用该 Bot"与"Bot 本身失效"）
@@ -102,7 +102,7 @@ class TaskLaunchMixin:
             )
             asyncio.create_task(self._safe_complete_session(session_id))
         except Exception as e:
-            logger.error(f"会话[{session_id}]后台创建任务异常: {e}", exc_info=True)
+            logger.error(f"session[{session_id}] background task creation error: {e}", exc_info=True)
             # 清理停止标记(进程内+Redis),避免僵尸标记影响后续_create_task
             await self._remove_stop_request(session_id)
             # 持久化失败事件(先于状态收敛,保证chat等待循环退出时补发可见)
@@ -114,7 +114,7 @@ class TaskLaunchMixin:
             # 导致会话永久停留在PENDING/RUNNING/WAITING状态(僵尸会话)。
             # 此处作为invoke() except BaseException的上层安全网,确保会话状态一定被更新。
             logger.error(
-                f"会话[{session_id}]后台任务被{type(e).__name__}中断: {e}",
+                f"session[{session_id}] background task interrupted by {type(e).__name__}: {e}",
                 exc_info=True,
             )
             await self._persist_round_error(session_id, _ROUND_INTERRUPTED_ERROR_TEXT)
@@ -138,4 +138,4 @@ class TaskLaunchMixin:
             if flow is not None:
                 setattr(flow, "_startup_t0", t0)
         except Exception as e:
-            logger.debug(f"首响应埋点基准绑定失败(忽略): {e}")
+            logger.debug(f"first response metric baseline binding failed (ignored): {e}")

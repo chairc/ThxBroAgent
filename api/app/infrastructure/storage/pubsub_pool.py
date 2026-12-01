@@ -95,7 +95,7 @@ class SessionPubSubPool:
 
         queue: asyncio.Queue = asyncio.Queue(maxsize=_QUEUE_MAX_SIZE)
         self._subscribers.setdefault(user_id, []).append(queue)
-        logger.debug(f"SSE订阅注册: user={user_id}, 当前订阅数={self.subscriber_count()}")
+        logger.debug(f"SSE subscription registered: user={user_id}, current subscribers={self.subscriber_count()}")
         return queue
 
     async def unsubscribe(self, user_id: str, queue: asyncio.Queue) -> None:
@@ -114,7 +114,7 @@ class SessionPubSubPool:
             return
         if not queues:
             self._subscribers.pop(user_id, None)
-        logger.debug(f"SSE订阅注销: user={user_id}, 当前订阅数={self.subscriber_count()}")
+        logger.debug(f"SSE subscription unregistered: user={user_id}, current subscribers={self.subscriber_count()}")
 
     async def shutdown(self) -> None:
         """停止reader并关闭专用连接(进程关闭时调用)"""
@@ -161,8 +161,8 @@ class SessionPubSubPool:
                 self._healthy.set()
                 reconnect_delay = _RECONNECT_BASE_DELAY
                 logger.info(
-                    f"会话订阅多路复用连接已建立: pattern={_CHANNEL_PATTERN}, "
-                    f"当前订阅数={self.subscriber_count()}"
+                    f"session subscription multiplex connection established: pattern={_CHANNEL_PATTERN}, "
+                    f"current subscribers={self.subscriber_count()}"
                 )
 
                 while not self._stopped:
@@ -177,7 +177,7 @@ class SessionPubSubPool:
             except Exception as e:
                 if self._stopped:
                     return
-                logger.warning(f"会话订阅多路复用连接异常({e}), {reconnect_delay:.0f}s后重连")
+                logger.warning(f"session subscription multiplex connection error ({e}), reconnecting in {reconnect_delay:.0f}s")
             finally:
                 self._healthy.clear()
                 if self._conn is not None:

@@ -50,7 +50,7 @@ async def vnc_websocket(
     try:
         _validate_token_type(ws_token, _ACCESS_TOKEN_TYPE)
     except Exception:
-        logger.warning(f"会话[{session_id}]VNC连接认证失败,拒绝握手")
+        logger.warning(f"Session [{session_id}] VNC connection authentication failed, rejecting handshake")
         # accept前close → 服务端以403拒绝握手(浏览器语义: 未授权)
         await websocket.close(code=1008, reason="认证令牌缺失或无效")
         return
@@ -65,7 +65,7 @@ async def vnc_websocket(
     elif "base64" in protocols:
         selected_protocol = "base64"
 
-    logger.info(f"为会话[{session_id}]开启WebSocket连接")
+    logger.info(f"Opening WebSocket connection for session [{session_id}]")
     await websocket.accept(subprotocol=selected_protocol)
 
     # 混合方案: 标记VNC已连接,AgentTaskRunner据此降低截图频率
@@ -74,7 +74,7 @@ async def vnc_websocket(
     try:
         # 2.建立到沙箱VNC的后端WebSocket连接
         sandbox_vnc_url = await session_service.get_vnc_url(session_id)
-        logger.info(f"为会话[{session_id}]建立VNC后端连接: {sandbox_vnc_url}")
+        logger.info(f"Establishing VNC backend connection for session [{session_id}]: {sandbox_vnc_url}")
 
         async with websockets.connect(sandbox_vnc_url) as sandbox_ws:
             # 3.启动双向转发任务: Web->Sandbox + Sandbox->Web
@@ -85,9 +85,9 @@ async def vnc_websocket(
                         data = await websocket.receive_bytes()
                         await sandbox_ws.send(data)
                 except WebSocketDisconnect:
-                    logger.info(f"会话[{session_id}]Web->VNC前端连接关闭")
+                    logger.info(f"Session [{session_id}] Web->VNC frontend connection closed")
                 except Exception as forward_e:
-                    logger.error(f"会话[{session_id}]Web->VNC转发异常: {forward_e}")
+                    logger.error(f"Session [{session_id}] Web->VNC forwarding error: {forward_e}")
 
             async def forward_from_sandbox():
                 """沙箱VNC -> Web客户端方向转发"""
@@ -96,9 +96,9 @@ async def vnc_websocket(
                         data = await sandbox_ws.recv()
                         await websocket.send_bytes(data)
                 except ConnectionClosed:
-                    logger.info(f"会话[{session_id}]VNC->Web后端连接关闭")
+                    logger.info(f"Session [{session_id}] VNC->Web backend connection closed")
                 except Exception as forward_e:
-                    logger.error(f"会话[{session_id}]VNC->Web转发异常: {forward_e}")
+                    logger.error(f"Session [{session_id}] VNC->Web forwarding error: {forward_e}")
 
             forward_task1 = asyncio.create_task(forward_to_sandbox())
             forward_task2 = asyncio.create_task(forward_from_sandbox())
@@ -108,15 +108,15 @@ async def vnc_websocket(
                 [forward_task1, forward_task2],
                 return_when=asyncio.FIRST_COMPLETED,
             )
-            logger.info("WebSocket连接已关闭")
+            logger.info("WebSocket connection closed")
 
             for task in pending:
                 task.cancel()
     except ConnectionError as connection_e:
-        logger.error(f"连接沙箱环境失败: {str(connection_e)}")
+        logger.error(f"Failed to connect to sandbox environment: {str(connection_e)}")
         await websocket.close(code=1011, reason=f"连接沙箱环境失败: {str(connection_e)}")
     except Exception as e:
-        logger.error(f"WebSocket异常: {str(e)}")
+        logger.error(f"WebSocket error: {str(e)}")
         await websocket.close(code=1011, reason=f"WebSocket异常: {str(e)}")
     finally:
         # 混合方案: VNC断开时恢复完整截图模式

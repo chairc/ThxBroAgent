@@ -120,9 +120,9 @@ def evaluate_final_message(message: str, stage: str = "summarize") -> Tuple[str,
 
     _emit_metrics(stage, verdict)
     if not verdict.accepted:
-        logger.warning(f"交付验收未通过(stage={stage}, reason={verdict.reason}): {stripped[:120]}")
+        logger.warning(f"Delivery acceptance failed (stage={stage}, reason={verdict.reason}): {stripped[:120]}")
     elif verdict.signals:
-        logger.info(f"交付验收通过但存在漂移信号(stage={stage}, signals={verdict.signals})")
+        logger.info(f"Delivery acceptance passed but drift signals detected (stage={stage}, signals={verdict.signals})")
     return cleaned, verdict
 
 
@@ -212,4 +212,4 @@ def _emit_metrics(stage: str, verdict: DeliveryVerdict) -> None:
         for signal in verdict.signals:
             observe_delivery_signal(stage, signal)
     except Exception as e:
-        logger.debug(f"交付验收指标上报失败(忽略): {e}")
+        logger.debug(f"Failed to report delivery acceptance metrics (ignored): {e}")

@@ -104,7 +104,7 @@ async def _collect_accessibility_names(page: Any) -> List[dict]:
         _flatten_a11y(snapshot, nodes, _MAX_A11Y_NODES)
         return [n for n in nodes if n.get("role") in _INTERACTIVE_ROLES]
     except Exception as e:
-        logger.debug(f"accessibility tree 提取失败(不影响主流程): {str(e)}")
+        logger.debug(f"accessibility tree extraction failed (non-blocking): {str(e)}")
         return []
 
 
@@ -148,16 +148,16 @@ async def resolve_ref(page: Any, ref: str, ref_map: Dict[str, dict]) -> Optional
     """
     info = ref_map.get(ref)
     if not info:
-        logger.debug(f"ref[{ref}] 不在映射表中，可能已过期")
+        logger.debug(f"ref[{ref}] not in ref map, may be stale")
         return None
     selector = info.get("selector", "")
     if not selector:
-        logger.debug(f"ref[{ref}] 缺少 selector，无法定位")
+        logger.debug(f"ref[{ref}] missing selector, unable to locate")
         return None
     try:
         return await page.query_selector(selector)
     except Exception as e:
-        logger.debug(f"ref[{ref}] 解析失败: {str(e)}")
+        logger.debug(f"ref[{ref}] resolution failed: {str(e)}")
         return None
 
 

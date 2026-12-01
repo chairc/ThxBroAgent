@@ -32,9 +32,9 @@ class ScreenshotCapture:
                     "--disable-gpu",
                 ],
             )
-            logger.info("Playwright Chromium浏览器已启动")
+            logger.info("Playwright Chromium browser started")
         except Exception as e:
-            logger.error(f"Playwright浏览器启动失败: {e}")
+            logger.error(f"Failed to start Playwright browser: {e}")
             self._playwright = None
             self._browser = None
             raise
@@ -46,7 +46,7 @@ class ScreenshotCapture:
         if self._playwright:
             await self._playwright.stop()
             self._playwright = None
-        logger.info("Playwright浏览器已关闭")
+        logger.info("Playwright browser closed")
 
     @property
     def available(self) -> bool:
@@ -80,10 +80,10 @@ class ScreenshotCapture:
                 full_page=self._config.full_page,
                 type="png",
             )
-            logger.info(f"网页截图完成: {url}, 大小={len(screenshot)}字节")
+            logger.info(f"Webpage screenshot completed: {url}, size={len(screenshot)} bytes")
             return screenshot
         except Exception as e:
-            logger.error(f"网页截图失败: url={url}, error={e}")
+            logger.error(f"Webpage screenshot failed: url={url}, error={e}")
             raise
         finally:
             await page.close()

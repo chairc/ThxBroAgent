@@ -65,7 +65,7 @@ class DockerSandboxLifecycleMixin:
                 if addr_info and len(addr_info) > 0:
                     ip = addr_info[0][4][0]
             except OSError as e:
-                logger.error(f"解析Docker容器主机地址{hostname}失败: {str(e)}")
+                logger.error(f"Failed to resolve Docker container host address {hostname}: {str(e)}")
 
             # 写入TTL缓存(含解析失败结果)
             if len(_hostname_ip_cache) >= _HOSTNAME_CACHE_MAX_ENTRIES:
@@ -73,7 +73,7 @@ class DockerSandboxLifecycleMixin:
             _hostname_ip_cache[hostname] = (ip, time.monotonic())
             return ip
         except Exception as e:
-            logger.error(f"解析Docker容器主机地址{hostname}失败: {str(e)}")
+            logger.error(f"Failed to resolve Docker container host address {hostname}: {str(e)}")
             return None
 
     @classmethod
@@ -117,7 +117,7 @@ class DockerSandboxLifecycleMixin:
         profile = get_settings().sandbox_profile_routing
         info = await scheduler.create(container_name, profile=profile)
         if profile == "small":
-            logger.info(f"沙箱[{container_name}]以small规格创建(轻任务密度档)")
+            logger.info(f"Sandbox [{container_name}] created with small profile (light-task density tier)")
 
         # 4.构造DockerSandbox实例(IP可能为服务名,由overlay网络DNS解析)
         return cls(ip=info.ip, container_name=info.name, api_token=info.api_token)
@@ -159,7 +159,7 @@ class DockerSandboxLifecycleMixin:
             try:
                 await self.client.aclose()
             except Exception as e:
-                logger.warning(f"关闭httpx客户端失败: {str(e)}")
+                logger.warning(f"Failed to close httpx client: {str(e)}")
 
         # 2.委托调度后端销毁容器/服务
         if self._container_name:
@@ -167,10 +167,10 @@ class DockerSandboxLifecycleMixin:
                 scheduler = await get_sandbox_scheduler()
                 success = await scheduler.destroy(self._container_name)
                 if not success:
-                    logger.error(f"移除沙箱[{self._container_name}]失败")
+                    logger.error(f"Failed to remove sandbox [{self._container_name}]")
                     return False
             except Exception as e:
-                logger.error(f"移除沙箱[{self._container_name}]失败: {str(e)}")
+                logger.error(f"Failed to remove sandbox [{self._container_name}]: {str(e)}")
                 return False
 
         metrics.sandbox_destroyed()
@@ -195,7 +195,7 @@ class DockerSandboxLifecycleMixin:
             await scheduler.hibernate(self._container_name)
             metrics.sandbox_hibernated()
         except Exception as e:
-            logger.warning(f"沙箱[{self._container_name}]休眠失败: {e}")
+            logger.warning(f"Sandbox [{self._container_name}] hibernate failed: {e}")
 
     async def wake(self) -> bool:
         """唤醒休眠的沙箱,恢复执行
@@ -213,7 +213,7 @@ class DockerSandboxLifecycleMixin:
             scheduler = await get_sandbox_scheduler()
             container_ready = await scheduler.wake(self._container_name)
             if not container_ready:
-                logger.warning(f"沙箱[{self._container_name}]唤醒失败: 容器不存在或unpause失败")
+                logger.warning(f"Sandbox [{self._container_name}] wake failed: container not found or unpause failed")
                 return False
 
             # 2.Supervisor健康检查(保留原有5xx快速失败逻辑)
@@ -221,7 +221,7 @@ class DockerSandboxLifecycleMixin:
             # 避免ensure_sandbox 40次无意义重试(约2分钟)后才失败
             if not await self._check_supervisor_health():
                 logger.warning(
-                    f"沙箱[{self._container_name}]容器运行但Supervisor无响应,判定为不可用"
+                    f"Sandbox [{self._container_name}] container running but Supervisor unresponsive, marked unavailable"
                 )
                 return False
             metrics.sandbox_woken()
@@ -230,7 +230,7 @@ class DockerSandboxLifecycleMixin:
             self._last_healthy_at = time.monotonic()
             return True
         except Exception as e:
-            logger.warning(f"沙箱[{self._container_name}]唤醒失败: {e}")
+            logger.warning(f"Sandbox [{self._container_name}] wake failed: {e}")
             return False
 
     async def _check_supervisor_health(self) -> bool:
@@ -287,7 +287,7 @@ class DockerSandboxLifecycleMixin:
                 ip = await cls._resolve_hostname_to_ip(settings.sandbox_address)
                 return cls(ip=ip, container_name=id)
             except Exception as e:
-                logger.error(f"解析沙箱地址失败: {str(e)}")
+                logger.error(f"Failed to resolve sandbox address: {str(e)}")
                 return None
 
         try:
@@ -296,16 +296,16 @@ class DockerSandboxLifecycleMixin:
             info = await scheduler.get(id)
 
             if info is None:
-                logger.warning(f"沙箱[{id}]不存在(可能已被销毁)")
+                logger.warning(f"Sandbox [{id}] not found (may have been destroyed)")
                 return None
 
             if not info.ip:
-                logger.warning(f"沙箱[{id}]存在但IP未就绪")
+                logger.warning(f"Sandbox [{id}] exists but IP not ready")
                 return None
 
             return cls(ip=info.ip, container_name=info.name, api_token=info.api_token)
         except Exception as e:
-            logger.error(f"获取沙箱发生未知错误: {str(e)}")
+            logger.error(f"Unknown error while getting sandbox: {str(e)}")
             return None
 
     async def get_browser(
@@ -341,7 +341,7 @@ class DockerSandboxLifecycleMixin:
         # 跳过全量探测——预热入池/技能预同步等密集调用路径零重复开销
         if self._last_healthy_at and (
                 time.monotonic() - self._last_healthy_at < _HEALTHY_CHECK_TTL_SECONDS):
-            logger.debug(f"沙箱[{self._container_name}]健康结论节流复用,跳过重复探测")
+            logger.debug(f"Sandbox [{self._container_name}] reusing throttled health result, skipping repeated probe")
             return
         # 1.从配置读取重试参数(支持.env/环境变量覆盖)
         settings = get_settings()
@@ -380,7 +380,7 @@ class DockerSandboxLifecycleMixin:
                 # 5.判断是否执行成功
                 if not tool_result.success:
                     logger.warning(
-                        f"Supervisor进程状态监测失败(第{attempt + 1}/{max_retries}次): "
+                        f"Supervisor process status check failed (attempt {attempt + 1}/{max_retries}): "
                         f"{tool_result.message}"
                     )
                     await self._sleep_with_backoff(attempt, base_interval, max_interval, "status_failed")
@@ -389,7 +389,7 @@ class DockerSandboxLifecycleMixin:
                 # 6.读取services数据并判断
                 services = tool_result.data or []
                 if not services:
-                    logger.warning(f"Supervisor进程中未发现任何服务(第{attempt + 1}/{max_retries}次)")
+                    logger.warning(f"No services found in Supervisor process (attempt {attempt + 1}/{max_retries})")
                     await self._sleep_with_backoff(attempt, base_interval, max_interval, "no_services")
                     continue
 
@@ -412,14 +412,14 @@ class DockerSandboxLifecycleMixin:
 
                 # 9.判断是否所有服务都启动
                 if all_running:
-                    logger.info("Sandbox Supervisor所有进程服务运行正常")
+                    logger.info("All Sandbox Supervisor process services are running normally")
                     # 登记健康结论, 节流窗口内的后续ensure_sandbox免重复探测
                     self._last_healthy_at = time.monotonic()
                     return
                 else:
                     logger.info(
-                        f"正在等待Sandbox Supervisor进程服务运行(第{attempt + 1}/{max_retries}次), "
-                        f"还未运行的服务列表: {non_running_services}"
+                        f"Waiting for Sandbox Supervisor process services to start (attempt {attempt + 1}/{max_retries}), "
+                        f"services not yet running: {non_running_services}"
                     )
                     await self._sleep_with_backoff(attempt, base_interval, max_interval, "services_starting")
             except httpx.ConnectError as e:
@@ -431,13 +431,13 @@ class DockerSandboxLifecycleMixin:
                 # (如先返回5xx,容器崩溃后转为ConnectError,此时attempt已>0)
                 if self._container_name and not await self._container_exists():
                     logger.error(
-                        f"沙箱容器[{self._container_name}]不存在,终止重试(容器可能已被回收)"
+                        f"Sandbox container [{self._container_name}] not found, aborting retry (container may have been reclaimed)"
                     )
                     raise Exception(
                         f"沙箱容器[{self._container_name}]已被销毁,无法确保Sandbox Supervisor状态"
                     )
                 logger.warning(
-                    f"Sandbox Supervisor服务未启动-连接拒绝(第{attempt + 1}/{max_retries}次): {str(e)}"
+                    f"Sandbox Supervisor service not started - connection refused (attempt {attempt + 1}/{max_retries}): {str(e)}"
                 )
                 await asyncio.sleep(base_interval)
             except httpx.ConnectTimeout as e:
@@ -445,13 +445,13 @@ class DockerSandboxLifecycleMixin:
                 # 每次连接超时时检查容器是否存在(与ConnectError同理,不限attempt==0)
                 if self._container_name and not await self._container_exists():
                     logger.error(
-                        f"沙箱容器[{self._container_name}]不存在,终止重试(容器可能已被回收)"
+                        f"Sandbox container [{self._container_name}] not found, aborting retry (container may have been reclaimed)"
                     )
                     raise Exception(
                         f"沙箱容器[{self._container_name}]已被销毁,无法确保Sandbox Supervisor状态"
                     )
                 logger.warning(
-                    f"Sandbox Supervisor连接超时(第{attempt + 1}/{max_retries}次): {str(e)}"
+                    f"Sandbox Supervisor connection timed out (attempt {attempt + 1}/{max_retries}): {str(e)}"
                 )
                 await asyncio.sleep(base_interval)
             except httpx.ReadTimeout as e:
@@ -461,16 +461,16 @@ class DockerSandboxLifecycleMixin:
                 consecutive_read_timeout += 1
                 if consecutive_read_timeout >= self._READ_TIMEOUT_MAX_RETRIES:
                     logger.error(
-                        f"沙箱[{self._container_name}]Supervisor连续{consecutive_read_timeout}次"
-                        f"读超时,判定app进程假死,终止重试(需重建沙箱)"
+                        f"Sandbox [{self._container_name}] Supervisor read timed out {consecutive_read_timeout} times "
+                        f"consecutively, app process assumed hung, aborting retry (sandbox rebuild required)"
                     )
                     raise Exception(
                         f"沙箱Supervisor服务无响应(连续{consecutive_read_timeout}次ReadTimeout),"
                         f"app进程可能假死,需重建沙箱"
                     )
                 logger.warning(
-                    f"Sandbox Supervisor响应超时-可能CPU过载(第{attempt + 1}/{max_retries}次, "
-                    f"连续读超时={consecutive_read_timeout}): {str(e)}"
+                    f"Sandbox Supervisor response timed out - possible CPU overload (attempt {attempt + 1}/{max_retries}, "
+                    f"consecutive read timeouts={consecutive_read_timeout}): {str(e)}"
                 )
                 await self._sleep_with_backoff(
                     attempt, base_interval * self._READ_TIMEOUT_BACKOFF_MULTIPLIER,
@@ -485,22 +485,22 @@ class DockerSandboxLifecycleMixin:
                     consecutive_5xx += 1
                     if consecutive_5xx >= self._HTTP_5XX_MAX_RETRIES:
                         logger.error(
-                            f"沙箱[{self._container_name}]Supervisor连续{consecutive_5xx}次返回"
-                            f"HTTP {status_code},判定进程崩溃,终止重试"
+                            f"Sandbox [{self._container_name}] Supervisor returned HTTP {status_code} "
+                            f"{consecutive_5xx} times consecutively, process crash detected, aborting retry"
                         )
                         raise Exception(
                             f"沙箱Supervisor服务崩溃(HTTP {status_code}),"
                             f"连续{consecutive_5xx}次5xx错误,需重建沙箱"
                         )
                     logger.warning(
-                        f"Sandbox Supervisor返回HTTP {status_code}-服务异常"
-                        f"(第{attempt + 1}/{max_retries}次,连续5xx={consecutive_5xx})"
+                        f"Sandbox Supervisor returned HTTP {status_code} - service error "
+                        f"(attempt {attempt + 1}/{max_retries}, consecutive 5xx={consecutive_5xx})"
                     )
                 else:
                     # 4xx客户端错误: 请求格式/路由问题,重试不可恢复,立即失败
                     logger.error(
-                        f"沙箱[{self._container_name}]Supervisor返回HTTP {status_code},"
-                        f"客户端错误不可恢复,终止重试"
+                        f"Sandbox [{self._container_name}] Supervisor returned HTTP {status_code}, "
+                        f"client error unrecoverable, aborting retry"
                     )
                     raise Exception(
                         f"沙箱Supervisor返回HTTP {status_code}客户端错误,不可恢复"
@@ -508,12 +508,12 @@ class DockerSandboxLifecycleMixin:
                 await self._sleep_with_backoff(attempt, base_interval, max_interval, "http_5xx")
             except Exception as e:
                 logger.warning(
-                    f"无法确认Sandbox Supervisor进程状态(第{attempt + 1}/{max_retries}次): {str(e)}"
+                    f"Unable to confirm Sandbox Supervisor process status (attempt {attempt + 1}/{max_retries}): {str(e)}"
                 )
                 await self._sleep_with_backoff(attempt, base_interval, max_interval, "other")
 
         # 经过max_retries次监测后还无法确认则抛出异常
-        logger.error(f"在经过{max_retries}次尝试后仍无法确认Sandbox Supervisor状态信息")
+        logger.error(f"Unable to confirm Sandbox Supervisor status after {max_retries} attempts")
         raise Exception(f"在经过{max_retries}次尝试后仍无法确认Sandbox Supervisor状态信息")
 
     @staticmethod
@@ -540,6 +540,6 @@ class DockerSandboxLifecycleMixin:
         interval = min(base_interval * (DockerSandbox._BACKOFF_FACTOR ** attempt), max_interval)
         jitter = random.uniform(0, interval * DockerSandbox._BACKOFF_JITTER_RATIO)
         total = interval + jitter
-        logger.debug(f"退避等待{total:.1f}s (base={base_interval}, attempt={attempt}, reason={reason})")
+        logger.debug(f"Backoff wait {total:.1f}s (base={base_interval}, attempt={attempt}, reason={reason})")
         await asyncio.sleep(total)
 

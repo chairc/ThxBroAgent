@@ -38,7 +38,7 @@ class TemplateTaskMixin:
         )
         async with self._uow_factory() as uow:
             await uow.template_task.save(task)
-        logger.info(f"用户[{user_id}]创建模板任务[{task.id}]: {name}")
+        logger.info(f"user[{user_id}] created template task[{task.id}]: {name}")
         return task
 
     async def get_template_task(self, user_id: str, task_id: str) -> TemplateTask:
@@ -80,7 +80,7 @@ class TemplateTaskMixin:
         task.updated_at = datetime.now()
         async with self._uow_factory() as uow:
             await uow.template_task.save(task)
-        logger.info(f"用户[{user_id}]更新模板任务[{task_id}]")
+        logger.info(f"user[{user_id}] updated template task[{task_id}]")
         return task
 
     async def delete_template_task(self, user_id: str, task_id: str) -> None:
@@ -94,7 +94,7 @@ class TemplateTaskMixin:
         async with self._uow_factory() as uow:
             await uow.task_execution.delete_by_task(task_id, TaskType.TEMPLATE)
             await uow.template_task.delete_by_id(task_id)
-        logger.info(f"用户[{user_id}]删除模板任务[{task_id}]")
+        logger.info(f"user[{user_id}] deleted template task[{task_id}]")
 
     async def trigger_template_task(
             self,

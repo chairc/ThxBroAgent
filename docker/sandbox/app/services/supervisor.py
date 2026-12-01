@@ -97,7 +97,7 @@ class SupervisorService:
             try:
                 self.shutdown_task.cancel()
             except Exception as e:
-                logger.warning(f"取消shutdown任务失败: {str(e)}")
+                logger.warning(f"Failed to cancel shutdown task: {str(e)}")
 
         # 2.创建一个异步定时器任务函数
         async def shutdown_after_timeout():
@@ -129,7 +129,7 @@ class SupervisorService:
                 transport=UnixStreamTransport(self.rpc_url),
             )
         except Exception as e:
-            logger.error(f"连接Supervisor服务失败: {str(e)}")
+            logger.error(f"Failed to connect to Supervisor service: {str(e)}")
             raise BadRequestException(f"连接Supervisor服务失败: {str(e)}")
 
     @classmethod
@@ -138,7 +138,7 @@ class SupervisorService:
         try:
             return await asyncio.to_thread(method, *args)
         except Exception as e:
-            logger.error(f"RPC方法调用失败: {str(e)}")
+            logger.error(f"RPC method call failed: {str(e)}")
             raise BadRequestException(f"RPC方法调用失败: {str(e)}")
 
     async def get_all_processes(self) -> List[ProcessInfo]:
@@ -147,7 +147,7 @@ class SupervisorService:
             processes = await self._call_rpc(self.server.supervisor.getAllProcessInfo)
             return [ProcessInfo(**process) for process in processes]
         except Exception as e:
-            logger.error(f"获取进程信息失败: {str(e)}")
+            logger.error(f"Failed to get process info: {str(e)}")
             raise AppException(f"获取进程信息失败: {str(e)}")
 
     async def stop_all_processes(self) -> SupervisorActionResult:
@@ -156,7 +156,7 @@ class SupervisorService:
             result = await self._call_rpc(self.server.supervisor.stopAllProcesses)
             return SupervisorActionResult(status="stopped", result=result)
         except Exception as e:
-            logger.error(f"停止supervisor所有进程服务失败: {str(e)}")
+            logger.error(f"Failed to stop all supervisor processes: {str(e)}")
             raise AppException(f"停止supervisor所有进程服务失败: {str(e)}")
 
     async def shutdown(self) -> SupervisorActionResult:
@@ -165,7 +165,7 @@ class SupervisorService:
             shutdown_result = await self._call_rpc(self.server.supervisor.shutdown)
             return SupervisorActionResult(status="shutdown", shutdown_result=shutdown_result)
         except Exception as e:
-            logger.error(f"关闭supervisord服务失败: {str(e)}")
+            logger.error(f"Failed to shut down supervisord service: {str(e)}")
             raise AppException(f"关闭supervisord服务失败: {str(e)}")
 
     async def restart(self) -> SupervisorActionResult:
@@ -179,7 +179,7 @@ class SupervisorService:
                 start_result=start_result,
             )
         except Exception as _:
-            logger.error(f"重启Supervisor进程服务失败")
+            logger.error(f"Failed to restart Supervisor process service")
             raise AppException(f"重启Supervisor进程服务失败")
 
     async def activate_timeout(self, minutes: Optional[int] = None) -> SupervisorTimeout:
@@ -240,7 +240,7 @@ class SupervisorService:
                 self.shutdown_task.cancel()
                 self.shutdown_task = None
             except Exception as e:
-                logger.warning(f"取消shutdown任务失败: {str(e)}")
+                logger.warning(f"Failed to cancel shutdown task: {str(e)}")
 
         # 3.同步检查是否存在定时器
         if hasattr(self, 'shutdown_timer') and self.shutdown_timer:

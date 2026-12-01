@@ -85,7 +85,7 @@ class SessionWakeService:
             binding = await self._registry.claim(task_id)
             if not binding:
                 observe_async_tool("claim_miss")
-                logger.debug(f"异步任务[{task_id}]回调无会话绑定或已被认领,跳过唤醒")
+                logger.debug(f"async task[{task_id}] callback has no session binding or already claimed, skipping wake")
                 return
             session_id = binding.get("session_id") or ""
             if not session_id:
@@ -102,7 +102,7 @@ class SessionWakeService:
             if status is None or status != SessionStatus.WAITING:
                 observe_async_tool("wake_dropped")
                 logger.info(
-                    f"会话[{session_id}]状态为{status},放弃异步任务[{task_id}]唤醒注入"
+                    f"session[{session_id}] state is {status}, giving up async task[{task_id}] wake injection"
                 )
                 return
 
@@ -111,13 +111,13 @@ class SessionWakeService:
             injected = await self.inject_session_message(session_id, message)
             if injected:
                 logger.info(
-                    f"会话[{session_id}]已被异步任务唤醒续接: "
+                    f"session[{session_id}] woken and resumed by async task: "
                     f"handles={[c.get('task_id') for c in completed]}"
                 )
         except Exception as e:
             # 唤醒链路异常不向回调端点传播(沙箱侧重试无益,结果留存回调流)
             observe_async_tool("wake_dropped")
-            logger.exception(f"异步任务[{task_id}]回流唤醒处理异常: {e}")
+            logger.exception(f"async task[{task_id}] return wake handling error: {e}")
 
     async def _collect_sibling_completions(self, session_id: str) -> List[Dict[str, Any]]:
         """聚合窗口内收集同会话其他已完成句柄(认领即消费,幂等)"""
@@ -137,7 +137,7 @@ class SessionWakeService:
                     completed.append({"task_id": tid, **self._slim_payload(payload)})
             return completed
         except Exception as e:
-            logger.warning(f"会话[{session_id}]唤醒聚合收集异常(降级单句柄唤醒): {e}")
+            logger.warning(f"session[{session_id}] wake aggregation collection error (degraded to single-handle wake): {e}")
             return []
 
     @staticmethod
@@ -172,10 +172,10 @@ class SessionWakeService:
         allowed = allowed_statuses or (SessionStatus.WAITING,)
         status = await self._get_session_status(session_id)
         if status is None:
-            logger.warning(f"会话[{session_id}]不存在,放弃注入")
+            logger.warning(f"session[{session_id}] not found, giving up injection")
             return False
         if status not in allowed:
-            logger.info(f"会话[{session_id}]状态为{status}(不在允许集合),放弃注入")
+            logger.info(f"session[{session_id}] state is {status}(not in allowed set), giving up injection")
             return False
 
         for attempt in range(1, _BUSY_RETRY_ATTEMPTS + 1):
@@ -193,7 +193,7 @@ class SessionWakeService:
                         suspended_again = True
             except Exception as e:
                 logger.warning(
-                    f"会话[{session_id}]注入消息异常(第{attempt}次): {e}", exc_info=True,
+                    f"session[{session_id}] inject message error (attempt {attempt}): {e}", exc_info=True,
                 )
                 await asyncio.sleep(_BUSY_RETRY_INTERVAL_SECONDS)
                 continue
@@ -206,13 +206,13 @@ class SessionWakeService:
                 return True
             observe_async_tool("wake_busy")
             logger.info(
-                f"会话[{session_id}]忙碌,注入重试{attempt}/{_BUSY_RETRY_ATTEMPTS}"
+                f"session[{session_id}] busy, injection retry {attempt}/{_BUSY_RETRY_ATTEMPTS}"
             )
             await asyncio.sleep(_BUSY_RETRY_INTERVAL_SECONDS)
 
         observe_async_tool("wake_dropped")
         logger.warning(
-            f"会话[{session_id}]注入重试耗尽(结果留存回调流,可手动恢复)"
+            f"session[{session_id}] injection retries exhausted (result kept in callback stream, can be manually recovered)"
         )
         return False
 
@@ -223,5 +223,5 @@ class SessionWakeService:
                 session = await uow.session.get_by_id(session_id)
             return session.status if session else None
         except Exception as e:
-            logger.warning(f"查询会话[{session_id}]状态异常: {e}")
+            logger.warning(f"query session[{session_id}] state query error: {e}")
             return None

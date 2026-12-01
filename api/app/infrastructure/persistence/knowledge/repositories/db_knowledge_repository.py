@@ -449,7 +449,7 @@ class DBKnowledgeRepository(KnowledgeRepository):
         try:
             query_vec = json.loads(vector_str)
         except (json.JSONDecodeError, ValueError):
-            logger.warning("向量检索: 反序列化向量失败, 返回空结果")
+            logger.warning("Vector search: failed to deserialize vector, returning empty results")
             return []
 
         if not query_vec:

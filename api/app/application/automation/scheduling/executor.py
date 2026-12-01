@@ -121,7 +121,7 @@ class TaskExecutor:
                 trigger_type=TriggerType.SCHEDULE,
             )
         except Exception as e:
-            logger.error(f"定时任务[{task_id}]自动执行异常: {e}", exc_info=True)
+            logger.error(f"scheduled task[{task_id}] automatic execution error: {e}", exc_info=True)
 
     async def reconcile_orphaned_executions(self) -> None:
         """回收租约已过期的孤儿执行记录(多副本安全)
@@ -140,9 +140,9 @@ class TaskExecutor:
                     error="执行租约已过期, 判定为孤儿任务",
                 )
             if count:
-                logger.info(f"孤儿执行记录回收完成: {count}条过期running记录标记为failed")
+                logger.info(f"orphan execution record reclamation completed: {count} expired running records marked as failed")
         except Exception as e:
-            logger.error(f"孤儿执行记录回收失败(不影响主流程): {e}", exc_info=True)
+            logger.error(f"orphan execution record reclamation failed (does not affect main flow): {e}", exc_info=True)
 
     async def trigger(
             self,
@@ -210,7 +210,7 @@ class TaskExecutor:
             await self._load_task_snapshot(task_type, task_id, message_override, attachments_override)
         )
         if user_id is None:
-            logger.info(f"任务[{task_id}]不存在, 跳过执行(任务可能已被删除)")
+            logger.info(f"task[{task_id}] not found, skipping execution (task may have been deleted)")
             return self._build_skipped_execution(
                 task_type, task_id, "", "", trigger_type, "任务不存在",
             )
@@ -222,7 +222,7 @@ class TaskExecutor:
             and execution_env == TaskExecutionEnv.LOCAL_NODE
             and not await self._is_local_node_online(user_id)
         ):
-            logger.warning(f"任务[{task_id}]目标环境为用户本机但节点离线, 标记失败")
+            logger.warning(f"task[{task_id}] target environment is user local but node offline, marked failed")
             now = datetime.now()
             execution = TaskExecution(
                 task_id=task_id,
@@ -267,7 +267,7 @@ class TaskExecutor:
                 stale_before=null_lease_stale_before,
             )
         if not claimed:
-            logger.info(f"任务[{task_id}]上一次执行未结束, 本次跳过(重叠保护)")
+            logger.info(f"task[{task_id}] previous execution not finished, skipped this time (overlap protection)")
             # 不落库跳过记录(避免执行历史噪音), 仅返回内存对象供调用方判断
             return self._build_skipped_execution(
                 task_type, task_id, task_name, user_id, trigger_type,
@@ -293,7 +293,7 @@ class TaskExecutor:
                 # 仅更新session_id,避免整行写回覆盖心跳刚续期的租约
                 await uow.task_execution.set_session_id(execution.id, session.id)
         except Exception as e:
-            logger.error(f"任务[{task_id}]创建会话失败: {e}", exc_info=True)
+            logger.error(f"task[{task_id}] session creation failed: {e}", exc_info=True)
             await self._finalize_execution(execution, ExecutionStatus.FAILED, f"创建会话失败: {e}")
         except BaseException:
             # 取消等BaseException: 必须回收心跳,避免后台任务泄漏
@@ -326,16 +326,16 @@ class TaskExecutor:
                     execution, ExecutionStatus.SUCCESS, None,
                 )
                 if finalized:
-                    logger.info(f"任务[{execution.task_id}]执行成功, 会话[{session_id}]")
+                    logger.info(f"task[{execution.task_id}] execution succeeded, session[{session_id}]")
             except asyncio.TimeoutError:
-                logger.error(f"任务[{execution.task_id}]执行超时({timeout}s), 会话[{session_id}]")
+                logger.error(f"task[{execution.task_id}] execution timed out ({timeout}s), session[{session_id}]")
                 finalized = await self._finalize_execution(
                     execution, ExecutionStatus.FAILED, f"执行超时({timeout}秒)",
                 )
                 await self._safe_stop_session(session_id)
             except _ExecutionLeaseLostError:
                 logger.error(
-                    f"任务[{execution.task_id}]执行租约丢失, 中止执行并停止会话[{session_id}]"
+                    f"task[{execution.task_id}] execution lease lost, aborting and stopping session[{session_id}]"
                 )
                 await self._finalize_execution(
                     execution, ExecutionStatus.FAILED, "执行租约丢失, 已中止执行",
@@ -344,13 +344,13 @@ class TaskExecutor:
                 return
             except asyncio.CancelledError:
                 # 进程关闭/任务被取消: 终态落库防止孤儿running记录, 然后传播取消
-                logger.warning(f"任务[{execution.task_id}]执行被取消(进程关闭?), 会话[{session_id}]")
+                logger.warning(f"task[{execution.task_id}] execution cancelled (process shutdown?), session[{session_id}]")
                 await self._finalize_execution(
                     execution, ExecutionStatus.FAILED, "执行被取消(进程关闭)",
                 )
                 raise
             except Exception as e:
-                logger.error(f"任务[{execution.task_id}]执行异常: {e}", exc_info=True)
+                logger.error(f"task[{execution.task_id}] execution error: {e}", exc_info=True)
                 finalized = await self._finalize_execution(
                     execution, ExecutionStatus.FAILED, f"{type(e).__name__}: {e}",
                 )
@@ -361,7 +361,7 @@ class TaskExecutor:
         # 租约丢失/记录已被接管: 不再更新任务触发时间与未读数,避免与新执行重复计数
         if not finalized:
             logger.warning(
-                f"任务[{execution.task_id}]执行记录未写回(租约丢失或已被其他worker接管),跳过后续统计"
+                f"task[{execution.task_id}] execution record not written back (lease lost or taken over by another worker), skipping subsequent stats"
             )
             return
 
@@ -373,7 +373,7 @@ class TaskExecutor:
             try:
                 await self._session_service.increment_unread(session_id)
             except Exception as e:
-                logger.warning(f"会话[{session_id}]递增未读数失败(不阻断): {e}")
+                logger.warning(f"session[{session_id}] failed to increment unread count (non-blocking): {e}")
 
     async def _consume_with_lease(
             self,
@@ -444,7 +444,7 @@ class TaskExecutor:
                     )
                 if not renewed:
                     logger.error(
-                        f"任务[{execution.task_id}]租约续期失败(记录已终结或已被接管),中止执行"
+                        f"task[{execution.task_id}] lease renewal failed (record terminated or taken over), aborting execution"
                     )
                     lease_lost.set()
                     return
@@ -455,11 +455,11 @@ class TaskExecutor:
                 elapsed = time.monotonic() - last_success
                 if elapsed >= _EXECUTION_LEASE_SECONDS:
                     logger.error(
-                        f"任务[{execution.task_id}]租约续期持续失败{elapsed:.0f}s,中止执行: {e}"
+                        f"task[{execution.task_id}] lease renewal failed continuously for {elapsed:.0f}s, aborting execution: {e}"
                     )
                     lease_lost.set()
                     return
-                logger.warning(f"任务[{execution.task_id}]租约续期异常(下轮重试): {e}")
+                logger.warning(f"task[{execution.task_id}] lease renewal error (retry next round): {e}")
 
     async def _load_task_snapshot(
             self,
@@ -511,7 +511,7 @@ class TaskExecutor:
         try:
             return await get_online_node(user_id) is not None
         except Exception as e:
-            logger.warning(f"查询用户[{user_id}]本地节点在线状态失败(按离线处理): {e}")
+            logger.warning(f"query user[{user_id}] local node online status check failed (treated as offline): {e}")
             return False
 
     async def _render_routine_message(self, routine_id: str) -> Optional[str]:
@@ -524,7 +524,7 @@ class TaskExecutor:
             routine_service = self._routine_service_provider()
             return await routine_service.render_for_trigger(routine_id)
         except Exception as e:
-            logger.warning(f"例程[{routine_id}]渲染服务解析失败(回落静态指令): {e}")
+            logger.warning(f"routine[{routine_id}] render service resolution failed (falling back to static instruction): {e}")
             return None
 
     def _build_skipped_execution(
@@ -594,12 +594,12 @@ class TaskExecutor:
                 )
         except Exception as e:
             # UoW提交失败仅warning(§2.6-3), 不阻断主流程
-            logger.warning(f"执行记录[{execution.id}]终态落库失败: {e}")
+            logger.warning(f"execution record[{execution.id}] terminal state persistence failed: {e}")
         finally:
             await self._stop_lease_heartbeat(execution.id)
         if not finalized:
             logger.warning(
-                f"执行记录[{execution.id}]未写回终态(租约丢失或已被其他worker接管)"
+                f"execution record[{execution.id}] terminal state not written back (lease lost or taken over by another worker)"
             )
         return finalized
 
@@ -613,11 +613,11 @@ class TaskExecutor:
                 else:
                     await uow.template_task.update_last_triggered_at(task_id, now)
         except Exception as e:
-            logger.warning(f"任务[{task_id}]更新触发时间失败(不阻断): {e}")
+            logger.warning(f"task[{task_id}] failed to update trigger time (non-blocking): {e}")
 
     async def _safe_stop_session(self, session_id: str) -> None:
         """安全停止会话(超时/异常时清理资源, 失败不阻断)"""
         try:
             await self._agent_service.stop_session(session_id)
         except Exception as e:
-            logger.warning(f"会话[{session_id}]停止失败(不阻断): {e}")
+            logger.warning(f"session[{session_id}] stop failed (non-blocking): {e}")

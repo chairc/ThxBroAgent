@@ -69,7 +69,7 @@ class HttpClient:
             except httpx.RequestError as e:
                 last_error = e
                 if attempt < MAX_RETRIES:
-                    logger.warning(f"API请求异常(第{attempt + 1}次重试): {type(e).__name__}: {e}")
+                    logger.warning(f"API request error (retry {attempt + 1}): {type(e).__name__}: {e}")
                     await asyncio.sleep(RETRY_DELAY_SECONDS * (attempt + 1))
         raise BigModelAPIError(
             f"API请求异常(已重试{MAX_RETRIES}次): {type(last_error).__name__}: {last_error}"

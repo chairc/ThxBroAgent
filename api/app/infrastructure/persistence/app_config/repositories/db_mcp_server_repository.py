@@ -314,7 +314,7 @@ class DBMCPServerRepository:
             auth_scheme = MCPServerAuthScheme(model.auth_scheme or MCPServerAuthScheme.NONE)
         except ValueError:
             logger.warning(
-                f"MCP服务[{model.name}]存在未知鉴权策略[{model.auth_scheme}],回退none策略"
+                f"MCP server [{model.name}] has unknown auth scheme [{model.auth_scheme}], falling back to none"
             )
             auth_scheme = MCPServerAuthScheme.NONE
         return MCPServerConfig(

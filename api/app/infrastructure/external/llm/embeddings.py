@@ -71,10 +71,10 @@ class EmbeddingService:
             elif self._provider == "openai":
                 return await self._openai_embed(text, model or self._default_model)
             else:
-                logger.warning(f"不支持的嵌入提供商: {self._provider}")
+                logger.warning(f"Unsupported embedding provider: {self._provider}")
                 return None
         except Exception as e:
-            logger.warning(f"嵌入失败(text={text[:50]}): {e}")
+            logger.warning(f"Embedding failed (text={text[:50]}): {e}")
             return None
 
     async def embed_batch(
@@ -105,7 +105,7 @@ class EmbeddingService:
                     results.append(v)
                 return results
         except Exception as e:
-            logger.warning(f"批量嵌入失败: {e}")
+            logger.warning(f"Batch embedding failed: {e}")
             return [None] * len(texts)
 
     async def _ollama_embed(
@@ -169,5 +169,5 @@ class EmbeddingService:
         try:
             return data["data"][0]["embedding"]
         except (KeyError, IndexError):
-            logger.warning(f"OpenAI嵌入响应格式异常: {json.dumps(data, ensure_ascii=False)[:200]}")
+            logger.warning(f"Unexpected OpenAI embedding response format: {json.dumps(data, ensure_ascii=False)[:200]}")
             return None

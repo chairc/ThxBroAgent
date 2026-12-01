@@ -132,8 +132,8 @@ class SessionForkService:
         async with self._uow_factory() as uow:
             await uow.session.fork_session(forked)
         logger.info(
-            f"会话分叉完成: {source_session_id} -[{before_event_id})-> {forked.id}, "
-            f"前缀事件数={len(prefix_events)}, resume={'是' if resume_message else '否'}"
+            f"session fork completed: {source_session_id} -[{before_event_id})-> {forked.id}, "
+            f"prefix event count={len(prefix_events)}, resume={'yes' if resume_message else 'no'}"
         )
 
         # 5.可选立即驱动(后台执行,失败不阻塞分叉响应;错误经事件流用户可见)
@@ -227,11 +227,11 @@ class SessionForkService:
                     final_message = event.message or ""
                 elif isinstance(event, ErrorEvent):
                     logger.warning(
-                        f"分叉会话[{session_id}]续跑出错: {event.error}"
+                        f"forked session[{session_id}] continuation error: {event.error}"
                     )
                     return
             logger.info(
-                f"分叉会话[{session_id}]续跑完成: {final_message[:60]}"
+                f"forked session[{session_id}] continuation completed: {final_message[:60]}"
             )
         except Exception as e:
-            logger.exception(f"分叉会话[{session_id}]续跑异常: {e}")
+            logger.exception(f"forked session[{session_id}] continuation exception: {e}")

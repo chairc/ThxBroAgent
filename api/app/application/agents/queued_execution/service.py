@@ -168,7 +168,7 @@ class QueuedExecutionService:
         try:
             task = asyncio.create_task(self._dispatch_guarded(session_id))
         except RuntimeError:
-            logger.warning("queue[%s] 无法创建派发任务(事件循环已关闭)", session_id)
+            logger.warning("queue[%s] unable to create dispatch task (event loop closed)", session_id)
             return
         self._inflight.add(task)
         self._inflight_sessions.add(session_id)
@@ -200,7 +200,7 @@ class QueuedExecutionService:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # 后台任务不允许异常逃逸
-            logger.error("queue[%s] 派发异常: %s", session_id, exc, exc_info=True)
+            logger.error("queue[%s] dispatch error: %s", session_id, exc, exc_info=True)
             return False
 
     async def dispatch_session(self, session_id: str, agent: "AgentService") -> bool:
@@ -276,7 +276,7 @@ class QueuedExecutionService:
                     (utc_now() - latest_item.created_at).total_seconds()
                 )
             logger.info(
-                "queue[%s] 开始执行 queue_id=%s attempts=%s",
+                "queue[%s] started execution queue_id=%s attempts=%s",
                 session_id, item.id, item.attempts,
             )
 
@@ -291,10 +291,10 @@ class QueuedExecutionService:
             return False
         except asyncio.CancelledError:
             # 停机中断: 保留 running, 由"会话不活跃 + 宽限期"回收判定
-            logger.warning("queue[%s] 派发被取消, 保留 running 待回收", session_id)
+            logger.warning("queue[%s] dispatch cancelled, keeping running for reclamation", session_id)
             raise
         except Exception as exc:
-            logger.error("queue[%s] 本轮执行失败: %s", session_id, exc, exc_info=True)
+            logger.error("queue[%s] execution failed this round: %s", session_id, exc, exc_info=True)
             metrics.observe_queue_dispatch_failed("error")
             await self._finish(item.id, QueuedMessageStatus.FAILED, str(exc))
             return False
@@ -303,7 +303,7 @@ class QueuedExecutionService:
                 try:
                     await agent.release_dispatch_lock(session_id)
                 except Exception as exc:
-                    logger.warning("queue[%s] 释放会话锁失败: %s", session_id, exc)
+                    logger.warning("queue[%s] failed to release session lock: %s", session_id, exc)
 
     async def _release(self, item_id: str, error: str) -> None:
         try:
@@ -312,7 +312,7 @@ class QueuedExecutionService:
                     item_id, delay_seconds=conflict_backoff_seconds(), error=error,
                 )
         except Exception as exc:
-            logger.warning("queue item[%s] 回队失败: %s", item_id, exc)
+            logger.warning("queue item[%s] failed to requeue: %s", item_id, exc)
 
     async def _finish(
             self,
@@ -324,7 +324,7 @@ class QueuedExecutionService:
             async with self._uow_factory() as uow:
                 await uow.session_queue.mark_terminal(item_id, status, error)
         except Exception as exc:
-            logger.warning("queue item[%s] 写终态失败: %s", item_id, exc)
+            logger.warning("queue item[%s] failed to write terminal state: %s", item_id, exc)
 
     # ------------------------------------------------------------------
     # 扫描循环
@@ -339,7 +339,7 @@ class QueuedExecutionService:
             async with self._uow_factory() as uow:
                 metrics.observe_queue_depth(await uow.session_queue.active_total())
         except Exception as exc:
-            logger.debug("queue 深度刷新失败: %s", exc)
+            logger.debug("queue depth refresh failed: %s", exc)
 
     async def _recover_leases(self) -> None:
         try:
@@ -350,7 +350,7 @@ class QueuedExecutionService:
                     running_grace_seconds=_RUNNING_GRACE_SECONDS,
                 )
         except Exception as exc:
-            logger.warning("queue 租约回收失败: %s", exc)
+            logger.warning("queue lease reclamation failed: %s", exc)
             return
         for item in recovered:
             metrics.observe_queue_recovered()
@@ -363,7 +363,7 @@ class QueuedExecutionService:
             async with self._uow_factory() as uow:
                 expired = await uow.session_queue.expire_older_than(cutoff)
         except Exception as exc:
-            logger.warning("queue 过期处理失败: %s", exc)
+            logger.warning("queue expiry processing failed: %s", exc)
             return
         for item in expired:
             metrics.observe_queue_expired()
@@ -376,7 +376,7 @@ class QueuedExecutionService:
                         user_message="排队消息等待超时，未执行，请重新发送",
                     ))
             except Exception as exc:
-                logger.warning("queue[%s] 写过期事件失败: %s", item.session_id, exc)
+                logger.warning("queue[%s] failed to write expiry event: %s", item.session_id, exc)
 
     async def _dispatch_candidates(self) -> None:
         if self._agent_provider is None:
@@ -387,7 +387,7 @@ class QueuedExecutionService:
                     self._dispatch_batch,
                 )
         except Exception as exc:
-            logger.warning("queue 候选会话查询失败: %s", exc)
+            logger.warning("queue candidate session query failed: %s", exc)
             return
         if not session_ids:
             return
@@ -406,10 +406,10 @@ class QueuedExecutionService:
             async with self._uow_factory() as uow:
                 await uow.session_queue.purge_terminal(cutoff)
         except Exception as exc:
-            logger.debug("queue 终态清理失败: %s", exc)
+            logger.debug("queue terminal state cleanup failed: %s", exc)
 
     async def _loop(self) -> None:
-        logger.info("queue 派发循环启动 interval=%ss owner=%s",
+        logger.info("queue dispatch loop started interval=%ss owner=%s",
                     self._dispatch_interval_seconds, self._owner)
         while not self._stopping:
             try:
@@ -417,7 +417,7 @@ class QueuedExecutionService:
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                logger.warning("queue 扫描轮次异常: %s", exc)
+                logger.warning("queue scan round error: %s", exc)
             await asyncio.sleep(self._dispatch_interval_seconds)
 
     def start(self) -> None:

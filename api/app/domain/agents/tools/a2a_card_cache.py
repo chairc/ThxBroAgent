@@ -52,11 +52,11 @@ async def load_agent_cards(
     try:
         cards = json.loads(raw)
         if not isinstance(cards, dict):
-            logger.warning("A2A Agent Card缓存格式非法,忽略并回源")
+            logger.warning("A2A Agent Card cache format invalid, ignoring and falling back to source")
             return None
         return cards
     except (json.JSONDecodeError, TypeError) as e:
-        logger.warning(f"A2A Agent Card缓存解析失败,忽略并回源: {e}")
+        logger.warning(f"A2A Agent Card cache parsing failed, ignoring and falling back to source: {e}")
         return None
 
 
@@ -81,7 +81,7 @@ async def save_agent_cards(
             l1_ttl_seconds=CONVERGENCE_L1_TTL_SECONDS,
         )
     except Exception as e:
-        logger.warning(f"A2A Agent Card缓存写入失败(不影响主流程): {e}")
+        logger.warning(f"A2A Agent Card cache write failed (non-blocking): {e}")
 
 
 async def invalidate_agent_cards(
@@ -93,12 +93,12 @@ async def invalidate_agent_cards(
         True表示已执行失效;False表示缓存未启用(调用方记录告警即可)
     """
     if prompt_cache is None:
-        logger.warning("A2A Agent Card缓存未启用,跳过失效")
+        logger.warning("A2A Agent Card cache not enabled, skipping invalidation")
         return False
     try:
         await prompt_cache.clear_type(GLOBAL_SESSION_ID, PROMPT_TYPE)
         return True
     except Exception as e:
         # clear_type内部已做Redis异常降级,此处兜底防止失效流程阻断配置写入
-        logger.warning(f"A2A Agent Card缓存失效失败(不影响配置写入): {e}")
+        logger.warning(f"A2A Agent Card cache invalidation failed (does not affect config write): {e}")
         return False

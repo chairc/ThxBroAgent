@@ -56,7 +56,7 @@ class MetricsPersister:
             self._redis = get_redis()
             return self._redis
         except Exception as e:
-            logger.debug(f"MetricsPersister 获取 Redis 客户端失败(降级禁用持久化): {e}")
+            logger.debug(f"MetricsPersister failed to get Redis client (degraded, persistence disabled): {e}")
             return None
 
     async def persist(
@@ -107,10 +107,10 @@ class MetricsPersister:
             await redis.client.sadd(index_key, session_id)
             await redis.client.expire(index_key, _INDEX_TTL_SECONDS)
 
-            logger.debug(f"指标快照已持久化: session={session_id}, group={experiment_group}")
+            logger.debug(f"Metrics snapshot persisted: session={session_id}, group={experiment_group}")
             return True
         except Exception as e:
-            logger.debug(f"指标持久化失败(降级忽略): {e}")
+            logger.debug(f"Metrics persistence failed (degraded, ignored): {e}")
             return False
 
     async def query_by_date(self, date_str: str) -> list:
@@ -140,5 +140,5 @@ class MetricsPersister:
                     })
             return results
         except Exception as e:
-            logger.debug(f"指标查询失败: {e}")
+            logger.debug(f"Metrics query failed: {e}")
             return []

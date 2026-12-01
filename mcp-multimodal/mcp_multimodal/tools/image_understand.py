@@ -41,10 +41,10 @@ def register_image_understand(mcp, deps: ToolDependencies):
             # 图片URL直传模型,由服务端拉取,无需本地下载
             return await deps.client.vl_chat(prompt=prompt, image_urls=[image_source])
         except BigModelAPIError as e:
-            logger.error(f"图像理解API失败: {e}")
+            logger.error(f"Image understanding API failed: {e}")
             return error_response(f"图像理解失败: {str(e)}")
         except Exception as e:
-            logger.error(f"图像理解异常: {e}")
+            logger.error(f"Image understanding error: {e}")
             return error_response(f"图像理解失败: {str(e)}")
 
     return vl_image_understand

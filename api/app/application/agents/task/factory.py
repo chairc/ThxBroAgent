@@ -74,8 +74,8 @@ class TaskFactoryMixin:
         if query_type not in DIRECT_REPLY_QUERY_TYPES:
             return None
         logger.info(
-            f"会话[{session.id}]意图[{query_type}],"
-            f"跳过沙箱初始化,使用简单问题直答运行器"
+            f"session[{session.id}] intent[{query_type}],"
+            f" skipping sandbox initialization, using simple-question direct reply runner"
         )
         task_runner = DirectReplyRunner(
             uow_factory=self._uow_factory,
@@ -115,10 +115,10 @@ class TaskFactoryMixin:
                     # 后台TTL休眠/销毁,也保证即使本轮异常退出没有重新登记,
                     # 队列中仍有一条兜底记录,容器不会永久泄漏
                     await self.refresh_sandbox_ttl(session.id)
-                    logger.info(f"会话[{session.id}]沙箱[{sandbox_id}]复用成功(唤醒/运行中)")
+                    logger.info(f"session[{session.id}] sandbox[{sandbox_id}] reused successfully (waking/running)")
                 else:
                     # 唤醒失败(容器不存在或Supervisor无响应)→ 销毁残留容器,清除sandbox_id,走创建路径
-                    logger.warning(f"会话[{session.id}]沙箱[{sandbox_id}]唤醒失败,将重建环境")
+                    logger.warning(f"session[{session.id}] sandbox[{sandbox_id}] wake failed, will rebuild environment")
                     await sandbox.destroy()  # 清理可能残留的不可用容器(容器存在但Supervisor已死)
                     sandbox = None
                     session.sandbox_id = None
@@ -152,7 +152,7 @@ class TaskFactoryMixin:
                 except Exception as e:
                     if health_attempt < 2:
                         logger.warning(
-                            f"会话[{session.id}]沙箱[{sandbox.id}]健康校验失败(第{health_attempt + 1}次),将销毁重建: {e}"
+                            f"session[{session.id}] sandbox[{sandbox.id}] health check failed (attempt {health_attempt + 1}), will destroy and rebuild: {e}"
                         )
                         await sandbox.destroy()
                         # 重建时直接创建,绕过预热池(池中可能仍有同类故障沙箱)
@@ -162,11 +162,11 @@ class TaskFactoryMixin:
                             await uow.session.save(session)
                     else:
                         logger.error(
-                            f"会话[{session.id}]沙箱[{sandbox.id}]第{health_attempt + 1}次重建后健康校验仍失败: {e}"
+                            f"session[{session.id}] sandbox[{sandbox.id}] attempt {health_attempt + 1} rebuild, health check still failed: {e}"
                         )
                         raise
         else:
-            logger.debug(f"会话[{session.id}]沙箱[{sandbox.id}]已通过入池前健康校验,跳过ensure_sandbox")
+            logger.debug(f"session[{session.id}] sandbox[{sandbox.id}] passed pre-pool health check, skipping ensure_sandbox")
         return sandbox
 
     async def _create_task(self, session: Session, message_event: Optional[MessageEvent] = None) -> Task:
@@ -196,7 +196,7 @@ class TaskFactoryMixin:
         # 4.从沙箱中获取浏览器实例(注入LLM: 文本LLM用于摘要,多模态LLM用于visual_click视觉兜底)
         browser = await sandbox.get_browser(llm=self._llm, multimodal_llm=self._multimodal_llm)
         if not browser:
-            logger.error(f"获取沙箱[{sandbox.id}]中的浏览器实例失败")
+            logger.error(f"get sandbox[{sandbox.id}] browser instance failed")
             raise RuntimeError(f"获取沙箱[{sandbox.id}]中的浏览器实例失败")
 
         # 5.创建AgentTaskRunner
@@ -299,7 +299,7 @@ class TaskFactoryMixin:
             try:
                 group_members = await load_group_member_views(self._uow_factory, session.id)
             except Exception as exc:
-                logger.warning(f"群聊[{session.id}]成员加载失败(按普通会话执行): {exc}")
+                logger.warning(f"group chat[{session.id}] member loading failed (running as normal session): {exc}")
                 group_members = []
             if group_members:
                 member_versions = {
@@ -352,7 +352,7 @@ class TaskFactoryMixin:
                     )
                     return report
                 except Exception as e:
-                    logger.warning(f"Worker派生服务不可用(按失败聚合): {e}")
+                    logger.warning(f"Worker derived service unavailable (aggregated as failure): {e}")
                     report = {
                         "success": False, "summary": f"Worker派生服务不可用: {e}",
                         "files": [], "session_id": "",
@@ -391,7 +391,7 @@ class TaskFactoryMixin:
                 spawn_wake_task(wake_service.on_async_task_completed(task_id, payload))
             except Exception as e:
                 logger.warning(
-                    f"异步任务[{task_id}]进程内回流派发失败(等待方有task_wait兜底): {e}"
+                    f"async task[{task_id}] in-process return dispatch failed (waiter has task_wait fallback): {e}"
                 )
 
         # U2 Bot 模型覆盖: 仅当版本显式配置模型时派生(构造失败降级部署LLM)
@@ -439,7 +439,7 @@ class TaskFactoryMixin:
         try:
             image_compressor = create_image_compressor()
         except Exception as exc:
-            logger.warning(f"图片压缩器装配失败(降级禁用): {exc}")
+            logger.warning(f"image compressor assembly failed (degraded, disabled): {exc}")
             image_compressor = None
         task_runner = AgentTaskRunner(
             uow_factory=runtime_uow_factory,

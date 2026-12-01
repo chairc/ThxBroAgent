@@ -47,13 +47,13 @@ class AgentToolAssemblyMixin:
             try:
                 record = await catalog.get_detail(session.user_id or "", skill_id, is_admin=False)
             except SkillAccessError:
-                logger.warning(f"会话[{session.id}]选择的技能[{skill_id}]无权访问, 已忽略")
+                logger.warning(f"session[{session.id}] selected skill[{skill_id}] no access permission, ignored")
                 continue
             except Exception as e:
-                logger.warning(f"会话[{session.id}]加载选择技能[{skill_id}]失败, 已忽略: {e}")
+                logger.warning(f"session[{session.id}] loading selected skill[{skill_id}] failed, ignored: {e}")
                 continue
             if not record.enabled or record.status != SKILL_STATUS_PUBLISHED:
-                logger.info(f"会话[{session.id}]选择的技能[{record.name}]未启用/未发布, 已忽略")
+                logger.info(f"session[{session.id}] selected skill[{record.name}] not enabled/unpublished, ignored")
                 continue
             guide = record.content
             if record.scope in (SKILL_SCOPE_SYSTEM, SKILL_SCOPE_PUBLIC):
@@ -61,7 +61,7 @@ class AgentToolAssemblyMixin:
                     guide = await self._skill_service.get_skill_guide(record.name) or guide
                 except Exception as e:
                     # 指南加载失败时回退record.content,不阻断技能注入
-                    logger.debug(f"技能[{record.name}]指南加载失败,回退脚本内容: {e}")
+                    logger.debug(f"skill[{record.name}] guide loading failed, falling back to script content: {e}")
             if not guide:
                 continue
             selected.append({
@@ -103,17 +103,17 @@ class AgentToolAssemblyMixin:
                     data = json.loads(cached)
                     mcp_config = MCPConfig(mcpServers=data["mcp"])
                     a2a_config = A2AConfig(a2a_servers=data["a2a"])
-                    logger.debug(f"用户[{user_id}]MCP/A2A配置缓存命中")
+                    logger.debug(f"user[{user_id}] MCP/A2A config cache hit")
                     return mcp_config, a2a_config
             except Exception as e:
-                logger.warning(f"用户[{user_id}]MCP/A2A配置缓存读取失败,降级查DB: {e}")
+                logger.warning(f"user[{user_id}] MCP/A2A config cache read failed, falling back to DB: {e}")
 
         try:
             async with self._uow_factory() as uow:
                 # 加载用户信息(判断角色)
                 user = await uow.user.get_by_id(user_id)
                 if not user:
-                    logger.warning(f"用户[{user_id}]不存在,使用默认MCP/A2A配置")
+                    logger.warning(f"user[{user_id}] not found, using default MCP/A2A config")
                     return self._mcp_config, self._a2a_config
 
                 # 管理员/超管: 全局配置 + 本人自建配置(不得加载其他用户自建配置)
@@ -157,7 +157,7 @@ class AgentToolAssemblyMixin:
                             filtered_a2a.append(cfg)
 
                     logger.info(
-                        f"用户[{user_id}]MCP/A2A权限过滤: "
+                        f"user[{user_id}] MCP/A2A permission filtering: "
                         f"MCP {len(filtered_mcp)}/{len(all_mcp.mcpServers)}, "
                         f"A2A {len(filtered_a2a)}/{len(all_a2a.a2a_servers)}"
                     )
@@ -172,14 +172,14 @@ class AgentToolAssemblyMixin:
                             "a2a": result[1].model_dump()["a2a_servers"],
                         })
                         await self._redis_client.client.set(cache_key, cache_data, ex=_USER_TOOL_CONFIG_TTL)
-                        logger.debug(f"用户[{user_id}]MCP/A2A配置已缓存(TTL={_USER_TOOL_CONFIG_TTL}s)")
+                        logger.debug(f"user[{user_id}] MCP/A2A config cached (TTL={_USER_TOOL_CONFIG_TTL}s)")
                     except Exception as e:
-                        logger.warning(f"用户[{user_id}]MCP/A2A配置缓存写入失败: {e}")
+                        logger.warning(f"user[{user_id}] MCP/A2A config cache write failed: {e}")
 
                 return result
 
         except Exception as e:
-            logger.warning(f"加载用户MCP/A2A配置失败,降级使用默认配置: {e}")
+            logger.warning(f"failed to load user MCP/A2A config, degraded to default config: {e}")
             return self._mcp_config, self._a2a_config
 
     async def _build_user_knowledge_tool(
@@ -207,7 +207,7 @@ class AgentToolAssemblyMixin:
                 expansion_groups=expansion_groups,
             )
         except Exception as e:
-            logger.warning(f"构建用户[{user_id}]知识库工具失败(降级为不注入): {e}")
+            logger.warning(f"build user[{user_id}] knowledge base tools failed (degraded to no injection): {e}")
             return None
 
     def _build_retrieval_semantics(self) -> tuple:
@@ -278,8 +278,8 @@ class AgentToolAssemblyMixin:
                     async with self._uow_factory() as uow:
                         await uow.session.upsert_file(session_id, file)
                     logger.info(
-                        f"会话[{session_id}]本机文件交付完成: {filename}"
-                        f"({len(data)}字节, oss_key={file.key})"
+                        f"session[{session_id}] local file delivery completed: {filename}"
+                        f" ({len(data)} bytes, oss_key={file.key})"
                     )
                     return {
                         "key": file.key,
@@ -291,14 +291,14 @@ class AgentToolAssemblyMixin:
                 delivery = _deliver_local_file
 
             logger.info(
-                f"用户[{user_id}]本地节点在线({node['node_id']}), 会话注入local_shell工具"
-                f"(来源={client_origin})"
+                f"user[{user_id}] local node online ({node['node_id']}), injecting local_shell tool into session"
+                f" (source={client_origin})"
             )
             return LocalShellTool(
                 sandbox=sandbox, delivery=delivery, client_origin=client_origin,
             )
         except Exception as e:
-            logger.warning(f"构建用户[{user_id}]本地节点工具失败(降级为不注入): {e}")
+            logger.warning(f"build user[{user_id}] local node tools failed (degraded to no injection): {e}")
             return None
 
     async def _resolve_prefer_local(self, session: Session) -> bool:
@@ -313,6 +313,6 @@ class AgentToolAssemblyMixin:
             async with self._uow_factory() as uow:
                 task = await uow.scheduled_task.get_by_id(session.automation_task_id)
         except Exception as e:
-            logger.warning(f"会话[{session.id}]解析任务执行环境失败(降级云端): {e}")
+            logger.warning(f"session[{session.id}] task execution environment resolution failed (degraded to cloud): {e}")
             return False
         return task is not None and task.execution_env == TaskExecutionEnv.LOCAL_NODE

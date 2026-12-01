@@ -217,7 +217,7 @@ async def send_message(
             exc.status_code, exc.code, exc.message, request_id, exc.retryable,
         )
     except Exception:
-        logger.exception("A2A 入站提交异常 slug=%s", slug)
+        logger.exception("A2A inbound submit error slug=%s", slug)
         return _error(
             500, "A2A_INTERNAL", "服务内部错误", request_id,
         )
@@ -275,7 +275,7 @@ async def get_task(
             exc.status_code, exc.code, exc.message, request_id, exc.retryable,
         )
     except Exception:
-        logger.exception("A2A 入站查询异常 slug=%s", slug)
+        logger.exception("A2A inbound query error slug=%s", slug)
         return _error(500, "A2A_INTERNAL", "服务内部错误", request_id)
 
     task_view = task.to_public_dict()

@@ -335,7 +335,7 @@ class UserServiceConfigService:
             await uow.mcp_server.save(config, name)
         await invalidate_user_tool_config(user_id)
         logger.info(
-            "用户自建MCP服务写入: action=create user=%s resource=%s scheme=%s",
+            "user-defined MCP service write: action=create user=%s resource=%s scheme=%s",
             user_id, name, config.auth_scheme.value,
         )
         return self._mcp_item(name, config)
@@ -385,7 +385,7 @@ class UserServiceConfigService:
             await uow.mcp_server.save(config, name)
         await invalidate_user_tool_config(user_id)
         logger.info(
-            "用户自建MCP服务写入: action=update user=%s resource=%s fields=%s",
+            "user-defined MCP service write: action=update user=%s resource=%s fields=%s",
             user_id, name, ",".join(sorted(fields)),
         )
         return self._mcp_item(name, config)
@@ -406,7 +406,7 @@ class UserServiceConfigService:
             await uow.mcp_server.save(config, name)
         await invalidate_user_tool_config(user_id)
         logger.info(
-            "用户自建MCP服务写入: action=set_enabled user=%s resource=%s enabled=%s",
+            "user-defined MCP service write: action=set_enabled user=%s resource=%s enabled=%s",
             user_id, name, enabled,
         )
         return self._mcp_item(name, config)
@@ -422,7 +422,7 @@ class UserServiceConfigService:
             await self._owned_mcp(uow, user_id, name)
             await uow.mcp_server.delete_by_name(name)
         await invalidate_user_tool_config(user_id)
-        logger.info("用户自建MCP服务写入: action=delete user=%s resource=%s", user_id, name)
+        logger.info("user-defined MCP service write: action=delete user=%s resource=%s", user_id, name)
 
     # ==================== A2A ====================
 
@@ -465,7 +465,7 @@ class UserServiceConfigService:
             await uow.a2a_server.save(config)
         await invalidate_user_tool_config(user_id)
         logger.info(
-            "用户自建A2A服务写入: action=create user=%s resource=%s scheme=%s",
+            "user-defined A2A service write: action=create user=%s resource=%s scheme=%s",
             user_id, config.id, config.auth_scheme.value,
         )
         return self._a2a_item(config)
@@ -504,7 +504,7 @@ class UserServiceConfigService:
             await uow.a2a_server.save(config)
         await invalidate_user_tool_config(user_id)
         logger.info(
-            "用户自建A2A服务写入: action=update user=%s resource=%s fields=%s",
+            "user-defined A2A service write: action=update user=%s resource=%s fields=%s",
             user_id, server_id, ",".join(sorted(fields)),
         )
         return self._a2a_item(config)
@@ -525,7 +525,7 @@ class UserServiceConfigService:
             await uow.a2a_server.save(config)
         await invalidate_user_tool_config(user_id)
         logger.info(
-            "用户自建A2A服务写入: action=set_enabled user=%s resource=%s enabled=%s",
+            "user-defined A2A service write: action=set_enabled user=%s resource=%s enabled=%s",
             user_id, server_id, enabled,
         )
         return self._a2a_item(config)
@@ -541,7 +541,7 @@ class UserServiceConfigService:
             await self._owned_a2a(uow, user_id, server_id)
             await uow.a2a_server.delete_by_id(server_id)
         await invalidate_user_tool_config(user_id)
-        logger.info("用户自建A2A服务写入: action=delete user=%s resource=%s", user_id, server_id)
+        logger.info("user-defined A2A service write: action=delete user=%s resource=%s", user_id, server_id)
 
     # ==================== 归属与校验 ====================
 

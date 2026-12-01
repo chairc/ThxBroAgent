@@ -108,7 +108,7 @@ class ToolResultArchiver:
         if self._state.below_low_streak >= recovery_checks:
             self._state.active = False
             self._state.below_low_streak = 0
-            logger.debug(f"会话[{self._session_id}]溢出态已恢复(连续{recovery_checks}次低于低水位)")
+            logger.debug(f"Session [{self._session_id}] overflow state recovered ({recovery_checks} consecutive checks below low watermark)")
         return False
 
     async def maybe_archive(
@@ -138,7 +138,7 @@ class ToolResultArchiver:
         # 2.截断对齐: 动态阈值明确大于原文(不会截断)时跳过归档(审查Issue修复)
         if dynamic_max_len is not None and len(raw_text) < dynamic_max_len:
             logger.debug(
-                f"超长结果跳过归档(动态截断阈值{dynamic_max_len}覆盖原文{len(raw_text)}字符): "
+                f"Oversized result skipped archiving (dynamic truncation threshold {dynamic_max_len} covers original {len(raw_text)} chars): "
                 f"tool={tool_name}"
             )
             return None
@@ -156,25 +156,25 @@ class ToolResultArchiver:
             )
             if not result.success:
                 logger.warning(
-                    f"超长结果归档失败(降级纯截断): session={self._session_id}, "
+                    f"Failed to archive oversized result (fallback to plain truncation): session={self._session_id}, "
                     f"tool={tool_name}, chars={len(raw_text)}, err={result.message}"
                 )
                 return None
         except asyncio.TimeoutError:
             logger.warning(
-                f"超长结果归档写入超时(>{_ARCHIVE_WRITE_TIMEOUT_SECONDS}s,降级纯截断): "
+                f"Archiving oversized result timed out (>{_ARCHIVE_WRITE_TIMEOUT_SECONDS}s, fallback to plain truncation): "
                 f"session={self._session_id}, tool={tool_name}, chars={len(raw_text)}"
             )
             return None
         except Exception as e:
             logger.warning(
-                f"超长结果归档异常(降级纯截断): session={self._session_id}, "
+                f"Archiving oversized result raised an error (fallback to plain truncation): session={self._session_id}, "
                 f"tool={tool_name}, chars={len(raw_text)}, err={e}"
             )
             return None
 
         logger.info(
-            f"超长结果已归档: session={self._session_id}, tool={tool_name}, "
-            f"{len(raw_text)}字符 -> {filepath}"
+            f"Oversized result archived: session={self._session_id}, tool={tool_name}, "
+            f"{len(raw_text)} chars -> {filepath}"
         )
         return filepath

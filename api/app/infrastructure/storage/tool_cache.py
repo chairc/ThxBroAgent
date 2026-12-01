@@ -137,7 +137,7 @@ class ToolResultCache:
             return ToolResult.model_validate_json(data)
         except Exception as e:
             logger.warning(
-                f"工具缓存读取失败,跳过缓存: tool={tool_name}, session={session_id}, error={str(e)}"
+                f"Tool cache read failed, skipping cache: tool={tool_name}, session={session_id}, error={str(e)}"
             )
             return None
 
@@ -160,7 +160,7 @@ class ToolResultCache:
         # 白名单误配轮询类工具时冻结"处理中"快照导致轮询永远无法推进)
         if _contains_pending_result(result):
             logger.info(
-                f"工具缓存跳过pending中间态: tool={tool_name}, session={session_id}"
+                f"Tool cache skipping pending intermediate state: tool={tool_name}, session={session_id}"
             )
             return
         try:
@@ -168,5 +168,5 @@ class ToolResultCache:
             await self._redis_client.client.set(key, result.model_dump_json(), ex=self._ttl)
         except Exception as e:
             logger.warning(
-                f"工具缓存写入失败,跳过缓存: tool={tool_name}, session={session_id}, error={str(e)}"
+                f"Tool cache write failed, skipping cache: tool={tool_name}, session={session_id}, error={str(e)}"
             )

@@ -97,5 +97,5 @@ class WebhookSemanticFilter:
         except asyncio.TimeoutError:
             return True, "语义判定超时,放行"
         except Exception as e:
-            logger.warning(f"webhook语义过滤判定异常(放行): task={task_name}, err={e}")
+            logger.warning(f"webhook semantic filter evaluation error (fail-open): task={task_name}, err={e}")
             return True, f"语义判定异常,放行: {str(e)[:80]}"

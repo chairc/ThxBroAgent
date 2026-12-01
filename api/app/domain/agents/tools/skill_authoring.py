@@ -43,7 +43,7 @@ class SkillAuthoringTool(BaseTool):
         try:
             return await self._skill_service.build_skill_index(self._user_id)
         except Exception as e:
-            logger.warning(f"构建技能索引失败(降级为不注入): {e}")
+            logger.warning(f"Failed to build skill index (fallback to not injecting): {e}")
             return None
 
     @tool(

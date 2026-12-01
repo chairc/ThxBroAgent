@@ -78,7 +78,7 @@ class StandaloneScheduler(SandboxScheduler):
                 "pids_limit": self._settings.sandbox_profile_small_pids_limit,
             }
         if profile != "standard":
-            logger.warning(f"未知沙箱规格档位[{profile}],回退standard")
+            logger.warning(f"Unknown sandbox profile [{profile}], falling back to standard")
         return {
             "mem_limit": self._settings.sandbox_mem_limit,
             "memswap_limit": self._settings.sandbox_memswap_limit,
@@ -147,7 +147,7 @@ class StandaloneScheduler(SandboxScheduler):
                 api_token=runtime_labels.get(API_TOKEN_LABEL),
             )
         except Exception as e:
-            logger.error(f"创建Docker沙箱容器[{name}]失败: {e}")
+            logger.error(f"Failed to create Docker sandbox container [{name}]: {e}")
             raise Exception(f"创建Docker沙箱容器失败: {e}")
 
         finally:
@@ -171,7 +171,7 @@ class StandaloneScheduler(SandboxScheduler):
                 container.reload()
 
                 if container.status != "running":
-                    logger.warning(f"容器存在但未运行, 容器名字: {name}")
+                    logger.warning(f"Container exists but is not running, container name: {name}")
                     return None
 
                 ip = self._get_container_ip(container)
@@ -187,13 +187,13 @@ class StandaloneScheduler(SandboxScheduler):
                     api_token=container.attrs.get("Config", {}).get("Labels", {}).get(API_TOKEN_LABEL),
                 )
             except NotFound:
-                logger.warning(f"该容器找不到可能被销毁: {name}")
+                logger.warning(f"Container not found, may have been destroyed: {name}")
                 return None
             except APIError as e:
-                logger.error(f"Docker API出错: {e}")
+                logger.error(f"Docker API error: {e}")
                 return None
         except Exception as e:
-            logger.error(f"获取沙箱发生未知错误: {e}")
+            logger.error(f"Unknown error while getting sandbox: {e}")
             return None
         finally:
             if docker_client:
@@ -220,7 +220,7 @@ class StandaloneScheduler(SandboxScheduler):
             # 容器不存在视为成功(幂等)
             return True
         except Exception as e:
-            logger.error(f"移除Docker容器[{name}]失败: {e}")
+            logger.error(f"Failed to remove Docker container [{name}]: {e}")
             return False
         finally:
             if docker_client:
@@ -243,9 +243,9 @@ class StandaloneScheduler(SandboxScheduler):
             docker_client = docker.from_env()
             container = docker_client.containers.get(name)
             container.pause()
-            logger.info(f"沙箱[{name}]已休眠(pause)")
+            logger.info(f"Sandbox [{name}] hibernated (pause)")
         except Exception as e:
-            logger.warning(f"沙箱[{name}]休眠失败: {e}")
+            logger.warning(f"Sandbox [{name}] hibernate failed: {e}")
         finally:
             if docker_client:
                 try:
@@ -269,13 +269,13 @@ class StandaloneScheduler(SandboxScheduler):
             container.reload()
             if container.status == "paused":
                 container.unpause()
-                logger.info(f"沙箱[{name}]已唤醒(unpause)")
+                logger.info(f"Sandbox [{name}] woken (unpause)")
             return True
         except NotFound:
-            logger.warning(f"沙箱[{name}]唤醒失败: 容器不存在(可能已被回收)")
+            logger.warning(f"Sandbox [{name}] wake failed: container not found (may have been reclaimed)")
             return False
         except Exception as e:
-            logger.warning(f"沙箱[{name}]唤醒失败: {e}")
+            logger.warning(f"Sandbox [{name}] wake failed: {e}")
             return False
         finally:
             if docker_client:

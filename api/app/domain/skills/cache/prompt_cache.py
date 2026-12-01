@@ -50,9 +50,9 @@ class SkillsPromptCache:
             instance._skill_service = skill_service
             instance._fingerprint = skill_service.stat_fingerprint()
             instance._initialized = True
-            logger.info("Skills提示词缓存初始化成功")
+            logger.info("Skills prompt cache initialized successfully")
         except Exception as e:
-            logger.error(f"Skills提示词缓存初始化失败: {str(e)}")
+            logger.error(f"Skills prompt cache initialization failed: {str(e)}")
             instance._base_prompt = ""
             instance._base_prompt_en = ""
             instance._initialized = False
@@ -105,7 +105,7 @@ class SkillsPromptCache:
             return
         instance._rebuilding = True
         loop.create_task(cls._rebuild(instance))
-        logger.info("Skills提示词缓存检测到技能变更, 已调度异步重建")
+        logger.info("Skills prompt cache detected skill changes, async rebuild scheduled")
 
     @classmethod
     async def _rebuild(cls, instance: "SkillsPromptCache") -> None:
@@ -113,7 +113,7 @@ class SkillsPromptCache:
         try:
             await cls.initialize(instance._skill_service)
         except Exception:
-            logger.exception("Skills提示词缓存异步重建失败")
+            logger.exception("Skills prompt cache async rebuild failed")
         finally:
             instance._rebuilding = False
 

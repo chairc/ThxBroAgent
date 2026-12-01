@@ -345,7 +345,7 @@ class MemoryBrowserTruncationMixin:
                 msg["content"] = new_content
         if evicted > 0:
             self._dirty = True
-            logger.debug(f"记忆驱逐{evicted}张图片(截图/用户图片,防止上下文膨胀)")
+            logger.debug(f"Memory eviction: evicted {evicted} images (screenshots/user images, preventing context bloat)")
         return evicted
 
     def evict_browser_view_content(self) -> int:
@@ -410,5 +410,5 @@ class MemoryBrowserTruncationMixin:
             evicted += 1
         if evicted > 0:
             self._dirty = True
-            logger.debug(f"记忆驱逐{evicted}条浏览器快照内容(防止上下文膨胀)")
+            logger.debug(f"Memory eviction: evicted {evicted} browser snapshot contents (preventing context bloat)")
         return evicted

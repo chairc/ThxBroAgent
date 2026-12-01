@@ -66,7 +66,7 @@ async def get_session_wake_service() -> "SessionWakeService":
         registry=RedisAsyncHandleRegistry(),
         callback_manager=RedisStreamTaskCallbackManager(),
     )
-    logger.info("SessionWakeService单例已创建(E3回流唤醒+事件直通)")
+    logger.info("SessionWakeService singleton created (E3 reflow wake-up + event passthrough)")
     return _session_wake_singleton
 
 
@@ -94,7 +94,7 @@ async def get_worker_session_service() -> "WorkerSessionService":
         # 文件级回流存储通道(复用agent_service同款对象存储适配器)
         file_storage=getattr(await get_agent_service(), "_file_storage", None),
     )
-    logger.info("WorkerSessionService单例已创建(S1 Coordinator-Worker派生执行)")
+    logger.info("WorkerSessionService singleton created (S1 Coordinator-Worker derived execution)")
     return _worker_service_singleton
 
 
@@ -118,5 +118,5 @@ async def get_session_fork_service() -> "SessionForkService":
         uow_factory=get_uow,
         agent_service=await get_agent_service(),
     )
-    logger.info("SessionForkService单例已创建(S2轨迹回放与分叉)")
+    logger.info("SessionForkService singleton created (S2 trajectory replay and fork)")
     return _fork_service_singleton

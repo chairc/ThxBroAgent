@@ -88,7 +88,7 @@ class MCPEventBus:
         try:
             task = asyncio.create_task(self._fanout(server_name, method, payload))
         except RuntimeError:
-            logger.debug("无运行中的事件循环,MCP通知丢弃")
+            logger.debug("No running event loop, MCP notification dropped")
             return
         self._pending.add(task)
         task.add_done_callback(self._pending.discard)
@@ -99,7 +99,7 @@ class MCPEventBus:
             try:
                 await subscriber(server_name, method, payload)
             except Exception as e:
-                logger.warning(f"MCP事件订阅者处理失败(已隔离): {e}")
+                logger.warning(f"MCP event subscriber handling failed (isolated): {e}")
 
     async def drain(self) -> None:
         """等待当前待分发任务完成(测试/关闭时使用)"""

@@ -59,7 +59,7 @@ async def sandbox_callback(
         callback_manager = RedisStreamTaskCallbackManager()
     except Exception as e:
         logger.warning(
-            f"沙箱回调到达但 TaskCallbackManager 创建失败, task_id={payload.task_id}: {e}"
+            f"Sandbox callback received but TaskCallbackManager creation failed, task_id={payload.task_id}: {e}"
         )
         return {"ok": True, "message": "callback_manager_unavailable"}
 
@@ -73,12 +73,12 @@ async def sandbox_callback(
             },
         )
         logger.info(
-            f"沙箱回调处理成功: task_id={payload.task_id}, "
+            f"Sandbox callback processed successfully: task_id={payload.task_id}, "
             f"success={payload.success}, exit_code={payload.exit_code}"
         )
     except Exception as e:
         logger.error(
-            f"沙箱回调 notify 失败(降级返回200避免沙箱重试): "
+            f"Sandbox callback notify failed (returning 200 as fallback to avoid sandbox retry): "
             f"task_id={payload.task_id}, error={e}"
         )
 
@@ -100,7 +100,7 @@ async def sandbox_callback(
         ))
     except Exception as e:
         logger.warning(
-            f"沙箱回调回流唤醒调度失败(等待方仍有task_wait兜底): "
+            f"Sandbox callback reflow wake-up scheduling failed (waiters still have task_wait fallback): "
             f"task_id={payload.task_id}, error={e}"
         )
 

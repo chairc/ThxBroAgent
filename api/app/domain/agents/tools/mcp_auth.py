@@ -49,8 +49,8 @@ def build_auth_headers(
             headers[header_name] = user_api_key
         else:
             logger.warning(
-                f"MCP服务[{server_name}]为user_api_key策略但用户密钥未配置,"
-                f"调用可能失败(需管理员为本平台用户分配MCP时配置密钥)"
+                f"MCP server [{server_name}] uses the user_api_key scheme but no user key is configured; "
+                f"calls may fail (an administrator must configure the key when assigning MCP to users on this platform)"
             )
     elif scheme == MCPServerAuthScheme.SERVICE_ACCOUNT:
         if service_token:
@@ -58,8 +58,8 @@ def build_auth_headers(
             headers[header_name] = f"Bearer {service_token}"
         else:
             logger.warning(
-                f"MCP服务[{server_name}]为service_account策略但服务令牌未提供"
-                f"(检查service_auth配置与令牌服务可用性)"
+                f"MCP server [{server_name}] uses the service_account scheme but no service token was provided "
+                f"(check service_auth config and token service availability)"
             )
     # none/static_headers: 仅透传静态headers,无凭证注入
 

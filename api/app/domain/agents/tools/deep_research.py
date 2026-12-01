@@ -115,7 +115,7 @@ class DeepResearchTool(BaseTool):
         if self._budget_tracker and self._budget_tracker.is_exceeded("deep_research"):
             count = self._budget_tracker.get_count("deep_research")
             budget = self._budget_tracker.get_budget("deep_research")
-            logger.info(f"deep_research 调用次数已达上限: {count}/{budget}, 拒绝调用")
+            logger.info(f"deep_research call limit reached: {count}/{budget}, refusing call")
             # Batch 39 / 方向3: 标记超限事件,供 BaseAgent 消费联动 metrics
             self._budget_tracker.mark_exceeded("deep_research")
             return ToolResult(
@@ -144,9 +144,9 @@ class DeepResearchTool(BaseTool):
                 timeout=self._time_limit,
             )
         except asyncio.TimeoutError:
-            logger.warning(f"深度研究超时熔断(>{self._time_limit}s): query={query}")
+            logger.warning(f"Deep research timed out and was cut off (>{self._time_limit}s): query={query}")
         except Exception as e:
-            logger.exception(f"深度研究异常: query={query}, error={str(e)}")
+            logger.exception(f"Deep research raised an error: query={query}, error={str(e)}")
 
         # 预算计数(无论成功/超时/异常都计入,避免LLM反复重试超时任务)
         if self._budget_tracker:
@@ -248,7 +248,7 @@ class DeepResearchTool(BaseTool):
             content = (response or {}).get("content", "").strip()
             return content[:200] if content else ""
         except Exception as e:
-            logger.warning(f"生成优化查询失败，回退原query: {str(e)}")
+            logger.warning(f"Failed to generate optimized query, reverting to original query: {str(e)}")
             return ctx.query
 
     async def _extract_insights_concurrent(
@@ -296,7 +296,7 @@ class DeepResearchTool(BaseTool):
                 if insight:
                     ctx.insights.append(insight)
         except Exception as e:
-            logger.debug(f"LLM抽取洞察失败，使用兜底评分: url={item.url}, error={str(e)}")
+            logger.debug(f"LLM insight extraction failed, using fallback score: url={item.url}, error={str(e)}")
             ctx.insights.append(ResearchInsight(
                 content=content[:500],
                 source_url=item.url,
@@ -348,7 +348,7 @@ class DeepResearchTool(BaseTool):
             follow_ups = (parsed or {}).get("follow_ups", []) if isinstance(parsed, dict) else []
             return [str(q).strip() for q in follow_ups if str(q).strip()][:_MAX_FOLLOW_UPS_TO_GENERATE]
         except Exception as e:
-            logger.warning(f"生成后续查询失败: {str(e)}")
+            logger.warning(f"Failed to generate follow-up queries: {str(e)}")
             return []
 
     @staticmethod

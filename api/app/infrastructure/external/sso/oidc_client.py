@@ -440,7 +440,7 @@ class OidcClient:
             raise ValueError(f"OIDC 服务连接失败: {e}")
 
         if response.status_code != 200:
-            logger.error(f"OIDC 令牌请求失败: status={response.status_code}")
+            logger.error(f"OIDC token request failed: status={response.status_code}")
             raise ValueError(_error_message(response, "OIDC令牌请求失败"))
 
         try:
@@ -450,7 +450,7 @@ class OidcClient:
 
         access_token = payload.get("access_token")
         if not access_token:
-            logger.error(f"OIDC 令牌响应字段: {list(payload.keys())}")
+            logger.error(f"OIDC token response fields: {list(payload.keys())}")
             raise ValueError("OIDC 令牌响应缺少 access_token")
 
         return OidcTokenSet(
@@ -487,7 +487,7 @@ class OidcClient:
             raise ValueError(f"OIDC 服务连接失败({op_name}): {e}")
 
         if response.status_code != 200:
-            logger.error(f"{op_name}失败: status={response.status_code}")
+            logger.error(f"{op_name} failed: status={response.status_code}")
             raise ValueError(f"{op_name}失败(HTTP {response.status_code})")
 
         try:

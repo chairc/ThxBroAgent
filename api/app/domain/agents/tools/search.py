@@ -135,7 +135,7 @@ class SearchTool(BaseTool):
             if self._budget_tracker.is_exceeded("search_web"):
                 count = self._budget_tracker.get_count("search_web")
                 budget = self._budget_tracker.get_budget("search_web")
-                logger.info(f"search_web 调用次数已达上限: {count}/{budget}, 拒绝调用")
+                logger.info(f"search_web call limit reached: {count}/{budget}, refusing call")
                 # Batch 39 / 方向3: 标记超限事件,供 BaseAgent 消费联动 metrics
                 self._budget_tracker.mark_exceeded("search_web")
                 return ToolResult(
@@ -191,7 +191,7 @@ class SearchTool(BaseTool):
         # 1.查询相似度去重(project_memory: 相似度 ≥ 0.6 视为重复)
         similar = self._find_similar_query(refined_query)
         if similar is not None:
-            logger.info(f"查询相似度去重: '{refined_query}' 与历史 '{similar}' 相似度 ≥ {_QUERY_SIMILARITY_THRESHOLD}, 跳过")
+            logger.info(f"Query similarity dedup: '{refined_query}' vs history '{similar}' similarity ≥ {_QUERY_SIMILARITY_THRESHOLD}, skipped")
             # 重复查询回退预占(未实际调用搜索引擎,不消耗预算)
             if budget_occupied and self._budget_tracker:
                 self._budget_tracker.decrement("search_web")
@@ -211,7 +211,7 @@ class SearchTool(BaseTool):
         if self._cache:
             cached = await self._cache.get(refined_query, self._session_id, date_range)
             if cached:
-                logger.debug(f"搜索缓存命中: query={refined_query}, session={self._session_id}")
+                logger.debug(f"Search cache hit: query={refined_query}, session={self._session_id}")
                 # 缓存命中保留预占(缓存命中也计入预算,避免LLM反复查缓存绕过预算)
                 return ToolResult(success=True, data=cached)
 
@@ -236,7 +236,7 @@ class SearchTool(BaseTool):
         filtered_count = before_filter - len(result.data.results)
         if filtered_count > 0:
             logger.debug(
-                f"低质量结果过滤: 查询='{refined_query}', 过滤{filtered_count}条"
+                f"Low-quality results filtered: query='{refined_query}', filtered out {filtered_count}"
             )
 
         # 7.按需抓取正文（仅前max_fetch个URL）
@@ -410,4 +410,4 @@ class SearchTool(BaseTool):
                 if text_result.success and text_result.data:
                     item.content = text_result.data
         except Exception as e:
-            logger.warning(f"批量抓取网页正文失败: {str(e)}")
+            logger.warning(f"Failed to batch fetch web page content: {str(e)}")

@@ -328,7 +328,7 @@ class ToolApprovalGate:
                 return await uow.tool_audit.get_latest(self._session_id, tool_name, digest), True
         except Exception as e:
             logger.warning(
-                f"会话[{self._session_id}]审批状态查询失败(按不可用处理并拦截): {e}"
+                f"Session [{self._session_id}] approval status query failed (treated as unavailable and blocked): {e}"
             )
             return None, False
 
@@ -357,7 +357,7 @@ class ToolApprovalGate:
                 ))
             return True
         except Exception as e:
-            logger.warning(f"会话[{self._session_id}]工具[{tool_name}]审计写入失败: {e}")
+            logger.warning(f"Session [{self._session_id}] tool [{tool_name}] audit write failed: {e}")
             if not self._observe_only:
                 observe_tool_approval(DECISION_DEGRADED)
             return False

@@ -155,7 +155,7 @@ class FilePresentationService:
         non_delivered = self._filter_process_files(non_delivered)
         if non_delivered:
             logger.info(
-                f"文件列表: {len(delivered)}个交付 + {len(non_delivered)}个辅助文件"
+                f"File list: {len(delivered)} deliverables + {len(non_delivered)} auxiliary files"
             )
         return self.sort_files_by_priority(delivered) + self.sort_files_by_priority(non_delivered)
 
@@ -183,7 +183,7 @@ class FilePresentationService:
             else:
                 result.append(f)
         if filtered_count > 0:
-            logger.info(f"过程文件过滤: 剔除{filtered_count}个中间产物,保留{len(result)}个辅助文件")
+            logger.info(f"Process file filtering: removed {filtered_count} intermediate artifacts, kept {len(result)} auxiliary files")
         return result
 
     @staticmethod
@@ -466,7 +466,7 @@ class FilePresentationService:
         # 3.截断: 超过上限时取最近N个(按列表末尾,保留最近生成的文件)
         max_files = self._config.max_deliverable_files
         if len(filtered) > max_files:
-            logger.info(f"交付物截断: {len(filtered)}个 → 最近{max_files}个")
+            logger.info(f"Deliverables truncated: {len(filtered)} → most recent {max_files}")
             return filtered[-max_files:]
 
         return filtered
@@ -546,8 +546,8 @@ class FilePresentationService:
             if sync_status != "SYNCED" or not getattr(f, "key", ""):
                 filtered_unsynced.append(filepath)
                 logger.warning(
-                    f"交付物未同步到OSS,从交付列表剔除: filepath={filepath}, "
-                    f"sync_status={sync_status}, key={'空' if not getattr(f, 'key', '') else '已设置'}"
+                    f"Deliverable not synced to OSS, removed from delivery list: filepath={filepath}, "
+                    f"sync_status={sync_status}, key={'empty' if not getattr(f, 'key', '') else 'set'}"
                 )
                 continue
 

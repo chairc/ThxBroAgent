@@ -57,14 +57,14 @@ def _resolve_skill_extraction_llm_chain():
     try:
         signature = get_file_app_config_repository().signature()
     except Exception as e:
-        logger.warning(f"技能提炼配置签名读取失败(降级原文模板): {e}")
+        logger.warning(f"Skill extraction config signature read failed (falling back to original template): {e}")
         return []
     if _skill_extract_llm_chain is not None and signature == _skill_extract_llm_signature:
         return _skill_extract_llm_chain
     try:
         chain = _resolve_lightweight_llm_chain()
     except Exception as e:
-        logger.warning(f"技能提炼LLM解析失败(降级原文模板): {e}")
+        logger.warning(f"Skill extraction LLM resolution failed (falling back to original template): {e}")
         chain = []
     _skill_extract_llm_chain, _skill_extract_llm_signature = chain, signature
     return chain

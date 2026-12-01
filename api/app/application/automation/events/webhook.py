@@ -81,7 +81,7 @@ class WebhookEventMixin:
         # 2.5 Q4来源白名单: 配置了CIDR时仅接受白名单内来源(空=不限制)
         if not self._source_ip_allowed(task, source_ip):
             logger.warning(
-                f"webhook任务[{task_id}]来源IP[{source_ip}]不在白名单内,已拒绝"
+                f"webhook task[{task_id}] source IP[{source_ip}] not in whitelist, rejected"
             )
             raise _reject("source_denied", "webhook来源IP不在白名单内")
 
@@ -89,7 +89,7 @@ class WebhookEventMixin:
         if self._in_quiet_hours(task):
             AUTOMATION_WEBHOOK_REQUESTS.labels(result="quiet_hours").inc()
             now = datetime.now()
-            logger.info(f"webhook任务[{task_id}]处于静默时段,事件跳过")
+            logger.info(f"webhook task[{task_id}] in silent period, event skipped")
             return TaskExecution(
                 task_id=task_id, task_type=TaskType.SCHEDULED,
                 task_name=task.name, user_id=task.user_id,
@@ -123,7 +123,7 @@ class WebhookEventMixin:
             except TooManyRequestsError:
                 raise
             except Exception as rl_err:
-                logger.warning(f"webhook限流检查异常(降级放行): task={task_id}, err={rl_err}")
+                logger.warning(f"webhook rate limit check error (degraded to allow): task={task_id}, err={rl_err}")
 
         # 4.验签通过: payload渲染并触发(复用既有执行管道)
         payload = None
@@ -168,7 +168,7 @@ class WebhookEventMixin:
             if not should_act:
                 AUTOMATION_WEBHOOK_REQUESTS.labels(result="filtered").inc()
                 logger.info(
-                    f"webhook任务[{task_id}]事件被语义过滤跳过: {reason}"
+                    f"webhook task[{task_id}] event skipped by semantic filter: {reason}"
                 )
                 now = datetime.now()
                 return TaskExecution(
@@ -194,7 +194,7 @@ class WebhookEventMixin:
             if injected is not None:
                 return injected
             logger.warning(
-                f"webhook任务[{task_id}]直通会话[{direct_session_id}]注入未成,降级新建会话"
+                f"webhook task[{task_id}] direct session[{direct_session_id}] injection failed, degraded to creating new session"
             )
 
         execution = await self._executor.trigger(
@@ -203,7 +203,7 @@ class WebhookEventMixin:
             trigger_type=TriggerType.WEBHOOK,
             message_override=message_override,
         )
-        logger.info(f"webhook触发任务[{task_id}]成功: execution={execution.id}")
+        logger.info(f"webhook triggered task[{task_id}] succeeded: execution={execution.id}")
         return execution
 
     @staticmethod
@@ -224,7 +224,7 @@ class WebhookEventMixin:
             try:
                 network = _ipaddress.ip_network(str(cidr), strict=False)
             except ValueError:
-                logger.warning(f"任务[{task.id}]来源白名单存在非法CIDR(已忽略): {cidr}")
+                logger.warning(f"task[{task.id}] source whitelist has invalid CIDR (ignored): {cidr}")
                 continue
             if ip.version == network.version and ip in network:
                 return True

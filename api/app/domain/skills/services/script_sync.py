@@ -73,8 +73,8 @@ def _skill_sync_paths(skill, allowlist: List[str]) -> List[str]:
     if skill.name not in set(allowlist):
         if assets or has_local_syncable:
             logger.warning(
-                f"技能[{skill.name}]携带脚本或伴生资源但不在沙箱同步白名单, 不同步到云沙箱"
-                "(审计后经config.yaml的sandbox_skill_scripts_allowlist放行)"
+                f"Skill[{skill.name}] has scripts or companion resources but is not in sandbox sync allowlist, not syncing to cloud sandbox"
+                "(allow after audit via sandbox_skill_scripts_allowlist in config.yaml)"
             )
         return []
 
@@ -108,7 +108,7 @@ async def _read_asset_bytes(
         if data is not None:
             return data
     except Exception as e:
-        logger.debug(f"读取技能资产失败, 回退本地文件: {skill.name}/{rel_path}, {e}")
+        logger.debug(f"Failed to read skill asset, falling back to local file: {skill.name}/{rel_path}, {e}")
 
     local_root = getattr(skill, "path", "") or ""
     if not local_root:
@@ -134,7 +134,7 @@ async def _build_manifest_from_skills(
         for rel_path in _skill_sync_paths(skill, allowlist):
             data = await _read_asset_bytes(skill_service, skill, rel_path)
             if data is None:
-                logger.warning(f"技能资源内容缺失, 跳过: {skill.name}/{rel_path}")
+                logger.warning(f"Skill resource content missing, skipped: {skill.name}/{rel_path}")
                 continue
             manifest[rel_path] = hashlib.md5(data).hexdigest()
     return manifest
@@ -166,7 +166,7 @@ async def read_remote_skill_manifest(sandbox: Sandbox) -> Dict[str, str]:
             if content:
                 return json.loads(content)
     except Exception as e:
-        logger.debug(f"读取技能manifest失败,降级全量同步: {e}")
+        logger.debug(f"Failed to read skill manifest, degraded to full sync: {e}")
     return {}
 
 
@@ -183,7 +183,7 @@ async def write_remote_skill_manifest(sandbox: Sandbox, manifest: Dict[str, str]
             content=json.dumps(manifest, ensure_ascii=False),
         )
     except Exception as e:
-        logger.warning(f"写入技能manifest失败: {e}")
+        logger.warning(f"Failed to write skill manifest: {e}")
 
 
 async def _upload_skill_file(
@@ -196,7 +196,7 @@ async def _upload_skill_file(
     """上传单个技能资源到沙箱(受信号量限流, 失败仅告警不中断整体同步)"""
     data = await _read_asset_bytes(skill_service, skill, rel_path)
     if data is None:
-        logger.warning(f"技能资源内容缺失,跳过上传: {skill.name}/{rel_path}")
+        logger.warning(f"Skill resource content missing, skipping upload: {skill.name}/{rel_path}")
         return
     sandbox_path = f"/home/ubuntu/{rel_path}"
     async with semaphore:
@@ -207,9 +207,9 @@ async def _upload_skill_file(
                 filename=os.path.basename(rel_path),
             )
             if not result.success:
-                logger.warning(f"技能资源上传失败: {sandbox_path}, {result.message}")
+                logger.warning(f"Skill resource upload failed: {sandbox_path}, {result.message}")
         except Exception as e:
-            logger.warning(f"技能资源上传异常: {sandbox_path}, {e}")
+            logger.warning(f"Skill resource upload error: {sandbox_path}, {e}")
 
 
 async def sync_skill_scripts(
@@ -237,7 +237,7 @@ async def sync_skill_scripts(
         skills = await skill_service.list_skills()
         manifest = await _build_manifest_from_skills(skills, allowlist, skill_service)
         if not manifest:
-            logger.debug("无技能脚本需要同步")
+            logger.debug("No skill scripts to sync")
             return
 
         remote_manifest = await read_remote_skill_manifest(sandbox)
@@ -246,13 +246,13 @@ async def sync_skill_scripts(
             if rel_path not in remote_manifest or remote_manifest[rel_path] != md5
         ]
         if not changed_files:
-            logger.info(f"技能脚本无需同步(全部{len(manifest)}个文件已最新)")
+            logger.info(f"Skill scripts need no sync (all {len(manifest)} files up to date)")
             return
 
         if defer_uploads:
             logger.info(
-                f"技能脚本差异{len(changed_files)}/{len(manifest)}个, 转后台补同步"
-                "(任务启动路径不阻塞首响应)"
+                f"Skill script differences {len(changed_files)}/{len(manifest)}, switched to background supplementary sync"
+                "(task startup path does not block first response)"
             )
             task = asyncio.create_task(
                 _upload_changed_scripts(sandbox, skill_service, skills, allowlist, manifest, changed_files)
@@ -263,7 +263,7 @@ async def sync_skill_scripts(
 
         await _upload_changed_scripts(sandbox, skill_service, skills, allowlist, manifest, changed_files)
     except Exception as e:
-        logger.warning(f"技能脚本增量同步失败(不影响主流程): {e}")
+        logger.warning(f"Skill script incremental sync failed (main flow unaffected): {e}")
 
 
 async def _upload_changed_scripts(
@@ -271,7 +271,7 @@ async def _upload_changed_scripts(
         manifest: Dict[str, str], changed_files: List[str],
 ) -> None:
     """上传变更脚本并写回manifest(同步/后台补同步共用)"""
-    logger.info(f"技能脚本开始上传: {len(changed_files)}个文件(并发{SKILL_SYNC_CONCURRENCY})")
+    logger.info(f"Skill script upload started: {len(changed_files)} files (concurrency {SKILL_SYNC_CONCURRENCY})")
     # 相对路径→技能映射(同名脚本取首个, 与旧实现线性扫描语义一致)
     owner = {}
     for skill in skills:
@@ -282,9 +282,9 @@ async def _upload_changed_scripts(
     for rel_path in changed_files:
         skill = owner.get(rel_path)
         if skill is None:
-            logger.warning(f"技能脚本来源缺失,跳过上传: {rel_path}")
+            logger.warning(f"Skill script source missing, skipping upload: {rel_path}")
             continue
         tasks.append(_upload_skill_file(sandbox, skill_service, skill, rel_path, semaphore))
     await asyncio.gather(*tasks)
-    logger.info(f"技能脚本增量同步完成: {len(changed_files)}/{len(manifest)}个文件已上传")
+    logger.info(f"Skill script incremental sync completed: {len(changed_files)}/{len(manifest)} files uploaded")
     await write_remote_skill_manifest(sandbox, manifest)

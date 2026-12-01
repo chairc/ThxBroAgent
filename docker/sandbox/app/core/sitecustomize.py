@@ -77,7 +77,7 @@ def _register_ttc_fonts() -> set:
         try:
             fm.fontManager.addfont(font_file)
         except Exception as e:
-            _logger.debug(f"注册字体文件失败 {font_file}: {e}")
+            _logger.debug(f"Failed to register font file {font_file}: {e}")
 
     return {f.name for f in fm.fontManager.ttflist}
 
@@ -161,7 +161,7 @@ def _configure_matplotlib_fonts() -> None:
         except ImportError:
             pass  # matplotlib 未安装,跳过
         except Exception as e:
-            _logger.debug(f"matplotlib 字体配置失败: {e}")
+            _logger.debug(f"matplotlib font configuration failed: {e}")
         finally:
             _CONFIGURED = True
 

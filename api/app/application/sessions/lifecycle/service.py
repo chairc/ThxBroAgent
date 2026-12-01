@@ -71,7 +71,7 @@ class SessionService:
             title: 会话标题(Bot 1v1 会话可按 Bot 名称生成)
         """
         logger.info(
-            f"创建一个空白新任务会话, user_id={user_id}, "
+            f"creating a blank new task session, user_id={user_id}, "
             f"automation_task_id={automation_task_id}, "
             f"automation_task_type={automation_task_type}, "
             f"parent_session_id={parent_session_id}"
@@ -86,7 +86,7 @@ class SessionService:
                 active_count = await uow.session.count_active_by_user(user_id)
             if active_count >= max_active:
                 logger.warning(
-                    f"用户[{user_id}]活跃会话数[{active_count}]已达上限[{max_active}],拒绝创建"
+                    f"user[{user_id}] active session count[{active_count}] reached limit[{max_active}], creation rejected"
                 )
                 raise TooManyRequestsError(
                     localized("The active session limit ({max_active}) has been reached, stop or delete some sessions and try again", max_active=max_active)
@@ -111,7 +111,7 @@ class SessionService:
             if user_id and not parent_session_id:
                 deleted_count = await uow.session.delete_empty_sessions(user_id)
                 if deleted_count > 0:
-                    logger.info(f"清理用户[{user_id}]的{deleted_count}个过期空会话(>120s)")
+                    logger.info(f"cleaning user[{user_id}]'s {deleted_count} expired empty sessions (>120s)")
             await uow.session.save(session)
             # U2: Bot 会话同时写入成员行(1v1 单成员；U4 群聊复用同表)
             if bot_id:
@@ -124,7 +124,7 @@ class SessionService:
                     role="coordinator" if bot_mode in ("single", "group") else "member",
                     added_by=user_id,
                 )
-        logger.info(f"成功创建一个新任务会话: {session.id}")
+        logger.info(f"created a new task session: {session.id}")
         await self._notify_session_update(user_id)
         return session
 
@@ -135,7 +135,7 @@ class SessionService:
             session_id: 会话 ID
             title: 标题
         """
-        logger.info(f"更新会话[{session_id}]标题: {title}")
+        logger.info(f"updated session[{session_id}] title: {title}")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
             await uow.session.update_title(session_id, title)
@@ -151,7 +151,7 @@ class SessionService:
             session_id: 会话 ID
             kb_ids: 知识库 ID 列表
         """
-        logger.info(f"更新会话[{session_id}]挂载知识库: {kb_ids}")
+        logger.info(f"updated session[{session_id}] attached knowledge bases: {kb_ids}")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
             await uow.session.update_kb_ids(session_id, kb_ids)
@@ -223,7 +223,7 @@ class SessionService:
         Args:
             session_id: 会话 ID
         """
-        logger.info(f"清除会话[{session_id}]未读消息数")
+        logger.info(f"clearing session[{session_id}] unread message count")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
             await uow.session.update_unread_message_count(session_id, 0)
@@ -243,11 +243,11 @@ class SessionService:
             session_id: 会话 ID
         """
         # 1.先检查会话是否存在并取出sandbox_id(用于级联销毁)
-        logger.info(f"正在删除会话, 会话id: {session_id}")
+        logger.info(f"deleting session, session id: {session_id}")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if not session:
-            logger.error(f"会话[{session_id}]不存在, 删除失败")
+            logger.error(f"session[{session_id}] not found, deletion failed")
             raise NotFoundError(localized("Session [{session_id}] not found, deletion failed", session_id=session_id))
 
         # 2pre. 队列表无外键约束, 删除会话时先取消其未开始的排队行,
@@ -257,14 +257,14 @@ class SessionService:
                 async with self._uow_factory() as uow:
                     canceled = await uow.session_queue.cancel_session(session_id)
                 if canceled:
-                    logger.info(f"删除会话[{session_id}]时取消{canceled}条排队消息")
+                    logger.info(f"deleting session[{session_id}] cancelled {canceled} queued messages")
             except Exception as exc:
-                logger.warning(f"删除会话[{session_id}]时取消排队消息失败(不阻断删除): {exc}")
+                logger.warning(f"deleting session[{session_id}] when cancelling queued messages failed (non-blocking deletion): {exc}")
 
         # 2.根据传递的会话id删除会话(DB操作)
         async with self._uow_factory() as uow:
             await uow.session.delete_by_id(session_id)
-        logger.info(f"删除会话[{session_id}]成功")
+        logger.info(f"deleting session[{session_id}] succeeded")
 
         # 删除后通知前端刷新会话列表(在级联销毁之前,确保通知不被沙箱销毁异常阻断)
         await self._notify_session_update(session.user_id)
@@ -279,10 +279,10 @@ class SessionService:
                 sandbox = await self._sandbox_cls.get(sandbox_id)
                 if sandbox:
                     await sandbox.destroy()
-                    logger.info(f"会话[{session_id}]沙箱[{sandbox_id}]已级联销毁")
+                    logger.info(f"session[{session_id}] sandbox[{sandbox_id}] cascaded destroyed")
             except Exception as e:
                 # 沙箱销毁失败不阻断删除流程(沙箱有独立TTL兜底自动清理)
-                logger.warning(f"会话[{session_id}]沙箱[{sandbox_id}]级联销毁失败(不阻断): {e}")
+                logger.warning(f"session[{session_id}] sandbox[{sandbox_id}] cascaded destroy failed (non-blocking): {e}")
 
     async def delete_sessions_by_automation_task_id(
             self, automation_task_id: str, user_id: str,
@@ -304,14 +304,14 @@ class SessionService:
             NotFoundError: 该任务下无关联会话
             BadRequestError: 会话不属于当前用户(无权删除)
         """
-        logger.info(f"正在批量删除自动化任务[{automation_task_id}]的关联会话")
+        logger.info(f"batch deleting automation task[{automation_task_id}]'s associated sessions")
 
         # 1.查询关联会话(轻量查询,不含events/files大字段)
         async with self._uow_factory() as uow:
             sessions = await uow.session.get_by_automation_task_id(automation_task_id)
 
         if not sessions:
-            logger.warning(f"自动化任务[{automation_task_id}]无关联会话")
+            logger.warning(f"automation task[{automation_task_id}] no associated sessions")
             raise NotFoundError(localized("Automation task [{automation_task_id}] has no associated session", automation_task_id=automation_task_id))
 
         # 2.归属校验: 任一会话不属于当前用户则拒绝(安全防线)
@@ -331,14 +331,14 @@ class SessionService:
                     for sid in session_ids:
                         canceled += await uow.session_queue.cancel_session(sid)
                 if canceled:
-                    logger.info(f"批量删除自动化任务[{automation_task_id}]时取消{canceled}条排队消息")
+                    logger.info(f"batch deleting automation task[{automation_task_id}] cancelled {canceled} queued messages")
             except Exception as exc:
-                logger.warning(f"批量删除时取消排队消息失败(不阻断删除): {exc}")
+                logger.warning(f"failed to cancel queued messages during batch deletion (non-blocking deletion): {exc}")
 
         # 4.批量删除DB记录
         async with self._uow_factory() as uow:
             deleted_count = await uow.session.delete_by_automation_task_id(automation_task_id)
-        logger.info(f"批量删除自动化任务[{automation_task_id}]会话: {deleted_count}条")
+        logger.info(f"batch deleting automation task[{automation_task_id}] sessions: {deleted_count}")
 
         # 批量删除后通知所有受影响用户刷新会话列表
         affected_user_ids = set(s.user_id for s in sessions if s.user_id)
@@ -351,9 +351,9 @@ class SessionService:
                 sandbox = await self._sandbox_cls.get(sandbox_id)
                 if sandbox:
                     await sandbox.destroy()
-                    logger.info(f"沙箱[{sandbox_id}]已级联销毁")
+                    logger.info(f"sandbox[{sandbox_id}] cascaded destroyed")
             except Exception as e:
-                logger.warning(f"沙箱[{sandbox_id}]级联销毁失败(不阻断): {e}")
+                logger.warning(f"sandbox[{sandbox_id}] cascaded destroy failed (non-blocking): {e}")
 
         return session_ids, sandbox_ids
 
@@ -381,7 +381,7 @@ class SessionService:
         Args:
             session_id: 会话 ID
         """
-        logger.info(f"获取指定会话[{session_id}]下的文件列表信息")
+        logger.info(f"get specified session[{session_id}] file list info")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if not session:
@@ -401,7 +401,7 @@ class SessionService:
             filepath: 文件路径
         """
         # 1.检查会话是否存在
-        logger.info(f"获取会话[{session_id}]中的文件内容, 文件路径: {filepath}")
+        logger.info(f"get session[{session_id}] file content, file path: {filepath}")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if not session:
@@ -429,7 +429,7 @@ class SessionService:
             shell_session_id: Shell 会话 ID
         """
         # 1.检查会话是否存在
-        logger.info(f"获取会话[{session_id}]中的Shell内容输出, Shell标识符: {shell_session_id}")
+        logger.info(f"get session[{session_id}] shell output, shell id: {shell_session_id}")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if not session:
@@ -456,7 +456,7 @@ class SessionService:
             session_id: 会话 ID
         """
         # 1.检查会话是否存在
-        logger.info(f"获取会话[{session_id}]的VNC链接")
+        logger.info(f"get session[{session_id}]'s VNC link")
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
         if not session:

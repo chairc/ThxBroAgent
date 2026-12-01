@@ -298,7 +298,7 @@ class MemoryCompressionMixin:
             reduced = len(self.messages) - len(merged)
             self.messages = merged
             self.metrics.message_count = len(self.messages)
-            logger.debug(f"合并连续tool消息: 减少{reduced}条, 剩余{len(self.messages)}条")
+            logger.debug(f"Merged consecutive tool messages: reduced {reduced}, remaining {len(self.messages)}")
 
     def _prepare_compression(self) -> None:
         """压缩前置准备 — 提取关键事实 + 追加会话摘要(公共逻辑提取)
@@ -337,7 +337,7 @@ class MemoryCompressionMixin:
         self.metrics.compact_count += 1
         self.metrics.last_compression_level = CompressionLevel.NORMAL
         self._dirty = True
-        logger.debug(f"常规压缩完成, 消息数: {len(self.messages)}")
+        logger.debug(f"Regular compression completed, message count: {len(self.messages)}")
 
     def emergency_compact(self) -> None:
         """紧急压缩 — 保留系统提示 + 会话进展摘要 + 关键事实 + 最近N条消息
@@ -412,7 +412,7 @@ class MemoryCompressionMixin:
         self.metrics.emergency_count += 1
         self.metrics.last_compression_level = CompressionLevel.EMERGENCY
         self._dirty = True
-        logger.debug(f"紧急压缩完成, 消息数: {len(self.messages)}")
+        logger.debug(f"Emergency compression completed, message count: {len(self.messages)}")
 
     def auto_compact(self) -> CompressionLevel:
         """自动选择压缩级别并执行压缩(两层)"""

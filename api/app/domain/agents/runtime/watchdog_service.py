@@ -166,7 +166,7 @@ class WatchdogService:
                 return "drifted"
             return "stalled"
         except Exception as e:
-            logger.debug(f"Watchdog语义评估异常(保守判stalled): session={self._session_id}, err={e}")
+            logger.debug(f"Watchdog semantic assessment raised an error (conservatively judged stalled): session={self._session_id}, err={e}")
             return "stalled"
 
     # ---------------- 评估入口 ----------------
@@ -228,7 +228,7 @@ class WatchdogService:
                 semantic_verdict=verdict,
             )
             logger.warning(
-                f"Watchdog评估: session={self._session_id}, rules={rule_hits}, "
+                f"Watchdog assessment: session={self._session_id}, rules={rule_hits}, "
                 f"verdict={verdict}, level={assessment.level}, reason={assessment.reason}"
             )
             self._record_metrics(assessment)
@@ -237,7 +237,7 @@ class WatchdogService:
             return assessment
         except Exception as e:
             # 监督者故障静默放行: 绝不影响执行主链路
-            logger.warning(f"Watchdog评估异常(静默放行): session={self._session_id}, err={e}")
+            logger.warning(f"Watchdog assessment raised an error (silently passing): session={self._session_id}, err={e}")
             assessment = WatchdogAssessment(level="none")
             self._record_assessment(assessment, "error")
             return assessment
@@ -323,7 +323,7 @@ class WatchdogService:
                 level=assessment.level, verdict=assessment.semantic_verdict or "rule_only",
             ).inc()
         except Exception as e:
-            logger.debug(f"Watchdog指标埋点异常(忽略): {e}")
+            logger.debug(f"Watchdog metrics recording raised an error (ignored): {e}")
 
     @staticmethod
     def _record_assessment(assessment: WatchdogAssessment, verdict: str = "") -> None:
@@ -344,4 +344,4 @@ class WatchdogService:
                 verdict=verdict or assessment.semantic_verdict or "rule_only",
             ).inc()
         except Exception as e:
-            logger.debug(f"Watchdog评估指标埋点异常(忽略): {e}")
+            logger.debug(f"Watchdog assessment metrics recording raised an error (ignored): {e}")

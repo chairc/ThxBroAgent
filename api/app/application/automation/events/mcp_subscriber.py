@@ -112,7 +112,7 @@ class MCPEventSubscriber:
     async def start(self) -> None:
         """启动常驻订阅(配置关闭或已启动时幂等返回)"""
         if not getattr(self._config, "mcp_event_subscriber_enabled", True):
-            logger.info("MCP事件常驻订阅器已关闭(mcp_event_subscriber_enabled=false)")
+            logger.info("MCP event resident subscriber disabled (mcp_event_subscriber_enabled=false)")
             return
         if self._run_task is not None and not self._run_task.done():
             return
@@ -124,7 +124,7 @@ class MCPEventSubscriber:
             self._run_loop(self._stopping), name="mcp-event-subscriber",
         )
         logger.info(
-            f"MCP事件常驻订阅器已启动(reconcile间隔{self.reconcile_interval_seconds}s)"
+            f"MCP event resident subscriber started (reconcile interval {self.reconcile_interval_seconds}s)"
         )
 
     async def stop(self) -> None:
@@ -142,7 +142,7 @@ class MCPEventSubscriber:
             self._bus.unsubscribe(self._on_notification)
             self._subscribed_bus = False
         self._update_metrics()
-        logger.info("MCP事件常驻订阅器已停止")
+        logger.info("MCP event resident subscriber stopped")
 
     async def _run_loop(self, stopping: asyncio.Event) -> None:
         """reconcile主循环(单轮异常不终止订阅)"""
@@ -152,7 +152,7 @@ class MCPEventSubscriber:
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logger.warning(f"MCP事件订阅reconcile异常(下周期重试): {e}")
+                logger.warning(f"MCP event subscription reconcile error (retry next cycle): {e}")
             try:
                 await asyncio.wait_for(
                     stopping.wait(), timeout=self.reconcile_interval_seconds,
@@ -167,7 +167,7 @@ class MCPEventSubscriber:
 
         for server_name in list(self._subscriptions.keys()):
             if server_name not in desired:
-                logger.info(f"MCP服务[{server_name}]不再被mcp_event任务订阅,断开常驻连接")
+                logger.info(f"MCP service[{server_name}] no longer subscribed by mcp_event tasks, disconnecting resident connection")
                 await self._stop_subscription(server_name)
 
         for server_name, server_config in targets.items():
@@ -186,7 +186,7 @@ class MCPEventSubscriber:
         try:
             mcp_config = await self._mcp_config_loader()
         except Exception as e:
-            logger.warning(f"加载MCP配置失败(本周期跳过订阅): {e}")
+            logger.warning(f"failed to load MCP config (skipping subscription this cycle): {e}")
             return {}
 
         targets: Dict[str, MCPServerConfig] = {}
@@ -194,16 +194,16 @@ class MCPEventSubscriber:
             server_config = mcp_config.mcpServers.get(name)
             if server_config is None:
                 logger.warning(
-                    f"mcp_event任务订阅的MCP服务[{name}]在MCP配置中不存在,无法订阅"
+                    f"MCP service subscribed by mcp_event task[{name}] not found in MCP config, cannot subscribe"
                 )
                 continue
             if not server_config.enabled:
-                logger.warning(f"MCP服务[{name}]已停用,mcp_event任务不会触发")
+                logger.warning(f"MCP service[{name}] disabled, mcp_event tasks will not trigger")
                 continue
             if server_config.resolved_auth_scheme == MCPServerAuthScheme.USER_API_KEY:
                 logger.warning(
-                    f"MCP服务[{name}]使用user_api_key策略(按用户签发),"
-                    f"常驻订阅无法代表用户身份,已跳过(该服务的mcp_event任务不会触发)"
+                    f"MCP service[{name}] uses user_api_key strategy (issued per user),"
+                    f" resident subscription cannot represent user identity, skipped (mcp_event tasks for this service will not trigger)"
                 )
                 continue
             targets[name] = server_config
@@ -219,7 +219,7 @@ class MCPEventSubscriber:
             name=f"mcp-event-subscribe:{server_name}",
         )
         self._subscriptions[server_name] = subscription
-        logger.info(f"MCP服务[{server_name}]常驻订阅已启动")
+        logger.info(f"MCP service[{server_name}] resident subscription started")
 
     async def _stop_subscription(self, server_name: str) -> None:
         """优雅停止单个服务订阅(超时强制取消)"""
@@ -232,13 +232,13 @@ class MCPEventSubscriber:
             try:
                 await asyncio.wait_for(task, timeout=_STOP_TIMEOUT_SECONDS)
             except asyncio.TimeoutError:
-                logger.warning(f"MCP服务[{server_name}]订阅停超时,强制取消")
+                logger.warning(f"MCP service[{server_name}] subscription stop timed out, force cancelling")
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logger.warning(f"MCP服务[{server_name}]订阅停止异常(已忽略): {e}")
+                logger.warning(f"MCP service[{server_name}] subscription stop error (ignored): {e}")
 
     async def _serve(
             self,
@@ -263,7 +263,7 @@ class MCPEventSubscriber:
                 subscription.connected = True
                 backoff = _RECONNECT_BASE_SECONDS
                 self._update_metrics()
-                logger.info(f"MCP服务[{server_name}]常驻订阅连接成功")
+                logger.info(f"MCP service[{server_name}] resident subscription connected")
                 await self._wait_until_stopped_or_unhealthy(
                     server_name, manager, subscription.stop_event,
                 )
@@ -271,7 +271,7 @@ class MCPEventSubscriber:
                 raise
             except Exception as e:
                 subscription.connected = False
-                logger.warning(f"MCP服务[{server_name}]常驻订阅连接失败(将重试): {e}")
+                logger.warning(f"MCP service[{server_name}] resident subscription connection failed (will retry): {e}")
             finally:
                 subscription.connected = False
                 if manager is not None:
@@ -281,7 +281,7 @@ class MCPEventSubscriber:
                         raise
                     except Exception as e:
                         logger.warning(
-                            f"MCP服务[{server_name}]常驻会话清理异常(已忽略): {e}"
+                            f"MCP service[{server_name}] resident session cleanup error (ignored): {e}"
                         )
                 self._update_metrics()
 
@@ -320,7 +320,7 @@ class MCPEventSubscriber:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            logger.warning(f"MCP事件分发失败(server={server_name}, method={method}): {e}")
+            logger.warning(f"MCP event dispatch failed (server={server_name}, method={method}): {e}")
 
     def _update_metrics(self) -> None:
         """更新订阅服务数指标(指标异常不影响订阅)"""
@@ -334,4 +334,4 @@ class MCPEventSubscriber:
                 len(self.connected_servers())
             )
         except Exception as e:
-            logger.debug(f"更新MCP事件订阅指标失败(已忽略): {e}")
+            logger.debug(f"failed to update MCP event subscription metrics (ignored): {e}")

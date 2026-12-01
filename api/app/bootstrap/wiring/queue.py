@@ -53,7 +53,7 @@ async def get_queued_execution_service() -> Optional["QueuedExecutionService"]:
     # 以 provider 形式解析当前 AgentService, 兼容配置热更新导致的实例重建
     service.bind_agent_provider(get_agent_service)
     _queued_execution_singleton = service
-    logger.info("排队执行服务单例已创建")
+    logger.info("Queued execution service singleton created")
     return service
 
 

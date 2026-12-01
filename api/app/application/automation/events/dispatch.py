@@ -36,7 +36,7 @@ class EventDispatchMixin:
                 session = await uow.session.get_by_id(session_id)
             if session is None or session.user_id != task.user_id:
                 logger.warning(
-                    f"webhook任务[{task.id}]直通会话[{session_id}]不存在或非属主会话"
+                    f"webhook task[{task.id}] direct session[{session_id}] not found or not an owned session"
                 )
                 return None
 
@@ -78,12 +78,12 @@ class EventDispatchMixin:
             async with self._uow_factory() as uow:
                 await uow.task_execution.save(execution)
             logger.info(
-                f"webhook任务[{task.id}]事件已受理直通会话[{session_id}]: "
+                f"webhook task[{task.id}] event accepted, direct to session[{session_id}]: "
                 f"execution={execution.id}"
             )
             return execution
         except Exception as e:
-            logger.error(f"webhook任务[{task.id}]直通注入异常(降级新建会话): {e}", exc_info=True)
+            logger.error(f"webhook task[{task.id}] direct injection error (degraded to creating new session): {e}", exc_info=True)
             return None
 
     async def _render_routine_for_webhook(
@@ -98,7 +98,7 @@ class EventDispatchMixin:
             }
             return await self._routine_service_provider().render_for_trigger(routine_id, context)
         except Exception as e:
-            logger.warning(f"例程[{routine_id}]webhook渲染异常(回落静态指令): {e}")
+            logger.warning(f"routine[{routine_id}] webhook rendering error (falling back to static instruction): {e}")
             return None
 
     @staticmethod
@@ -114,7 +114,7 @@ class EventDispatchMixin:
             start_t = datetime.strptime(start, "%H:%M").time()
             end_t = datetime.strptime(end, "%H:%M").time()
         except ValueError:
-            logger.warning(f"任务[{task.id}]静默时段格式非法(已忽略): {start}-{end}")
+            logger.warning(f"task[{task.id}] silent period format invalid (ignored): {start}-{end}")
             return False
         try:
             now_t = datetime.now(ZoneInfo(task.timezone or "Asia/Shanghai")).time()

@@ -92,7 +92,7 @@ class OidcLoginService:
             )
             discovery = await self._oidc_client.discover(issuer)
         except ValueError as e:
-            logger.error(f"OIDC 登录配置构建失败: {e}")
+            logger.error(f"OIDC login config build failed: {e}")
             raise ServiceUnavailableError("Single sign-on is temporarily unavailable, please try again later")
 
         state = secrets.token_urlsafe(32)
@@ -111,7 +111,7 @@ class OidcLoginService:
                 ex=settings.oidc_state_ttl_seconds,
             )
         except Exception as e:
-            logger.error(f"OIDC 登录 state 持久化失败: {e}")
+            logger.error(f"OIDC login state persistence failed: {e}")
             raise ServiceUnavailableError("The sign-in service is temporarily unavailable, please try again later")
 
         authorize_url = self._oidc_client.build_authorize_url(
@@ -154,7 +154,7 @@ class OidcLoginService:
                 issuer=issuer,
             )
         except ValueError as e:
-            logger.warning(f"OIDC 授权码交换失败: {e}")
+            logger.warning(f"OIDC authorization code exchange failed: {e}")
             raise BadRequestError(localized("Single sign-on failed: {e}", e=e))
 
         if not tokens.id_token:
@@ -165,7 +165,7 @@ class OidcLoginService:
                 tokens.id_token, nonce=nonce, issuer=issuer,
             )
         except ValueError as e:
-            logger.warning(f"OIDC ID Token 校验失败: {e}")
+            logger.warning(f"OIDC ID Token verification failed: {e}")
             raise BadRequestError("Single sign-on verification failed, please sign in again")
 
         claims = await self._enrich_claims(claims, tokens.access_token, issuer)
@@ -194,7 +194,7 @@ class OidcLoginService:
             if raw:
                 await client.delete(key)
         except Exception as e:
-            logger.error(f"OIDC 登录 state 读取失败: {e}")
+            logger.error(f"OIDC login state read failed: {e}")
             raise ServiceUnavailableError("The sign-in service is temporarily unavailable, please try again later")
 
         if not raw:
@@ -202,7 +202,7 @@ class OidcLoginService:
         try:
             payload = json.loads(raw)
         except (TypeError, ValueError) as e:
-            logger.warning(f"OIDC 登录 state 格式异常: {e}")
+            logger.warning(f"OIDC login state malformed: {e}")
             return None
         return payload if isinstance(payload, dict) else None
 
@@ -235,7 +235,7 @@ class OidcLoginService:
         try:
             userinfo = await self._oidc_client.fetch_userinfo(access_token, issuer)
         except ValueError as e:
-            logger.warning(f"OIDC userinfo 获取失败(沿用 ID Token 声明): {e}")
+            logger.warning(f"OIDC userinfo fetch failed (falling back to ID Token claims): {e}")
             return claims
 
         merged = dict(userinfo)

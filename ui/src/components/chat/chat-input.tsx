@@ -746,7 +746,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
           if (uiFeatures.session_draft) clearChatDraft(sessionId)
         } catch (error) {
           // 错误处理由 onSend 内部处理
-          console.error('发送消息失败:', error)
+          console.error('Failed to send message:', error)
         } finally {
           setSending(false)
         }

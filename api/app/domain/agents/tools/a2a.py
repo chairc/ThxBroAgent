@@ -119,7 +119,7 @@ class A2AClientManager:
                         if card_id not in owned_ids
                     }
                     logger.info(
-                        f"从缓存加载A2A agent cards成功: {len(self._agent_cards)}个"
+                        f"Loaded A2A agent cards from cache successfully: {len(self._agent_cards)}"
                     )
                     if not owned_ids:
                         self._initialized = True
@@ -131,19 +131,19 @@ class A2AClientManager:
             )
 
             # 4.记录日志并连接所有配置的a2a服务获取卡片信息
-            logger.info(f"加载{len(self._a2a_config.a2a_servers)}个A2A服务")
+            logger.info(f"Loading {len(self._a2a_config.a2a_servers)} A2A services")
             blocked = [
                 cfg.id for cfg in self._a2a_config.a2a_servers
                 if a2a_auth_block_reason(cfg)
             ]
             if blocked:
                 logger.warning(
-                    f"A2A服务出站鉴权未配置,已禁止委派: {blocked} "
-                    f"(需管理员在A2A配置中设置auth_scheme与凭证)"
+                    f"A2A service outbound auth not configured, delegation disabled: {blocked} "
+                    f"(an administrator must set auth_scheme and credentials in A2A config)"
                 )
             await self._get_a2a_agent_cards(card_timeout_seconds)
             self._initialized = True
-            logger.info("A2A客户端加载成功")
+            logger.info("A2A client loaded successfully")
 
             # 5.回写agent cards到缓存(跨会话共享,加速后续初始化)
             # 用户自建卡片仅本次会话可见,只回写全局服务卡片
@@ -152,7 +152,7 @@ class A2AClientManager:
                 {k: v for k, v in self._agent_cards.items() if k not in owned_ids},
             )
         except Exception as e:
-            logger.error(f"A2A客户端管理器加载失败: {str(e)}")
+            logger.error(f"Failed to load A2A client manager: {str(e)}")
             raise AgentServiceError(f"A2A客户端管理器加载失败: {str(e)}")
 
     async def _get_a2a_agent_cards(
@@ -196,7 +196,7 @@ class A2AClientManager:
             agent_card["enabled"] = a2a_server_config.enabled
             return agent_card
         except Exception as e:
-            logger.warning(f"加载A2A服务[{a2a_server_config.id}]失败: {str(e)}")
+            logger.warning(f"Failed to load A2A service [{a2a_server_config.id}]: {str(e)}")
             return None
 
     async def invoke(self, agent_id: str, query: str, timeout_seconds: Optional[int] = None) -> ToolResult:
@@ -234,7 +234,7 @@ class A2AClientManager:
             reason_code, reason_message = blocked
             from app.core.metrics import observe_a2a_delegation_blocked
             observe_a2a_delegation_blocked(reason_code)
-            logger.warning(f"拒绝调用远程Agent[{agent_id}]: {reason_message}")
+            logger.warning(f"Refused to call remote Agent [{agent_id}]: {reason_message}")
             return ToolResult(
                 success=False,
                 message=pick_localized(
@@ -250,7 +250,7 @@ class A2AClientManager:
         try:
             payload = await self._send_message_with_retry(url, query, timeout, headers)
         except (httpx.TimeoutException, asyncio.TimeoutError):
-            logger.warning(f"调用远程Agent[{agent_id}:{url}]超时({timeout}s)")
+            logger.warning(f"Calling remote Agent [{agent_id}:{url}] timed out ({timeout}s)")
             return ToolResult(
                 success=False,
                 message=pick_localized(
@@ -261,7 +261,7 @@ class A2AClientManager:
                 ),
             )
         except Exception as e:
-            logger.error(f"调用远程Agent[{agent_id}:{url}]出错: {str(e)}")
+            logger.error(f"Error calling remote Agent [{agent_id}:{url}]: {str(e)}")
             return ToolResult(
                 success=False,
                 message=pick_localized(
@@ -280,7 +280,7 @@ class A2AClientManager:
                 or payload_error.get("code")
                 or "未知协议错误"
             )
-            logger.warning(f"远程Agent[{agent_id}:{url}]返回JSON-RPC协议错误: {error_detail}")
+            logger.warning(f"Remote Agent [{agent_id}:{url}] returned JSON-RPC protocol error: {error_detail}")
             return ToolResult(
                 success=False,
                 message=pick_localized(
@@ -327,7 +327,7 @@ class A2AClientManager:
                     raise  # 业务级失败不重试
             if attempt < _A2A_TRANSIENT_RETRIES:
                 await asyncio.sleep(1)
-                logger.info(f"A2A调用瞬态错误,第{attempt + 1}次重试: {url}")
+                logger.info(f"A2A call transient error, retrying attempt {attempt + 1}: {url}")
         raise last_error  # type: ignore[misc]
 
     @staticmethod
@@ -473,9 +473,9 @@ class A2AClientManager:
             await self._exit_stack.aclose()
             self._agent_cards.clear()
             self._initialized = False
-            logger.info("清除A2A客户端管理器成功")
+            logger.info("A2A client manager cleared successfully")
         except Exception as e:
-            logger.error(f"清理A2A客户端管理器失败: {str(e)}")
+            logger.error(f"Failed to clean up A2A client manager: {str(e)}")
 
 
 class A2ATool(BaseTool):
@@ -779,7 +779,7 @@ class A2ATool(BaseTool):
             try:
                 result = await self.manager.invoke(agent_id=agent_id, query=query)
             except Exception as e:
-                logger.warning(f"委派任务[{agent_id}]执行异常(已隔离): {e}")
+                logger.warning(f"Delegated task [{agent_id}] raised an error (isolated): {e}")
                 result = ToolResult(success=False, message=pick_localized(
                     f"执行异常: {e}",
                     f"Execution error: {e}",

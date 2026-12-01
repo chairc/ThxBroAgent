@@ -39,10 +39,10 @@ async def visual_click(page: Any, llm: Any, target_description: str) -> bool:
         True=点击成功，False=定位失败或LLM不可用
     """
     if llm is None:
-        logger.debug("visual_click跳过: LLM未注入")
+        logger.debug("visual_click skipped: LLM not injected")
         return False
     if not target_description or not target_description.strip():
-        logger.debug("visual_click跳过: 目标描述为空")
+        logger.debug("visual_click skipped: target description is empty")
         return False
 
     try:
@@ -52,17 +52,17 @@ async def visual_click(page: Any, llm: Any, target_description: str) -> bool:
 
         x, y = await _visual_locate(llm, screenshot_b64, target_description)
         if x is None or y is None:
-            logger.info(f"视觉定位[{target_description}]未返回有效坐标")
+            logger.info(f"Visual locate [{target_description}] returned no valid coordinates")
             return False
 
         # 校正缩放比例: LLM基于缩放图返回坐标，需反算实际页面坐标
         actual_x = x / scale
         actual_y = y / scale
-        logger.info(f"视觉点击[{target_description}]: 坐标({actual_x:.0f},{actual_y:.0f})")
+        logger.info(f"Visual click [{target_description}]: coordinates ({actual_x:.0f},{actual_y:.0f})")
         await page.mouse.click(actual_x, actual_y)
         return True
     except Exception as e:
-        logger.warning(f"visual_click失败(不影响主流程): {str(e)}")
+        logger.warning(f"visual_click failed (non-blocking): {str(e)}")
         return False
 
 
@@ -83,7 +83,7 @@ async def _capture_scaled_screenshot(page: Any) -> Tuple[Optional[str], float]:
         img.convert("RGB").save(buf, format="JPEG", quality=60)
         return base64.b64encode(buf.getvalue()).decode("ascii"), scale
     except Exception as e:
-        logger.debug(f"视觉截图失败: {str(e)}")
+        logger.debug(f"Visual screenshot failed: {str(e)}")
         return None, 1.0
 
 
@@ -120,7 +120,7 @@ async def _visual_locate(
         content = response.get("content", "") if isinstance(response, dict) else str(response)
         return _parse_coordinates(content)
     except Exception as e:
-        logger.debug(f"LLM视觉定位失败: {str(e)}")
+        logger.debug(f"LLM visual locate failed: {str(e)}")
         return _INVALID_COORDINATES
 
 

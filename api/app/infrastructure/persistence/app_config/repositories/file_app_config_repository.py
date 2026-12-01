@@ -100,7 +100,7 @@ class FileAppConfigRepository(AppConfigRepository):
                 if target is None:
                     break
             else:
-                logger.debug(f"配置字段 {field_path} 由环境变量注入覆盖(文件值仅在运行期被覆盖)")
+                logger.debug(f"config field {field_path} overridden by env injection (file value only overridden at runtime)")
                 setattr(target, field_path.split(".")[-1], value)
         return app_config
 
@@ -120,13 +120,13 @@ class FileAppConfigRepository(AppConfigRepository):
             return
         if str(fast_config.base_url or "").rstrip("/") != str(main_config.base_url or "").rstrip("/"):
             logger.warning(
-                "fast_llm_config未配置api_key且与主LLM网关不同: 快档调用将鉴权失败并回退planner→主LLM"
+                "fast_llm_config has no api_key and differs from the main LLM gateway: fast-tier calls will fail auth and fall back from planner to the main LLM"
             )
             return
         if not main_config.api_key:
             return
         fast_config.api_key = main_config.api_key
-        logger.info("fast_llm_config未配置api_key,运行期沿用主LLM同网关凭证(不落盘)")
+        logger.info("fast_llm_config has no api_key, reusing main LLM credentials on the same gateway at runtime (not persisted)")
 
     def _protect_secret_overrides_in_dump(self, data_to_dump: Dict) -> None:
         """将被覆盖字段还原为文件原值(写保护,必须在FileLock内调用)
@@ -173,12 +173,12 @@ class FileAppConfigRepository(AppConfigRepository):
             original = self._resolve_field_path(raw_data, field_path, default=_MISSING)
             if original is _MISSING and remove_missing:
                 if self._delete_field_path(data_to_dump, field_path):
-                    logger.info(f"配置字段 {field_path} 由数据库覆盖,保存时已写保护移除")
+                    logger.info(f"config field {field_path} overridden by DB, write-protected and removed on save")
                 continue
             if original is _MISSING:
                 original = ""
             if self._set_field_path(data_to_dump, field_path, original):
-                logger.info(f"配置字段 {field_path} 由环境变量/数据库管理,保存时已写保护还原")
+                logger.info(f"config field {field_path} managed by env/DB, write-protected and restored on save")
 
     @staticmethod
     def _has_fast_tier_inheritance(data_to_dump: Dict) -> bool:
@@ -226,7 +226,7 @@ class FileAppConfigRepository(AppConfigRepository):
             with open(self._config_path, "rb") as f:
                 return hashlib.sha256(f.read()).hexdigest()
         except OSError as e:
-            logger.warning(f"读取应用配置文件签名失败: {str(e)}")
+            logger.warning(f"Failed to read app config file signature: {str(e)}")
             return ""
 
     def load(self) -> Optional[AppConfig]:
@@ -249,7 +249,7 @@ class FileAppConfigRepository(AppConfigRepository):
                 self._inherit_fast_tier_credential(app_config)
             return app_config
         except Exception as e:
-            logger.error(f"读取应用配置失败: {str(e)}")
+            logger.error(f"Failed to read app config: {str(e)}")
             raise ServerRequestsError("读取应用配置失败，请稍后尝试")
 
     def save(self, app_config: AppConfig) -> None:
@@ -275,5 +275,5 @@ class FileAppConfigRepository(AppConfigRepository):
                 with open(self._config_path, "w", encoding="utf-8") as f:
                     yaml.dump(data_to_dump, f, allow_unicode=True, sort_keys=False)
         except TimeoutError:
-            logger.error("无法获取配置文件")
+            logger.error("Failed to acquire config file lock")
             raise ServerRequestsError("写入配置文件失败，请稍后尝试")

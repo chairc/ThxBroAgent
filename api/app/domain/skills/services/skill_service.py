@@ -170,7 +170,7 @@ class SkillContextTracker:
         # 2.会话总数超限,淘汰队首(最久未访问)会话
         if len(self._history) > self.MAX_SESSIONS:
             evicted_sid, _ = self._history.popitem(last=False)
-            logger.debug(f"SkillContextTracker会话数超限,LRU淘汰会话[{evicted_sid}]")
+            logger.debug(f"SkillContextTracker session count exceeded limit, LRU evicted session[{evicted_sid}]")
 
     def get_recent_skills(self, session_id: str, limit: int = 3) -> List[str]:
         """获取最近使用的技能名（去重，按最近使用顺序）;
@@ -272,7 +272,7 @@ class SkillService:
         try:
             return await self._repository.read_asset(skill.name, relative_path)
         except Exception as e:
-            logger.warning(f"读取技能资源失败[{skill.name}/{relative_path}]: {e}")
+            logger.warning(f"Failed to read skill asset[{skill.name}/{relative_path}]: {e}")
             return None
 
     async def match_skills(self, query: str, top_n: int = 5) -> List[SkillMatch]:
@@ -338,7 +338,7 @@ class SkillService:
         if l1_cached:
             content, expire_at = l1_cached
             if time.monotonic() < expire_at:
-                logger.debug(f"技能指南L1缓存命中: skill='{name}'")
+                logger.debug(f"Skill guide L1 cache hit: skill='{name}'")
                 return content
             self._guide_cache.pop(cache_key, None)  # 过期即逐出
 
@@ -348,7 +348,7 @@ class SkillService:
                 _SKILL_GUIDE_GLOBAL_SESSION, "skill_guide", cache_key
             )
             if l2_cached:
-                logger.debug(f"技能指南L2缓存命中(Redis): skill='{name}'")
+                logger.debug(f"Skill guide L2 cache hit (Redis): skill='{name}'")
                 # 回写L1加速后续读取
                 self._guide_cache[cache_key] = (l2_cached, time.monotonic() + _GUIDE_L1_TTL_SECONDS)
                 return l2_cached

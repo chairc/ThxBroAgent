@@ -75,7 +75,7 @@ def get_file_sync_worker() -> FileSyncWorker:
         ),
     )
     logger.info(
-        f"FileSyncWorker单例已创建: async={settings.file_sync_async_enabled}"
+        f"FileSyncWorker singleton created: async={settings.file_sync_async_enabled}"
     )
     return _file_sync_worker_singleton  # type: ignore[return-value]
 

@@ -106,14 +106,14 @@ class PlannerAgent(BaseAgent):
         """
         categories = self._group_tools_by_category(language)
         if not categories:
-            logger.debug("工具摘要: 无可用工具")
+            logger.debug("Tool summary: no tools available")
             return pick_localized("无可用工具", "No tools available", language)
 
         sections = self._build_category_sections(categories, language)
         summary = self._assemble_summary_with_limit(sections)
 
         total_tools = sum(len(v) for v in categories.values())
-        logger.debug(f"工具摘要: 共{total_tools}个工具, {len(categories)}个类别, 摘要长度{len(summary)}")
+        logger.debug(f"Tool summary: {total_tools} tools, {len(categories)} categories, summary length {len(summary)}")
 
         return summary if summary else pick_localized(
             "无可用工具", "No tools available", language,
@@ -131,7 +131,7 @@ class PlannerAgent(BaseAgent):
             try:
                 tools_list = tool_pkg.get_tools(language)
             except Exception as e:
-                logger.warning(f"获取工具包[{pkg_name}]列表失败: {e}")
+                logger.warning(f"Failed to get tool list for package [{pkg_name}]: {e}")
                 continue
 
             for t in tools_list:
@@ -235,7 +235,7 @@ class PlannerAgent(BaseAgent):
 
         for category, section_text in sorted_sections:
             if remaining <= 0:
-                logger.debug(f"工具摘要已达上限，跳过类别: {category}")
+                logger.debug(f"Tool summary reached limit, skipping category: {category}")
                 break
 
             separator_len = 2 if result_parts else 0
@@ -249,7 +249,7 @@ class PlannerAgent(BaseAgent):
                 if available > 20:
                     result_parts.append(section_text[:available - 3] + "...")
                 else:
-                    logger.debug(f"工具摘要空间不足，跳过类别: {category}")
+                    logger.debug(f"Insufficient tool summary space, skipping category: {category}")
                 remaining = 0
 
         return "\n\n".join(result_parts)
@@ -297,7 +297,7 @@ class PlannerAgent(BaseAgent):
         try:
             history = await self._recent_user_texts()
         except Exception as exc:
-            logger.debug(f"PlannerAgent加载历史失败，仅用当前消息判定语言: {exc}")
+            logger.debug(f"PlannerAgent failed to load history, determining language from current message only: {exc}")
             history = []
         return resolve_working_language(text, history)
 
@@ -345,7 +345,7 @@ class PlannerAgent(BaseAgent):
         async for event in self.invoke(query):
             if isinstance(event, MessageEvent) and not getattr(event, "is_thinking", False):
                 # 改进A: is_thinking 守卫 — 思考事件落入 else 透传,不被解析为 Plan JSON
-                logger.info(f"PlannerAgent生成消息: {event.message}")
+                logger.info(f"PlannerAgent generated message: {event.message}")
                 try:
                     parsed_obj = await self._json_parser.invoke(event.message)
                     plan = Plan.model_validate(parsed_obj)
@@ -356,7 +356,7 @@ class PlannerAgent(BaseAgent):
                     # 不留到交付期静默跳过(剔除条数计入AGENT_DELIVERY_GUARD)
                     normalize_acceptance_criteria(plan)
                 except Exception as e:
-                    logger.warning(f"计划JSON解析失败，创建降级计划: {str(e)}")
+                    logger.warning(f"Plan JSON parsing failed, creating fallback plan: {str(e)}")
                     # 会话取证(d141/cfae): 降级标题"任务处理"会原样流入会话列表,体验差;
                     # 改用用户消息截断兜底,同时计数器暴露降级率(Grafana观测规划质量)
                     try:
@@ -410,7 +410,7 @@ class PlannerAgent(BaseAgent):
         async for event in self.invoke(query):
             if isinstance(event, MessageEvent) and not getattr(event, "is_thinking", False):
                 # 改进A: is_thinking 守卫 — 思考事件落入 else 透传,不被解析为 Plan JSON
-                logger.info(f"PlannerAgent生成消息: {event.message}")
+                logger.info(f"PlannerAgent generated message: {event.message}")
                 try:
                     parsed_obj = await self._json_parser.invoke(event.message)
                     updated_plan = Plan.model_validate(parsed_obj)
@@ -419,7 +419,7 @@ class PlannerAgent(BaseAgent):
                     # 同create_plan: 更新计划时同样收敛判据格式,防止非法判据回流
                     normalize_acceptance_criteria(updated_plan)
                 except Exception as e:
-                    logger.warning(f"计划更新JSON解析失败，保持原计划: {str(e)}")
+                    logger.warning(f"Plan update JSON parsing failed, keeping original plan: {str(e)}")
                     yield PlanEvent(plan=plan, status=PlanEventStatus.UPDATED)
                     continue
 
@@ -456,8 +456,8 @@ class PlannerAgent(BaseAgent):
                     steps_protected = False
                     if len(new_steps) < original_count and not llm_revision_message:
                         logger.warning(
-                            f"Plan更新后步骤数减少且无修订说明: {original_count} → {len(new_steps)}, "
-                            f"可能为异常响应, 保留原始未完成步骤作为兜底"
+                            f"Step count decreased after plan update with no revision note: {original_count} → {len(new_steps)}, "
+                            f"possibly an abnormal response; preserving original unfinished steps as fallback"
                         )
                         preserved = plan.steps[first_pending_index + len(new_steps):]
                         for s in preserved:
@@ -477,7 +477,7 @@ class PlannerAgent(BaseAgent):
                         if steps_changed and not revision_message:
                             revision_message = self._build_revision_summary(original_remaining, new_steps) or ""
                         if steps_changed and revision_message:
-                            logger.info(f"计划已修订，向用户说明变更: {revision_message[:80]}")
+                            logger.info(f"Plan revised, explaining changes to user: {revision_message[:80]}")
                             yield MessageEvent(message=revision_message)
                 else:
                     # 全步骤完成时的任务延展(初始提交延续的静默丢弃缺陷修复):
@@ -493,14 +493,14 @@ class PlannerAgent(BaseAgent):
                             self._inherit_step_types(appended, plan.steps)
                             plan.steps.extend(appended)
                             logger.info(
-                                f"计划全完成后LLM追加延展步骤: {len(appended)}个"
-                                f"(如: {appended[0].description[:40]}...)"
+                                f"LLM appended extension steps after all plan steps completed: {len(appended)} "
+                                f"(e.g. {appended[0].description[:40]}...)"
                             )
                             revision_message = (updated_plan.message or "").strip()
                             if revision_message:
                                 yield MessageEvent(message=revision_message)
                     else:
-                        logger.debug("计划已全部完成且LLM无新增步骤,进入总结")
+                        logger.debug("All plan steps completed and LLM added no new steps, proceeding to summary")
 
                 yield PlanEvent(plan=plan, status=PlanEventStatus.UPDATED)
             else:
@@ -536,7 +536,7 @@ class PlannerAgent(BaseAgent):
                 step.step_type = source
                 inherited_count += 1
         if inherited_count:
-            logger.debug(f"step_type继承: {inherited_count}个新步骤从原计划继承了步骤类型")
+            logger.debug(f"step_type inheritance: {inherited_count} new steps inherited step type from the original plan")
 
     @staticmethod
     def _deduplicate_steps(new_steps: List[Step], completed_steps: List[Step]) -> List[Step]:
@@ -578,18 +578,18 @@ class PlannerAgent(BaseAgent):
             # 与已完成步骤重复 → 移除
             if prefix in completed_prefixes:
                 removed_count += 1
-                logger.info(f"步骤去重: 移除与已完成步骤重复的新步骤: {prefix[:30]}...")
+                logger.info(f"Step dedup: removed new step duplicating a completed step: {prefix[:30]}...")
                 continue
             # 新步骤内部重复 → 移除
             if prefix in seen_prefixes:
                 removed_count += 1
-                logger.info(f"步骤去重: 移除新步骤内部重复: {prefix[:30]}...")
+                logger.info(f"Step dedup: removed duplicate within new steps: {prefix[:30]}...")
                 continue
             seen_prefixes.add(prefix)
             deduplicated.append(s)
 
         if removed_count > 0:
-            logger.warning(f"步骤去重完成: 移除{removed_count}个重复步骤, 剩余{len(deduplicated)}个")
+            logger.warning(f"Step dedup complete: removed {removed_count} duplicate steps, {len(deduplicated)} remaining")
 
         return deduplicated
 
@@ -618,8 +618,8 @@ class PlannerAgent(BaseAgent):
             return steps
         collapsed = [steps[idx] for idx in sorted(last_index_by_id.values())]
         logger.warning(
-            f"步骤ID唯一性收敛: 检测到重复步骤ID({len(steps)}→{len(collapsed)}), "
-            f"保留每个ID最后出现的步骤(LLM update_plan契约违约观测)"
+            f"Step ID uniqueness convergence: duplicate step IDs detected ({len(steps)}→{len(collapsed)}), "
+            f"keeping the last occurrence of each ID (LLM update_plan contract violation observed)"
         )
         return collapsed
 

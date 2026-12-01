@@ -64,7 +64,7 @@ class RedisAsyncHandleRegistry:
             return True
         except Exception as e:
             logger.warning(
-                f"登记异步句柄绑定失败(降级为阻塞等待语义): "
+                f"Async handle binding registration failed (degraded to blocking-wait semantics): "
                 f"task_id={task_id}, session_id={session_id}, error={e}"
             )
             return False
@@ -89,7 +89,7 @@ class RedisAsyncHandleRegistry:
                 )
             return binding
         except Exception as e:
-            logger.warning(f"认领异步句柄绑定失败: task_id={task_id}, error={e}")
+            logger.warning(f"Async handle binding claim failed: task_id={task_id}, error={e}")
             return None
 
     async def session_pending(self, session_id: str) -> List[str]:
@@ -106,7 +106,7 @@ class RedisAsyncHandleRegistry:
             )
             return [m.decode("utf-8") if isinstance(m, bytes) else str(m) for m in members]
         except Exception as e:
-            logger.warning(f"枚举会话挂起句柄失败: session_id={session_id}, error={e}")
+            logger.warning(f"Failed to enumerate session pending handles: session_id={session_id}, error={e}")
             return []
 
     async def exists(self, task_id: str) -> bool:
@@ -124,7 +124,7 @@ class RedisAsyncHandleRegistry:
         try:
             return bool(await self._redis.client.exists(f"{_HANDLE_KEY_PREFIX}{task_id}"))
         except Exception as e:
-            logger.warning(f"查询异步句柄绑定失败(按未绑定处理): task_id={task_id}, error={e}")
+            logger.warning(f"Async handle binding lookup failed (treated as unbound): task_id={task_id}, error={e}")
             return False
 
     async def drop(self, task_id: str) -> None:
@@ -145,4 +145,4 @@ class RedisAsyncHandleRegistry:
                         f"{_SESSION_KEY_PREFIX}{session_id}", task_id,
                     )
         except Exception as e:
-            logger.warning(f"删除异步句柄绑定失败: task_id={task_id}, error={e}")
+            logger.warning(f"Async handle binding deletion failed: task_id={task_id}, error={e}")

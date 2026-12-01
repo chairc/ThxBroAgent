@@ -90,9 +90,9 @@ class McpServiceTokenService:
         ttl = min(token_info.expires_in, settings.mcp_service_token_cache_max_ttl)
         try:
             await self._redis().client.set(self._cache_key(client_id), json.dumps(payload), ex=ttl)
-            logger.debug(f"MCP服务令牌已缓存: client_id={client_id}, ttl={ttl}s")
+            logger.debug(f"MCP service token cached: client_id={client_id}, ttl={ttl}s")
         except Exception as e:
-            logger.warning(f"缓存MCP服务令牌失败(client_id={client_id}, 不影响调用链): {e}")
+            logger.warning(f"failed to cache MCP service token (client_id={client_id}, does not affect call chain): {e}")
 
     async def load_token(self, client_id: str) -> Optional[CachedServiceToken]:
         """读取缓存的服务令牌快照,未缓存/Redis异常/格式异常返回None
@@ -103,7 +103,7 @@ class McpServiceTokenService:
         try:
             raw = await self._redis().client.get(self._cache_key(client_id))
         except Exception as e:
-            logger.warning(f"读取MCP服务令牌缓存失败(client_id={client_id}): {e}")
+            logger.warning(f"failed to read MCP service token cache (client_id={client_id}): {e}")
             return None
         if not raw:
             return None
@@ -115,7 +115,7 @@ class McpServiceTokenService:
                 expires_in=data.get("expires_in"),
             )
         except (KeyError, TypeError, ValueError) as e:
-            logger.warning(f"MCP服务令牌缓存格式异常(client_id={client_id}),忽略: {e}")
+            logger.warning(f"MCP service token cache malformed (client_id={client_id}), ignored: {e}")
             return None
 
     async def invalidate(self, client_id: str) -> None:
@@ -126,9 +126,9 @@ class McpServiceTokenService:
         """
         try:
             await self._redis().client.delete(self._cache_key(client_id))
-            logger.info(f"MCP服务令牌缓存已清除: client_id={client_id}")
+            logger.info(f"MCP service token cache cleared: client_id={client_id}")
         except Exception as e:
-            logger.warning(f"清除MCP服务令牌缓存失败(client_id={client_id}): {e}")
+            logger.warning(f"failed to clear MCP service token cache (client_id={client_id}): {e}")
 
     # ==================== 读取路径(临期自动刷新) ====================
 
@@ -163,8 +163,8 @@ class McpServiceTokenService:
         service_auth = server_config.service_auth
         if service_auth is None or not service_auth.client_id or not service_auth.client_secret:
             logger.warning(
-                f"MCP服务[{server_config.url}]为service_account策略但service_auth凭证不全,"
-                f"无法获取服务级令牌"
+                f"MCP service[{server_config.url}] uses service_account strategy but service_auth credentials incomplete,"
+                f" unable to obtain service-level token"
             )
             return None
 
@@ -173,7 +173,7 @@ class McpServiceTokenService:
             return cached.access_token
         if cached:
             logger.info(
-                f"MCP服务令牌临期(剩余≤{self._effective_margin(cached)}s),触发刷新: "
+                f"MCP service token near expiry (remaining≤{self._effective_margin(cached)}s), triggering refresh: "
                 f"client_id={service_auth.client_id}"
             )
 
@@ -186,7 +186,7 @@ class McpServiceTokenService:
             )
         except ValueError as e:
             # client_credentials请求可能已被OAuth端点消费,仅复用尚未过期的旧值
-            logger.warning(f"MCP服务令牌获取失败(client_id={service_auth.client_id}): {e}")
+            logger.warning(f"MCP service token acquisition failed (client_id={service_auth.client_id}): {e}")
             if cached and cached.expires_at and cached.expires_at > self._clock():
                 return cached.access_token
             return None
@@ -206,5 +206,5 @@ def get_mcp_service_token_service() -> McpServiceTokenService:
     if _service_token_service_singleton is not _SERVICE_TOKEN_SERVICE_UNINITIALIZED:
         return _service_token_service_singleton  # type: ignore[return-value]
     _service_token_service_singleton = McpServiceTokenService()
-    logger.info("McpServiceTokenService单例已创建(service_account策略凭证保障)")
+    logger.info("McpServiceTokenService singleton created (service_account strategy credential guard)")
     return _service_token_service_singleton  # type: ignore[return-value]

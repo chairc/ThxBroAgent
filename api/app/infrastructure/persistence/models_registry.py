@@ -26,5 +26,5 @@ def import_all_models() -> None:
         try:
             importlib.import_module(module_info.name)
         except Exception as e:
-            logger.warning(f"ORM模型导入失败 {module_info.name}: {e}")
+            logger.warning(f"Failed to import ORM model {module_info.name}: {e}")
             raise

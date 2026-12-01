@@ -48,14 +48,14 @@ def setup_logging() -> None:
     # 6.将控制台日志处理器添加到根日志处理器中
     root_logger.addHandler(console_handler)
 
-    root_logger.info("沙箱系统系统日志模块初始化完成")
+    root_logger.info("Sandbox system logging module initialized")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """FastAPI生命周期上下文管理器"""
     # 1.应用开始运行之前的操作
-    logger.info("沙箱系统正在初始化")
+    logger.info("Sandbox system is initializing")
 
     try:
         setup_chinese_fonts()
@@ -68,12 +68,12 @@ async def lifespan(app: FastAPI):
             kernel = get_kernel_service()
             kernel.preload()
         except Exception as e:
-            logger.warning(f"Python 内核预加载失败(降级为按需加载): {e}")
+            logger.warning(f"Python kernel preload failed (falling back to on-demand loading): {e}")
 
         yield
     finally:
         # 3.应用结束后的操作
-        logger.info("沙箱系统关闭成功")
+        logger.info("Sandbox system shut down successfully")
 
 
 # 1.初始化日志系统

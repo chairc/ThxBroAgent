@@ -321,7 +321,7 @@ class ReActAgent(BaseAgent):
             return text
         self._record_reply_language(language, "mismatch")
         if not is_reply_language_guard_enabled():
-            logger.warning(f"最终交付语言与工作语言({language})不一致，纠偏开关未开启，保留原文")
+            logger.warning(f"Final delivery language does not match working language ({language}); correction switch disabled, keeping original text")
             return text
         try:
             rewritten = await asyncio.wait_for(
@@ -329,12 +329,12 @@ class ReActAgent(BaseAgent):
                 timeout=_GUARD_TIMEOUT_SECONDS,
             )
         except Exception as e:
-            logger.warning(f"最终交付语言纠偏失败，保留原文: {e}")
+            logger.warning(f"Failed to correct final delivery language, keeping original text: {e}")
             self._record_reply_language(language, "rewrite_failed")
             return text
         rewritten = (rewritten or "").strip()
         if rewritten and check_reply_language(language, rewritten):
-            logger.info(f"最终交付语言已纠偏为{language}({len(rewritten)}字)")
+            logger.info(f"Final delivery language corrected to {language} ({len(rewritten)} chars)")
             self._record_reply_language(language, "rewritten")
             return rewritten
         self._record_reply_language(language, "rewrite_failed")
@@ -451,7 +451,7 @@ class ReActAgent(BaseAgent):
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logger.warning(f"按需补装MCP工具失败(忽略,继续执行步骤): {e}")
+                logger.warning(f"Failed to load MCP tools on demand (ignored, continuing step execution): {e}")
 
     async def _execute_step_impl(self, plan: Plan, step: Step, message: Message) -> AsyncGenerator[BaseEvent, None]:
         """execute_step 的实际实现(原逻辑)
@@ -530,8 +530,8 @@ class ReActAgent(BaseAgent):
                             else:
                                 # 空文本调用不产出MessageEvent,避免空消息污染事件流
                                 logger.warning(
-                                    f"步骤[{step.id}]message_ask_user被调用但text为空,"
-                                    f"跳过消息产出(参数: {event.function_args})"
+                                    f"Step [{step.id}] message_ask_user called with empty text, "
+                                    f"skipping message output (args: {event.function_args})"
                                 )
                         elif event.status == ToolEventStatus.CALLED:
                             if ask_text and _is_likely_question(ask_text):
@@ -541,9 +541,9 @@ class ReActAgent(BaseAgent):
                                 # 会导致会话永久卡在WAITING。检测到跟进询问时跳过WaitEvent。
                                 if _is_followup_inquiry(ask_text):
                                     logger.warning(
-                                        f"步骤[{step.id}]message_ask_user以跟进询问文本完成调用,"
-                                        f"跳过WaitEvent防止WAITING卡死"
-                                        f"(文本: {ask_text[:100]})"
+                                        f"Step [{step.id}] message_ask_user completed with follow-up inquiry text, "
+                                        f"skipping WaitEvent to prevent WAITING deadlock"
+                                        f"(text: {ask_text[:100]})"
                                     )
                                     continue
                                 # 正常路径:有提问文本且语义为提问时进入WAITING等待用户回复
@@ -557,9 +557,9 @@ class ReActAgent(BaseAgent):
                             #        若yield WaitEvent,会话将因无问题内容而永久卡死。
                             # 修复: 跳过WaitEvent,让invoke循环继续,LLM将收到工具结果并重新生成响应。
                             logger.warning(
-                                f"步骤[{step.id}]message_ask_user以非提问文本完成调用,"
-                                f"跳过WaitEvent防止会话卡死"
-                                f"(文本: {ask_text[:100] if ask_text else '空'})"
+                                f"Step [{step.id}] message_ask_user completed with non-question text, "
+                                f"skipping WaitEvent to prevent session deadlock"
+                                f"(text: {ask_text[:100] if ask_text else 'empty'})"
                             )
                         # 仅message_ask_user工具跳过后续yield(已转换为Message/Wait事件)
                         continue
@@ -577,8 +577,8 @@ class ReActAgent(BaseAgent):
                                 yield MessageEvent(role="assistant", message=notify_text)
                             else:
                                 logger.warning(
-                                    f"步骤[{step.id}]message_notify_user被调用但text为空,"
-                                    f"跳过简报气泡产出(参数: {event.function_args})"
+                                    f"Step [{step.id}] message_notify_user called with empty text, "
+                                    f"skipping notification bubble output (args: {event.function_args})"
                                 )
                         # CALLING/CALLED均不下发工具事件: 简报以聊天气泡呈现
                         continue
@@ -676,7 +676,7 @@ class ReActAgent(BaseAgent):
                         if is_pure_summary_step(step.description, step.step_type):
                             # 纯总结呈现类步骤: 前序步骤已获取数据,本步骤仅需整理呈现,无需重复调用工具
                             logger.info(
-                                f"步骤[{step.id}]纯总结呈现类步骤未调用工具,豁免重试直接接受结果"
+                                f"Step [{step.id}] pure summary/presentation step called no tools, retry exempted and result accepted directly"
                             )
                         elif step_references_remote_tools_only(step.description):
                             # 远程调用类步骤收敛豁免: 注入条件性引导重试,但不强制tool_choice
@@ -685,8 +685,8 @@ class ReActAgent(BaseAgent):
                             # 强制tool_choice=required迫使LLM重复轮询同一MCP工具。
                             # 条件式引导保留防偷懒语义: 数据已齐→直接呈现;数据不足→仍需调用远程工具。
                             logger.info(
-                                f"步骤[{step.id}]远程调用类步骤未调用工具,"
-                                f"注入条件性收敛引导重试(不强制tool_choice)"
+                                f"Step [{step.id}] remote-call step called no tools, "
+                                f"injecting conditional convergence guidance retry (no forced tool_choice)"
                             )
                             no_tool_retry_done = True
                             query = ReActAgent._build_execution_query(
@@ -699,7 +699,7 @@ class ReActAgent(BaseAgent):
                             should_retry = True
                             break
                         else:
-                            logger.info(f"步骤[{step.id}]首次执行未调用工具,注入引导重试并强制工具调用")
+                            logger.info(f"Step [{step.id}] first execution called no tools, injecting guidance retry and forcing tool call")
                             no_tool_retry_done = True
                             query = ReActAgent._build_execution_query(
                                 plan, step, message,
@@ -728,8 +728,8 @@ class ReActAgent(BaseAgent):
                         and not step_references_remote_tools_only(step.description)
                     ):
                         logger.warning(
-                            f"步骤[{step.id}]动作类步骤未调用任何工具即声明完成,"
-                            f"拒绝幻觉结果(防止工具调用幻觉)"
+                            f"Step [{step.id}] action step claimed completion without calling any tool, "
+                            f"hallucinated result rejected (tool-call hallucination guard)"
                         )
                         step.status = ExecutionStatus.FAILED
                         step.success = False
@@ -757,7 +757,7 @@ class ReActAgent(BaseAgent):
                         step.result = new_step.result
                         step.attachments = new_step.attachments
                     except Exception as e:
-                        logger.warning(f"步骤结果JSON解析失败，使用降级结果: {str(e)}")
+                        logger.warning(f"Failed to parse step result JSON, using fallback result: {str(e)}")
                         # 降级时根据步骤级工具调用情况判断 success:
                         # - 有工具调用(step_tool_called=True): 执行已发生,允许降级成功
                         # - 无工具调用且非动作类步骤: 纯推理步骤,允许降级成功
@@ -782,7 +782,7 @@ class ReActAgent(BaseAgent):
                     #   无罪推定可正确生效。
                     is_complete, guidance = verify_batch_completeness(step, language)
                     if not is_complete and not no_tool_retry_done:
-                        logger.warning(f"步骤[{step.id}]批量任务完整性校验未通过: {guidance}")
+                        logger.warning(f"Step [{step.id}] batch task completeness check failed: {guidance}")
                         no_tool_retry_done = True
                         query = ReActAgent._build_execution_query(
                             plan, step, message,
@@ -809,8 +809,8 @@ class ReActAgent(BaseAgent):
                             # 由汇总阶段原样作为最终消息交付一次,根治"同一内容输出两遍"
                             self._promoted_final_answer = cleaned_result
                             logger.info(
-                                f"步骤[{step.id}]为末步且结果为完整答案,"
-                                f"跳过中间气泡并晋升为最终消息({len(cleaned_result)}字)"
+                                f"Step [{step.id}] is the final step and its result is a complete answer, "
+                                f"skipping intermediate bubble and promoting to final message ({len(cleaned_result)} chars)"
                             )
                         else:
                             yield MessageEvent(role="assistant", message=cleaned_result)
@@ -822,7 +822,7 @@ class ReActAgent(BaseAgent):
 
                     if self._can_retry_step(step):
                         logger.warning(
-                            f"步骤[{step.id}]第{step.retry_count}次失败,自动重试: {event.error[:100]}"
+                            f"Step [{step.id}] failed on attempt {step.retry_count}, auto-retrying: {event.error[:100]}"
                         )
                         # 失败重试时保持上次进度,前端可看到中断位置
                         yield self._make_step_event(
@@ -862,7 +862,7 @@ class ReActAgent(BaseAgent):
                 and not step_references_remote_tools_only(step.description)
             ):
                 logger.warning(
-                    f"步骤[{step.id}]迭代结束未调用任何工具,动作类步骤标记失败(防止工具调用幻觉)"
+                    f"Step [{step.id}] ended iteration without calling any tool; action step marked failed (tool-call hallucination guard)"
                 )
                 step.status = ExecutionStatus.FAILED
                 step.success = False
@@ -1302,7 +1302,7 @@ class ReActAgent(BaseAgent):
                         await progress_notifier(heartbeat_text)
                     except Exception as e:
                         # 心跳失败(Redis不可达等)不阻断汇总主流程
-                        logger.warning(f"summarize进度心跳发布失败(不影响汇总): {e}")
+                        logger.warning(f"Failed to publish summarize progress heartbeat (does not affect summary): {e}")
 
             heartbeat_task = asyncio.create_task(_heartbeat_loop())
 
@@ -1348,7 +1348,7 @@ class ReActAgent(BaseAgent):
             promoted_text, _ = sanitize_delivery_json(promoted)
             promoted_text = await self._guard_final_text(promoted_text, language)
             logger.info(
-                f"汇总复用末步结果作为最终答案({len(promoted_text)}字),跳过汇总LLM调用"
+                f"Summary reuses last-step result as final answer ({len(promoted_text)} chars), skipping summarize LLM call"
             )
             async for evt in self._stream_final_answer(promoted_text):
                 yield evt
@@ -1361,8 +1361,8 @@ class ReActAgent(BaseAgent):
             message = await self._invoke_summarize_llm(query, progress_notifier, language)
         except asyncio.TimeoutError:
             logger.error(
-                f"汇总LLM调用超时(>{_SUMMARIZE_LLM_TIMEOUT_SECONDS}s),"
-                f"启用步骤结果兜底交付"
+                f"Summarize LLM call timed out (>{_SUMMARIZE_LLM_TIMEOUT_SECONDS}s), "
+                f"falling back to step-result delivery"
             )
             yield ErrorEvent(
                 error=pick_localized(
@@ -1374,7 +1374,7 @@ class ReActAgent(BaseAgent):
             )
             return
         except Exception as e:
-            logger.error(f"汇总LLM调用失败: {str(e)}")
+            logger.error(f"Summarize LLM call failed: {str(e)}")
             yield ErrorEvent(error=pick_localized(
                 f"AI模型汇总失败，请重试: {str(e)[:100]}",
                 f"The AI summary failed; please retry: {str(e)[:100]}",
@@ -1404,11 +1404,11 @@ class ReActAgent(BaseAgent):
             # 避免降级为含执行轨迹与交付JSON泄漏块的raw_content全文
             recovered_message, recovered_attachments = recover_message_payload(raw_content)
             if recovered_message:
-                logger.info("汇总JSON整体解析失败, 已从混合文本恢复末尾message载荷")
+                logger.info("Overall summary JSON parsing failed, recovered trailing message payload from mixed text")
                 final_message = recovered_message
                 llm_attachments = recovered_attachments
             else:
-                logger.warning(f"汇总JSON解析失败，使用原始文本降级: {str(e)}")
+                logger.warning(f"Summary JSON parsing failed, falling back to raw text: {str(e)}")
                 final_message = raw_content or pick_localized(
                     "任务已完成，但无法生成结构化总结。",
                     "The task is complete, but no structured summary could be generated.",
@@ -1435,7 +1435,7 @@ class ReActAgent(BaseAgent):
                 language,
             )
             logger.warning(
-                f"汇总最终文本验收未通过(reason={verdict.reason}),启用步骤结果兜底: {final_message[:120]}"
+                f"Final summary text rejected (reason={verdict.reason}), falling back to step-result delivery: {final_message[:120]}"
             )
             yield ErrorEvent(error=pick_localized(
                 f"汇总内容异常({detail}),已启用步骤结果兜底交付",

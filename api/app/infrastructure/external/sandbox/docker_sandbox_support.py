@@ -37,7 +37,7 @@ async def _get_sandbox_create_semaphore() -> asyncio.Semaphore:
             settings = get_settings()
             _sandbox_create_semaphore = asyncio.Semaphore(settings.sandbox_create_max_concurrency)
             logger.info(
-                f"沙箱创建并发限制已启用: max_concurrency={settings.sandbox_create_max_concurrency}"
+                f"Sandbox creation concurrency limit enabled: max_concurrency={settings.sandbox_create_max_concurrency}"
             )
     return _sandbox_create_semaphore
 

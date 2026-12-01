@@ -39,7 +39,7 @@ class MCPEventMixin:
             except Exception as e:
                 self._count_mcp_event("error")
                 logger.warning(
-                    f"mcp_event任务[{task.id}]处理异常(已隔离): {e}"
+                    f"mcp_event task[{task.id}] processing error (isolated): {e}"
                 )
                 continue
             if execution is not None:
@@ -101,10 +101,10 @@ class MCPEventMixin:
             )
             if not acquired:
                 self._count_mcp_event("duplicate")
-                logger.info(f"mcp_event任务[{task.id}]重复通知已去重: {digest}")
+                logger.info(f"mcp_event task[{task.id}] duplicate notification deduplicated: {digest}")
                 return None
         except Exception as dedupe_err:
-            logger.warning(f"mcp_event去重检查异常(降级放行): task={task.id}, err={dedupe_err}")
+            logger.warning(f"mcp_event dedupe check error (degraded to allow): task={task.id}, err={dedupe_err}")
 
         # 5.同源限流(与webhook共用配置,独立key空间)
         limit = getattr(self._config, "webhook_rate_limit_per_minute", 10)
@@ -120,11 +120,11 @@ class MCPEventMixin:
                 if count > limit:
                     self._count_mcp_event("rate_limited")
                     logger.warning(
-                        f"mcp_event任务[{task.id}]超过限流上限({limit}次/{window}s),事件跳过"
+                        f"mcp_event task[{task.id}] exceeded rate limit ({limit} times/{window}s), event skipped"
                     )
                     return None
             except Exception as rl_err:
-                logger.warning(f"mcp_event限流检查异常(降级放行): task={task.id}, err={rl_err}")
+                logger.warning(f"mcp_event rate limit check error (degraded to allow): task={task.id}, err={rl_err}")
 
         # 6.指令渲染(事件载荷截断防上下文膨胀)与例程填槽
         message_override = task.message
@@ -155,7 +155,7 @@ class MCPEventMixin:
             )
             if not should_act:
                 self._count_mcp_event("filtered")
-                logger.info(f"mcp_event任务[{task.id}]事件被语义过滤跳过: {reason}")
+                logger.info(f"mcp_event task[{task.id}] event skipped by semantic filter: {reason}")
                 now = datetime.now()
                 return TaskExecution(
                     task_id=task.id, task_type=TaskType.SCHEDULED,
@@ -180,7 +180,7 @@ class MCPEventMixin:
                 self._count_mcp_event("verified")
                 return injected
             logger.warning(
-                f"mcp_event任务[{task.id}]直通会话[{direct_session_id}]注入未成,降级新建会话"
+                f"mcp_event task[{task.id}] direct session[{direct_session_id}] injection failed, degraded to creating new session"
             )
 
         execution = await self._executor.trigger(
@@ -190,7 +190,7 @@ class MCPEventMixin:
             message_override=message_override,
         )
         self._count_mcp_event("verified")
-        logger.info(f"mcp_event触发任务[{task.id}]成功: execution={execution.id}")
+        logger.info(f"mcp_event triggered task[{task.id}] succeeded: execution={execution.id}")
         return execution
 
     @staticmethod
@@ -200,4 +200,4 @@ class MCPEventMixin:
             from app.core.metrics import AUTOMATION_MCP_EVENTS
             AUTOMATION_MCP_EVENTS.labels(result=result).inc()
         except Exception as e:
-            logger.debug(f"记录MCP事件指标失败(已忽略): {e}")
+            logger.debug(f"failed to record MCP event metrics (ignored): {e}")

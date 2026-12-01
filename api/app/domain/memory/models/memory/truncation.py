@@ -169,7 +169,7 @@ class MemoryTruncationMixin:
                     max_len = int(max_len * 1.5)  # 较充足: 1.5倍阈值
             except Exception as e:
                 # token计数失败降级使用默认max_len(不阻断截断)
-                logger.debug(f"动态截断阈值计算失败,使用默认值: {e}")
+                logger.debug(f"Dynamic truncation threshold calculation failed, using default: {e}")
 
         return MemoryTruncationMixin._truncate_content_internal(text, function_name, max_len)
 

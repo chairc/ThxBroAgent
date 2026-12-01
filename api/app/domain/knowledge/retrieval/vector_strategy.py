@@ -45,13 +45,13 @@ class VectorSearchStrategy(SearchStrategy):
             extra_tokens: 额外令牌数
         """
         if not ctx.embed:
-            logger.warning(f"向量检索不可用(embed_fn未注入), 知识库[{kb_id}]回退空结果")
+            logger.warning(f"Vector retrieval unavailable (embed_fn not injected), knowledge base[{kb_id}] falling back to empty result")
             return []
 
         # 1. 将查询文本转为向量
         query_vector = await ctx.embed(query)
         if not query_vector:
-            logger.warning(f"嵌入查询失败(query={query[:50]}), 返回空结果")
+            logger.warning(f"Embedding query failed (query={query[:50]}), returning empty result")
             return []
 
         # 2. 通过上下文提供的搜索方法(仓储层负责执行向量检索SQL)

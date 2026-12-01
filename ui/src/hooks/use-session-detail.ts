@@ -332,7 +332,7 @@ export function useSessionDetail(
     const resetNoEventTimer = () => {
       clearNoEventTimer()
       emptyStreamNoEventTimerRef.current = setTimeout(() => {
-        console.warn('空流60秒无事件,自动断开并刷新会话状态')
+        console.warn('Empty stream: no events for 60s, disconnecting and refreshing session state')
         emptyStreamNoEventTimerRef.current = null
         if (emptyStreamCleanupRef.current) {
           emptyStreamCleanupRef.current()
@@ -347,7 +347,7 @@ export function useSessionDetail(
     // ping持续到达(软超时永不触发)但数据事件被中间层缓冲/丢弃时,
     // 120秒无数据事件即强制断开并走对账自愈(生产0c593557:后端完成,前端卡运行中)。
     const dataWatchdog = createDataWatchdog(_DATA_STARVATION_TIMEOUT_MS, () => {
-      console.warn('空流120秒无数据事件(连接假活),强制断开并对账恢复')
+      console.warn('Empty stream: no data events for 120s (connection falsely alive), forcing disconnect and reconciliation recovery')
       if (emptyStreamCleanupRef.current) {
         emptyStreamCleanupRef.current()
         emptyStreamCleanupRef.current = null
@@ -399,7 +399,7 @@ export function useSessionDetail(
           emptyStreamRetryCountRef.current += 1
           if (emptyStreamRetryCountRef.current > _MAX_EMPTY_STREAM_RETRIES) {
             console.warn(
-              `空流重连已达上限(${_MAX_EMPTY_STREAM_RETRIES}次),停止重连并刷新会话状态`
+              `Empty stream reconnect limit reached (${_MAX_EMPTY_STREAM_RETRIES} times), stopping reconnect and refreshing session state`
             )
             emptyStreamRetryCountRef.current = 0
             scheduleEmptyStreamSelfHeal()
@@ -428,7 +428,7 @@ export function useSessionDetail(
         emptyStreamRetryCountRef.current += 1
         if (emptyStreamRetryCountRef.current > _MAX_EMPTY_STREAM_RETRIES) {
           console.warn(
-            `空流错误重连已达上限(${_MAX_EMPTY_STREAM_RETRIES}次),降级为刷新自愈`
+            `Empty stream error reconnect limit reached (${_MAX_EMPTY_STREAM_RETRIES} times), falling back to refresh-based self-healing`
           )
           emptyStreamRetryCountRef.current = 0
           scheduleEmptyStreamSelfHeal()
@@ -525,7 +525,7 @@ export function useSessionDetail(
       const fileListRaw = await sessionApi.getSessionFiles(sessionId)
       setFiles(normalizeFileList(fileListRaw))
     } catch (e) {
-      console.error('刷新文件列表失败:', e)
+      console.error('Failed to refresh file list:', e)
     }
   }, [sessionId, normalizeFileList])
 
@@ -727,7 +727,7 @@ export function useSessionDetail(
       const resetNoEventTimer = () => {
         clearNoEventTimer()
         noEventTimer = setTimeout(() => {
-          recoverFromStalledStream('SSE流60秒无事件,自动对账恢复')
+          recoverFromStalledStream('SSE stream: no events for 60s, performing reconciliation recovery')
         }, _SSE_NO_EVENT_TIMEOUT_MS)
       }
       resetNoEventTimer()
@@ -736,7 +736,7 @@ export function useSessionDetail(
       // 判定数据通道被中间层缓冲/丢弃(连接假活),强制对账恢复。
       const dataWatchdog = createDataWatchdog(
         _DATA_STARVATION_TIMEOUT_MS,
-        () => recoverFromStalledStream('SSE消息流120秒无数据事件(连接假活),强制对账恢复')
+        () => recoverFromStalledStream('SSE message stream: no data events for 120s (connection falsely alive), forcing reconciliation recovery')
       )
       dataWatchdog.reset()
 

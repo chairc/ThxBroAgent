@@ -76,7 +76,7 @@ class PlaywrightBrowserInteractionMixin:
         try:
             actual = await element.evaluate("el => (el.tagName || '').toLowerCase()")
             if actual and actual != expected_tag:
-                logger.warning(f"元素tag不匹配(期望{expected_tag}, 实际{actual})，索引可能已过期")
+                logger.warning(f"Element tag mismatch (expected {expected_tag}, actual {actual}), index may be stale")
                 return False
         except Exception:
             pass
@@ -163,13 +163,13 @@ class PlaywrightBrowserInteractionMixin:
                     return True
             except Exception as e:
                 if attempt == len(strategies) - 1:
-                    logger.error(f"点击元素失败(已尝试{len(strategies)}种策略): {str(e)}")
+                    logger.error(f"Failed to click element (tried {len(strategies)} strategies): {str(e)}")
                 await asyncio.sleep(0.3 * (attempt + 1))
 
         # 第六级视觉兜底: 五级DOM策略全部失败后,调用多模态LLM分析截图定位坐标
         # 强制使用multimodal_llm(视觉模型),严禁复用纯文本self.llm,避免文本模型返回垃圾坐标被误解析为错误点击
         if target_description and self.multimodal_llm is not None:
-            logger.info(f"五级DOM策略失败,尝试视觉兜底[{target_description}]")
+            logger.info(f"Five-level DOM strategy failed, trying visual fallback [{target_description}]")
             return await visual_click(self.page, self.multimodal_llm, target_description)
         return False
 
@@ -276,7 +276,7 @@ class PlaywrightBrowserInteractionMixin:
         if element and await self._is_tag_match(element, expected_tag):
             return element
         if element:
-            logger.warning(f"ref[{ref}] tag不匹配(data-manus-id可能因SPA重渲染错位),尝试语义回退")
+            logger.warning(f"ref[{ref}] tag mismatch (data-manus-id may be misaligned after SPA re-render), trying semantic fallback")
 
         # 2.语义回退: 用缓存中的语义信息定位(不刷新缓存,保持LLM意图)
         # 复用_get_element_by_id的回退链(semantic attrs + XPath text),避免刷新导致ref号漂移
@@ -340,7 +340,7 @@ class PlaywrightBrowserInteractionMixin:
                 return null;
             }""")
             if ancestor:
-                logger.debug(f"攀升到可点击祖先(tag={tag}→{await ancestor.evaluate('el => el.tagName.toLowerCase()')})")
+                logger.debug(f"Climbed to clickable ancestor (tag={tag}→{await ancestor.evaluate('el => el.tagName.toLowerCase()')})")
                 return ancestor
         except Exception:
             pass
@@ -375,7 +375,7 @@ class PlaywrightBrowserInteractionMixin:
                         # 缓存了原始文本如"Left",可用文本定位保持LLM操作意图)。
                         ref_text = (self._ref_map.get(ref_str, {}) or {}).get("text", "")
                         if ref_text:
-                            logger.info(f"ref[{ref_str}]失效,回退到文本定位[{ref_text}]")
+                            logger.info(f"ref[{ref_str}] stale, falling back to text locator [{ref_text}]")
                             element = await self._locate_element_by_text(ref_text)
                         if not element:
                             return ToolResult(
@@ -383,9 +383,9 @@ class PlaywrightBrowserInteractionMixin:
                                 message=f"ref[{ref_str}]对应的元素不存在或已失效"
                                         + (f",文本[{ref_text}]也未找到" if ref_text else ""),
                             )
-                        logger.info(f"ref[{ref_str}]文本回退定位成功")
+                        logger.info(f"ref[{ref_str}] located successfully via text fallback")
                     if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"click ref[{ref_str}]触发快照刷新(v{version_before}->v{self._snapshot_version})")
+                        logger.info(f"click ref[{ref_str}] triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
 
                 interactable = await self._check_element_interactable(element)
                 if not interactable.get("interactable", True):
@@ -420,7 +420,7 @@ class PlaywrightBrowserInteractionMixin:
                     if not element:
                         return ToolResult(success=False, message=f"未找到文本为[{text}]的元素")
                     if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"click文本[{text}]触发快照刷新(v{version_before}->v{self._snapshot_version})")
+                        logger.info(f"click text [{text}] triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
 
                 interactable = await self._check_element_interactable(element)
                 if not interactable.get("interactable", True):
@@ -455,7 +455,7 @@ class PlaywrightBrowserInteractionMixin:
                         return ToolResult(success=False, message=f"索引{index}对应的元素不存在")
                     # 刷新后版本变了，提示LLM页面已变化需重新确认索引
                     if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"click索引{index}触发快照刷新(v{version_before}->v{self._snapshot_version})")
+                        logger.info(f"click index {index} triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
 
                 interactable = await self._check_element_interactable(element)
                 if not interactable.get("interactable", True):
@@ -500,7 +500,7 @@ class PlaywrightBrowserInteractionMixin:
                 }
                 result_data["page_state"] = state
                 logger.info(
-                    f"click触发导航: {url_before_click} -> {url_after_click} "
+                    f"click triggered navigation: {url_before_click} -> {url_after_click} "
                     f"(title={state.get('title', '')})"
                 )
             return ToolResult(success=True, data=result_data)
@@ -565,7 +565,7 @@ class PlaywrightBrowserInteractionMixin:
                         ref_text = (self._ref_map.get(ref_str, {}) or {}).get("text", "")
                         search_text = self._extract_label_from_ref_text(ref_text)
                         if search_text:
-                            logger.info(f"input ref[{ref_str}]失效,回退到文本定位[{search_text}]")
+                            logger.info(f"input ref[{ref_str}] stale, falling back to text locator [{search_text}]")
                             element = await self._locate_element_by_text(search_text)
                         if not element:
                             return ToolResult(
@@ -573,9 +573,9 @@ class PlaywrightBrowserInteractionMixin:
                                 message=f"ref[{ref_str}]对应的输入元素不存在或已失效"
                                         + (f",文本[{search_text}]也未找到" if search_text else ""),
                             )
-                        logger.info(f"input ref[{ref_str}]文本回退定位成功")
+                        logger.info(f"input ref[{ref_str}] located successfully via text fallback")
                     if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"input ref[{ref_str}]触发快照刷新(v{version_before}->v{self._snapshot_version})")
+                        logger.info(f"input ref[{ref_str}] triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
                 await self._input_text_to_element(element, text)
             elif text_locator is not None and text_locator.strip():
                 # text_locator分支: 通过文本语义定位输入元素(适用于输入框带label/placeholder场景)
@@ -587,7 +587,7 @@ class PlaywrightBrowserInteractionMixin:
                     if not element:
                         return ToolResult(success=False, message=f"未找到文本为[{text_locator}]的输入元素")
                     if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"input text_locator[{text_locator}]触发快照刷新(v{version_before}->v{self._snapshot_version})")
+                        logger.info(f"input text_locator [{text_locator}] triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
                 await self._input_text_to_element(element, text)
             elif coordinate_x is not None and coordinate_y is not None:
                 await self.page.mouse.click(coordinate_x, coordinate_y)
@@ -603,7 +603,7 @@ class PlaywrightBrowserInteractionMixin:
                     if not element:
                         return ToolResult(success=False, message=f"索引{index}对应的输入元素不存在")
                     if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"input索引{index}触发快照刷新(v{version_before}->v{self._snapshot_version})")
+                        logger.info(f"input index {index} triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
                 await self._input_text_to_element(element, text)
             else:
                 return ToolResult(success=False, message="请提供ref、text_locator、index或coordinate_x/coordinate_y参数")
