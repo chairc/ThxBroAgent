@@ -453,6 +453,15 @@
     transform: none !important;
 }
 
+/* ===== 主题切换过渡 =====
+   动效开启时由 src/lib/theme-transition.ts 调用 View Transitions 做交叉淡化,
+   淡化的时长与缓动由 JS 驱动, 这里只关掉 UA 自带的快照动画,
+   并沿用 UA 默认的混合模式, 让浅色淡入时不出现发灰的中间态 */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+}
+
 /* 既有装饰动效: 执行中标题高光扫过 */
 [data-motion="off"] .thought-label-sweep {
     animation: none !important;

@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { MotionToggle } from '@/components/motion-toggle'
 import { useHydrated } from '@/hooks/use-hydrated'
+import { useThemeTransition } from '@/hooks/use-theme-transition'
 import { useMotion } from '@/providers/motion-provider'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -40,9 +41,10 @@ function useCurrentThemeMode(): ThemeMode {
  *
  * 供右上角主题按钮的菜单与左侧面板「外观设置」栏目共用,
  * 避免两处各自维护选项顺序、图标映射与选中态解析逻辑。
+ * 切换走 useThemeTransition, 动效开启时以交叉淡化换肤。
  */
 export function ThemeModeMenuItems() {
-  const { setTheme } = useTheme()
+  const setTheme = useThemeTransition()
   const current = useCurrentThemeMode()
   const { t } = useI18n()
 
