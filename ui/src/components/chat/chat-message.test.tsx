@@ -2,8 +2,8 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import { render } from '@testing-library/react'
 import { ChatMessage } from './chat-message'
 import { MotionProvider } from '@/providers/motion-provider'
-import { MOTION_STORAGE_KEY } from '@/lib/motion'
-import type { TimelineItem } from '@/lib/session-events'
+import { MOTION_STORAGE_KEY } from '@/lib/ui/motion'
+import type { TimelineItem } from '@/lib/session/session-events'
 
 /** 最小用户消息时间线项（仅覆盖 ChatMessage 用户分支读取的字段） */
 const userItem = {

@@ -12,6 +12,7 @@
   - 通用：`common` / `errors` / `nav` / `auth` / `ui`
   - 会话与项目：`sessions` / `projects` / `chat`（对话核心）/ `chat-shell`（会话外壳、工具与计划面板）/ `tasks`
   - 业务域：`knowledge` / `automation` / `skills` / `preview` / `services` / `bots` / `memory` / `vnc`
+  - 设置窗口：`settings`（左下角齿轮入口的导航与六个面板文案）
   - 管理端：`admin-users` / `admin-bots` / `admin-system` / `admin-integrations` / `admin-skills` / `admin-release`（共用 `admin.*` 前缀）
   - 纯逻辑标签表：`lib`
 - `chat` 与 `chat-shell` 共用 `chat.*` 前缀，拆分只为降低并行维护冲突。

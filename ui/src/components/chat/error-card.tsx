@@ -4,14 +4,14 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckIcon, ChevronDown, CircleAlert, Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { MarkdownContent } from '@/components/markdown-content'
+import { MarkdownContent } from '@/components/markdown/markdown-content'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { copyTextToClipboard } from '@/lib/clipboard'
+import { copyTextToClipboard } from '@/lib/ui/clipboard'
 import { useAuth } from '@/providers/auth-provider'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { toast } from 'sonner'
-import type { ErrorAction, ErrorActionName } from '@/lib/session-events'
+import type { ErrorAction, ErrorActionName } from '@/lib/session/session-events'
 
 /** 时间戳(毫秒) → 本地时钟 HH:mm */
 function formatClockTime(ms: number): string {

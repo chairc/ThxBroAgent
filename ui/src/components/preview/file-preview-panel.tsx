@@ -8,12 +8,12 @@ import { Download, FileText, X } from 'lucide-react'
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
 import { PdfPreview } from '@/components/preview/pdf-preview'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { MarkdownContent } from '@/components/markdown-content'
+import { MarkdownContent } from '@/components/markdown/markdown-content'
 import { formatFileSize } from '@/lib/utils'
 import { toast } from 'sonner'
-import { resolvePreviewKind, exceedsPreviewLimit, PREVIEW_LIMITS, type PreviewKind } from '@/lib/file-preview'
-import type { AttachmentFile } from '@/lib/session-events'
-import { deferTask } from '@/lib/defer'
+import { resolvePreviewKind, exceedsPreviewLimit, PREVIEW_LIMITS, type PreviewKind } from '@/lib/files/file-preview'
+import type { AttachmentFile } from '@/lib/session/session-events'
+import { deferTask } from '@/lib/ui/defer'
 
 export type FilePreviewPanelProps = Readonly<{
   /** 要预览的文件信息 */

@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { CollapsibleBlock } from './collapsible-block'
 import { MotionProvider } from '@/providers/motion-provider'
-import { MOTION_STORAGE_KEY } from '@/lib/motion'
+import { MOTION_STORAGE_KEY } from '@/lib/ui/motion'
 
 describe('CollapsibleBlock 动效开关', () => {
   beforeEach(() => {

@@ -48,14 +48,14 @@ import {
   getLatestPlanFromEvents,
   sessionFileToAttachment,
   type AttachmentFile,
-} from '@/lib/session-events'
+} from '@/lib/session/session-events'
 import { formatFileSize } from '@/lib/utils'
 import { adminApi } from '@/lib/api'
 import { useAuth } from '@/providers/auth-provider'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import type { AdminUser, UserRole, PaginationMeta, AdminMCPServer, AdminA2AServer, UpdateUserProfileParams, Session, SessionFile, AdminAssetImpact } from '@/lib/api/types'
-import { deferTask } from '@/lib/defer'
+import { deferTask } from '@/lib/ui/defer'
 
 /** 删除前预检是否存在需要提示的自建资产 */
 function hasDeleteImpact(impact: AdminAssetImpact): boolean {

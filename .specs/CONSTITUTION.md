@@ -153,7 +153,7 @@ README 与代码不一致视为"未完成"，与测试失败同等处理。
 - UI 组件放 `@/components/ui/`，业务组件放 `@/components/`，纯函数放 `@/lib/`，Hooks 放 `@/hooks/`。
 - 样式只用 Tailwind + `cn()`；颜色/间距走 CSS 变量，必须支持 `dark:`。
 - 图标只用 `lucide-react`；组件只用 shadcn/Radix，缺什么装什么，不自造基础组件。
-- 数据获取与 SSE 解析集中在 `@/lib/api/*`、`@/lib/*-events.ts`，组件内不直接拼 URL。
+- 数据获取与 SSE 解析集中在 `@/lib/api/*`、`@/lib/session/session-events.ts`，组件内不直接拼 URL。
 - 新增交互必须有可访问性：按钮有 `aria-label`，点击区域 ≥ 32px，键盘可达。
 - 前端开关读取走 `use-ui-features`（模块级缓存、失败静默回落全 false，不 toast、不重试）。
 - 用户可见文案（含 `toast`、`placeholder`、`aria-label`、`title`、按钮与空状态）必须来自 `@/i18n` 字典；`en-US` 为源模板，新增文案先写英文再补 `zh-CN` 译文；组件内不得新增中文字面量，提交前跑 `pnpm lint:i18n`。

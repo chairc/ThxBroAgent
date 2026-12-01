@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useCallback, useEffect, type CSSProperties } from 'react'
-import { deferTask } from '@/lib/defer'
+import { deferTask } from '@/lib/ui/defer'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { MoreVertical, Play, Pencil, Trash2, Plus } from 'lucide-react'

@@ -8,7 +8,7 @@
  * 后台数据库配置(DB > config.yaml > 代码默认值)在运行期优先。
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { APP_NAME, APP_NICKNAME } from '@/lib/app-config'
+import { APP_NAME, APP_NICKNAME } from '@/lib/config/app-config'
 import { systemSettingsApi } from '@/lib/api'
 import type { AppHeaderMode, LoginBrandLine, NavVisibility, UiSettings } from '@/lib/api'
 

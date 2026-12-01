@@ -20,7 +20,7 @@ import {fileApi} from '@/lib/api/file'
 import {knowledgeApi} from '@/lib/api/knowledge'
 import {sessionApi} from '@/lib/api/session'
 import {skillCenterApi, type SkillItem} from '@/lib/api/skill-center'
-import {collectFilesFromEntries, DEFAULT_MAX_FILES, type EntryLike} from '@/lib/file-collector'
+import {collectFilesFromEntries, DEFAULT_MAX_FILES, type EntryLike} from '@/lib/files/file-collector'
 import {
   approvalModeLabel,
   DEFAULT_SCOPE,
@@ -31,10 +31,13 @@ import {
   toScopePrefs,
   type LocalScopePrefs,
   type LocalScopeState,
-} from '@/lib/local-scope'
-import {resolveDirAuthWatch} from '@/lib/dir-auth-watch'
-import {clearChatDraft, readChatDraft, writeChatDraft} from '@/lib/chat-draft'
+} from '@/lib/local/local-scope'
+import {resolveDirAuthWatch} from '@/lib/local/dir-auth-watch'
+import {clearChatDraft, readChatDraft, writeChatDraft} from '@/lib/chat/chat-draft'
 import {useUiFeatures} from '@/hooks/use-ui-features'
+import {useShortcutBindings} from '@/hooks/use-shortcut-bindings'
+import {comboFromKeyboardEvent} from '@/lib/ui/shortcut-bindings'
+import {SEND_MESSAGE_ACTION} from '@/lib/ui/shortcuts'
 import {useI18n} from '@/i18n/provider'
 import type {FileInfo, KnowledgeBase} from '@/lib/api/types'
 import {toast} from 'sonner'
@@ -133,6 +136,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
     // P1-3: 开关关闭时不出现"运行中发送"入口, 按钮态与现状逐项一致
     const uiFeatures = useUiFeatures()
     const {t} = useI18n()
+    // 发送快捷键绑定(与 设置 → 快捷键 同源)
+    const shortcutBindings = useShortcutBindings()
 
     // ========== 会话知识库挂载(自由挂载/取消挂载, 空=全部启用库) ==========
     // 挂载范围由父级传入, 本地乐观更新: 会话详情页保存成功以服务端SSE回推为准,
@@ -784,8 +789,9 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         setSkillMenu((prev) => ({ ...prev, open: false }))
         return
       }
-      // Enter 发送, Shift+Enter 换行
-      if (e.key === 'Enter' && !e.shiftKey) {
+      // 发送快捷键: 默认 Enter, 可在 设置 → 快捷键 修改; 未绑定时回车只换行
+      const sendCombo = shortcutBindings[SEND_MESSAGE_ACTION]
+      if (sendCombo && comboFromKeyboardEvent(e.nativeEvent as KeyboardEvent) === sendCombo) {
         e.preventDefault()
         // 运行中且未开队列: 直接发送必然被 SESSION_BUSY 拒绝。
         // 仅在存在替代动作(派活入口)时拦下并指路,否则保持原行为。

@@ -26,6 +26,7 @@ import { preview } from './preview'
 import { projects } from './projects'
 import { services } from './services'
 import { sessions } from './sessions'
+import { settings } from './settings'
 import { skills } from './skills'
 import { tasks } from './tasks'
 import { uiMessages } from './ui'
@@ -37,6 +38,7 @@ export const messages = {
   ...nav,
   ...auth,
   ...sessions,
+  ...settings,
   ...projects,
   ...chat,
   ...chatShell,

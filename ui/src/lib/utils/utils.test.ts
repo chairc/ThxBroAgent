@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { formatRelativeDate } from './utils'
+import { formatRelativeDate } from './index'
 import { LOCALE_COOKIE } from '@/i18n/config'
 
 /** 取相对今天偏移若干天(保留本地时间 12:00, 避免时区跨越日期) */

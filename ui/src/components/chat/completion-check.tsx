@@ -1,7 +1,7 @@
 'use client'
 
 import { CircleAlert } from 'lucide-react'
-import type { CompletionCheckBlocker } from '@/lib/completion-check'
+import type { CompletionCheckBlocker } from '@/lib/session/completion-check'
 import { useI18n } from '@/i18n/provider'
 
 export type CompletionCheckBarProps = Readonly<{

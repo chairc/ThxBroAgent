@@ -28,14 +28,14 @@ import {
   displayWithInheritance,
   validateApprovalForm,
   validateBudgetForm,
-} from '@/lib/bot-config-form'
+} from '@/lib/bots/bot-config-form'
 import type {
   ApprovalEffect,
   ApprovalForm,
   BudgetForm,
   OverrideChange,
   RuntimeDefaults,
-} from '@/lib/bot-config-form'
+} from '@/lib/bots/bot-config-form'
 
 const STATUS_META: Record<AdminBot['status'], { labelKey: MessageKey; tone: string }> = {
   draft: { labelKey: 'admin.bots.status.draft', tone: 'bg-muted text-muted-foreground' },

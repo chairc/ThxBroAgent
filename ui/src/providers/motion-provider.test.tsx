@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MotionProvider, useMotion } from './motion-provider'
-import { MOTION_STORAGE_KEY } from '@/lib/motion'
+import { MOTION_STORAGE_KEY } from '@/lib/ui/motion'
 
 /** 构造可切换的 matchMedia 假实现（jsdom 默认不提供） */
 function mockMatchMedia(matches: boolean) {

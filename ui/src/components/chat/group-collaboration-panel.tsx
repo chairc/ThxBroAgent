@@ -9,7 +9,7 @@ import type {
   GroupCollaboration,
   GroupMemberRun,
   GroupMemberRunStatus,
-} from '@/lib/group-collaboration'
+} from '@/lib/chat/group-collaboration'
 
 const STATUS_LABEL_KEY: Record<GroupMemberRunStatus, MessageKey> = {
   idle: 'chat.status.idle',

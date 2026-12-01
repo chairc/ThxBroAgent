@@ -1,9 +1,9 @@
 'use client'
 
 import { Loader2 } from 'lucide-react'
-import { formatDuration } from '@/lib/session-events'
+import { formatDuration } from '@/lib/session/session-events'
 import { useI18n } from '@/i18n/provider'
-import type { WaitStatus } from '@/lib/wait-status'
+import type { WaitStatus } from '@/lib/session/wait-status'
 
 export type WaitStatusBarProps = Readonly<{
   status: WaitStatus

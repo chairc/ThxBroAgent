@@ -21,8 +21,8 @@ import {useHydrated} from '@/hooks/use-hydrated'
 import {useMotion} from '@/providers/motion-provider'
 import {useI18n} from '@/i18n/provider'
 import {cn, formatRelativeDate} from '@/lib/utils'
-import {TASK_TYPE_CONFIG, taskTypeLabel} from '@/lib/task-type'
-import {sessionRunLabel, deriveSessionRunState} from '@/lib/session-status'
+import {TASK_TYPE_CONFIG, taskTypeLabel} from '@/lib/labels/task-type'
+import {sessionRunLabel, deriveSessionRunState} from '@/lib/labels/session-status'
 import type {Project, Session} from '@/lib/api'
 
 /** marquee 滚动速度(px/s): 由单份标题宽度换算动画时长, 保证长短标题滚速一致 */

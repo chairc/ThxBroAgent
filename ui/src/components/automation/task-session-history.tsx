@@ -1,7 +1,7 @@
 'use client'
 
 import {useState, useCallback, useEffect} from 'react'
-import { deferTask } from '@/lib/defer'
+import { deferTask } from '@/lib/ui/defer'
 import {useRouter} from 'next/navigation'
 import {toast} from 'sonner'
 import {ArrowLeft, CheckCircle2, XCircle, Clock, Trash2} from 'lucide-react'

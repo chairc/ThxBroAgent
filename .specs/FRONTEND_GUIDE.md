@@ -171,7 +171,7 @@
 | `done`    | 流结束                                        |
 | `error`   | 错误事件                                       |
 
-解析入口集中在 `@/lib/api/*` 与 `@/lib/*-events.ts`，组件内不得直接拼 URL 或自行解析 SSE。
+解析入口集中在 `@/lib/api/*` 与 `@/lib/session/session-events.ts`，组件内不得直接拼 URL 或自行解析 SSE。
 
 ### 关键枚举值
 

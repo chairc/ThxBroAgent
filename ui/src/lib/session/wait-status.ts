@@ -9,7 +9,7 @@
  */
 
 import type { ChatMessage, PlanStep, SSEEventData, StepEvent, ToolEvent } from "@/lib/api/types"
-import { eventTsToMs } from "@/lib/session-events"
+import { eventTsToMs } from "@/lib/session/session-events"
 import { getFriendlyToolLabel } from "@/components/chat/tool-use/utils"
 import { resolveClientLocale } from "@/i18n/client"
 import { translate } from "@/i18n/translate"

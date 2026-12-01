@@ -3,7 +3,7 @@
 import { cn } from '@/lib/utils'
 import { FileDown, FileText } from 'lucide-react'
 import type { SessionFile } from '@/lib/api/types'
-import type { AttachmentFile, UploadedFileRef } from '@/lib/session-events'
+import type { AttachmentFile, UploadedFileRef } from '@/lib/session/session-events'
 import { useI18n } from '@/i18n/provider'
 
 export type UploadedFilesMessageProps = Readonly<{

@@ -9,7 +9,7 @@
  * - 卡片: 标题/状态徽标/最新消息摘要(两行截断)
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { deferTask } from '@/lib/defer'
+import { deferTask } from '@/lib/ui/defer'
 import { cn } from '@/lib/utils'
 import { Bot, CheckCircle2, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import { sessionApi } from '@/lib/api/session'

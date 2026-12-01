@@ -40,9 +40,9 @@ import { fileApi } from '@/lib/api'
 import { useI18n } from '@/i18n/provider'
 import { toast } from 'sonner'
 import type { SessionFile } from '@/lib/api/types'
-import { sessionFileToAttachment, isUserUploadFile } from '@/lib/session-events'
-import type { AttachmentFile } from '@/lib/session-events'
-import { getSyncBadge, isDownloadable } from '@/lib/sync-status'
+import { sessionFileToAttachment, isUserUploadFile } from '@/lib/session/session-events'
+import type { AttachmentFile } from '@/lib/session/session-events'
+import { getSyncBadge, isDownloadable } from '@/lib/files/sync-status'
 
 /** 文件列表项: 状态徽标(P2)+下载守卫(未就绪/丢失禁用)+丢失置灰 */
 function FileListItem({

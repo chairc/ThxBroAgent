@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Check, ChevronDown, ChevronUp, Clock, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PlanStep } from '@/lib/api/types'
-import { sanitizeSandboxPathDisplay } from '@/lib/sandbox-path'
+import { sanitizeSandboxPathDisplay } from '@/lib/local/sandbox-path'
 import { useI18n } from '@/i18n/provider'
 
 export type PlanPanelProps = Readonly<{

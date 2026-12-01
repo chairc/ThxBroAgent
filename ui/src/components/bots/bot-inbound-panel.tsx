@@ -13,8 +13,8 @@ import {
   type BotInboundClient,
   type BotInboundClientIssued,
 } from '@/lib/api/bots'
-import { buildInboundAuthHeaderLines } from '@/lib/bot-inbound'
-import { deferTask } from '@/lib/defer'
+import { buildInboundAuthHeaderLines } from '@/lib/bots/bot-inbound'
+import { deferTask } from '@/lib/ui/defer'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { useI18n } from '@/i18n/provider'
 

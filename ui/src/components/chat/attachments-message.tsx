@@ -3,9 +3,9 @@
 import { cn, formatFileSize } from '@/lib/utils'
 import { AlertCircle, FileSearch, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { getSyncBadge } from '@/lib/sync-status'
+import { getSyncBadge } from '@/lib/files/sync-status'
 import { useI18n } from '@/i18n/provider'
-import type { AttachmentFile } from '@/lib/session-events'
+import type { AttachmentFile } from '@/lib/session/session-events'
 
 export type AttachmentsMessageProps = Readonly<{
   className?: string

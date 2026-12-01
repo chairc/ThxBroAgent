@@ -4,8 +4,8 @@ import { ClipboardCheck } from 'lucide-react'
 
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
-import type { DeliveryEvidence, DeliveryEvidenceItem, DeliveryItemKind } from '@/lib/delivery-evidence'
-import { DELIVERY_ITEMS_LIMIT, summarizeDeliveryEvidence } from '@/lib/delivery-evidence'
+import type { DeliveryEvidence, DeliveryEvidenceItem, DeliveryItemKind } from '@/lib/session/delivery-evidence'
+import { DELIVERY_ITEMS_LIMIT, summarizeDeliveryEvidence } from '@/lib/session/delivery-evidence'
 
 export type DeliveryEvidenceCardProps = Readonly<{
   evidence: DeliveryEvidence

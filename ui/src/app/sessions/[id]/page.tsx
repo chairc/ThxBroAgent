@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { SessionDetailView } from '@/components/chat/session-detail-view'
-import type { LocalScopePrefs } from '@/lib/local-scope'
+import type { LocalScopePrefs } from '@/lib/local/local-scope'
 import { useI18n } from '@/i18n/provider'
 
 type PageProps = Readonly<{

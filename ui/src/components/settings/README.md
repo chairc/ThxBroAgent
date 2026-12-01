@@ -1,0 +1,38 @@
+# 设置窗口（settings）
+
+左下角头像菜单中的「设置」项打开的双栏设置窗口：左栏为可搜索的分组导航，右栏为选中项内容。
+
+## 目录内容
+
+| 文件 | 职责 |
+|---|---|
+| `settings-dialog.tsx` | 窗口外壳：Dialog 基座、搜索输入框（放大镜图标 + input）、分组导航、右栏面板挂载与关闭按钮 |
+| `settings-nav.ts` | 左栏分组/条目配置（`SETTINGS_NAV_GROUPS`）、`SettingsSectionId` 类型与搜索过滤 `filterSettingsNav` |
+| `panel-shell.tsx` | 各面板统一的标题/说明/内边距外壳 |
+| `panel-general.tsx` | 功能（常规偏好）：界面动效开关 + 界面语言（i18n 关闭时不渲染语言行） |
+| `panel-profile.tsx` | 个人主页：只读展示当前登录用户字段，未登录给出登录入口 |
+| `panel-appearance.tsx` | 外观：主题三态（跟随系统 / 浅色 / 深色）；动效开启时切换走 `@/hooks/use-theme-transition`，以交叉淡化（新主题轻微缩放回位）完成换肤 |
+| `panel-shortcuts.tsx` | 快捷键：点击键位录制新组合（Esc 取消）、垃圾桶清除绑定、底部「恢复默认键位」；绑定来自 `@/lib/ui/shortcut-bindings` 并实时同步左侧面板 |
+| `panel-memory.tsx` | 我的记忆：内嵌 `MemoryManager`（复用 `/memory` 页逻辑） |
+| `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接 |
+
+## 模块入口
+
+- 唯一对外入口：`SettingsDialog`（命名导出，受控 `open` / `onOpenChange`），由 `components/sessions/left-panel.tsx` 左下角头像菜单中位于「系统设置」之上的「设置」项调用。
+- 新增面板：在 `settings-nav.ts` 的 `SETTINGS_NAV_GROUPS` 登记条目，在 `settings-dialog.tsx` 的 `renderPanel` 补分支与面板组件。
+
+## 依赖边界
+
+- 依赖：`components/ui/*`（Dialog / Input / SegmentedControl / Avatar / Button / Kbd）、`@/i18n`、`@/providers`（auth / app-settings / motion）、`@/lib/ui/shortcuts`。
+- 不新增后端接口：面板数据全部来自既有 Provider 或既有 API 模块（记忆走 `memoryApi`）。
+- 文案全部来自 `@/i18n` 的 `settings.*` 域，不在组件内写中文或英文用户可见文案。
+- 未实现的条目用 `comingSoon: true` 标记（置灰 +「即将上线」徽标），不参与面板切换。
+
+## 验证方式
+
+```bash
+# 在 ui/ 下
+pnpm test src/components/settings        # 本目录单测（导航配置 + 窗口交互）
+pnpm exec tsc --noEmit
+pnpm lint:i18n
+```

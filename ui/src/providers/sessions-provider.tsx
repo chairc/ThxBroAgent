@@ -12,8 +12,8 @@ import {
   getUnseenSessionIdsServerSnapshot,
   getUnseenSessionIdsSnapshot,
   subscribeUnseenSessionIds,
-} from '@/lib/session-completion'
-import {notifySessionEnd} from '@/lib/web-notify'
+} from '@/lib/session/session-completion'
+import {notifySessionEnd} from '@/lib/ui/web-notify'
 import {useUiFeatures} from '@/hooks/use-ui-features'
 import {resolveClientLocale} from '@/i18n/client'
 import {translate} from '@/i18n/translate'

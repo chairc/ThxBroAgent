@@ -4,7 +4,7 @@ import { useEffect, useMemo, useCallback, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { X, Loader2, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { buildVNCUrl } from '@/lib/vnc-url'
+import { buildVNCUrl } from '@/lib/local/vnc-url'
 import { useI18n } from '@/i18n/provider'
 import type { VNCStatus } from '@/components/vnc/vnc-viewer'
 

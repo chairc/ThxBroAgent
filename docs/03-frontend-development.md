@@ -242,7 +242,7 @@ type SSEEventType =
   | "skill" | "skill_suggestion" | "queued";
 ```
 
-后端返回 `{ event, data }`，前端在 `lib/session-events.ts` 归一化为 `{ type, data }` 后进入时间线。
+后端返回 `{ event, data }`，前端在 `lib/session/session-events.ts` 归一化为 `{ type, data }` 后进入时间线。
 
 ### 6.2 消息流式渲染
 

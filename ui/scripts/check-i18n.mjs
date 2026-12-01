@@ -27,12 +27,12 @@ const CJK = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/
  */
 const WHITELIST = [
   {
-    file: 'lib/session-events.ts',
+    file: 'lib/session/session-events.ts',
     match: /正在准备运行环境|任务执行中|异步任务\[|命令仍在沙箱中执行/,
     reason: '心跳文案前缀: 与后端 SSE 文本匹配, 属数据语义判定, 翻译会导致心跳失效',
   },
   {
-    file: 'lib/session-events.ts',
+    file: 'lib/session/session-events.ts',
     match: '（历史轮次思考占位）',
     reason: '与后端 REASONING_BACKFILL_PLACEHOLDER 对齐的占位符, 用于过滤历史脏数据',
   },
@@ -47,7 +47,7 @@ const WHITELIST = [
     reason: '后端占位标题比较, 属数据语义判定',
   },
   {
-    file: 'lib/app-config.ts',
+    file: 'lib/config/app-config.ts',
     match: '助手',
     reason: 'APP_ASSISTANT_NAME 构建期品牌后缀, 当前零引用, 待独立清理(见 spec 偏差)',
   },
@@ -87,7 +87,7 @@ const WHITELIST = [
     reason: '语言自称(各语言用自身文字显示), 不参与翻译',
   },
   {
-    file: 'lib/group-collaboration.ts',
+    file: 'lib/chat/group-collaboration.ts',
     match: '，',
     reason: '@ 提及解析正则需识别中英文标点, 属数据解析',
   },

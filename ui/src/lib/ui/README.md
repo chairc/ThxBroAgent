@@ -1,0 +1,34 @@
+# 界面偏好与交互辅助（lib/ui）
+
+界面动效偏好、主题切换过渡、快捷键表、剪贴板、Web 通知与 effect 调度等浏览器侧辅助逻辑。
+
+## 目录内容
+
+| 文件 | 职责 |
+|---|---|
+| `motion.ts` | 动效偏好三态（跟随系统 / 开 / 关）的存储键、`<html data-motion>` 属性解析与生效规则 |
+| `theme-transition.ts` | 主题切换的 View Transitions 交叉淡化；不支持或动效关闭时直接写入 |
+| `shortcuts.ts` | 快捷键动作单一事实源：`HOTKEY_ROUTE_MAP`、`HOTKEY_MORE`、`SEND_MESSAGE_ACTION`、`SHORTCUT_ENTRIES`（含各自的默认组合键） |
+| `shortcut-bindings.ts` | 快捷键自定义绑定：默认 Alt+字母、`localStorage` 持久化、冲突抢占、组合键解析与展示格式化 |
+| `clipboard.ts` | 复制文本，非安全上下文回退 `execCommand` |
+| `web-notify.ts` | 页面不可见时的完成/失败浏览器通知，降级为标题角标 |
+| `defer.ts` | 将 effect 内的加载推迟到微任务，规避 `set-state-in-effect` |
+| `motion.test.ts` / `theme-transition.test.ts` / `shortcuts.test.ts` / `shortcut-bindings.test.ts` | 上述纯逻辑单测 |
+
+## 模块入口
+
+- 动效：`resolveMotionEnabled` / `applyMotionAttribute` / `MOTION_ATTR`。
+- 主题：`runThemeTransition`。
+- 快捷键：`HOTKEY_ROUTE_MAP` / `SHORTCUT_ENTRIES` / `DEFAULT_SHORTCUT_BINDINGS` / `setShortcutBinding` / `comboFromKeyboardEvent` / `formatCombo`。
+
+## 依赖边界
+
+- 只依赖浏览器标准 API 与 `@/i18n`；不导入组件与 Provider（Provider 反向消费本目录）。
+- 偏好仅存本机 `localStorage`，不参与鉴权、不上传。
+
+## 验证方式
+
+```bash
+pnpm test src/lib/ui
+pnpm exec tsc --noEmit
+```

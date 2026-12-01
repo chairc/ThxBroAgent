@@ -10,7 +10,7 @@ import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/si
 import { BotInboundPanel } from '@/components/bots/bot-inbound-panel'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { useHydrated } from '@/hooks/use-hydrated'
-import { deferTask } from '@/lib/defer'
+import { deferTask } from '@/lib/ui/defer'
 import { botApi, botGroupApi, type AdminBot } from '@/lib/api/bots'
 import { ApiError } from '@/lib/api/fetch'
 import { useMotion } from '@/providers/motion-provider'

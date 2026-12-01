@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { resolveSessionStatusMeta, sessionRunLabel } from './session-status'
 import { taskTypeLabel } from './task-type'
-import { memoryCategoryLabel } from './api/memory'
+import { memoryCategoryLabel } from '../api/memory'
 import { LOCALE_COOKIE } from '@/i18n/config'
 
 /** 切换当前界面语言(通过 <html lang>, 与浏览器侧解析同源) */

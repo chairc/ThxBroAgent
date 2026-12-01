@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { resolveSessionStatusMeta, type SessionStatusTone } from '@/lib/session-status'
+import { resolveSessionStatusMeta, type SessionStatusTone } from '@/lib/labels/session-status'
 
 /** 语义色 → 样式/图标: 账本三视图共用, 词表见 session-status.ts */
 const TONE_META: Record<SessionStatusTone, { className: string; icon: LucideIcon; spin: boolean }> = {

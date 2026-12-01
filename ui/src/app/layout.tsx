@@ -1,7 +1,7 @@
 import React from 'react'
 import type { Metadata, Viewport } from 'next'
 import { RootLayoutClient } from './layout-client'
-import { APP_NAME } from '@/lib/app-config'
+import { APP_NAME } from '@/lib/config/app-config'
 import { getServerLocale } from '@/i18n/server'
 import { translate } from '@/i18n/translate'
 import './globals.css'

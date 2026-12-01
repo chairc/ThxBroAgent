@@ -12,9 +12,9 @@ import {
   mergeServerEvents,
   messageDedupKey,
   describeQueuedEvent,
-} from '@/lib/session-events'
+} from '@/lib/session/session-events'
 import type { FileEventPayload, QueuedEventPayload, SessionDetail, SSEEventData, SessionFile, ChatParams } from '@/lib/api/types'
-import { notifySessionEnd, requestNotificationPermission } from '@/lib/web-notify'
+import { notifySessionEnd, requestNotificationPermission } from '@/lib/ui/web-notify'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { resolveClientLocale } from '@/i18n/client'
 import { translate } from '@/i18n/translate'

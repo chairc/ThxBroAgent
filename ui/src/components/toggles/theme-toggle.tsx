@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { MotionToggle } from '@/components/motion-toggle'
+import { MotionToggle } from '@/components/toggles/motion-toggle'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { useThemeTransition } from '@/hooks/use-theme-transition'
 import { useMotion } from '@/providers/motion-provider'

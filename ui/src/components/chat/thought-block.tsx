@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { Brain, ChevronDown } from 'lucide-react'
-import { MarkdownContent } from '@/components/markdown-content'
+import { MarkdownContent } from '@/components/markdown/markdown-content'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
 import { useI18n } from '@/i18n/provider'
 import type { ChatMessage } from '@/lib/api/types'

@@ -4,7 +4,7 @@ import { useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { useTheme } from 'next-themes'
 import { useMotion } from '@/providers/motion-provider'
-import { runThemeTransition } from '@/lib/theme-transition'
+import { runThemeTransition } from '@/lib/ui/theme-transition'
 
 /**
  * 主题切换入口：动效开启时以交叉淡化完成换肤

@@ -39,4 +39,4 @@ function Example() {
 ## 测试
 
 `translate` / `parity`（键集合一致）/ `source`（en-US 无中文）/ `server` / `format` / `provider` /
-`components/locale-toggle.test.tsx` / `lib/api/fetch.i18n.test.ts`。
+`components/toggles/locale-toggle.test.tsx` / `lib/api/fetch.i18n.test.ts`。

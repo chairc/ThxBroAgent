@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { messages } from '@/i18n/messages/en-US'
+import type { MessageKey } from '@/i18n/types'
+import { DEFAULT_SETTINGS_SECTION, SETTINGS_NAV_GROUPS, filterSettingsNav } from './settings-nav'
+
+/** 测试用文案取值: 直接查英文源字典 */
+const translate = (key: MessageKey) => messages[key]
+
+describe('settings-nav', () => {
+  it('默认打开「功能」面板', () => {
+    expect(DEFAULT_SETTINGS_SECTION).toBe('general')
+  })
+
+  it('配置为四组十一项, 其中五项未实现', () => {
+    expect(SETTINGS_NAV_GROUPS.map((group) => group.key)).toEqual([
+      'general',
+      'features',
+      'security',
+      'about',
+    ])
+
+    const items = SETTINGS_NAV_GROUPS.flatMap((group) => group.items)
+    expect(items).toHaveLength(11)
+    expect(items.filter((item) => item.comingSoon).map((item) => item.id)).toEqual([
+      'plan',
+      'personalization',
+      'customModel',
+      'dataManagement',
+      'securityCenter',
+    ])
+  })
+
+  it('空查询返回全部分组, 且不改动原配置', () => {
+    const groups = filterSettingsNav('   ', translate)
+
+    expect(groups.map((group) => group.items.length)).toEqual([5, 3, 2, 1])
+    expect(groups[0].items).not.toBe(SETTINGS_NAV_GROUPS[0].items)
+  })
+
+  it('按条目文案过滤, 大小写不敏感', () => {
+    const groups = filterSettingsNav('KEYBOARD', translate)
+
+    expect(groups).toHaveLength(1)
+    expect(groups[0].items.map((item) => item.id)).toEqual(['shortcuts'])
+  })
+
+  it('命中分组标题时保留该组全部条目', () => {
+    const groups = filterSettingsNav('Data & Security', translate)
+
+    expect(groups).toHaveLength(1)
+    expect(groups[0].items.map((item) => item.id)).toEqual(['dataManagement', 'securityCenter'])
+  })
+
+  it('无命中时返回空列表', () => {
+    expect(filterSettingsNav('not-a-setting', translate)).toEqual([])
+  })
+})

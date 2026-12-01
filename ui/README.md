@@ -33,18 +33,25 @@ ui/
 │   │   └── admin/              # 管理端（用户/权限/内容治理/版本发布）
 │   ├── components/             # 按业务域分组：chat / sessions / projects / tasks /
 │   │                           # knowledge / memory / skills / bots / automation /
-│   │                           # services / admin / preview / vnc / ui
-│   │                           # motion-toggle.tsx 为「界面动效」开关（三态菜单项 + Switch）
-│   │                           # locale-toggle.tsx 为「语言切换」（i18n 关闭时不渲染）
+│   │                           # services / admin / preview / vnc / ui / markdown / toggles
+│   │                           # toggles/ 为主题三态、语言切换与界面动效开关（共用偏好控件）
+│   │                           # markdown/ 为统一的 Markdown 渲染组件
 │   ├── i18n/                   # 国际化运行时：字典、翻译/格式化纯函数、语言切换 Provider
 │   │   ├── messages/en-US/     # 源语言字典（英文模板，类型基准）
 │   │   ├── messages/zh-CN/     # 中文译文（satisfies Messages，缺键即类型错误）
 │   │   ├── server.ts           # 服务端语言解析（Cookie → 默认语言 → 出厂值）
 │   │   └── provider.tsx        # I18nProvider / useI18n（切换写 Cookie + 刷新路由）
-│   ├── lib/
+│   ├── lib/                    # 纯逻辑按功能域分目录（详见 src/lib/README.md）
 │   │   ├── api/                # API 客户端（fetch 封装、认证、类型）
-│   │   ├── motion.ts           # 动效偏好、生效矩阵与 HTML 状态属性（纯逻辑）
-│   │   └── *.ts                # 会话事件、文件预览、VNC URL、任务状态等纯逻辑
+│   │   ├── session/            # SSE 事件归一化、时间线、等待/完成/交付派生
+│   │   ├── chat/               # 输入草稿、群协作成员状态
+│   │   ├── files/              # 附件收集、预览类型、同步徽标
+│   │   ├── local/              # 本地节点作用域、目录授权、沙箱路径、VNC 地址
+│   │   ├── bots/               # Bot 版本配置表单、A2A 入站示例
+│   │   ├── labels/             # 会话状态 / 任务类型标签词表
+│   │   ├── ui/                 # 动效、主题过渡、快捷键、剪贴板、通知
+│   │   ├── config/             # 构建期品牌配置
+│   │   └── utils/              # cn()、相对时间与文件大小格式化（index.ts 即 @/lib/utils）
 │   ├── hooks/                  # use-sessions / use-session-detail / use-task-ledger 等
 │   ├── providers/              # 认证、会话、项目、主题、动效、应用设置 Provider
 │   ├── config/app.config.ts    # 推荐问题、SSO 路由等静态配置
@@ -85,7 +92,7 @@ ui/
 
 ## 动效（Animate）
 
-统一动效由 `src/lib/motion.ts`、`src/providers/motion-provider.tsx`、`src/app/globals.css` 的 `.motion-*` 工具类组成：
+统一动效由 `src/lib/ui/motion.ts`、`src/providers/motion-provider.tsx`、`src/app/globals.css` 的 `.motion-*` 工具类组成：
 
 - 开关入口：左侧头像菜单「外观设置」里的「界面动效」Switch，以及侧栏顶部/登录页主题下拉菜单中的同名开关。
 - 偏好仅存本机 `localStorage`（`ui-motion-preference`）；未手动设置时默认「跟随系统」，系统开启「减少动态效果」时自动关闭，用户手动打开后覆盖系统。

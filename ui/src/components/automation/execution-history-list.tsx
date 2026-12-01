@@ -7,7 +7,7 @@ import {CheckCircle2, XCircle, Clock, Search, Trash2, ChevronLeft, ChevronRight}
 import {ConfirmDialog} from '@/components/ui/confirm-dialog'
 import {taskExecutionApi, ApiError} from '@/lib/api'
 import type {TaskExecution, TaskExecutionStatus, ExecutionPaginationMeta} from '@/lib/api/types'
-import { deferTask } from '@/lib/defer'
+import { deferTask } from '@/lib/ui/defer'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import {formatDateTime, durationText, groupByDate, dispatchExecutionChanged, TASK_EXECUTION_CHANGED_EVENT} from './schedule-desc'

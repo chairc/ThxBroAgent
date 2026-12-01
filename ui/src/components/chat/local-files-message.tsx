@@ -3,9 +3,9 @@
 import { cn } from '@/lib/utils'
 import { FileText, FolderOpen } from 'lucide-react'
 import { toast } from 'sonner'
-import { isDesktopClient } from '@/lib/local-scope'
+import { isDesktopClient } from '@/lib/local/local-scope'
 import { useI18n } from '@/i18n/provider'
-import type { LocalFileRef } from '@/lib/session-events'
+import type { LocalFileRef } from '@/lib/session/session-events'
 
 export type LocalFilesMessageProps = Readonly<{
   className?: string

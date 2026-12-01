@@ -9,7 +9,7 @@ import {
   normalizeMotionPreference,
   resolveMotionEnabled,
   type MotionPreference,
-} from '@/lib/motion'
+} from '@/lib/ui/motion'
 
 /** 动效上下文值：偏好、生效状态与系统设置 */
 type MotionContextValue = {

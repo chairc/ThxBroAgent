@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { deferTask } from '@/lib/defer'
+import { deferTask } from '@/lib/ui/defer'
 import { toast } from 'sonner'
 import { MonitorUp, RefreshCw, Trash2 } from 'lucide-react'
 

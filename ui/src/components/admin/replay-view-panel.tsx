@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { deferTask } from '@/lib/defer'
+import { deferTask } from '@/lib/ui/defer'
 import { Loader2, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react'
 import { sessionApi } from '@/lib/api'
 import type { ReplayRound, ReplayView } from '@/lib/api/types'

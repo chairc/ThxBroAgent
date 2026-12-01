@@ -19,6 +19,7 @@ import {
   Puzzle,
   Server,
   Settings,
+  Settings2,
   Sparkles,
   SunMoon,
   User,
@@ -43,11 +44,15 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SessionList } from '@/components/sessions/session-list'
 import { ProjectList } from '@/components/projects/project-list'
-import { ThemeModeMenuItems, ThemeToggle } from '@/components/theme-toggle'
-import { LocaleMenuItems } from '@/components/locale-toggle'
-import { MotionToggle } from '@/components/motion-toggle'
+import { ThemeModeMenuItems, ThemeToggle } from '@/components/toggles/theme-toggle'
+import { LocaleMenuItems } from '@/components/toggles/locale-toggle'
+import { MotionToggle } from '@/components/toggles/motion-toggle'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
+import { SettingsDialog } from '@/components/settings/settings-dialog'
 import { useI18n } from '@/i18n/provider'
+import { useShortcutBindings } from '@/hooks/use-shortcut-bindings'
+import { HOTKEY_MORE, HOTKEY_ROUTE_MAP } from '@/lib/ui/shortcuts'
+import { comboFromKeyboardEvent, formatCombo } from '@/lib/ui/shortcut-bindings'
 import { useAuth } from '@/providers/auth-provider'
 import { useProjects } from '@/providers/projects-provider'
 import { useSessions } from '@/hooks/use-sessions'
@@ -64,7 +69,7 @@ type EntryItem = {
   icon: LucideIcon
   /** 点击行为(缺省=占位空链接) */
   onClick?: () => void
-  /** 快捷键字母(展示为 Alt+X, 与键盘监听同源); 未映射路由的字母只展示不响应按键 */
+  /** 快捷键动作标识(键位可在设置中自定义; 未映射路由的字母只展示不响应按键) */
   hotkey?: string
   /** 悬停补充说明(不进入主标签, 避免侧栏变拥挤) */
   hint?: string
@@ -78,29 +83,6 @@ type EntryItem = {
  */
 const ENTRY_BAR_CLASS =
   'group/entry flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-sidebar-accent outline-none cursor-pointer'
-
-/**
- * 快捷键字母 → 目标路由(Alt+字母)
- *
- * 需与下方 entryGroups 中同一条目的点击目标保持一致;
- * 未列入的字母(技能j/插件p)暂无目标页面, 只展示不响应按键。
- */
-const HOTKEY_ROUTE_MAP: Record<string, string> = {
-  n: '/',            // 新建任务
-  t: '/tasks',       // 任务总览(助理层P0)
-  a: '/automation',  // 自动化任务
-  k: '/knowledge',   // 知识库
-  j: '/skills', // 技能
-  b: '/bots',   // Bot 群聊
-}
-
-/** 「更多」快捷键字母(切换下拉菜单, 无路由) */
-const HOTKEY_MORE = 'm'
-
-/** 快捷键展示文案: 统一 Alt+字母(大写) */
-function formatHotkey(letter: string): string {
-  return `Alt+${letter.toUpperCase()}`
-}
 
 /**
  * 判断按键是否发生在可编辑区域(输入框/文本域/下拉/富文本)
@@ -126,7 +108,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
  *  1. 基础功能: 新建任务 / 自动化任务 / 知识库 / 技能 / 插件 / 更多
  *  2. 项目: 新建项目, 并把对话(会话)移入项目
  *  3. 任务: 当前用户的全部对话(选中项目时按项目过滤)
- *  4. 个人信息: 点击左下角弹出菜单(系统设置/登录/退出登录)
+ *  4. 个人信息: 点击左下角弹出菜单(设置/系统设置/登录/退出登录)
  */
 export function LeftPanel() {
   const router = useRouter()
@@ -149,6 +131,8 @@ export function LeftPanel() {
   const [tasksCollapsed, setTasksCollapsed] = useState(false)
   // 「更多」下拉菜单受控状态(悬停自动展开/Alt+M 可切换)
   const [moreOpen, setMoreOpen] = useState(false)
+  // 设置窗口开关(左下角齿轮行触发)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   // 悬停收起的延迟定时器: 留出鼠标从按钮移入菜单的过渡时间
   const moreCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -311,21 +295,24 @@ export function LeftPanel() {
     ? groupedEntryGroups
     : [{ title: '', items: legacyEntryItems }]
 
-  // 全局快捷键监听(Alt+字母)
-  // 严格只响应裸 Alt+字母: 叠加 Ctrl/Meta/Shift 的组合会与输入法切换等系统热键冲突;
+  // 快捷键自定义绑定(设置 → 快捷键): 侧栏键位提示与全局监听共用同一份组合键
+  const shortcutBindings = useShortcutBindings()
+
+  // 全局快捷键监听
+  // 键位来自可自定义绑定(默认 Alt+字母), 用 event.code 生成组合键:
+  // macOS 上 Alt+字母的 event.key 是特殊字符(Option+N → ˜), 而 code 恒为 KeyX。
   // 可编辑区域内不劫持按键, 避免用户打字时误触发跳转。
-  // 用 event.code 而非 event.key 取字母: macOS 上 Alt+字母会录入特殊字符(Option+N → ˜),
-  // event.key 拿不到字母本身, 而 code 恒为 KeyX 不受影响。
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       if (isEditableTarget(event.target)) return
 
-      const matched = /^Key([A-Z])$/.exec(event.code)
-      if (!matched) return
-      const letter = matched[1].toLowerCase()
+      const combo = comboFromKeyboardEvent(event)
+      if (!combo) return
 
-      if (letter === HOTKEY_MORE) {
+      const actionId = Object.keys(shortcutBindings).find((id) => shortcutBindings[id] === combo)
+      if (!actionId) return
+
+      if (actionId === HOTKEY_MORE) {
         if (!nav.more) return
         event.preventDefault()
         setMoreOpen((open) => !open)
@@ -333,18 +320,17 @@ export function LeftPanel() {
       }
 
       // 被后台隐藏的条目同样不响应快捷键
-      if ((letter === 'k' && !nav.knowledge) || (letter === 'j' && !nav.skills)) return
+      if ((actionId === 'k' && !nav.knowledge) || (actionId === 'j' && !nav.skills)) return
 
-      const route = HOTKEY_ROUTE_MAP[letter]
-      if (route) {
-        event.preventDefault()
-        router.push(route)
-      }
+      const route = HOTKEY_ROUTE_MAP[actionId]
+      if (!route) return
+      event.preventDefault()
+      router.push(route)
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [router, nav.knowledge, nav.skills, nav.more])
+  }, [router, nav.knowledge, nav.skills, nav.more, shortcutBindings])
 
   /**
    * 图标 + 平台名称
@@ -467,9 +453,9 @@ export function LeftPanel() {
                     <item.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {item.hotkey && (
+                  {item.hotkey && shortcutBindings[item.hotkey] && (
                     <Kbd className="ml-auto shrink-0 opacity-0 transition-opacity group-hover/entry:opacity-100">
-                      {formatHotkey(item.hotkey)}
+                      {formatCombo(shortcutBindings[item.hotkey])}
                     </Kbd>
                   )}
                 </button>
@@ -502,9 +488,11 @@ export function LeftPanel() {
                     <MoreHorizontal className="h-4 w-4 shrink-0 text-muted-foreground" />
                     <span className="truncate">{t('nav.more')}</span>
                   </span>
-                  <Kbd className="ml-auto shrink-0 opacity-0 transition-opacity group-hover/entry:opacity-100">
-                    {formatHotkey(HOTKEY_MORE)}
-                  </Kbd>
+                  {shortcutBindings[HOTKEY_MORE] && (
+                    <Kbd className="ml-auto shrink-0 opacity-0 transition-opacity group-hover/entry:opacity-100">
+                      {formatCombo(shortcutBindings[HOTKEY_MORE])}
+                    </Kbd>
+                  )}
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -623,9 +611,18 @@ export function LeftPanel() {
             align="start"
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
           >
+            {/* 设置入口: 打开双栏设置窗口, 置于系统设置之上 */}
+            <DropdownMenuItem
+              className="cursor-pointer"
+              data-testid="settings-entry"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings />
+              {t('settings.entry')}
+            </DropdownMenuItem>
             {isAdmin && (
               <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/admin')}>
-                <Settings />
+                <Settings2 />
                 {t('nav.menu.systemSettings')}
               </DropdownMenuItem>
             )}
@@ -681,6 +678,7 @@ export function LeftPanel() {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
       </SidebarFooter>
     </Sidebar>
   )

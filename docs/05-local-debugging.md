@@ -237,7 +237,7 @@ cd ui
 
 pnpm test                       # Vitest run
 pnpm test:watch                 # 监听
-pnpm test src/lib/session-events.test.ts
+pnpm test src/lib/session/session-events.test.ts
 pnpm lint
 pnpm exec tsc --noEmit
 ```
@@ -248,7 +248,7 @@ pnpm exec tsc --noEmit
 
 - **React Developer Tools**：检查 Provider / 组件状态。
 - **SSE 调试**：浏览器 DevTools → Network → 选择 chat 请求 → EventStream 查看实时事件。
-- **事件归一化**：在 `src/lib/session-events.ts` 的 `normalizeEvent` 临时打印 `type` / `data`。
+- **事件归一化**：在 `src/lib/session/session-events.ts` 的 `normalizeEvent` 临时打印 `type` / `data`。
 - **请求调试**：`src/lib/api/fetch.ts` 已封装 Token 注入与刷新，可在请求处临时打日志。
 - **功能开关**：`useUiFeatures()` 返回当前快照；可在 Network 面板查看 `GET /api/app-config/features`。
 
