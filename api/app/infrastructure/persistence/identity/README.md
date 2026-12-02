@@ -1,14 +1,14 @@
 # infrastructure/persistence/identity
 
-用户持久化适配：ORM 模型与仓储实现。
+用户与第三方登录持久化适配：ORM 模型与仓储实现。
 
 ## 目录结构
 
 ```text
 identity/
 ├── __init__.py  # 包入口
-├── models/  # 用户 ORM 模型。
-└── repositories/  # 用户仓储实现（实现 domain 端口）。
+├── models/  # 用户、平台配置与第三方绑定 ORM 模型。
+└── repositories/  # 用户、平台配置与绑定仓储实现（实现 domain 端口）。
 ```
 
 ## 模块与入口
@@ -19,8 +19,8 @@ identity/
 
 | 子包 | 职责 |
 | --- | --- |
-| [`models/`](./models/README.md) | 用户 ORM 模型。 |
-| [`repositories/`](./repositories/README.md) | 用户仓储实现（实现 domain 端口）。 |
+| [`models/`](./models/README.md) | 用户、平台配置与第三方绑定 ORM 模型。 |
+| [`repositories/`](./repositories/README.md) | 用户、平台配置与绑定仓储实现（实现 domain 端口）。 |
 
 ## 依赖与边界
 

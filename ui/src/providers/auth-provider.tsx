@@ -6,7 +6,7 @@ import { authApi, setToken, removeToken, getToken, setRefreshToken, getRefreshTo
 import { useI18n } from '@/i18n/provider'
 import { resolveClientLocale } from '@/i18n/client'
 import { translate } from '@/i18n/translate'
-import type { User, SSOLoginResponse } from '@/lib/api'
+import type { User, SSOLoginResponse, ThirdPartyLoginResponse } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,6 +18,16 @@ import {
 } from '@/components/ui/dialog'
 
 const USER_KEY = 'auth_user'
+/** 发起第三方授权前暂存的平台与意图(回调页据此区分登录/绑定) */
+export const THIRD_PARTY_PENDING_KEY = 'third_party_pending'
+
+/** 第三方回调结果 */
+export type ThirdPartyCallbackOutcome =
+  | { kind: 'login' }
+  | { kind: 'bind'; providerCode: string }
+
+/** 第三方授权意图 */
+export type ThirdPartyIntent = 'login' | 'bind'
 
 interface AuthContextType {
   user: User | null
@@ -33,6 +43,10 @@ interface AuthContextType {
   handleSSOCallback: (code: string, state?: string) => Promise<void>
   /** 手机号+密码登录(需管理员预先设置密码) */
   passwordLogin: (phone: string, password: string) => Promise<void>
+  /** 跳转到第三方平台授权页(login 登录 / bind 关联当前账号) */
+  thirdPartyLogin: (code: string, intent?: ThirdPartyIntent) => Promise<void>
+  /** 处理第三方回调: 登录意图落盘令牌, 绑定意图只返回结果 */
+  handleThirdPartyCallback: (code: string, state?: string) => Promise<ThirdPartyCallbackOutcome>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
@@ -173,6 +187,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /** SSO登录: 从后端获取统一身份认证授权页URL并重定向(失败向上抛出,由登录页展示错误) */
   const ssoLogin = useCallback(async () => {
+    // 清除可能残留的第三方授权标记, 避免 OIDC 回调被误判为第三方回调
+    sessionStorage.removeItem(THIRD_PARTY_PENDING_KEY)
     const config = await authApi.getSSOConfig()
     if (!config?.authorize_url) {
       throw new Error(translate(resolveClientLocale(), 'auth.error.ssoNotConfigured'))
@@ -217,6 +233,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const passwordLogin = useCallback(async (phone: string, password: string) => {
     const response: SSOLoginResponse = await authApi.passwordLogin({ phone, password })
     await applyLoginResponse(response)
+  }, [applyLoginResponse])
+
+  /** 跳转第三方平台授权页; 记录平台与意图供 /callback 页面识别 */
+  const thirdPartyLogin = useCallback(async (code: string, intent: ThirdPartyIntent = 'login') => {
+    const config = await authApi.getThirdPartyAuthorizeUrl(code, intent)
+    if (!config?.authorize_url) {
+      throw new Error(translate(resolveClientLocale(), 'auth.error.thirdPartyNotConfigured'))
+    }
+    sessionStorage.setItem(THIRD_PARTY_PENDING_KEY, JSON.stringify({ code, intent }))
+    window.location.href = config.authorize_url
+  }, [])
+
+  /** 处理第三方回调: 登录意图复用 applyLoginResponse, 绑定意图不替换当前会话 */
+  const handleThirdPartyCallback = useCallback(async (
+    code: string,
+    state?: string
+  ): Promise<ThirdPartyCallbackOutcome> => {
+    const raw = sessionStorage.getItem(THIRD_PARTY_PENDING_KEY)
+    sessionStorage.removeItem(THIRD_PARTY_PENDING_KEY)
+    let providerCode = ''
+    try {
+      providerCode = raw ? (JSON.parse(raw)?.code ?? '') : ''
+    } catch {
+      providerCode = ''
+    }
+    if (!providerCode) {
+      throw new Error(translate(resolveClientLocale(), 'auth.error.thirdPartyStateMissing'))
+    }
+    const result = await authApi.thirdPartyCallback(providerCode, {
+      code,
+      state: state ?? '',
+    })
+    if ('access_token' in result) {
+      await applyLoginResponse(result as ThirdPartyLoginResponse)
+      return { kind: 'login' }
+    }
+    return { kind: 'bind', providerCode: result.provider_code }
   }, [applyLoginResponse])
 
   const logout = useCallback(async () => {
@@ -267,7 +320,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isSuperAdmin = user?.role === 'super_admin'
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin, ssoLogin, handleSSOCallback, passwordLogin, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin, ssoLogin, handleSSOCallback, passwordLogin, thirdPartyLogin, handleThirdPartyCallback, logout, refreshUser }}>
       {children}
       {/* 会话过期(长时间未操作)自动登出弹窗 */}
       <SessionExpiredDialog open={sessionExpired} onRelogin={relogin} />

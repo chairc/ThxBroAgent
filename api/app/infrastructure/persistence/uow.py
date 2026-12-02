@@ -14,6 +14,8 @@ from app.domain.ports.storage.uow import IUnitOfWork
 from app.infrastructure.persistence.files.repositories.db_file_repository import DBFileRepository
 from app.infrastructure.persistence.sessions.repositories.db_session_repository import DBSessionRepository
 from app.infrastructure.persistence.identity.repositories.db_user_repository import DBUserRepository
+from app.infrastructure.persistence.identity.repositories.db_identity_provider_repository import DBIdentityProviderRepository
+from app.infrastructure.persistence.identity.repositories.db_user_identity_repository import DBUserIdentityRepository
 from app.infrastructure.persistence.automation.repositories.db_scheduled_task_repository import DBScheduledTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_template_task_repository import DBTemplateTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_task_execution_repository import DBTaskExecutionRepository
@@ -61,6 +63,8 @@ class DBUnitOfWork(IUnitOfWork):
         self.file = DBFileRepository(db_session=self.db_session)
         self.session = DBSessionRepository(db_session=self.db_session)
         self.user = DBUserRepository(db_session=self.db_session)
+        self.identity_provider = DBIdentityProviderRepository(db_session=self.db_session)
+        self.user_identity = DBUserIdentityRepository(db_session=self.db_session)
         self.scheduled_task = DBScheduledTaskRepository(db_session=self.db_session)
         self.template_task = DBTemplateTaskRepository(db_session=self.db_session)
         self.task_execution = DBTaskExecutionRepository(db_session=self.db_session)

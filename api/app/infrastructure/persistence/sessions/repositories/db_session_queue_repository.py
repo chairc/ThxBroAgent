@@ -23,6 +23,7 @@ from app.domain.sessions.models.session_queue import (
     QueuedMessageStatus,
     QueueLimitExceeded,
     assert_transition,
+    position_of as compute_position,
 )
 from app.infrastructure.persistence.sessions.repositories.session_queue_mapping import (
     ACTIVE_STATUSES, _ACTIVE_VALUES, _BUSY_VALUES, _CANCELABLE_VALUES, _MODEL,
@@ -204,6 +205,66 @@ class DBSessionQueueRepository:
         return _to_domain({
             column.name: getattr(model, column.name) for column in _QUEUE_COLUMNS
         })
+
+    async def list_queued(
+            self, session_id: str, user_id: str, limit: int = 50,
+    ) -> List[QueuedMessage]:
+        """列出会话下排队中的消息(FIFO 序)
+
+        Args:
+            session_id: 会话 ID
+            user_id: 用户 ID
+            limit: 返回数量上限
+        """
+        stmt = (
+            select(_MODEL)
+            .where(
+                _MODEL.session_id == session_id,
+                _MODEL.user_id == user_id,
+                _MODEL.status.in_(_ACTIVE_VALUES),
+            )
+            .order_by(_MODEL.seq.asc())
+            .limit(max(limit, 1))
+        )
+        models = (await self._session.execute(stmt)).scalars().all()
+        return [
+            _to_domain({column.name: getattr(model, column.name) for column in _QUEUE_COLUMNS})
+            for model in models
+        ]
+
+    async def position_of(self, item_id: str) -> int:
+        """查询排队消息在会话队列中的位次(1=下一个执行)
+
+        Args:
+            item_id: 排队消息 ID
+        """
+        target = await self._session.get(_MODEL, item_id)
+        if target is None:
+            return 1
+        before = (
+            await self._session.execute(
+                select(func.count(_MODEL.id)).where(
+                    _MODEL.session_id == target.session_id,
+                    _MODEL.status.in_(_ACTIVE_VALUES),
+                    _MODEL.seq < target.seq,
+                )
+            )
+        ).scalar_one()
+        return compute_position(int(before or 0))
+
+    async def has_pending(self, session_id: str) -> bool:
+        """判断会话是否还有待派发的排队消息
+
+        Args:
+            session_id: 会话 ID
+        """
+        stmt = select(
+            exists().where(
+                _MODEL.session_id == session_id,
+                _MODEL.status == QueuedMessageStatus.QUEUED.value,
+            )
+        )
+        return bool((await self._session.execute(stmt)).scalar())
 
     async def mark_running(self, item_id: str, session_id: str) -> bool:
         """把认领项置为运行中

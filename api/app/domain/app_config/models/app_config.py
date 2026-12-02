@@ -778,11 +778,16 @@ class AuthConfig(BaseModel):
     """
     sso_enabled: bool = True  # 统一身份认证(OIDC SSO)
     password_enabled: bool = True  # 手机号+密码
+    third_party_enabled: bool = False  # 第三方账号登录(微信/GitHub等,由超管配置平台)
 
     @model_validator(mode="after")
     def validate_at_least_one_enabled(self):
         """校验至少启用一种登录方式"""
-        if not self.sso_enabled and not self.password_enabled:
+        if (
+            not self.sso_enabled
+            and not self.password_enabled
+            and not self.third_party_enabled
+        ):
             raise ValueError("至少需要启用一种登录方式")
         return self
 

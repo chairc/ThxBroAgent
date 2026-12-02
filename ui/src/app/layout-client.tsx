@@ -15,13 +15,15 @@ import { Toaster } from '@/components/ui/sonner'
 import { LeftPanel } from '@/components/sessions/left-panel'
 import { Skeleton } from '@/components/ui/skeleton'
 
-function AuthGuard({ children }: { children: React.ReactNode }) {
+export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, isAdmin } = useAuth()
   const pathname = usePathname()
   const router = useRouter()
 
   // SSO集成: 公开路径为登录页和SSO回调页
-  const isPublicPath = pathname === '/login' || pathname === '/callback'
+  const isLoginPath = pathname === '/login'
+  const isCallbackPath = pathname === '/callback'
+  const isPublicPath = isLoginPath || isCallbackPath
   // 系统管理路径需要管理员权限
   const isAdminPath = pathname.startsWith('/admin')
 
@@ -29,13 +31,13 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     if (isLoading) return
     if (!isAuthenticated && !isPublicPath) {
       router.push('/login')
-    } else if (isAuthenticated && isPublicPath) {
+    } else if (isAuthenticated && isLoginPath) {
       router.push('/')
     } else if (isAuthenticated && isAdminPath && !isAdmin) {
       // 普通用户访问系统管理页,重定向到首页
       router.push('/')
     }
-  }, [isAuthenticated, isLoading, isPublicPath, isAdminPath, isAdmin, router])
+  }, [isAuthenticated, isLoading, isPublicPath, isLoginPath, isAdminPath, isAdmin, router])
 
   if (isLoading) {
     return (
@@ -52,7 +54,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     return null
   }
 
-  if (isAuthenticated && isPublicPath) {
+  if (isAuthenticated && isLoginPath) {
     return null
   }
 

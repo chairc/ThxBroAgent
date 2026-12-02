@@ -53,7 +53,7 @@ export default function LoginPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { t } = useI18n()
-  const { ssoLogin, handleSSOCallback, passwordLogin } = useAuth()
+  const { ssoLogin, handleSSOCallback, passwordLogin, thirdPartyLogin } = useAuth()
   // 品牌名/LOGO 支持后台运行期配置(公开设置接口, 登录前即可读取)
   const {
     app_name: appName,
@@ -67,6 +67,7 @@ export default function LoginPage() {
   const [loginMethods, setLoginMethods] = useState<AuthConfig>({
     sso_enabled: true,
     password_enabled: true,
+    third_party: [],
   })
   const [loading, setLoading] = useState(false)
   const [processingCode, setProcessingCode] = useState(false)
@@ -130,10 +131,13 @@ export default function LoginPage() {
     }
   }, [])
 
-  /** 是否两种登录方式均启用(决定是否展示切换标签) */
+  /** 是否两种主登录方式均启用(决定是否展示切换标签) */
   const bothMethodsEnabled = loginMethods.sso_enabled && loginMethods.password_enabled
+  /** 已启用的第三方平台(旧后端无该字段时按空数组降级) */
+  const thirdPartyProviders = loginMethods.third_party ?? []
   /** 是否存在可用登录方式(防御性: 后端已校验至少启用一种) */
-  const hasLoginMethod = loginMethods.sso_enabled || loginMethods.password_enabled
+  const hasLoginMethod =
+    loginMethods.sso_enabled || loginMethods.password_enabled || thirdPartyProviders.length > 0
 
   const switchMode = (nextMode: LoginMode) => {
     if (loading || nextMode === mode) return
@@ -157,8 +161,7 @@ export default function LoginPage() {
     }
   }
 
-  const handlePasswordSubmit = async (e: FormEvent) => {
-    e.preventDefault()
+  const handlePasswordSubmit = async (e: FormEvent) => {    e.preventDefault()
     if (loading) return
 
     const trimmedPhone = phone.trim()
@@ -181,6 +184,25 @@ export default function LoginPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : t('auth.error.generic'))
     } finally {
+      setLoading(false)
+    }
+  }
+
+  /** 跳转第三方平台授权页(登录意图) */
+  const triggerThirdPartyLogin = async (providerCode: string) => {
+    if (loading) return
+    setLoading(true)
+    setError(null)
+    setJustLoggedOut(false)
+    sessionStorage.removeItem('just_logged_out')
+    try {
+      await thirdPartyLogin(providerCode, 'login')
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? t('auth.error.thirdPartyFailedDetail', { detail: err.message })
+          : t('auth.error.thirdPartyFailed')
+      )
       setLoading(false)
     }
   }
@@ -395,6 +417,40 @@ export default function LoginPage() {
                     {t('auth.password.hint')}
                   </p>
                 </form>
+              )}
+
+              {/* 第三方账号登录: 由后台配置启用, 旧后端无 third_party 时整块不渲染 */}
+              {thirdPartyProviders.length > 0 && (
+                <div className="mt-6 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <span className="h-px flex-1 bg-border" />
+                    <span className="text-xs text-muted-foreground">{t('auth.thirdParty.divider')}</span>
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                  {thirdPartyProviders.map((provider) => (
+                    <Button
+                      key={provider.code}
+                      type="button"
+                      variant="outline"
+                      className="h-11 w-full cursor-pointer"
+                      disabled={loading}
+                      onClick={() => void triggerThirdPartyLogin(provider.code)}
+                    >
+                      {provider.icon_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={provider.icon_url}
+                          alt=""
+                          aria-hidden
+                          className="size-4 rounded"
+                        />
+                      ) : (
+                        <Sparkles className="size-4" />
+                      )}
+                      {t('auth.thirdParty.continueWith', { provider: provider.display_name })}
+                    </Button>
+                  ))}
+                </div>
               )}
 
               {/* 防御性兜底: 后端已校验至少启用一种登录方式,异常配置时提示联系管理员 */}

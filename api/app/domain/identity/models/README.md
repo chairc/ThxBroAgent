@@ -1,6 +1,6 @@
 # domain/identity/models
 
-用户与 OIDC 令牌领域模型。
+用户与 OIDC 令牌、第三方账号领域模型。
 
 ## 目录结构
 
@@ -8,6 +8,7 @@
 models/
 ├── __init__.py  # 包入口
 ├── oidc.py  # OIDC 用户信息与令牌模型
+├── third_party.py  # 第三方平台配置、外部资料与绑定模型
 └── user.py  # 用户领域模型
 ```
 
@@ -16,6 +17,7 @@ models/
 | 文件 | 职责 |
 | --- | --- |
 | `oidc.py` | OIDC 用户信息与令牌模型 |
+| `third_party.py` | `IdentityProvider` / `ExternalProfile` / `UserIdentity` / `OAuthTokenResult` / `ThirdPartyIntent` |
 | `user.py` | 用户领域模型 |
 
 ## 依赖与边界

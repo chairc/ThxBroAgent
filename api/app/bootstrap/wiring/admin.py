@@ -8,7 +8,14 @@
 import logging
 
 from app.application.admin.service import AdminService
+from app.application.admin.services.identity_provider_admin_service import (
+    IdentityProviderAdminService,
+)
 from app.bootstrap.wiring.config import get_prompt_cache
+from app.infrastructure.external.sso.providers.registry import (
+    get_third_party_provider,
+    list_supported_codes,
+)
 from app.infrastructure.storage.postgres import get_uow
 
 logger = logging.getLogger(__name__)
@@ -19,4 +26,13 @@ def get_admin_service() -> AdminService:
     return AdminService(
         uow_factory=get_uow,
         prompt_cache=get_prompt_cache(),
+    )
+
+
+def get_identity_provider_admin_service() -> IdentityProviderAdminService:
+    """获取第三方登录平台配置管理服务（超管）"""
+    return IdentityProviderAdminService(
+        uow_factory=get_uow,
+        provider_resolver=get_third_party_provider,
+        supported_codes=list_supported_codes,
     )

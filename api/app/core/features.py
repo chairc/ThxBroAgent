@@ -239,6 +239,16 @@ def is_session_draft_enabled() -> bool:
     return _is_on("SESSION_DRAFT_ENABLED")
 
 
+def is_third_party_login_enabled() -> bool:
+    """第三方账号登录与绑定：默认 off
+
+    关闭时登录页无第三方入口，用户侧 authorize/callback/bindings/unbind 一律 404，
+    登录方式响应不含 `third_party`；后台 provider 配置接口仍可供超管预配置。
+    属于部署级最终否决门，不能被数据库配置覆盖。
+    """
+    return _is_on("THIRD_PARTY_LOGIN_ENABLED")
+
+
 def is_background_completion_notify_enabled() -> bool:
     """后台完成主动回报：关闭时无 toast/通知/未读点，只有会话内既有通知"""
     return _is_on("BACKGROUND_COMPLETION_NOTIFY_ENABLED")

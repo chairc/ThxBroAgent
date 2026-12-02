@@ -1,6 +1,6 @@
 # domain/identity
 
-身份领域包：用户/OIDC 模型、回调上下文纯函数与用户仓储协议。
+身份领域包：用户/OIDC/第三方账号模型、回调上下文纯函数与仓储协议。
 
 ## 目录结构
 
@@ -8,8 +8,8 @@
 identity/
 ├── __init__.py  # 包入口
 ├── oidc_context.py  # OIDC 协议无关的纯函数：PKCE 生成与回调上下文解析。
-├── models/  # 用户与 OIDC 令牌领域模型。
-└── repositories/  # 用户仓储端口。
+├── models/  # 用户、OIDC 令牌与第三方账号领域模型。
+└── repositories/  # 用户与第三方绑定仓储端口。
 ```
 
 ## 模块与入口
@@ -22,8 +22,8 @@ identity/
 
 | 子包 | 职责 |
 | --- | --- |
-| [`models/`](./models/README.md) | 用户与 OIDC 令牌领域模型。 |
-| [`repositories/`](./repositories/README.md) | 用户仓储端口。 |
+| [`models/`](./models/README.md) | 用户、OIDC 令牌与第三方账号领域模型。 |
+| [`repositories/`](./repositories/README.md) | 用户、平台配置与第三方绑定仓储端口。 |
 
 ## 依赖与边界
 

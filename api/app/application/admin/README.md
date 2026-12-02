@@ -17,6 +17,7 @@ services/
     asset_admin_service.py
     mcp_admin_service.py
     permission_admin_service.py
+    identity_provider_admin_service.py
     usage_admin_service.py
     user_admin_service.py
 settings/
@@ -32,7 +33,7 @@ settings/
 | `models.py` | `AdminUserItem`、`PaginationMeta`、`AdminUserListResponse`、`UpdateUserRoleRequest`、`UpdateUserStatusRequest`、`SetUserPasswordRequest`、`UpdateUserProfileRequest`、`AdminUserSessionsResponse` 等 42 个 | 管理端请求/响应 DTO |
 | `service.py` | `AdminService` | 系统管理门面 - 按资源组合用户/资产/MCP/A2A/权限/用量子服务 |
 
-- `services/`：按资源拆分的六个管理端子服务，由 AdminService 门面装配
+- `services/`：按资源拆分的七个管理端子服务，由 AdminService 门面装配（含第三方登录平台配置）
 - `settings/`：系统设置覆盖项的读写与公开只读视图
 
 ## 依赖
@@ -44,7 +45,7 @@ settings/
 
 ## 使用方
 
-`app/bootstrap/wiring/admin.py`、`app/bootstrap/wiring/config.py`、`app/interfaces/http/admin/admin_routes.py`、`app/interfaces/http/admin/system_settings_routes.py`、`app/interfaces/schemas/admin/admin.py`
+`app/bootstrap/wiring/admin.py`、`app/bootstrap/wiring/config.py`、`app/interfaces/http/admin/admin_routes.py`、`app/interfaces/http/admin/identity_provider_routes.py`、`app/interfaces/http/admin/system_settings_routes.py`、`app/interfaces/schemas/admin/admin.py`、`app/interfaces/schemas/admin/identity_provider.py`
 
 ## 扩展指引
 

@@ -37,4 +37,10 @@ export const auth = {
   'auth.expired.title': '登录已过期',
   'auth.expired.description': '长时间未操作, 系统已自动登出。请重新登录后继续使用。',
   'auth.error.ssoNotConfigured': 'SSO未配置: 后端未返回授权页地址',
+  'auth.thirdParty.divider': '或使用第三方账号',
+  'auth.thirdParty.continueWith': '使用 {provider} 继续',
+  'auth.error.thirdPartyFailed': '跳转第三方登录失败, 请稍后重试',
+  'auth.error.thirdPartyFailedDetail': '跳转第三方登录失败: {detail}',
+  'auth.error.thirdPartyNotConfigured': '第三方登录未配置: 后端未返回授权页地址',
+  'auth.error.thirdPartyStateMissing': '第三方登录状态缺失, 请重新发起',
 } as const

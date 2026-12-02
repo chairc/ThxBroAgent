@@ -1,13 +1,14 @@
 # interfaces/schemas/identity
 
-认证请求/响应 Schema。
+认证与第三方登录请求/响应 Schema。
 
 ## 目录结构
 
 ```text
 identity/
 ├── __init__.py  # 包入口
-└── auth.py  # 认证请求/响应Schema
+├── auth.py  # 认证请求/响应Schema
+└── third_party.py  # 第三方登录/绑定 Schema
 ```
 
 ## 模块与入口
@@ -15,6 +16,7 @@ identity/
 | 文件 | 职责 |
 | --- | --- |
 | `auth.py` | 认证请求/响应Schema |
+| `third_party.py` | `LoginMethodsResponse`、授权/回调/绑定列表/解绑 DTO |
 
 ## 依赖与边界
 

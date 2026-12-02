@@ -10,6 +10,8 @@ from typing import TypeVar
 from app.domain.files.repositories.file_repository import FileRepository
 from app.domain.sessions.repositories.session_repository import SessionRepository
 from app.domain.identity.repositories.user_repository import UserRepository
+from app.domain.identity.repositories.identity_provider_repository import IdentityProviderRepository
+from app.domain.identity.repositories.user_identity_repository import UserIdentityRepository
 from app.domain.automation.repositories.automation_repository import (
     ScheduledTaskRepository,
     TemplateTaskRepository,
@@ -39,6 +41,8 @@ class IUnitOfWork(ABC):
     file: FileRepository
     session: SessionRepository
     user: UserRepository
+    identity_provider: IdentityProviderRepository
+    user_identity: UserIdentityRepository
     scheduled_task: ScheduledTaskRepository
     template_task: TemplateTaskRepository
     task_execution: TaskExecutionRepository

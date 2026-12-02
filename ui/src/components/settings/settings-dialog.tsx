@@ -34,12 +34,22 @@ import {
 export type SettingsDialogProps = Readonly<{
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** 打开时默认选中的设置项(缺省为通用设置) */
+  initialSection?: SettingsSectionId
 }>
 
-export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
+export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsDialogProps) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>(DEFAULT_SETTINGS_SECTION)
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>(
+    initialSection ?? DEFAULT_SETTINGS_SECTION
+  )
+  // 渲染期同步外部传入的默认面板(React 推荐的 props 变化调整 state 方式, 避免 effect 级联渲染)
+  const [prevInitialSection, setPrevInitialSection] = useState(initialSection)
+  if (initialSection !== prevInitialSection) {
+    setPrevInitialSection(initialSection)
+    if (initialSection) setActiveSection(initialSection)
+  }
   const groups = filterSettingsNav(query, t)
 
   /** 右栏内容: 仅挂载当前面板(记忆面板因此只在被选中时请求数据) */

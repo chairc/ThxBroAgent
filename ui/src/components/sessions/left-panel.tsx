@@ -29,7 +29,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader } from '@/components/ui/sidebar'
 import { useSidebar } from '@/components/ui/sidebar'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Separator } from '@/components/ui/separator'
 import { Kbd } from '@/components/ui/kbd'
 import {
@@ -49,6 +49,7 @@ import { LocaleMenuItems } from '@/components/toggles/locale-toggle'
 import { MotionToggle } from '@/components/toggles/motion-toggle'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
 import { SettingsDialog } from '@/components/settings/settings-dialog'
+import type { SettingsSectionId } from '@/components/settings/settings-nav'
 import { useI18n } from '@/i18n/provider'
 import { useShortcutBindings } from '@/hooks/use-shortcut-bindings'
 import { HOTKEY_MORE, HOTKEY_ROUTE_MAP } from '@/lib/ui/shortcuts'
@@ -133,8 +134,21 @@ export function LeftPanel() {
   const [moreOpen, setMoreOpen] = useState(false)
   // 设置窗口开关(左下角齿轮行触发)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // 设置窗口默认面板(第三方关联回调后自动打开个人主页)
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general')
   // 悬停收起的延迟定时器: 留出鼠标从按钮移入菜单的过渡时间
   const moreCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // 第三方关联完成后回到 /?settings=profile: 自动打开设置并定位到个人主页
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const target = new URLSearchParams(window.location.search).get('settings')
+    if (target !== 'profile') return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时按回调页携带的 query 打开设置
+    setSettingsSection('profile')
+    setSettingsOpen(true)
+    window.history.replaceState(null, '', window.location.pathname)
+  }, [])
 
   /** 指针当前是否仍悬停在左侧面板上(菜单收起时决定是否连带收起悬停浮层) */
   const isPanelHovered = () =>
@@ -590,6 +604,12 @@ export function LeftPanel() {
             >
               <div className="flex items-center gap-2 min-w-0">
                 <Avatar className="h-8 w-8">
+                  {user?.avatar ? (
+                    <AvatarImage
+                      src={user.avatar}
+                      alt={user.username || t('nav.user.fallbackName')}
+                    />
+                  ) : null}
                   <AvatarFallback>
                     <User className="h-4 w-4" />
                   </AvatarFallback>
@@ -678,7 +698,7 @@ export function LeftPanel() {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+        <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} initialSection={settingsSection} />
       </SidebarFooter>
     </Sidebar>
   )

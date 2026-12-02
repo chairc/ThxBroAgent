@@ -42,6 +42,9 @@ _PUBLIC_PATH_PREFIXES = (
     "/api/auth/login",
     "/api/auth/refresh",
     "/api/auth/logout",
+    # 第三方登录: authorize(login 意图)与 callback 必须匿名可达;
+    # bindings/unbind 路由内部各自强制 get_current_user_id 校验
+    "/api/auth/third-party/",
     # "/api/status",  # 详情端点需认证(安全组要求不放开);探针走下方/live
     "/api/status/live",  # 存活探针(零信息泄露): Docker健康检查专用
     "/api/desktop/latest-release",  # 桌面端EXE启动升级检查(仅版本元信息, AV轮)

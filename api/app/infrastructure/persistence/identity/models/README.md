@@ -1,12 +1,14 @@
 # infrastructure/persistence/identity/models
 
-用户 ORM 模型。
+用户与第三方登录 ORM 模型。
 
 ## 目录结构
 
 ```text
 models/
 ├── __init__.py  # 包入口
+├── identity_provider.py  # 第三方平台配置ORM模型
+├── user_identity.py  # 用户第三方绑定ORM模型
 └── user.py  # 用户ORM模型
 ```
 
@@ -14,6 +16,8 @@ models/
 
 | 文件 | 职责 |
 | --- | --- |
+| `identity_provider.py` | `identity_providers` 表映射，secret 密文列 |
+| `user_identity.py` | `user_identities` 表映射与领域转换 |
 | `user.py` | 用户ORM模型 |
 
 ## 依赖与边界

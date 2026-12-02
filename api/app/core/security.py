@@ -202,6 +202,40 @@ async def get_current_user_id(
     return user_id
 
 
+# 可选认证：无凭据时返回 None，用于同一接口同时服务匿名与已登录调用方
+optional_security = HTTPBearer(auto_error=False)
+
+
+async def get_optional_current_user_id(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(optional_security),
+) -> Optional[str]:
+    """可选解析当前用户 ID
+
+    未携带凭据时返回 None；携带有效 access_token 时返回用户 ID；
+    无效/过期/已登出令牌按 401 处理，避免把坏令牌当成匿名请求。
+
+    Args:
+        credentials: 可选 Bearer 凭据
+
+    Returns:
+        Optional[str]: 当前用户 ID；未携带凭据时为 None
+
+    Raises:
+        HTTPException: 令牌无效、类型错误或已登出时抛出 401。
+    """
+    if credentials is None:
+        return None
+    user_id = _validate_token_type(credentials.credentials, _ACCESS_TOKEN_TYPE)
+    blacklist = _get_token_blacklist()
+    if blacklist and await blacklist.is_blacklisted(credentials.credentials):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="The token is no longer valid, please sign in again",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user_id
+
+
 def _get_token_blacklist() -> Optional["TokenBlacklist"]:
     """获取Token黑名单实例(用于认证校验), Redis不可用时返回None(降级fail-open并记录告警)"""
     try:

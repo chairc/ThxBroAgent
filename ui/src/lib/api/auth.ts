@@ -1,4 +1,4 @@
-import { get, post, getCurrentCallbackUri } from "./fetch";
+import { del, get, post, getCurrentCallbackUri } from "./fetch";
 import type {
   User,
   AuthConfig,
@@ -8,6 +8,10 @@ import type {
   SSOLoginResponse,
   RefreshTokenParams,
   RefreshTokenResponse,
+  ThirdPartyAuthorizeResponse,
+  ThirdPartyLoginResponse,
+  ThirdPartyBindResponse,
+  ThirdPartyBinding,
 } from "./types";
 
 export const authApi = {
@@ -47,5 +51,41 @@ export const authApi = {
   /** 刷新令牌 */
   refreshToken: (params: RefreshTokenParams): Promise<RefreshTokenResponse> => {
     return post<RefreshTokenResponse>("/auth/refresh", params);
+  },
+
+  /** 获取第三方平台授权地址(intent=login 公开; intent=bind 需登录) */
+  getThirdPartyAuthorizeUrl: (
+    code: string,
+    intent: "login" | "bind"
+  ): Promise<ThirdPartyAuthorizeResponse> => {
+    const params: Record<string, string> = { intent };
+    if (typeof window !== "undefined") {
+      params.callback_uri = getCurrentCallbackUri();
+    }
+    return get<ThirdPartyAuthorizeResponse>(`/auth/third-party/${code}/authorize`, params);
+  },
+
+  /** 第三方授权回调: 由 /callback 页面上报授权码与 state */
+  thirdPartyCallback: (
+    providerCode: string,
+    params: {
+      code: string;
+      state: string;
+    }
+  ): Promise<ThirdPartyLoginResponse | ThirdPartyBindResponse> => {
+    return post<ThirdPartyLoginResponse | ThirdPartyBindResponse>(
+      `/auth/third-party/${providerCode}/callback`,
+      params
+    );
+  },
+
+  /** 查询当前用户已关联的第三方账号 */
+  listThirdPartyBindings: (): Promise<{ bindings: ThirdPartyBinding[] }> => {
+    return get<{ bindings: ThirdPartyBinding[] }>("/auth/third-party/bindings");
+  },
+
+  /** 解绑第三方账号 */
+  unbindThirdParty: (bindingId: string): Promise<{ removed: boolean }> => {
+    return del<{ removed: boolean }>(`/auth/third-party/bindings/${bindingId}`);
   },
 };

@@ -9,10 +9,16 @@ from fastapi.responses import JSONResponse
 
 from app.application.app_config.service import AppConfigService
 from app.application.identity.oidc.service import OidcLoginService
+from app.application.identity.third_party.service import ThirdPartyLoginService
 from app.application.identity.user.service import UserService
+from app.bootstrap.wiring.config import get_app_config_service
+from app.bootstrap.wiring.identity import (
+    get_oidc_login_service,
+    get_third_party_login_service,
+    get_user_service,
+)
 from app.core.i18n import localize_message
 from app.core.security import get_current_user_id
-from app.domain.app_config.models.app_config import AuthConfig
 from app.interfaces.http.dependencies import get_request_locale
 from app.interfaces.schemas import Response
 from app.interfaces.schemas.identity.auth import (
@@ -21,8 +27,10 @@ from app.interfaces.schemas.identity.auth import (
     RefreshTokenRequest, RefreshTokenResponse,
     SSOConfigResponse, UserResponse,
 )
-from app.bootstrap.wiring.config import get_app_config_service
-from app.bootstrap.wiring.identity import get_oidc_login_service, get_user_service
+from app.interfaces.schemas.identity.third_party import (
+    LoginMethodsResponse,
+    ThirdPartyProviderItem,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["认证模块"])
@@ -30,20 +38,35 @@ router = APIRouter(prefix="/auth", tags=["认证模块"])
 
 @router.get(
     path="/login-methods",
-    response_model=Response[AuthConfig],
+    response_model=Response[LoginMethodsResponse],
+    response_model_exclude_none=True,
     summary="获取可用登录方式",
-    description="登录页免鉴权获取当前启用的登录方式(统一身份认证/手机号密码),供登录页渲染",
+    description="登录页免鉴权获取当前启用的登录方式(统一身份认证/手机号密码/第三方),供登录页渲染",
 )
 async def get_login_methods(
         app_config_service: AppConfigService = Depends(get_app_config_service),
-) -> Response[AuthConfig]:
+        third_party_service: ThirdPartyLoginService = Depends(get_third_party_login_service),
+) -> Response[LoginMethodsResponse]:
     """获取当前启用的登录方式
 
     Args:
         app_config_service: app 配置服务
+        third_party_service: 第三方登录服务
     """
     auth_config = await app_config_service.get_auth_config()
-    return Response.success(msg="获取登录方式成功", data=auth_config.model_dump())
+    third_party: Optional[list[ThirdPartyProviderItem]] = None
+    if await third_party_service.is_user_side_enabled():
+        providers = await third_party_service.list_enabled_providers()
+        third_party = [
+            ThirdPartyProviderItem(
+                code=p.code, display_name=p.display_name, icon_url=p.icon_url,
+            )
+            for p in providers
+        ]
+    data = LoginMethodsResponse(
+        **auth_config.model_dump(), third_party=third_party,
+    )
+    return Response.success(msg="获取登录方式成功", data=data)
 
 
 @router.get(

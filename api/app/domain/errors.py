@@ -50,6 +50,14 @@ class ValidationError(DomainError):
         super().__init__(msg=msg, code=422, status_code=422)
 
 
+class ConflictError(DomainError):
+    """资源冲突错误（唯一约束或状态互斥）"""
+
+    def __init__(self, msg: str = "资源冲突，请核实后重试") -> None:
+        super().__init__(msg=msg, code=409, status_code=409)
+
+
+
 class ServerRequestsError(DomainError):
     """服务器异常错误"""
 

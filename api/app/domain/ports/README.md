@@ -13,6 +13,7 @@ ports/
 ├── search/       # 搜索/抓取、查询优化、结果缓存
 ├── integration/  # 浏览器、VNC、A2A 卡片缓存
 ├── agents/       # Agent 工具依赖的知识库/召回/技能/记忆能力
+├── identity/     # 第三方登录平台适配器契约
 ├── media/        # 图片压缩等媒体处理能力
 └── health/       # 健康检查
 ```
@@ -77,6 +78,7 @@ ports/
 | `agents/session_recall.py` | `SessionRecaller`、`SessionRecallHitView` 跨会话召回 |
 | `agents/skill_catalog.py` | `SkillCatalog` 个人技能目录 |
 | `agents/user_memory.py` | `UserMemoryStore`、`UserMemoryView` 用户长期记忆 |
+| `identity/third_party.py` | `ThirdPartyAuthProvider` 第三方授权码登录适配器 |
 | `media/image_compressor.py` | `IImageCompressor` 图片压缩 |
 | `health/health_checker.py` | `HealthChecker` → `HealthStatus` |
 
@@ -114,6 +116,7 @@ application / domain 用例
 | 搜索、抓取、查询优化 | `search/` |
 | 浏览器、VNC、A2A 等外部集成 | `integration/` |
 | Agent 工具依赖的知识库/召回/技能/记忆能力 | `agents/` |
+| 第三方登录平台授权码流程契约 | `identity/` |
 | 图片压缩等媒体处理 | `media/` |
 | 健康检查 | `health/` |
 

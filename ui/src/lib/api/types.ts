@@ -97,6 +97,75 @@ export type AuthConfig = {
   sso_enabled: boolean;
   /** 手机号+密码登录是否启用 */
   password_enabled: boolean;
+  /** 第三方账号登录总闸是否开启(可选, 旧后端无此字段) */
+  third_party_enabled?: boolean;
+  /** 已启用的第三方平台(缺省按空数组渲染) */
+  third_party?: ThirdPartyProvider[];
+};
+
+/** 第三方登录平台 */
+export type ThirdPartyProvider = {
+  code: string;
+  display_name: string;
+  icon_url?: string | null;
+};
+
+/** 发起第三方授权的响应 */
+export type ThirdPartyAuthorizeResponse = {
+  authorize_url: string;
+  callback_url: string;
+};
+
+/** 第三方登录回调结果 */
+export type ThirdPartyLoginResponse = SSOLoginResponse & {
+  bound: boolean;
+};
+
+/** 第三方绑定回调结果(不签发令牌) */
+export type ThirdPartyBindResponse = {
+  bound: boolean;
+  provider_code: string;
+  subject_masked: string;
+};
+
+/** 用户已关联的第三方账号 */
+export type ThirdPartyBinding = {
+  id: string;
+  provider_code: string;
+  display_name: string;
+  icon_url?: string | null;
+  username?: string | null;
+  avatar?: string | null;
+  bound_at?: string | null;
+  last_login_at?: string | null;
+  subject_masked: string;
+};
+
+/** 管理端第三方登录平台配置(不含 secret 明文) */
+export type AdminIdentityProvider = {
+  id: string;
+  code: string;
+  display_name: string;
+  enabled: boolean;
+  sort_order: number;
+  icon_url?: string | null;
+  client_id: string;
+  has_secret: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+/** 管理端第三方登录平台列表响应 */
+export type AdminIdentityProviderListData = {
+  providers: AdminIdentityProvider[];
+  has_secret: boolean;
+};
+
+/** 管理端第三方登录平台连通性测试结果 */
+export type AdminIdentityProviderTestResult = {
+  reachable: boolean;
+  latency_ms?: number | null;
+  message: string;
 };
 
 /**

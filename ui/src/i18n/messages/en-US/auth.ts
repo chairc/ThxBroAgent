@@ -38,4 +38,11 @@ export const auth = {
   'auth.expired.description':
     'You have been signed out automatically after a long period of inactivity. Please sign in again to continue.',
   'auth.error.ssoNotConfigured': 'SSO is not configured: the backend did not return an authorize URL',
+  'auth.thirdParty.divider': 'Or continue with',
+  'auth.thirdParty.continueWith': 'Continue with {provider}',
+  'auth.error.thirdPartyFailed': 'Failed to start third-party sign-in. Please try again later.',
+  'auth.error.thirdPartyFailedDetail': 'Failed to start third-party sign-in: {detail}',
+  'auth.error.thirdPartyNotConfigured':
+    'Third-party sign-in is not configured: the backend did not return an authorize URL',
+  'auth.error.thirdPartyStateMissing': 'Third-party sign-in state is missing. Please start again.',
 } as const

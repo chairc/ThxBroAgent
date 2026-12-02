@@ -194,6 +194,7 @@ export function GeneralConfig() {
   const [authConfig, setAuthConfig] = useState<AuthConfig>({
     sso_enabled: true,
     password_enabled: true,
+    third_party_enabled: false,
   })
   // 平台品牌/侧边栏显隐(仅超级管理员可读写, DB > config.yaml > 代码默认值)
   const [brand, setBrand] = useState<UiSettings | null>(null)
@@ -259,7 +260,10 @@ export function GeneralConfig() {
     setConfig((prev) => ({ ...prev, [key]: value }))
   }
 
-  const updateAuthField = (key: keyof AuthConfig, value: boolean) => {
+  const updateAuthField = (
+    key: 'sso_enabled' | 'password_enabled' | 'third_party_enabled',
+    value: boolean
+  ) => {
     setAuthConfig((prev) => ({ ...prev, [key]: value }))
   }
 
@@ -679,6 +683,21 @@ export function GeneralConfig() {
                 checked={authConfig.password_enabled}
                 disabled={savingAuth || (authConfig.password_enabled && !authConfig.sso_enabled)}
                 onCheckedChange={(checked) => updateAuthField('password_enabled', checked)}
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="login-third-party">{t('admin.system.auth.thirdParty')}</Label>
+                <p className="text-xs text-muted-foreground">
+                  {t('admin.system.auth.thirdPartyHint')}
+                </p>
+              </div>
+              <Switch
+                id="login-third-party"
+                checked={Boolean(authConfig.third_party_enabled)}
+                disabled={savingAuth}
+                onCheckedChange={(checked) => updateAuthField('third_party_enabled', checked)}
               />
             </div>
 

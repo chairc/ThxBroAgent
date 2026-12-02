@@ -35,6 +35,9 @@ import type {
   AdminSkillReviewListData,
   ListSkillReviewsParams,
   AdminOrphanAssets,
+  AdminIdentityProvider,
+  AdminIdentityProviderListData,
+  AdminIdentityProviderTestResult,
 } from "./types";
 
 /**
@@ -448,5 +451,50 @@ export const adminApi = {
   /** 删除发布记录(不删OSS安装包) */
   deleteDesktopRelease: (releaseId: string): Promise<{ deleted: boolean }> => {
     return del<{ deleted: boolean }>(`/admin/desktop-releases/${releaseId}`);
+  },
+
+  // ==================== 第三方登录平台配置(超管) ====================
+
+  /** 查询第三方登录平台配置(secret 只返回是否已配置) */
+  listIdentityProviders: (): Promise<AdminIdentityProviderListData> => {
+    return get<AdminIdentityProviderListData>("/admin/identity-providers");
+  },
+
+  /** 新建平台配置(secret 只写不读) */
+  createIdentityProvider: (params: {
+    code: string;
+    display_name: string;
+    enabled: boolean;
+    sort_order: number;
+    icon_url?: string | null;
+    client_id: string;
+    client_secret: string;
+  }): Promise<AdminIdentityProvider> => {
+    return post<AdminIdentityProvider>("/admin/identity-providers", params);
+  },
+
+  /** 更新平台配置(client_secret 留空表示保持原值) */
+  updateIdentityProvider: (
+    providerId: string,
+    params: {
+      display_name: string;
+      enabled: boolean;
+      sort_order: number;
+      icon_url?: string | null;
+      client_id: string;
+      client_secret?: string;
+    }
+  ): Promise<AdminIdentityProvider> => {
+    return put<AdminIdentityProvider>(`/admin/identity-providers/${providerId}`, params);
+  },
+
+  /** 删除平台配置(仍有用户绑定时 409) */
+  deleteIdentityProvider: (providerId: string): Promise<{ deleted: boolean }> => {
+    return del<{ deleted: boolean }>(`/admin/identity-providers/${providerId}`);
+  },
+
+  /** 探测平台 authorize 端点连通性 */
+  testIdentityProvider: (providerId: string): Promise<AdminIdentityProviderTestResult> => {
+    return post<AdminIdentityProviderTestResult>(`/admin/identity-providers/${providerId}/test`, {});
   },
 };

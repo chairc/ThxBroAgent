@@ -21,7 +21,7 @@ ui/
 │   │   ├── layout-client.tsx   # 路由守卫（登录态/管理员权限）
 │   │   ├── template.tsx        # 路由切换入场动效容器
 │   │   ├── login/              # SSO 登录页
-│   │   ├── callback/           # SSO 回调（code 换 JWT）
+│   │   ├── callback/           # 统一回调（OIDC 换 JWT / 第三方登录与关联）
 │   │   ├── sessions/           # 兼容路由，重定向到 /
 │   │   ├── tasks/              # 任务账本
 │   │   ├── knowledge/          # 知识库
@@ -87,6 +87,14 @@ ui/
 2. IAM 登录后回调 `/callback?code=...`，前端调用 `/auth/sso/callback` 换取 JWT；
 3. JWT 与 refresh token 存于 `localStorage`（`auth_token` / `auth_refresh_token`），请求自动附带 `Authorization: Bearer`；
 4. 请求时上报当前 `Origin` 作为 `callback_uri`，由后端匹配内外网回调白名单。
+
+第三方平台（GitHub / 微信）登录与关联同样复用 `/callback`：
+
+1. 发起前先请求 `/auth/third-party/{code}/authorize?intent=login|bind` 拿授权地址，并把 `{code,intent}` 写入 `sessionStorage`（`third_party_pending`）；
+2. 平台回调 `/callback?code=...&state=...` 后，页面按 `third_party_pending` 分流：有标记走 `/auth/third-party/{code}/callback`，无标记走 `/auth/sso/callback`；
+3. 关联（bind）意图不替换当前会话，成功后回到 `/?settings=profile` 自动打开个人主页。
+
+`/callback` 属于公开路径，且**已登录用户不再被踢回首页**：已登录用户发起关联时也要在本页完成 state 兑换，路由守卫仅在 `/login` 对已登录用户重定向。
 
 聊天与任务事件通过 SSE 订阅（支持 `Last-Event-ID` 断连补发），VNC 通过 WebSocket 代理。
 

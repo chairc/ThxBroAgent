@@ -8,13 +8,14 @@
 """
 from typing import Any, List, Optional
 
-from app.domain.errors import NotFoundError, ServerRequestsError, ValidationError
+from app.domain.errors import ConflictError, NotFoundError, ServerRequestsError, ValidationError
 
 __all__ = [
     "AppException",
     "BadRequestError",
     "NotFoundError",
     "ForbiddenError",
+    "ConflictError",
     "BotUnavailableError",
     "ValidationError",
     "AssetDeletionBlockedError",
