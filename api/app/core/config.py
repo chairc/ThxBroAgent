@@ -91,8 +91,8 @@ class Settings(BaseSettings):
     # _assert_production_secrets()会在env=production时校验默认值未沿用
     secret_key: str = "web-app-secret-key-change-in-production"
     algorithm: str = "HS256"
-    access_token_expire_minutes: int = 60 * 8  # 8小时
-    refresh_token_expire_hours: int = 24  # 24小时(须长于access, 保证access过期时可换新)
+    access_token_expire_minutes: int = 60 * 24 * 7  # 7天(登录不掉线时长)
+    refresh_token_expire_hours: int = 24 * 7  # 7天(与access对齐; 前端401即登出, 不依赖刷新换取)
 
     # 用户自建凭证(MCP headers / A2A auth_config)落库加密
     # provider: local=本地Fernet(默认), kms=外部KMS(需先注册提供方)
