@@ -292,34 +292,38 @@ class FilePresentationService:
         return sorted(files, key=_priority, reverse=True)
 
     def extract_delivered_file_paths(self, session: Session) -> Set[str]:
-        """从会话事件中提取最终答案消息attachments的文件路径集合
+        """从会话事件中提取各轮最终答案消息attachments的文件路径集合
 
         最终答案消息(is_final=True, is_streaming=False)的attachments
-        包含智能筛选出的最终交付物文件列表。
+        包含智能筛选出的最终交付物文件列表。「此任务中的所有文件」是任务级清单,
+        故跨轮取并集: 仅取最后一轮会漏掉前几轮交付物。
 
-        过程文件智能过滤: 即使LLM误将过程文件填入attachments,也通过文件名模式
-        识别并剔除,确保交付列表仅包含真正的交付物。被剔除的文件仍在文件列表中
-        展示(作为非交付文件排在后面),不会丢失。
+        过程文件智能过滤: 即使LLM误将过程文件(日志/脚本/切片文本)填入attachments,
+        也通过文件名模式识别并剔除,确保交付列表仅包含真正的交付物。
+        路径前缀判定(workspace/tmp)不作用于显式交付: 最终答案attachments即LLM声明的
+        交付物,workspace下的显式交付(如研究笔记md)若被路径过滤丢弃,会在「所有文件」
+        中完全缺失。
 
         Args:
             session: 会话对象
         """
         paths: Set[str] = set()
-        for event in reversed(session.events):
+        for event in session.events:
             if isinstance(event, MessageEvent) and event.is_final and not event.is_streaming:
                 for att in event.attachments:
                     if att.filepath:
                         paths.add(att.filepath)
-                if paths:
-                    break
         # 过程文件智能过滤: 剔除明显的过程文件,保留真正的交付物
-        return {p for p in paths if not self.is_likely_process_file(p)}
+        return {p for p in paths if not self.is_likely_process_file(p, ignore_path_prefix=True)}
 
-    def is_likely_process_file(self, filepath: str) -> bool:
+    def is_likely_process_file(
+        self, filepath: str, *, ignore_path_prefix: bool = False
+    ) -> bool:
         """识别明显的过程文件(非交付物)
 
         判定规则(满足任一即视为过程文件,按优先级顺序):
         0. 路径前缀匹配intermediate_path_prefixes: workspace/tmp目录下的文件必定为过程文件
+           (ignore_path_prefix=True时跳过本规则,用于豁免LLM显式声明的交付物)
         1. 扩展名为log_extensions中的项(默认.log,日志文件必定为过程文件)
         2. 扩展名为intermediate_extensions(默认空列表,运维可按需配置)
         3. 扩展名为script_extensions(.py/.js)且文件名匹配script_name_patterns
@@ -337,6 +341,7 @@ class FilePresentationService:
 
         Args:
             filepath: 文件路径
+            ignore_path_prefix: 是否跳过路径前缀判定(显式交付物豁免)
 
         Returns:
             True表示该文件为过程文件,应从交付列表中剔除
@@ -349,8 +354,9 @@ class FilePresentationService:
 
         # 0.路径过滤(批次51): workspace/tmp目录下的文件视为过程文件
         # 最可靠信号: 这些目录设计用于存放中间产物,根目录存放最终交付物
-        if any(filepath_lower.startswith(p) for p in cfg.intermediate_path_prefixes):
-            return True
+        if not ignore_path_prefix:
+            if any(filepath_lower.startswith(p) for p in cfg.intermediate_path_prefixes):
+                return True
 
         # 1.日志类文件必定为过程文件
         if ext in cfg.log_extensions:

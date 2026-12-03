@@ -598,6 +598,19 @@ export function eventsToTimeline(events: SSEEventData[]): TimelineItem[] {
   let turnLocalFiles: LocalFileRef[] = [];
   // 当前对话轮次的web交付附件(BE): local_upload_file成功调用累积, 同轮次渲染
   let turnUploadedFiles: UploadedFileRef[] = [];
+  // 历史轮次已在时间线出卡过的助手交付附件(键=归一化路径/文件名):
+  // 后端summarize的known_files会跨轮携带上一轮交付物, 轮次卡片只呈现本轮新增文件
+  const shownDeliverableKeys = new Set<string>();
+  /** 交付附件跨轮去重键: 路径优先, 缺路径回退文件名(反斜杠归一+小写) */
+  const deliverableKey = (a: { filepath?: unknown; filename?: unknown }): string => {
+    const normalized =
+      typeof a.filepath === "string" && a.filepath
+        ? a.filepath
+        : typeof a.filename === "string"
+          ? a.filename
+          : "";
+    return normalized.replace(/\\/g, "/").toLowerCase();
+  };
   // 当前对话轮次的合并思考块索引(null=无活跃块,思考阶段已结束或尚未开始)
   // 同一轮次(user消息→非思考assistant消息)内的所有思考段合并为一个 ThoughtBlock,
   // 解决多段思考碎片化问题(一个会话可能产生30+段思考)
@@ -808,12 +821,24 @@ export function eventsToTimeline(events: SSEEventData[]): TimelineItem[] {
           }
           lastAssistantIdx = list.length - 1;
           if (msg.attachments && msg.attachments.length > 0) {
-            list.push({
-              kind: "attachments",
-              id: stableId("att", messageIndex, "assistant"),
-              role: "assistant",
-              files: msg.attachments.map(chatAttachmentToDisplay),
+            // 轮次隔离: 历史轮次已出卡的同路径文件不再重复展示(本轮仅重写同名
+            // 文件时, 文件实体仍在会话文件列表中, 可从「此任务中的所有文件」获取)
+            const newAttachments = msg.attachments.filter((a) => {
+              const key = deliverableKey(a);
+              return !key || !shownDeliverableKeys.has(key);
             });
+            for (const a of newAttachments) {
+              const key = deliverableKey(a);
+              if (key) shownDeliverableKeys.add(key);
+            }
+            if (newAttachments.length > 0) {
+              list.push({
+                kind: "attachments",
+                id: stableId("att", messageIndex, "assistant"),
+                role: "assistant",
+                files: newAttachments.map(chatAttachmentToDisplay),
+              });
+            }
           }
           // 轮次结束(最终答案): 渲染本轮Agent在本机打开过的文件卡片(AQ)
           // + web交付附件卡片(BE); 最终消息attachments已覆盖的交付不再出

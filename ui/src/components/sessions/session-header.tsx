@@ -174,11 +174,12 @@ export function SessionHeader({
 
   const fileList = Array.isArray(files) ? files : []
   
-  // 对相同 filepath 的文件进行去重，保留最新的（数组中最后一个）
+  // 同一文件记录的重复项去重，保留最新的（数组中最后一个）
+  // 去重键用 id 而非 filepath：后端同路径跨轮交付物按版本共存返回（旧版本带 (vN)
+  // 后缀、id 各不相同），按 filepath 去重会把多版本合并成一条，导致列表少显示文件
   const uniqueFileList = fileList.reduce((acc, file) => {
-    // 使用 filepath 作为去重的 key，如果为空则使用 filename
-    const key = file.filepath || file.filename
-    const existingIndex = acc.findIndex(f => (f.filepath || f.filename) === key)
+    const key = file.id || file.filepath || file.filename
+    const existingIndex = acc.findIndex(f => (f.id || f.filepath || f.filename) === key)
     
     if (existingIndex >= 0) {
       // 如果已存在，替换为当前文件（保留最新的）

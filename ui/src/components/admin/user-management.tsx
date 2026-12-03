@@ -1664,13 +1664,14 @@ function UserSessionDetailContent({
   const hasSandbox = !!detail?.sandbox_id
   /**
    * 文件去重: 会话文件接口可能同时返回同一物理文件的重复记录
-   * (相同 filepath 的多次上传/事件回显), 按 filepath||filename 保留最后一条,
-   * 与会话详情页 SessionHeader 的去重口径一致。
+   * (事件回显等), 按 id 保留最后一条, 与会话详情页 SessionHeader 的去重口径一致。
+   * 不能按 filepath 去重: 后端同路径跨轮交付物按版本共存返回(旧版本带 (vN)
+   * 后缀、id 不同), 按 filepath 会把多版本合并成一条。
    */
   const uniqueFiles = useMemo(() => {
     const byKey = new Map<string, SessionFile>()
     for (const file of files) {
-      byKey.set(file.filepath || file.filename, file)
+      byKey.set(file.id || file.filepath || file.filename, file)
     }
     return Array.from(byKey.values())
   }, [files])

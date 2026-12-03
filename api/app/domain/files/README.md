@@ -20,7 +20,7 @@ files/
 
 | 模块 | 职责 |
 | --- | --- |
-| `presentation.py` | `FilePresentationService`：文件去重、空文件过滤、优先级排序、交付物智能选择与交付前校验 |
+| `presentation.py` | `FilePresentationService`：文件去重、空文件过滤、优先级排序、交付物智能选择与交付前校验；任务文件清单跨轮取最终答案附件并集，显式声明的交付物豁免 workspace/tmp 路径前缀过滤 |
 | `sync_worker.py` | `FileSyncWorker`：会话级上传队列、退避重试、`OSSCircuitBreaker` 熔断、Reconciler 崩溃恢复、`finalize_session` 销毁前兜底 |
 | `vnc_tracker.py` | `VNCStatusTracker`：进程内共享 VNC 连接状态，供 WebSocket 代理与 Agent 截图策略查询 |
 
