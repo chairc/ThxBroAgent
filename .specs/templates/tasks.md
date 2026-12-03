@@ -1,7 +1,7 @@
 # 任务清单（Tasks）：<功能名>
 
 > 配套：[spec.md](./spec.md)
-> 规则：每单元一提交；关闭态必须有"与现状一致"的断言测试；提交前跑单元测试 + 全量回归 + `tsc --noEmit`。
+> 规则：每单元一提交；提交信息全英文并符合 `<type>(<scope>): <English summary>`（见 [CONSTITUTION C6](../CONSTITUTION.md)）；关闭态必须有"与现状一致"的断言测试；提交前跑单元测试 + 全量回归 + `tsc --noEmit`。
 > 勾选即代表**已执行并验证**，不是"计划要做"。
 
 ## T0 基线确认
@@ -34,7 +34,7 @@
 ### T1.6 真实验证 + 提交
 - [ ] 真实路径：<命令 / 页面> → 观察结果：
 - [ ] 回归：后端 `xxx passed` / 前端 `xxx passed`
-- [ ] 提交：`feat(scope): ...` = `xxxxxxx`
+- [ ] 提交：`feat(ui): add session search` = `xxxxxxx`
 
 ## T9 收尾
 

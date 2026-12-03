@@ -76,6 +76,7 @@
 ## J. 提交
 
 - [ ] 一单元一提交，未混入无关改动
-- [ ] 提交信息符合 `feat|fix|refactor|test|docs(scope): 描述`
+- [ ] 提交信息 subject / body / footer 全英文，符合 `<type>(<scope>): <English summary>`
+- [ ] `type` 与 `scope` 符合 [CONSTITUTION C6](../CONSTITUTION.md)，scope 非空
 - [ ] 提交哈希已记录到 `tasks.md`
 - [ ] 未推送远端 / 未执行破坏性 git 操作

@@ -48,7 +48,7 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 | ① 定级 | 按 §4 判断本次改动的级别 | — | L2 及以上必须走本流程 |
 | ② 写规格 | 复制 `templates/spec.md`，写目标/非目标/契约/开关/测试 | `spec.md`（状态 draft） | 用户或负责人确认后才可转 approved |
 | ③ 拆任务 | 复制 `templates/tasks.md`，拆到"一次提交可完成"的粒度 | `tasks.md` | 每项都能独立验证、独立回退 |
-| ④ 实现 | 严格按 `tasks.md` 顺序改代码，一单元一提交 | 代码 + 测试 | 不允许超出规格范围"顺手优化" |
+| ④ 实现 | 严格按 `tasks.md` 顺序改代码，一单元一提交 | 代码 + 测试 | 不允许超出规格范围"顺手优化"；提交信息必须全英文并符合 C6 |
 | ⑤ 验收 | 按 `templates/checklist.md` 逐项勾选，跑全量回归 | `checklist.md` + 回归数字 | 未勾满不得声明完成 |
 | ⑥ 同步文档 | 按 [CONSTITUTION C11](./CONSTITUTION.md) 更新受影响目录 README | README 变更 | 目录结构 / 模块表 / 依赖边界与代码一致 |
 
@@ -58,6 +58,8 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 规格一旦 approved，实现与规格的**任何偏差都必须回写到 `spec.md` 的"偏差记录"章节**，不得只留在对话里。
 
 **README 同步（C11）**：每个包目录都必须有 README；新增目录必须新建，新增 / 重命名 / 删除文件必须更新目录结构与模块表，职责或依赖变化必须改写对应段落。README 与代码不一致视为"未完成"。
+
+**提交信息（C6）**：提交信息的 subject、body 和 footer 均使用英文，格式为 `<type>(<scope>): <English summary>`，例如 `feat(ui): add session search`、`fix(login): handle expired tokens`、`i18n(prompts): sync English prompt assets`。`scope` 必填；允许的 type 与具体约定见 [CONSTITUTION C6](./CONSTITUTION.md)。
 
 **i18n 同步（CONSTITUTION §2.1）**：涉及接口/界面文案、提示词、运行期文案或工具 schema 的改动，必须同步中英文并在规格中写明语言矩阵；中文提示词改动后先同步英文再执行 `manifest --sync`，`REPLY_LANGUAGE_MODE=off` 逐字一致断言不得省略。
 

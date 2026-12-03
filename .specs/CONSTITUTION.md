@@ -53,7 +53,26 @@ L2 及以上改动（见 [README](./README.md) §4）必须先有 approved 的 `
 
 ### C6 一单元一提交
 一个 `tasks.md` 单元 = 一个 commit。提交粒度必须可独立回退。
-提交信息用 `feat(scope):` / `fix(scope):` / `refactor(scope):` / `test(scope):` / `docs(scope):`。
+Git 提交信息必须全英文，包括 subject、body 和 footer；不得包含中文说明。代码符号、路径、标识符等专有内容可按原样保留。
+提交信息统一使用 Conventional Commits 格式：`<type>(<scope>): <English summary>`。`scope` 必填，使用简短的小写模块名、功能名或影响范围，例如 `feat(ui): add session search`、`fix(login): handle expired tokens`、`i18n(prompts): sync English prompt assets`。
+
+允许的 `type`：
+
+| Type | 用途 |
+|---|---|
+| `feat` | 新增用户可见或系统能力 |
+| `fix` | 修复错误行为 |
+| `i18n` | 国际化与本地化资产或逻辑变更 |
+| `refactor` | 不改变外部行为的代码重构 |
+| `perf` | 性能改进 |
+| `test` | 仅测试相关变更 |
+| `docs` | 文档变更 |
+| `build` | 构建系统或依赖配置变更 |
+| `ci` | 持续集成配置变更 |
+| `chore` | 不属于以上类别的维护工作 |
+| `revert` | 撤销既有提交 |
+
+若提交包含不止一类改动，按主要目的选择一个 type；scope 描述本次单元的主要影响范围。summary 使用英文祈使语气，首字母小写，不加句号；需要补充说明时，body/footer 也必须使用英文。
 禁止把无关改动混入同一提交（格式化、重命名、顺手优化）。
 
 ### C7 安全不倒退
