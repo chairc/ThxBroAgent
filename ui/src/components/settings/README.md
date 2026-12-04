@@ -10,7 +10,7 @@
 | `settings-nav.ts` | 左栏分组/条目配置（`SETTINGS_NAV_GROUPS`）、`SettingsSectionId` 类型与搜索过滤 `filterSettingsNav` |
 | `panel-shell.tsx` | 各面板统一的标题/说明/内边距外壳 |
 | `panel-general.tsx` | 功能（常规偏好）：界面动效开关 + 界面语言（i18n 关闭时不渲染语言行） |
-| `panel-profile.tsx` | 个人主页：只读展示当前登录用户字段、第三方账号关联/解绑（受全局开关控制），未登录给出登录入口 |
+| `panel-profile.tsx` | 个人主页：只读展示当前登录用户字段、第三方账号关联/解绑（受全局开关控制）、危险区「注销账号」（影响预览、再验证、确认弹窗与待注销面板），未登录给出登录入口 |
 | `panel-appearance.tsx` | 外观：主题三态（跟随系统 / 浅色 / 深色）；动效开启时切换走 `@/hooks/use-theme-transition`，以交叉淡化（新主题轻微缩放回位）完成换肤 |
 | `panel-shortcuts.tsx` | 快捷键：点击键位录制新组合（Esc 取消）、垃圾桶清除绑定、底部「恢复默认键位」；绑定来自 `@/lib/ui/shortcut-bindings` 并实时同步左侧面板 |
 | `panel-chat-flow.tsx` | 对话流：显示文件修改过程（右侧操作面板自动展开）、运行中发送方式（排队 / 立即发送）、执行过程展示（简洁 / 详细）；偏好来自 `@/hooks/use-chat-flow-prefs`，切换即生效 |
@@ -25,7 +25,7 @@
 ## 依赖边界
 
 - 依赖：`components/ui/*`（Dialog / Input / SegmentedControl / Switch / Avatar / Button / Kbd）、`@/i18n`、`@/providers`（auth / app-settings / motion）、`@/lib/ui/shortcuts`、`@/lib/ui/chat-flow-prefs`（经 `@/hooks/use-chat-flow-prefs` 订阅）。
-- 不新增无关后端接口：面板数据优先来自既有 Provider 或既有 API 模块；个人主页额外读取 `/auth/login-methods`、`/auth/third-party/bindings` 与解绑接口，失败时只影响第三方区块。
+- 不新增无关后端接口：面板数据优先来自既有 Provider 或既有 API 模块；个人主页额外读取 `/auth/login-methods`、`/auth/third-party/bindings`、解绑接口与 `/auth/account-deletion/impact`，失败时只影响对应区块。
 - 文案全部来自 `@/i18n` 的 `settings.*` 域，不在组件内写中文或英文用户可见文案。
 - 未实现的条目用 `comingSoon: true` 标记（置灰 +「即将上线」徽标），不参与面板切换。
 
