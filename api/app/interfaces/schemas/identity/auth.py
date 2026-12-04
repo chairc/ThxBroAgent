@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """认证请求/响应Schema"""
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -17,6 +17,21 @@ class PasswordLoginRequest(BaseModel):
     """手机号+密码登录请求"""
     phone: str = Field(..., min_length=1, max_length=20, description="手机号")
     password: str = Field(..., min_length=1, max_length=128, description="登录密码")
+
+
+class RegistrationMethod(BaseModel):
+    """登录页可以展示的注册渠道"""
+
+    code: str = Field(..., description="注册渠道标识")
+    display_name: str = Field(..., description="注册渠道名称")
+
+
+class RegistrationMethodsResponse(BaseModel):
+    """公开注册能力；不包含邮箱、短信或其他供应商配置"""
+
+    enabled: bool = Field(default=False, description="是否至少有一个可用注册渠道")
+    methods: List[RegistrationMethod] = Field(default_factory=list)
+    third_party_contact_requirement: str = Field(default="none")
 
 
 class SSOLoginResponse(BaseModel):

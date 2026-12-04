@@ -35,6 +35,7 @@ from app.core.features import (
 )
 from app.domain.app_config.models.app_config import LLMConfig, AgentConfig, MCPConfig, AuthConfig, LLMConnectionTestResult
 from app.domain.identity.models.user import User
+from app.application.errors.exceptions import BadRequestError
 from app.interfaces.http.dependencies import get_current_user, require_admin, require_super_admin
 from app.interfaces.schemas.admin.app_config import (
     ListMCPServerResponse,
@@ -247,6 +248,18 @@ async def update_auth_config(
     Args:
         new_auth_config: 认证配置更新请求
     """
+    if new_auth_config.registration_enabled:
+        if new_auth_config.phone_registration_enabled:
+            raise BadRequestError("Phone registration is unavailable until an SMS provider is configured")
+        if new_auth_config.email_registration_enabled:
+            raise BadRequestError("Email registration is unavailable until SMTP is configured")
+        if (
+            new_auth_config.third_party_registration_enabled
+            and new_auth_config.third_party_contact_requirement != "none"
+        ):
+            raise BadRequestError(
+                "Third-party contact verification is unavailable until registration verification is configured"
+            )
     updated = await app_config_service.update_auth_config(new_auth_config)
     return Response.success(msg="更新登录方式配置成功", data=updated.model_dump())
 

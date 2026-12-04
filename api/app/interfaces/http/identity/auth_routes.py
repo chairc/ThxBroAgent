@@ -24,6 +24,7 @@ from app.interfaces.schemas import Response
 from app.interfaces.schemas.identity.auth import (
     SSOCallbackRequest, SSOLoginResponse,
     PasswordLoginRequest,
+    RegistrationMethod, RegistrationMethodsResponse,
     RefreshTokenRequest, RefreshTokenResponse,
     SSOConfigResponse, UserResponse,
 )
@@ -34,6 +35,36 @@ from app.interfaces.schemas.identity.third_party import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["认证模块"])
+
+
+@router.get(
+    path="/registration-methods",
+    response_model=Response[RegistrationMethodsResponse],
+    summary="获取可用注册方式",
+    description="公开读取当前可用的注册渠道，不返回通知服务凭据或联系方式",
+)
+async def get_registration_methods(
+        app_config_service: AppConfigService = Depends(get_app_config_service),
+        third_party_service: ThirdPartyLoginService = Depends(get_third_party_login_service),
+) -> Response[RegistrationMethodsResponse]:
+    """返回当前配置且通知能力可用的匿名注册渠道"""
+    auth_config = await app_config_service.get_auth_config()
+    methods: list[RegistrationMethod] = []
+
+    # Phone and email remain unavailable until their notification adapters are configured.
+    if auth_config.registration_enabled:
+        third_party_available = await third_party_service.is_user_side_enabled()
+        contact_requirement = auth_config.third_party_contact_requirement
+        required_channels_ready = contact_requirement == "none"
+        if auth_config.third_party_registration_enabled and third_party_available and required_channels_ready:
+            methods.append(RegistrationMethod(code="third_party", display_name="Third-party"))
+
+    result = RegistrationMethodsResponse(
+        enabled=bool(methods),
+        methods=methods,
+        third_party_contact_requirement=auth_config.third_party_contact_requirement,
+    )
+    return Response.success(msg="获取注册方式成功", data=result)
 
 
 @router.get(

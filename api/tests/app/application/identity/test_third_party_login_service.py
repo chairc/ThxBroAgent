@@ -163,7 +163,11 @@ class FakeAppConfigService:
         self.enabled = enabled
 
     async def get_auth_config(self) -> AuthConfig:
-        return AuthConfig(third_party_enabled=self.enabled)
+        return AuthConfig(
+            third_party_enabled=self.enabled,
+            registration_enabled=True,
+            third_party_registration_enabled=True,
+        )
 
 
 class FakeAdapter:

@@ -771,14 +771,23 @@ class ToolExecutionConfig(BaseModel):
 
 
 class AuthConfig(BaseModel):
-    """登录方式配置(超级管理员在系统管理-通用配置中维护)
+    """登录与注册策略配置(超级管理员在系统管理-通用配置中维护)
 
-    控制登录页可用的登录方式,关闭后前端隐藏入口且后端拒绝该方式的登录请求。
+    控制登录页可用的登录方式和匿名注册渠道。
     至少保留一种登录方式,避免出现无人可登录的锁死状态。
     """
     sso_enabled: bool = True  # 统一身份认证(OIDC SSO)
     password_enabled: bool = True  # 手机号+密码
     third_party_enabled: bool = False  # 第三方账号登录(微信/GitHub等,由超管配置平台)
+    registration_enabled: bool = False  # 注册总开关，默认关闭
+    phone_registration_enabled: bool = False  # 短信验证手机号注册，默认关闭
+    email_registration_enabled: bool = False  # 邮箱验证码注册，默认关闭
+    third_party_registration_enabled: bool = False  # 未绑定第三方身份首次注册，默认关闭
+    third_party_contact_requirement: str = Field(
+        default="none",
+        pattern="^(none|phone|email|phone_or_email)$",
+        description="第三方首次注册需验证的联系方式策略",
+    )
 
     @model_validator(mode="after")
     def validate_at_least_one_enabled(self):

@@ -477,6 +477,11 @@ class ThirdPartyLoginService:
                 await uow.user.save(user)
                 await uow.user_identity.save(identity)
             else:
+                auth_config = await self._app_config_service.get_auth_config()
+                if not auth_config.registration_enabled or not auth_config.third_party_registration_enabled:
+                    raise BadRequestError("Third-party registration is disabled")
+                if auth_config.third_party_contact_requirement != "none":
+                    raise BadRequestError("Third-party registration requires verified contact setup")
                 user = await self._create_user(uow, profile)
                 identity = UserIdentity(
                     user_id=user.id,
