@@ -8,15 +8,20 @@ import logging
 
 from fastapi import Depends
 
+from app.application.admin.settings.email_service import EmailConfigurationService
+from app.application.app_config.service import AppConfigService
 from app.application.identity.oidc.service import OidcLoginService
+from app.application.identity.registration.service import RegistrationService
 from app.application.identity.third_party.service import ThirdPartyLoginService
 from app.application.identity.user.service import UserService
-from app.bootstrap.wiring.config import get_app_config_service
+from app.bootstrap.wiring.config import get_app_config_service, get_email_configuration_service
+from app.core.config import get_settings
 from app.core.security import TokenBlacklist
 from app.infrastructure.external.sso.oidc_client import get_oidc_client
 from app.infrastructure.external.sso.providers.registry import get_third_party_provider
 from app.infrastructure.storage.postgres import get_uow
 from app.infrastructure.storage.redis import RedisClient, get_redis
+from app.infrastructure.storage.redis_challenge_store import RedisChallengeStore
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +38,24 @@ def get_user_service(
     return UserService(
         uow_factory=get_uow,
         token_blacklist=token_blacklist,
+    )
+
+
+def get_registration_service(
+        redis_client: RedisClient = Depends(get_redis),
+        app_config_service: AppConfigService = Depends(get_app_config_service),
+        email_config_service: EmailConfigurationService = Depends(get_email_configuration_service),
+) -> RegistrationService:
+    """Build email registration service with shared Redis challenge storage."""
+    return RegistrationService(
+        uow_factory=get_uow,
+        app_config_service=app_config_service,
+        email_config_service=email_config_service,
+        challenge_store=RedisChallengeStore(
+            redis_client.client,
+            get_settings().secret_key.encode("utf-8"),
+        ),
+        digest_secret=get_settings().secret_key.encode("utf-8"),
     )
 
 

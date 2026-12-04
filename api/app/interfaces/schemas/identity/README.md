@@ -15,7 +15,7 @@ identity/
 
 | 文件 | 职责 |
 | --- | --- |
-| `auth.py` | 认证请求/响应Schema，含公开注册渠道响应 |
+| `auth.py` | 认证、邮箱注册 challenge、邮箱密码登录与公开注册渠道 DTO |
 | `third_party.py` | `LoginMethodsResponse`、授权/回调/绑定列表/解绑 DTO |
 
 ## 依赖与边界

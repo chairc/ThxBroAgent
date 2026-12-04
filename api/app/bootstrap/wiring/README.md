@@ -14,7 +14,7 @@ wiring/
 ├── bots.py  # Bot 域装配：注册表/管理面/运行时/群聊编排。
 ├── config.py  # 应用配置与文件配置仓库的装配（config.yaml + DB 覆盖）。
 ├── files.py  # 文件服务与文件同步后台 Worker 的装配。
-├── identity.py  # 身份域装配：用户服务与 OIDC 登录编排服务。
+├── identity.py  # 身份域装配：用户、OIDC、第三方登录与注册挑战服务。
 ├── knowledge.py  # 知识库域服务装配（含可选向量检索）。
 ├── memory.py  # 用户长期记忆域服务装配。
 ├── projects.py  # 项目域服务装配。
@@ -37,7 +37,7 @@ wiring/
 | `bots.py` | Bot 域装配：注册表/管理面/运行时/群聊编排。 |
 | `config.py` | 应用配置与文件配置仓库的装配（config.yaml + DB 覆盖）。 |
 | `files.py` | 文件服务与文件同步后台 Worker 的装配。 |
-| `identity.py` | 身份域装配：用户服务与 OIDC 登录编排服务。 |
+| `identity.py` | 身份域装配：用户、OIDC、第三方登录与注册挑战服务。 |
 | `knowledge.py` | 知识库域服务装配（含可选向量检索）。 |
 | `memory.py` | 用户长期记忆域服务装配。 |
 | `projects.py` | 项目域服务装配。 |

@@ -15,6 +15,11 @@ class FakeAppConfigService:
         return config
 
 
+class FakeEmailConfigService:
+    async def get_config(self):
+        return {"has_password": False}
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("config", "message"),
@@ -41,7 +46,7 @@ async def test_update_rejects_unavailable_registration_channels(config, message)
     service = FakeAppConfigService()
 
     with pytest.raises(BadRequestError) as error:
-        await update_auth_config(config, service, _super_admin=object())
+        await update_auth_config(config, service, FakeEmailConfigService(), _super_admin=object())
 
     assert message in error.value.msg
     assert service.updated is None

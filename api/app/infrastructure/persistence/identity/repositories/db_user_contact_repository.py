@@ -5,7 +5,9 @@ from typing import List, Optional
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 
+from app.domain.errors import ConflictError
 from app.domain.identity.models.user_contact import UserContact
 from app.infrastructure.persistence.identity.models.user_contact import UserContactModel
 
@@ -18,6 +20,10 @@ class DBUserContactRepository:
 
     async def save(self, contact: UserContact) -> None:
         self._session.add(UserContactModel.from_domain(contact))
+        try:
+            await self._session.flush()
+        except IntegrityError:
+            raise ConflictError("Unable to claim the supplied contact") from None
         await self._session.flush()
 
     async def get_by_value(self, channel: str, normalized_value: str) -> Optional[UserContact]:

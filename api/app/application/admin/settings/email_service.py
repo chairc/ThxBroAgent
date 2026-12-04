@@ -27,6 +27,10 @@ class EmailConfigurationService:
         settings = await self._get_stored_settings()
         return self._public_view(settings)
 
+    async def get_sender(self):
+        """Return a configured email sender for application workflows."""
+        return self._sender_factory(await self._load_smtp_config())
+
     async def update_config(self, values: dict[str, Any], updated_by: str) -> dict[str, Any]:
         """Persist settings while retaining a previously saved password when omitted."""
         current = await self._get_stored_settings()

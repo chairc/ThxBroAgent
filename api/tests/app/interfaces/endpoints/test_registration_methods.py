@@ -21,11 +21,16 @@ class FakeThirdPartyService:
         return self.enabled
 
 
+class FakeEmailConfigService:
+    async def get_config(self) -> dict:
+        return {"has_password": True}
+
+
 @pytest.mark.asyncio
 async def test_registration_is_closed_by_default_and_phone_email_stay_unavailable():
     config = AuthConfig()
     result = await get_registration_methods(
-        FakeAppConfigService(config), FakeThirdPartyService(enabled=True),
+        FakeAppConfigService(config), FakeThirdPartyService(enabled=True), FakeEmailConfigService(),
     )
 
     assert result.data.enabled is False
@@ -42,6 +47,7 @@ async def test_registration_methods_expose_only_ready_third_party_channel():
     )
     result = await get_registration_methods(
         FakeAppConfigService(config), FakeThirdPartyService(enabled=True),
+        FakeEmailConfigService(),
     )
 
-    assert [method.code for method in result.data.methods] == ["third_party"]
+    assert [method.code for method in result.data.methods] == ["email", "third_party"]

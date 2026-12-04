@@ -8,14 +8,18 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from app.application.app_config.service import AppConfigService
+from app.application.admin.settings.email_service import EmailConfigurationService
+from app.application.identity.registration.service import RegistrationService
 from app.application.identity.oidc.service import OidcLoginService
 from app.application.identity.third_party.service import ThirdPartyLoginService
 from app.application.identity.user.service import UserService
 from app.bootstrap.wiring.config import get_app_config_service
+from app.bootstrap.wiring.config import get_email_configuration_service
 from app.bootstrap.wiring.identity import (
     get_oidc_login_service,
     get_third_party_login_service,
     get_user_service,
+    get_registration_service,
 )
 from app.core.i18n import localize_message
 from app.core.security import get_current_user_id
@@ -25,6 +29,8 @@ from app.interfaces.schemas.identity.auth import (
     SSOCallbackRequest, SSOLoginResponse,
     PasswordLoginRequest,
     RegistrationMethod, RegistrationMethodsResponse,
+    RegistrationChallengeRequest, RegistrationChallengeResponse,
+    RegistrationRequest, EmailLoginRequest,
     RefreshTokenRequest, RefreshTokenResponse,
     SSOConfigResponse, UserResponse,
 )
@@ -46,6 +52,7 @@ router = APIRouter(prefix="/auth", tags=["认证模块"])
 async def get_registration_methods(
         app_config_service: AppConfigService = Depends(get_app_config_service),
         third_party_service: ThirdPartyLoginService = Depends(get_third_party_login_service),
+        email_config_service: EmailConfigurationService = Depends(get_email_configuration_service),
 ) -> Response[RegistrationMethodsResponse]:
     """返回当前配置且通知能力可用的匿名注册渠道"""
     auth_config = await app_config_service.get_auth_config()
@@ -53,6 +60,10 @@ async def get_registration_methods(
 
     # Phone and email remain unavailable until their notification adapters are configured.
     if auth_config.registration_enabled:
+        if auth_config.email_registration_enabled:
+            email_settings = await email_config_service.get_config()
+            if email_settings.get("has_password"):
+                methods.append(RegistrationMethod(code="email", display_name="Email"))
         third_party_available = await third_party_service.is_user_side_enabled()
         contact_requirement = auth_config.third_party_contact_requirement
         required_channels_ready = contact_requirement == "none"
@@ -65,6 +76,73 @@ async def get_registration_methods(
         third_party_contact_requirement=auth_config.third_party_contact_requirement,
     )
     return Response.success(msg="获取注册方式成功", data=result)
+
+
+@router.post(
+    path="/registration/challenges",
+    response_model=Response[RegistrationChallengeResponse],
+    summary="发送注册验证码",
+)
+async def request_registration_challenge(
+        request: RegistrationChallengeRequest,
+        service: RegistrationService = Depends(get_registration_service),
+) -> Response[RegistrationChallengeResponse]:
+    """Request an email verification code; phone is rejected until SMS is configured."""
+    result = await service.request_challenge(request.channel, request.address, request.region)
+    return Response.success(
+        msg="If the channel is available, a verification code will be sent",
+        data=RegistrationChallengeResponse.model_validate(result),
+    )
+
+
+@router.post(
+    path="/register",
+    response_model=Response[SSOLoginResponse],
+    summary="完成邮箱注册",
+)
+async def register(
+        request: RegistrationRequest,
+        service: RegistrationService = Depends(get_registration_service),
+) -> Response[SSOLoginResponse]:
+    """Create an ordinary user only after a one-time email challenge succeeds."""
+    user, access_token, refresh_token = await service.register(
+        request.challenge_id,
+        request.address,
+        request.verification_code,
+        request.username,
+        request.password,
+    )
+    return Response.success(msg="Registration completed", data=SSOLoginResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        user_id=user.id,
+        username=user.username,
+        role=user.role.value,
+        display_name=user.display_name,
+        avatar=user.avatar,
+    ))
+
+
+@router.post(
+    path="/email-login",
+    response_model=Response[SSOLoginResponse],
+    summary="邮箱密码登录",
+)
+async def email_login(
+        request: EmailLoginRequest,
+        service: RegistrationService = Depends(get_registration_service),
+) -> Response[SSOLoginResponse]:
+    """Sign in using a verified email contact and password."""
+    user, access_token, refresh_token = await service.email_login(request.email, request.password)
+    return Response.success(msg="Sign-in succeeded", data=SSOLoginResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        user_id=user.id,
+        username=user.username,
+        role=user.role.value,
+        display_name=user.display_name,
+        avatar=user.avatar,
+    ))
 
 
 @router.get(

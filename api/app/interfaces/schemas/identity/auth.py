@@ -34,6 +34,39 @@ class RegistrationMethodsResponse(BaseModel):
     third_party_contact_requirement: str = Field(default="none")
 
 
+class RegistrationChallengeRequest(BaseModel):
+    """Request a verification challenge for a registration channel."""
+
+    channel: str = Field(..., pattern="^(phone|email)$")
+    address: str = Field(..., min_length=3, max_length=254)
+    region: Optional[str] = Field(default=None, min_length=2, max_length=2)
+
+
+class RegistrationChallengeResponse(BaseModel):
+    """Challenge metadata that does not reveal the verification code."""
+
+    challenge_id: str
+    expires_in: int
+    resend_after: int
+
+
+class RegistrationRequest(BaseModel):
+    """Complete a registration challenge and create a standard user account."""
+
+    challenge_id: str = Field(..., min_length=1, max_length=64)
+    address: str = Field(..., min_length=3, max_length=254)
+    verification_code: str = Field(..., min_length=6, max_length=8)
+    username: str = Field(..., min_length=1, max_length=64)
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class EmailLoginRequest(BaseModel):
+    """Sign in with a verified email contact and password."""
+
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
 class SSOLoginResponse(BaseModel):
     """SSO登录响应"""
     access_token: str = Field(..., description="访问令牌")

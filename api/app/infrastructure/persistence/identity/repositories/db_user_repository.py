@@ -6,7 +6,9 @@ from typing import Optional, List, Tuple
 
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import IntegrityError
 
+from app.domain.errors import ConflictError
 from app.domain.identity.models.user import User
 from app.infrastructure.persistence.identity.models.user import UserModel
 from app.infrastructure.persistence.admin.models.permission import (
@@ -49,7 +51,10 @@ class DBUserRepository:
             existing.updated_at = user.updated_at
         else:
             self._session.add(UserModel.from_domain(user))
-        await self._session.flush()
+        try:
+            await self._session.flush()
+        except IntegrityError:
+            raise ConflictError("Unable to save user due to conflicting account details") from None
 
     async def get_by_id(self, user_id: str) -> Optional[User]:
         """按 ID 查询用户

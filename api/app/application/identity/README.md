@@ -11,9 +11,12 @@ __init__.py
 oidc/
     __init__.py
     service.py
-third_party/
-    __init__.py
-    service.py
+    third_party/
+        __init__.py
+        service.py
+    registration/
+        __init__.py
+        service.py
 token/
     __init__.py
     service.py
@@ -26,6 +29,7 @@ user/
 
 - `oidc/`：OIDC 单点登录
 - `third_party/`：第三方账号登录、注册策略门控、绑定与解绑（state 一次性消费、建号策略、解绑保护）
+- `registration/`：邮箱验证码注册、verified contact 事务化建号与邮箱密码登录
 - `token/`：MCP 服务级令牌
 - `user/`：用户账号与认证
 

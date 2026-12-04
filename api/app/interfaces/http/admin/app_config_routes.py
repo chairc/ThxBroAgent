@@ -36,6 +36,7 @@ from app.core.features import (
 from app.domain.app_config.models.app_config import LLMConfig, AgentConfig, MCPConfig, AuthConfig, LLMConnectionTestResult
 from app.domain.identity.models.user import User
 from app.application.errors.exceptions import BadRequestError
+from app.application.admin.settings.email_service import EmailConfigurationService
 from app.interfaces.http.dependencies import get_current_user, require_admin, require_super_admin
 from app.interfaces.schemas.admin.app_config import (
     ListMCPServerResponse,
@@ -44,7 +45,7 @@ from app.interfaces.schemas.admin.app_config import (
     DerivedLLMConfigUpdateRequest,
 )
 from app.interfaces.schemas.base import Response
-from app.bootstrap.wiring.config import get_app_config_service
+from app.bootstrap.wiring.config import get_app_config_service, get_email_configuration_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/app-config", tags=["设置模块"])
@@ -241,6 +242,7 @@ async def get_auth_config(
 async def update_auth_config(
         new_auth_config: AuthConfig,
         app_config_service: AppConfigService = Depends(get_app_config_service),
+        email_config_service: EmailConfigurationService = Depends(get_email_configuration_service),
         _super_admin: User = Depends(require_super_admin),
 ) -> Response[AuthConfig]:
     """更新认证配置
@@ -252,7 +254,9 @@ async def update_auth_config(
         if new_auth_config.phone_registration_enabled:
             raise BadRequestError("Phone registration is unavailable until an SMS provider is configured")
         if new_auth_config.email_registration_enabled:
-            raise BadRequestError("Email registration is unavailable until SMTP is configured")
+            email_settings = await email_config_service.get_config()
+            if not email_settings.get("has_password"):
+                raise BadRequestError("Email registration is unavailable until SMTP is configured")
         if (
             new_auth_config.third_party_registration_enabled
             and new_auth_config.third_party_contact_requirement != "none"
