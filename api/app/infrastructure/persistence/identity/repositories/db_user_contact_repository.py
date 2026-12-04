@@ -40,6 +40,15 @@ class DBUserContactRepository:
         result = await self._session.execute(stmt)
         return [model.to_domain() for model in result.scalars().all()]
 
+    async def delete_by_user_and_channel(self, user_id: str, channel: str) -> None:
+        await self._session.execute(
+            delete(UserContactModel).where(
+                UserContactModel.user_id == user_id,
+                UserContactModel.channel == channel,
+            ),
+        )
+        await self._session.flush()
+
     async def delete_for_user(self, user_id: str) -> None:
         await self._session.execute(
             delete(UserContactModel).where(UserContactModel.user_id == user_id),

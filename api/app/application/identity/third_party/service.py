@@ -21,9 +21,10 @@ from app.application.errors.exceptions import (
     ServiceUnavailableError,
     TooManyRequestsError,
 )
+from app.application.identity.registration.service import RegistrationService
 from app.core.config import Settings, get_settings
 from app.core.features import is_third_party_login_enabled
-from app.core.security import create_token_pair
+from app.core.security import create_token_pair, hash_password
 from app.domain.identity.models.third_party import (
     SUBJECT_TYPE_OPENID,
     SUBJECT_TYPE_UNIONID,
@@ -33,6 +34,7 @@ from app.domain.identity.models.third_party import (
     UserIdentity,
 )
 from app.domain.identity.models.user import User, UserRole
+from app.domain.identity.models.user_contact import UserContact
 from app.domain.identity.oidc_context import generate_pkce_pair, resolve_callback_uri
 from app.domain.ports.identity.third_party import ThirdPartyAuthProvider
 from app.domain.ports.storage.uow import IUnitOfWork
@@ -40,6 +42,8 @@ from app.domain.ports.storage.uow import IUnitOfWork
 logger = logging.getLogger(__name__)
 
 _STATE_KEY_PREFIX = "third_party_login_state:"
+_PENDING_KEY_PREFIX = "third_party_pending_registration:"
+_PENDING_TTL_SECONDS = 900
 _RATE_KEY_PREFIX = "third_party_callback_rl:"
 # 回调限流：同一 provider + IP 每窗口最多请求次数
 _RATE_LIMIT_MAX = 20
@@ -76,7 +80,26 @@ class ThirdPartyBindResult:
     subject_masked: str
 
 
-ThirdPartyCompleteResult = ThirdPartyLoginResult | ThirdPartyBindResult
+@dataclass(frozen=True)
+class ThirdPartyRegistrationRequiredResult:
+    """首次登录需先验证联系方式的结果(尚未创建用户/绑定/令牌)"""
+
+    pending_token: str
+    contact_requirement: str
+    expires_in: int
+
+
+ThirdPartyCompleteResult = (
+    ThirdPartyLoginResult | ThirdPartyBindResult | ThirdPartyRegistrationRequiredResult
+)
+
+
+class _PendingRegistrationRequired(Exception):
+    """内部信号: 首次第三方登录必须补验证联系方式"""
+
+    def __init__(self, requirement: str) -> None:
+        self.requirement = requirement
+        super().__init__(requirement)
 
 
 def mask_subject(subject: str) -> str:
@@ -101,6 +124,7 @@ class ThirdPartyLoginService:
             redis_client: Optional[Any] = None,
             settings: Optional[Settings] = None,
             provider_resolver: Optional[Callable[[str], Optional[ThirdPartyAuthProvider]]] = None,
+            registration_service: Optional[RegistrationService] = None,
     ) -> None:
         """构造函数
 
@@ -110,12 +134,14 @@ class ThirdPartyLoginService:
             redis_client: Redis 客户端(默认惰性获取全局单例)
             settings: 配置(默认取全局单例)
             provider_resolver: 平台适配器解析函数(由组合根注入)
+            registration_service: 复用邮箱验证码与摘要校验的注册服务
         """
         self._uow_factory = uow_factory
         self._app_config_service = app_config_service
         self._redis_client = redis_client
         self._settings = settings
         self._provider_resolver = provider_resolver
+        self._registration_service = registration_service
 
     @property
     def _config(self) -> Settings:
@@ -423,8 +449,8 @@ class ThirdPartyLoginService:
             logger.warning("third-party profile fetch failed: provider=%s err=%s", provider.code, e)
             raise BadRequestError("Third-party sign-in failed, please try again")
 
-    async def _login(self, profile: ExternalProfile) -> ThirdPartyLoginResult:
-        """登录意图：命中绑定则登录，未命中则建号并绑定
+    async def _login(self, profile: ExternalProfile) -> ThirdPartyCompleteResult:
+        """登录意图：命中绑定则登录，未命中则按联系方式策略建号或进入补验证
 
         Args:
             profile: 归一化外部资料
@@ -436,6 +462,8 @@ class ThirdPartyLoginService:
             try:
                 user, access_token, refresh_token = await self._login_once(profile)
                 break
+            except _PendingRegistrationRequired as pending:
+                return await self._start_pending_registration(profile, pending.requirement)
             except ConflictError:
                 # 并发首次登录：唯一约束冲突后回查，重试一次即可命中已有绑定
                 if attempt == 1:
@@ -481,7 +509,7 @@ class ThirdPartyLoginService:
                 if not auth_config.registration_enabled or not auth_config.third_party_registration_enabled:
                     raise BadRequestError("Third-party registration is disabled")
                 if auth_config.third_party_contact_requirement != "none":
-                    raise BadRequestError("Third-party registration requires verified contact setup")
+                    raise _PendingRegistrationRequired(auth_config.third_party_contact_requirement)
                 user = await self._create_user(uow, profile)
                 identity = UserIdentity(
                     user_id=user.id,
@@ -501,7 +529,7 @@ class ThirdPartyLoginService:
                     user.id, profile.provider_code,
                 )
 
-        access_token, refresh_token = create_token_pair(user.id)
+        access_token, refresh_token = create_token_pair(user.id, user.auth_version)
         return user, access_token, refresh_token
 
     async def _bind(self, user_id: str, profile: ExternalProfile) -> ThirdPartyBindResult:
@@ -634,6 +662,240 @@ class ThirdPartyLoginService:
         )
         await uow.user.save(user)
         return user
+
+    async def _start_pending_registration(
+            self, profile: ExternalProfile, requirement: str,
+    ) -> ThirdPartyRegistrationRequiredResult:
+        """保存待补验证的第三方资料，不创建用户或绑定
+
+        Args:
+            profile: 归一化外部资料
+            requirement: 联系方式策略
+
+        Raises:
+            BadRequestError: 当前策略要求手机号，但手机验证方式已停用
+            ServiceUnavailableError: 待验证状态写入失败
+        """
+        if requirement == "phone":
+            raise BadRequestError("Phone verification is unavailable, please contact an administrator")
+        token = secrets.token_urlsafe(32)
+        payload: Dict[str, Any] = {
+            "provider_code": profile.provider_code,
+            "subject": profile.subject,
+            "subject_type": profile.subject_type,
+            "username": profile.username,
+            "email": profile.email,
+            "avatar": profile.avatar,
+            "raw_profile": profile.raw_profile,
+            "contact_requirement": requirement,
+        }
+        try:
+            await self._redis().client.set(
+                f"{_PENDING_KEY_PREFIX}{token}",
+                json.dumps(payload),
+                ex=_PENDING_TTL_SECONDS,
+            )
+        except Exception as e:
+            logger.error("third-party pending registration persistence failed: %s", e)
+            raise ServiceUnavailableError(
+                "The sign-in service is temporarily unavailable, please try again later",
+            )
+        return ThirdPartyRegistrationRequiredResult(
+            pending_token=token,
+            contact_requirement=requirement,
+            expires_in=_PENDING_TTL_SECONDS,
+        )
+
+    async def request_registration_challenge(
+            self, pending_token: str, channel: str, address: str,
+    ) -> Dict[str, Any]:
+        """向待注册的第三方用户发送联系方式验证码
+
+        Args:
+            pending_token: 回调返回的一次性待注册凭据
+            channel: 联系方式渠道（当前仅 email）
+            address: 目标邮箱
+
+        Returns:
+            公开挑战元数据
+
+        Raises:
+            BadRequestError: 待注册状态失效、渠道不可用或策略不匹配
+        """
+        pending = await self._read_pending(pending_token)
+        if not pending:
+            raise BadRequestError("The registration request has expired, please sign in again")
+        if not self._channel_allowed(str(pending.get("contact_requirement") or ""), channel):
+            raise BadRequestError("This contact method is not available for registration")
+        if channel != "email":
+            raise BadRequestError("This contact method is not available for registration")
+        if self._registration_service is None:  # pragma: no cover - 组合根必然注入
+            raise ServiceUnavailableError(
+                "The sign-in service is temporarily unavailable, please try again later",
+            )
+        return await self._registration_service.send_verification_code(
+            address, "third_party_registration",
+        )
+
+    async def complete_registration(
+            self,
+            pending_token: str,
+            challenge_id: str,
+            address: str,
+            verification_code: str,
+            username: str,
+            password: str,
+    ) -> ThirdPartyLoginResult:
+        """验证联系方式后在同一事务内创建用户、联系方式与第三方绑定
+
+        Args:
+            pending_token: 回调返回的一次性待注册凭据
+            challenge_id: 验证码挑战 ID
+            address: 验证邮箱
+            verification_code: 验证码
+            username: 期望用户名（冲突时自动加后缀）
+            password: 登录密码
+
+        Returns:
+            登录结果（签发令牌）
+
+        Raises:
+            BadRequestError: 待注册状态或验证码失效、密码不合法
+            ConflictError: 邮箱或第三方身份已被占用
+        """
+        pending = await self._read_pending(pending_token)
+        if not pending:
+            raise BadRequestError("The registration request has expired, please sign in again")
+        requirement = str(pending.get("contact_requirement") or "")
+        if not self._channel_allowed(requirement, "email"):
+            raise BadRequestError("This contact method is not available for registration")
+        if self._registration_service is None:  # pragma: no cover - 组合根必然注入
+            raise ServiceUnavailableError(
+                "The sign-in service is temporarily unavailable, please try again later",
+            )
+        normalized = await self._registration_service.verify_verification_code(
+            challenge_id, address, verification_code, "third_party_registration",
+        )
+        if not normalized:
+            raise BadRequestError("The verification code is invalid or expired")
+        if not password or len(password) < 8:
+            raise BadRequestError("Set a password with at least 8 characters")
+
+        provider_code = str(pending.get("provider_code") or "")
+        now = datetime.now()
+        async with self._uow_factory() as uow:
+            if await uow.user_contact.get_by_value("email", normalized):
+                raise ConflictError("Unable to create account with the supplied details")
+            identity = await uow.user_identity.get_by_subject(
+                provider_code,
+                str(pending.get("subject_type") or ""),
+                str(pending.get("subject") or ""),
+            )
+            if identity:
+                raise ConflictError(_MSG_IDENTITY_TAKEN)
+            user = User(
+                username=await self._unique_username(uow, username, provider_code, pending),
+                phone="",
+                email=normalized,
+                hashed_password=hash_password(password),
+                role=UserRole.USER,
+                is_active=True,
+                display_name=pending.get("username"),
+                avatar=pending.get("avatar"),
+            )
+            await uow.user.save(user)
+            await uow.user_contact.save(UserContact(
+                user_id=user.id,
+                channel="email",
+                normalized_value=normalized,
+                verified_at=now,
+            ))
+            await uow.user_identity.save(UserIdentity(
+                user_id=user.id,
+                provider_code=provider_code,
+                subject=str(pending.get("subject") or ""),
+                subject_type=str(pending.get("subject_type") or ""),
+                username=pending.get("username"),
+                email=pending.get("email"),
+                avatar=pending.get("avatar"),
+                raw_profile=pending.get("raw_profile") or {},
+                bound_at=now,
+                last_login_at=now,
+            ))
+
+        await self._delete_pending(pending_token)
+        access_token, refresh_token = create_token_pair(user.id, user.auth_version)
+        logger.info(
+            "third-party registration completed: user=%s provider=%s", user.id, provider_code,
+        )
+        return ThirdPartyLoginResult(
+            user=user, access_token=access_token, refresh_token=refresh_token,
+        )
+
+    @staticmethod
+    def _channel_allowed(requirement: str, channel: str) -> bool:
+        """判断渠道是否满足联系方式策略
+
+        Args:
+            requirement: none/phone/email/phone_or_email
+            channel: phone/email
+        """
+        if requirement == "email":
+            return channel == "email"
+        if requirement == "phone":
+            return channel == "phone"
+        if requirement == "phone_or_email":
+            return channel in ("phone", "email")
+        return False
+
+    async def _unique_username(
+            self,
+            uow: IUnitOfWork,
+            requested: str,
+            provider_code: str,
+            pending: Dict[str, Any],
+    ) -> str:
+        """生成不冲突的用户名（用户输入优先，冲突时加随机后缀）"""
+        base_name = (requested or pending.get("username") or f"{provider_code}_user")[:_USERNAME_MAX_LENGTH]
+        if not await uow.user.get_by_username(base_name):
+            return base_name
+        candidate = f"{base_name}_{secrets.token_hex(3)}"[:_USERNAME_MAX_LENGTH]
+        while await uow.user.get_by_username(candidate):
+            candidate = f"{base_name}_{secrets.token_hex(3)}"[:_USERNAME_MAX_LENGTH]
+        return candidate
+
+    async def _read_pending(self, pending_token: str) -> Optional[Dict[str, Any]]:
+        """读取待注册状态（不消费，允许验证码输错后重试）
+
+        Args:
+            pending_token: 一次性待注册凭据
+
+        Raises:
+            ServiceUnavailableError: Redis 不可用（安全优先，不降级放行）
+        """
+        if not pending_token:
+            return None
+        try:
+            raw = await self._redis().client.get(f"{_PENDING_KEY_PREFIX}{pending_token}")
+        except Exception as e:
+            logger.error("third-party pending registration read failed: %s", e)
+            raise ServiceUnavailableError(
+                "The sign-in service is temporarily unavailable, please try again later",
+            )
+        if not raw:
+            return None
+        try:
+            payload = json.loads(raw)
+        except (TypeError, ValueError):
+            return None
+        return payload if isinstance(payload, dict) else None
+
+    async def _delete_pending(self, pending_token: str) -> None:
+        """尽力删除待注册状态，失败不影响已完成的注册"""
+        try:
+            await self._redis().client.delete(f"{_PENDING_KEY_PREFIX}{pending_token}")
+        except Exception as e:
+            logger.warning("third-party pending registration cleanup failed: %s", e)
 
     async def _consume_state(self, state: str) -> Optional[Dict[str, Any]]:
         """一次性读取并删除 state

@@ -21,6 +21,10 @@ class UserContactRepository(Protocol):
         """List verified contacts for a user."""
         ...
 
+    async def delete_by_user_and_channel(self, user_id: str, channel: str) -> None:
+        """Delete a user's verified contact on one channel, if present."""
+        ...
+
     async def delete_for_user(self, user_id: str) -> None:
         """Delete all verified contacts for a user."""
         ...

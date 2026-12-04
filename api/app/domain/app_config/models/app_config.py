@@ -777,10 +777,10 @@ class AuthConfig(BaseModel):
     至少保留一种登录方式,避免出现无人可登录的锁死状态。
     """
     sso_enabled: bool = True  # 统一身份认证(OIDC SSO)
-    password_enabled: bool = True  # 手机号+密码
+    phone_login_enabled: bool = True  # 手机号+密码
+    email_login_enabled: bool = False  # 邮箱+密码登录
     third_party_enabled: bool = False  # 第三方账号登录(微信/GitHub等,由超管配置平台)
     registration_enabled: bool = False  # 注册总开关，默认关闭
-    phone_registration_enabled: bool = False  # 短信验证手机号注册，默认关闭
     email_registration_enabled: bool = False  # 邮箱验证码注册，默认关闭
     third_party_registration_enabled: bool = False  # 未绑定第三方身份首次注册，默认关闭
     third_party_contact_requirement: str = Field(
@@ -794,7 +794,8 @@ class AuthConfig(BaseModel):
         """校验至少启用一种登录方式"""
         if (
             not self.sso_enabled
-            and not self.password_enabled
+            and not self.phone_login_enabled
+            and not self.email_login_enabled
             and not self.third_party_enabled
         ):
             raise ValueError("至少需要启用一种登录方式")

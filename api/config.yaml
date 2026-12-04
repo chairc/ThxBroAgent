@@ -1,7 +1,7 @@
 llm_config:
   provider: openai
   base_url: https://api.deepseek.com/
-  api_key: ""
+  api_key: ''
   model_name: deepseek-flash
   temperature: 0.7
   max_tokens: 16384
@@ -14,14 +14,10 @@ llm_config:
   max_concurrency: 100
 planner_llm_config: null
 multimodal_llm_config: null
-# E1快慢分级: 轻量任务快档LLM(意图分类/任务分类/检索重排),未配置(null)时回退planner/主LLM。
-# 当前网关仅提供 deepseek-flash / deepseek-v4-pro 两档,快档取 flash 且关闭思考、
-# 压低推理强度与输出上限,与主LLM(开启思考)形成真实的时延/成本分级;
-# 网关接入更廉价模型时改 model_name 即可。密钥可经.env的FAST_LLM_API_KEY注入,非空优先于本文件。
 fast_llm_config:
   provider: openai
   base_url: https://api.deepseek.com/
-  api_key: ""
+  api_key: ''
   model_name: deepseek-flash
   temperature: 0.3
   max_tokens: 4096
@@ -65,7 +61,6 @@ agent_config:
   stream_chunk_max_chars: 300
   stream_chunk_delay_ms: 30
   stream_thinking: true
-  # 对话提炼为技能: auto=模型自动判定提示 / manual=仅手动入口 / off=关闭
   skill_extraction_mode: auto
   stream_shell_output: true
   tool_filter_enabled: false
@@ -73,56 +68,21 @@ agent_config:
   tool_budgets: {}
   retrieval_rerank_enabled: true
   query_expansion_groups: {}
-  # Q2交付验证环: 计划验收判据核验(未达回退修复,上限2次;无判据计划零影响)
   delivery_verification_enabled: true
-  # Q1进展监督(Watchdog): observe=只告警(默认零行为影响), enforce=注入修正提示
-  # 2026-11-09灰度: observe→enforce(observe生产零误报,前置条件<10%达成)
+  delivery_verification_strict_unverifiable: false
   watchdog_enabled: true
   watchdog_intervention_mode: enforce
-  # E3异步工具事件化(默认false=旧阻塞等待语义): 开启后 task_wait 对未完成的
-  # 后台任务改为"会话挂起(ASYNC_WAITING)+沙箱回调跨副本回流自动唤醒续接",
-  # 消除长任务串行阻塞与300s无事件超时风险;灰度放量后再考虑切默认true
-  # 2026-11-09灰度第一步: 开启(十五轮E2E会话C验证挂起-唤醒闭环)
   async_tool_enabled: true
-  # Q3工具审批与审计留痕(默认off=零行为变化): 按效果分级治理
-  # read(只读)不审计不拦截 / write(常规写)审计 / dangerous(高危)审计+
-  # enforce模式下逐次用户批准(拦截后引导LLM经message_ask_user征求批准,
-  # 批准后同参数重试自动放行)。灰度路径: off → observe(旁路审计) → enforce
-  # 注意: off必须加引号(YAML1.1会把裸off解析为布尔False,模型层亦有防御coerce)
-  # 2026-11-10灰度第二步: "observe"→"enforce"小流量(比例+工具白名单双重放量)
-  tool_approval_mode: "enforce"
-  # Q3 enforce灰度: 按会话id稳定哈希分桶,仅命中比例的会话真正enforce,
-  # 其余会话自动降级observe(同会话跨invoke/副本桶位稳定)。
-  # 回滚: 置0(全量observe)或把tool_approval_mode改回"observe";新会话生效。
+  tool_approval_mode: enforce
   tool_approval_enforce_ratio: 10
-  # Q3 enforce工具白名单: 仅这些工具进入逐次审批拦截,其余工具继续旁路审计。
-  # 逐个工具放量: 先shell_execute验证,再追加file_write等write/dangerous工具。
   tool_approval_enforce_tools:
   - shell_execute
-  # Q3工具效果分级外置覆盖(函数名→read/write/dangerous,非法值忽略);
-  # 用于MCP业务工具等未收录名称按业务定级,如 mcp_erp_post_order: dangerous
+  memory_scope: shared
+  bot_id: ''
   tool_effect_overrides: {}
-  # Q3分域记忆: shared=用户域共享(默认,兼容存量), isolated=Bot角色域
-  # isolated按(bot_id,user_id)分片,其他Bot不可见;冷启动检索回退shared兜底
-  # 2026-11-10实测启用: 置isolated+bot_id验证Bot角色域隔离后已回退shared
-  memory_scope: "shared"
-  # 当前部署Bot身份(分域键); memory_scope=isolated时必填
-  bot_id: ""
-  # S1 Coordinator-Worker会话分层: 每主会话本地Worker并发上限。
-  # 0=关闭(delegate_workers工具不注册,单会话串行形态);
-  # 2026-11-09灰度: 1(闭环验证)→3(多Worker并行,方案验收concurrency档位)
   worker_max_concurrency: 3
-  # S1: 单个Worker执行超时(秒),超时停止Worker会话并按失败聚合
   worker_timeout_seconds: 900
-  # S1子预算切分: 全部Worker合计最多占父会话剩余工具额度的比例,每Worker按份额/并发数
-  # 均分;剩余(此处40%)留给Coordinator整合与重试。显式写出以对齐模型默认值,避免隐性生效
   worker_budget_share_ratio: 0.6
-  # 沙箱技能脚本同步白名单(AX轮硬闸): 新增技能须经人工审计后方可放行。
-  # 2026-11-05审计放行: freight-forwarder-compare/freight-quote-advisor/
-  # domestic-freight-compare(纯标准库本地计算,无网络无子进程)、
-  # xlan-freight-rate(HTTPS-only只读运价查询,无凭证外发)
-  # 2026-11-06审计放行: cross-border-logistics-plan(仅assets/静态HTML模板,
-  # 无脚本; 模板沙箱落地后LLM按模板填充替代全文生成)
   sandbox_skill_scripts_allowlist:
   - pdf
   - docx
@@ -143,18 +103,15 @@ search_config:
   cache_enabled: true
   cache_ttl_seconds: 3600
   cache_key_prefix: search
-  # 抓取超时收敛: 单页 8s + 重试 1 次(共 2 次尝试),避免不可达域名拖满多次超时
   fetch_timeout: 8.0
   fetch_max_retries: 1
   fetch_max_chars: 10000
   fetch_max_concurrency: 5
-  # 建连/TLS 阶段单独限时(秒),黑洞域名秒级失败
-  fetch_connect_timeout: 5
-  # 域级熔断: 同域名连续失败 2 次后 120s 内直接快速失败(负缓存)
+  fetch_connect_timeout: 5.0
   fetch_host_failure_threshold: 2
   fetch_host_cooldown_seconds: 120
-  # 域级黑名单(后缀匹配),默认空;按出口网络实况由运维外置配置,代码不硬编码域名
   fetch_host_denylist: []
+  deepseek_search_enabled: true
   deep_research_config:
     max_depth: 2
     results_per_search: 5
@@ -318,34 +275,28 @@ automation_config:
   misfire_grace_seconds: 300
   execution_timeout_seconds: 7200
   history_query_limit: 50
-  # Q4-B2 webhook同源限流(每分钟每任务上限,0=不限;Redis异常降级放行)
   webhook_rate_limit_per_minute: 10
   webhook_rate_limit_window_seconds: 60
-  # Q4-C二级语义过滤(默认false=不过滤): 开启后webhook事件经fast档LLM判定
-  # "是否需要任务行动",心跳/巡检正常等噪音事件不触发执行(SKIPPED);
-  # LLM异常/超时一律放行,误过滤风险由观测指标filtered比率监控
-  # 2026-11-10实测启用: 已用本地可控webhook验证"噪音事件SKIPPED/真实事件通过"两条链路
   webhook_semantic_filter_enabled: true
+  mcp_event_subscriber_enabled: true
+  mcp_event_reconcile_seconds: 60
 auth_config:
   sso_enabled: true
-  password_enabled: true
+  phone_login_enabled: true
+  email_login_enabled: true
+  registration_enabled: true
+  email_registration_enabled: true
+  third_party_registration_enabled: false
+  third_party_contact_requirement: none
 memory_config:
   profile: balanced
   compression_strategy: auto
-  # E4 溢出滞回防抖(避免结果规模在阈值附近波动时反复"归档-召回"):
-  # 低水位 = 高水位(oversized_archive_min_chars, 128K基准16000) × ratio;
-  # 进入溢出态后至少保持 cooldown 秒,期满且连续 recovery_checks 次低于低水位才恢复。
-  spill_hysteresis_ratio: 0.75      # 可调范围 [0.5, 1.0]
-  spill_recovery_checks: 2          # 可调范围 [1, 10]
-  spill_cooldown_seconds: 60        # 可调范围 [0, 600]
-  # U4 阶段切换压缩与状态块(默认关闭: 关闭时不压缩、不注入,行为与现状一致)
-  # 环境变量覆盖: CONTEXT_STATE_BLOCK_ENABLED / CONTEXT_STATE_BLOCK_MAX_CHARS
+  spill_hysteresis_ratio: 0.75
+  spill_recovery_checks: 2
+  spill_cooldown_seconds: 60
   context_state_block:
     enabled: false
-    max_chars: 8000                 # 硬上限 8000,超出夹取
-# U7 工具加载模式(默认 full: 不裁剪任何工具包,与改动前逐项一致)
-# 环境变量覆盖: TOOL_LOADING_MODE / TOOL_LOADING_GROUPS(逗号分隔)
-# group 模式只装载 groups 列出的包; 过滤后为空会自动回退 full(管理端可见降级原因)
+    max_chars: 8000
 tool_loading:
-  mode: full                        # full | group
-  groups: []                        # 例: [file, shell, search]
+  mode: full
+  groups: []

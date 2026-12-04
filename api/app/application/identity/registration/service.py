@@ -1,4 +1,4 @@
-"""Email registration and verified-contact login application service."""
+"""邮箱注册与已验证联系方式登录应用服务。"""
 import hashlib
 import hmac
 import re
@@ -21,7 +21,7 @@ _RESEND_SECONDS = 60
 
 
 class RegistrationService:
-    """Coordinate registration policy, email challenges, users, and contacts."""
+    """协调注册策略、邮箱验证码、用户与联系方式"""
 
     def __init__(
         self,
@@ -37,16 +37,32 @@ class RegistrationService:
         self._challenge_store = challenge_store
         self._digest_secret = digest_secret
 
-    async def request_challenge(self, channel: str, address: str, region: str | None = None) -> dict:
-        """Send a registration code while keeping existing-address results generic."""
+    async def request_challenge(self, channel: str, address: str) -> dict:
+        """发送注册验证码，对已存在地址保持通用响应"""
         auth_config = await self._app_config_service.get_auth_config()
         if not auth_config.registration_enabled:
             raise BadRequestError("Registration is disabled")
         if channel != "email" or not auth_config.email_registration_enabled:
             raise BadRequestError("This registration channel is unavailable")
+        return await self.send_verification_code(address, "registration")
+
+    async def send_verification_code(self, address: str, purpose: str) -> dict:
+        """发送指定用途的一次性邮箱验证码
+
+        Args:
+            address: 调用方提供的邮箱地址
+            purpose: 验证码用途，用于隔离不同流程的挑战
+
+        Returns:
+            不含验证码明文的公开挑战元数据
+
+        Raises:
+            BadRequestError: SMTP 不可用或邮箱格式非法
+            TooManyRequestsError: 目标地址仍处于重发冷却期
+        """
         smtp_status = await self._email_config_service.get_config()
         if not smtp_status.get("has_password"):
-            raise BadRequestError("Email registration is unavailable until SMTP is configured")
+            raise BadRequestError("Email verification is unavailable until SMTP is configured")
         normalized = address.strip().casefold()
         if not _EMAIL_RE.fullmatch(normalized):
             raise BadRequestError("Enter a valid email address")
@@ -57,8 +73,8 @@ class RegistrationService:
             id=challenge_id,
             channel="email",
             destination=normalized,
-            purpose="registration",
-            code_digest=self._digest(challenge_id, normalized, code),
+            purpose=purpose,
+            code_digest=self._digest(purpose, challenge_id, normalized, code),
             expires_at=datetime.now(timezone.utc) + timedelta(seconds=_CODE_TTL_SECONDS),
         )
         if not await self._challenge_store.create(challenge, _RESEND_SECONDS):
@@ -70,7 +86,7 @@ class RegistrationService:
             sender = await self._email_config_service.get_sender()
             await sender.send(
                 normalized,
-                "Your registration verification code",
+                "Your verification code",
                 f"Your verification code is {code}. It expires in 10 minutes.",
             )
         return {
@@ -79,20 +95,43 @@ class RegistrationService:
             "resend_after": _RESEND_SECONDS,
         }
 
+    async def verify_verification_code(
+        self, challenge_id: str, address: str, verification_code: str, purpose: str,
+    ) -> str | None:
+        """消费指定用途的验证码并返回归一化邮箱地址
+
+        Args:
+            challenge_id: 请求验证码时返回的挑战标识
+            address: 接收验证码的邮箱地址
+            verification_code: 六位数字验证码原文
+            purpose: 期望的挑战用途
+
+        Returns:
+            挑战有效时返回归一化邮箱，否则返回 None
+        """
+        normalized = address.strip().casefold()
+        if not _EMAIL_RE.fullmatch(normalized):
+            return None
+        verified = await self._challenge_store.verify(
+            challenge_id,
+            self._digest(purpose, challenge_id, normalized, verification_code),
+        )
+        return normalized if verified else None
+
     async def register(
         self, challenge_id: str, address: str, verification_code: str, username: str, password: str,
     ):
-        """Verify an email challenge and create a regular user and verified contact."""
+        """校验邮箱挑战并创建普通用户与已验证联系方式"""
         auth_config = await self._app_config_service.get_auth_config()
         if not auth_config.registration_enabled or not auth_config.email_registration_enabled:
             raise BadRequestError("Email registration is disabled")
         normalized = address.strip().casefold()
         if not _EMAIL_RE.fullmatch(normalized):
             raise BadRequestError("The verification code is invalid or expired")
-        # Challenge values are digested with the challenge id to prevent cross-challenge replay.
+        # 验证码摘要绑定挑战 ID，防止跨挑战重放
         verified = await self._challenge_store.verify(
             challenge_id,
-            self._digest(challenge_id, normalized, verification_code),
+            self._digest("registration", challenge_id, normalized, verification_code),
         )
         if not verified:
             raise BadRequestError("The verification code is invalid or expired")
@@ -117,13 +156,13 @@ class RegistrationService:
                 normalized_value=normalized,
                 verified_at=datetime.now(timezone.utc),
             ))
-        return user, *create_token_pair(user.id)
+        return user, *create_token_pair(user.id, user.auth_version)
 
     async def email_login(self, email: str, password: str):
-        """Authenticate a user by a verified normalized email address."""
+        """通过已验证的归一化邮箱地址认证用户"""
         auth_config = await self._app_config_service.get_auth_config()
-        if not auth_config.password_enabled:
-            raise BadRequestError("Password sign-in is disabled")
+        if not auth_config.email_login_enabled:
+            raise BadRequestError("Email sign-in is disabled")
         normalized = email.strip().casefold()
         async with self._uow_factory() as uow:
             contact = await uow.user_contact.get_by_value("email", normalized)
@@ -132,11 +171,12 @@ class RegistrationService:
             raise BadRequestError("Incorrect email address or password")
         if not user.is_active:
             raise BadRequestError("The user has been disabled, please contact an administrator")
-        return user, *create_token_pair(user.id)
+        return user, *create_token_pair(user.id, user.auth_version)
 
-    def _digest(self, challenge_id: str, address: str, code: str) -> str:
+    def _digest(self, purpose: str, challenge_id: str, address: str, code: str) -> str:
+        """生成绑定用途的 HMAC 摘要，避免验证码跨流程复用"""
         return hmac.new(
             self._digest_secret,
-            f"{challenge_id}:{address}:{code}".encode("utf-8"),
+            f"{purpose}:{challenge_id}:{address}:{code}".encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()

@@ -79,20 +79,24 @@ class FakeEmailConfigService:
 
 
 class FakeAppConfigService:
-    async def get_auth_config(self):
-        return AuthConfig(
+    def __init__(self, auth_config: AuthConfig | None = None) -> None:
+        self._auth_config = auth_config or AuthConfig(
             registration_enabled=True,
             email_registration_enabled=True,
-            password_enabled=True,
+            phone_login_enabled=True,
+            email_login_enabled=True,
         )
 
+    async def get_auth_config(self):
+        return self._auth_config
 
-def _service(uow):
+
+def _service(uow, auth_config=None):
     mailer = FakeEmailConfigService()
     challenges = FakeChallengeStore()
     service = RegistrationService(
         lambda: uow,
-        FakeAppConfigService(),
+        FakeAppConfigService(auth_config),
         mailer,
         challenges,
         b"test-digest-secret",
@@ -129,14 +133,6 @@ async def test_email_registration_challenge_is_bound_to_destination_and_single_u
 
     with pytest.raises(BadRequestError):
         await service.register(result["challenge_id"], "attacker@example.com", code, "alice", "correct horse battery")
-
-
-@pytest.mark.asyncio
-async def test_phone_registration_stays_unavailable_without_sms_provider():
-    service, _, _ = _service(FakeUow())
-
-    with pytest.raises(BadRequestError):
-        await service.request_challenge("phone", "+14155550123", "US")
 
 
 @pytest.mark.asyncio

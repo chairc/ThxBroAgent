@@ -1,6 +1,6 @@
 # identity
 
-用户账号、OIDC 单点登录、第三方账号登录与 MCP 服务级令牌
+用户账号、OIDC 单点登录、第三方账号登录、注销与到期清理、MCP 服务级令牌
 
 > 目录形态：能力型（无门面）｜规范：[APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md)
 
@@ -17,6 +17,10 @@ oidc/
     registration/
         __init__.py
         service.py
+deletion/
+    __init__.py
+    service.py
+    cleanup.py
 token/
     __init__.py
     service.py
@@ -28,8 +32,9 @@ user/
 ## 模块与入口
 
 - `oidc/`：OIDC 单点登录
-- `third_party/`：第三方账号登录、注册策略门控、绑定与解绑（state 一次性消费、建号策略、解绑保护）
-- `registration/`：邮箱验证码注册、verified contact 事务化建号与邮箱密码登录
+- `third_party/`：第三方账号登录、注册策略门控、首次登录联系方式补验证、绑定与解绑（state 一次性消费、建号策略、解绑保护）
+- `registration/`：邮箱验证码注册、verified contact 事务化建号与邮箱密码登录；验证码摘要按用途隔离，供第三方补验证与注销复用
+- `deletion/`：自助注销（影响预览、再验证、冻结、恢复）与到期物理清理 worker
 - `token/`：MCP 服务级令牌
 - `user/`：用户账号与认证
 
@@ -42,7 +47,7 @@ user/
 
 ## 使用方
 
-`app/application/admin/services/mcp_admin_service.py`、`app/application/automation/events/mcp_subscriber.py`、`app/bootstrap/wiring/agents.py`、`app/bootstrap/wiring/identity.py`、`app/interfaces/http/identity/auth_routes.py`、`app/interfaces/http/identity/third_party_routes.py`、`tests/app/application/identity/test_mcp_service_token_service.py`、`tests/app/application/identity/test_oidc_login_service.py`、`tests/app/application/identity/test_third_party_login_service.py`、`tests/app/application/identity/test_user_sso_mapping.py`
+`app/application/admin/services/mcp_admin_service.py`、`app/application/automation/events/mcp_subscriber.py`、`app/bootstrap/wiring/agents.py`、`app/bootstrap/wiring/identity.py`、`app/interfaces/http/identity/auth_routes.py`、`app/interfaces/http/identity/account_deletion_routes.py`、`app/interfaces/http/admin/admin_deletion_routes.py`、`app/interfaces/http/identity/third_party_routes.py`、`tests/app/application/identity/test_mcp_service_token_service.py`、`tests/app/application/identity/test_oidc_login_service.py`、`tests/app/application/identity/test_third_party_login_service.py`、`tests/app/application/identity/test_account_deletion_service.py`、`tests/app/application/identity/test_account_cleanup_service.py`、`tests/app/application/identity/test_user_sso_mapping.py`
 
 ## 扩展指引
 

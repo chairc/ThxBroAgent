@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """第三方登录、绑定与解绑应用服务单元测试。"""
+from datetime import datetime
+
 import pytest
 
 from app.application.errors.exceptions import (
@@ -13,6 +15,7 @@ from app.application.identity.third_party.service import (
     ThirdPartyBindResult,
     ThirdPartyLoginResult,
     ThirdPartyLoginService,
+    ThirdPartyRegistrationRequiredResult,
 )
 from app.domain.app_config.models.app_config import AuthConfig
 from app.domain.identity.models.third_party import (
@@ -26,6 +29,7 @@ from app.domain.identity.models.third_party import (
     UserIdentity,
 )
 from app.domain.identity.models.user import User, UserRole
+from app.domain.identity.models.user_contact import UserContact
 
 
 class FakeUserRepository:
@@ -108,11 +112,29 @@ class FakeUserIdentityRepository:
         return sum(1 for i in self.identities.values() if i.provider_code == provider_code)
 
 
+class FakeUserContactRepository:
+    def __init__(self) -> None:
+        self.contacts: list[UserContact] = []
+
+    async def get_by_value(self, channel: str, value: str):
+        return next(
+            (c for c in self.contacts
+             if c.channel == channel and c.normalized_value == value),
+            None,
+        )
+
+    async def save(self, contact: UserContact) -> None:
+        if await self.get_by_value(contact.channel, contact.normalized_value):
+            raise ConflictError("Unable to create account with the supplied details")
+        self.contacts.append(contact)
+
+
 class FakeUow:
     def __init__(self, store: "Store") -> None:
         self.user = store.user
         self.identity_provider = store.identity_provider
         self.user_identity = store.user_identity
+        self.user_contact = store.user_contact
 
     async def __aenter__(self):
         return self
@@ -126,6 +148,7 @@ class Store:
         self.user = FakeUserRepository()
         self.identity_provider = FakeIdentityProviderRepository()
         self.user_identity = FakeUserIdentityRepository()
+        self.user_contact = FakeUserContactRepository()
 
     def uow(self) -> FakeUow:
         return FakeUow(self)
@@ -143,8 +166,14 @@ class FakeRedis:
         async def set(self, key, value, ex=None):
             self.outer.values[key] = value
 
+        async def get(self, key):
+            return self.outer.values.get(key)
+
         async def getdel(self, key):
             return self.outer.values.pop(key, None)
+
+        async def delete(self, key):
+            return 1 if self.outer.values.pop(key, None) is not None else 0
 
         async def incr(self, key):
             self.outer.counters[key] = self.outer.counters.get(key, 0) + 1
@@ -158,15 +187,43 @@ class FakeRedis:
         return self._Client(self)
 
 
+class FakeRegistrationService:
+    """In-memory challenge flow used by third-party registration tests."""
+
+    def __init__(self) -> None:
+        self.codes: dict[str, tuple[str, str]] = {}
+
+    async def send_verification_code(self, address, purpose):
+        challenge_id = f"challenge-{len(self.codes) + 1}"
+        code = f"{len(self.codes) + 1:06d}"
+        self.codes[challenge_id] = (address.strip().casefold(), code)
+        return {"challenge_id": challenge_id, "expires_in": 600, "resend_after": 60}
+
+    async def verify_verification_code(self, challenge_id, address, verification_code, purpose):
+        expected = self.codes.get(challenge_id)
+        normalized = address.strip().casefold()
+        if not expected or expected != (normalized, verification_code):
+            return None
+        del self.codes[challenge_id]
+        return normalized
+
+
 class FakeAppConfigService:
-    def __init__(self, enabled: bool = True) -> None:
+    def __init__(
+            self,
+            enabled: bool = True,
+            requirement: str = "none",
+    ) -> None:
         self.enabled = enabled
+        self.requirement = requirement
 
     async def get_auth_config(self) -> AuthConfig:
         return AuthConfig(
             third_party_enabled=self.enabled,
             registration_enabled=True,
             third_party_registration_enabled=True,
+            email_registration_enabled=True,
+            third_party_contact_requirement=self.requirement,
         )
 
 
@@ -222,13 +279,15 @@ def _service(
         store: Store,
         profile: ExternalProfile,
         enabled: bool = True,
+        requirement: str = "none",
 ) -> ThirdPartyLoginService:
     adapter = FakeAdapter(profile)
     return ThirdPartyLoginService(
         uow_factory=store.uow,
-        app_config_service=FakeAppConfigService(enabled),
+        app_config_service=FakeAppConfigService(enabled, requirement),
         redis_client=FakeRedis(),
         provider_resolver=lambda code: adapter if code == adapter.code else None,
+        registration_service=FakeRegistrationService(),
     )
 
 
@@ -470,3 +529,130 @@ async def test_authorize_bind_requires_user_id():
 
     with pytest.raises(BadRequestError):
         await service.build_authorize("github", ThirdPartyIntent.BIND, None)
+
+
+@pytest.mark.asyncio
+async def test_first_login_with_email_requirement_returns_pending_without_user():
+    store = Store()
+    _seed_provider(store)
+    service = _service(store, _profile(), requirement="email")
+
+    result = await service.complete("github", "auth-code", await _put_state(service, {
+        "intent": "login", "provider_code": "github", "redirect_uri": "http://app/callback",
+    }))
+
+    assert isinstance(result, ThirdPartyRegistrationRequiredResult)
+    assert result.contact_requirement == "email"
+    assert store.user.users == {}
+    assert store.user_identity.identities == {}
+    assert any(key.startswith("third_party_pending_registration:")
+               for key in service._redis().values)
+
+
+@pytest.mark.asyncio
+async def test_complete_registration_creates_user_contact_and_identity():
+    store = Store()
+    _seed_provider(store)
+    service = _service(store, _profile(), requirement="email")
+    pending = await service.complete("github", "auth-code", await _put_state(service, {
+        "intent": "login", "provider_code": "github", "redirect_uri": "http://app/callback",
+    }))
+    challenge = await service.request_registration_challenge(
+        pending.pending_token, "email", "Alice@Example.com",
+    )
+    code = service._registration_service.codes[challenge["challenge_id"]][1]
+
+    result = await service.complete_registration(
+        pending.pending_token,
+        challenge["challenge_id"],
+        "alice@example.com",
+        code,
+        "alice",
+        "correct horse battery",
+    )
+
+    assert isinstance(result, ThirdPartyLoginResult)
+    assert result.access_token and result.refresh_token
+    user = next(iter(store.user.users.values()))
+    assert user.role is UserRole.USER
+    assert user.email == "alice@example.com"
+    assert user.hashed_password
+    assert [(c.channel, c.normalized_value) for c in store.user_contact.contacts] == [
+        ("email", "alice@example.com"),
+    ]
+    identity = next(iter(store.user_identity.identities.values()))
+    assert identity.user_id == user.id
+    assert not any(key.startswith("third_party_pending_registration:")
+                   for key in service._redis().values)
+
+
+@pytest.mark.asyncio
+async def test_complete_registration_rejects_wrong_code_without_creating_anything():
+    store = Store()
+    _seed_provider(store)
+    service = _service(store, _profile(), requirement="email")
+    pending = await service.complete("github", "auth-code", await _put_state(service, {
+        "intent": "login", "provider_code": "github", "redirect_uri": "http://app/callback",
+    }))
+    challenge = await service.request_registration_challenge(
+        pending.pending_token, "email", "alice@example.com",
+    )
+
+    with pytest.raises(BadRequestError):
+        await service.complete_registration(
+            pending.pending_token,
+            challenge["challenge_id"],
+            "alice@example.com",
+            "999999",
+            "alice",
+            "correct horse battery",
+        )
+
+    assert store.user.users == {}
+    assert store.user_contact.contacts == []
+    assert store.user_identity.identities == {}
+
+
+@pytest.mark.asyncio
+async def test_complete_registration_rejects_taken_contact_generically():
+    store = Store()
+    _seed_provider(store)
+    service = _service(store, _profile(), requirement="email")
+    pending = await service.complete("github", "auth-code", await _put_state(service, {
+        "intent": "login", "provider_code": "github", "redirect_uri": "http://app/callback",
+    }))
+    challenge = await service.request_registration_challenge(
+        pending.pending_token, "email", "alice@example.com",
+    )
+    code = service._registration_service.codes[challenge["challenge_id"]][1]
+    store.user_contact.contacts.append(UserContact(
+        user_id="existing-user",
+        channel="email",
+        normalized_value="alice@example.com",
+        verified_at=datetime.now(),
+    ))
+
+    with pytest.raises(ConflictError):
+        await service.complete_registration(
+            pending.pending_token,
+            challenge["challenge_id"],
+            "alice@example.com",
+            code,
+            "alice",
+            "correct horse battery",
+        )
+
+    assert store.user.users == {}
+    assert store.user_identity.identities == {}
+
+
+@pytest.mark.asyncio
+async def test_phone_only_requirement_stays_unavailable():
+    store = Store()
+    _seed_provider(store)
+    service = _service(store, _profile(), requirement="phone")
+
+    with pytest.raises(BadRequestError):
+        await service.complete("github", "auth-code", await _put_state(service, {
+            "intent": "login", "provider_code": "github", "redirect_uri": "http://app/callback",
+        }))

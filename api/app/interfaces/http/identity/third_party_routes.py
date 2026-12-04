@@ -10,6 +10,7 @@ from app.application.identity.third_party.service import (
     ThirdPartyBindResult,
     ThirdPartyLoginResult,
     ThirdPartyLoginService,
+    ThirdPartyRegistrationRequiredResult,
 )
 from app.bootstrap.wiring.identity import get_third_party_login_service
 from app.core.security import get_current_user_id, get_optional_current_user_id
@@ -22,7 +23,10 @@ from app.interfaces.schemas.identity.third_party import (
     ThirdPartyBindResponse,
     ThirdPartyCallbackRequest,
     ThirdPartyCallbackResult,
+    ThirdPartyCompleteRegistrationRequest,
     ThirdPartyLoginResponse,
+    ThirdPartyRegistrationChallengeRequest,
+    ThirdPartyRegistrationRequiredResponse,
     ThirdPartyUnbindResponse,
 )
 
@@ -130,9 +134,85 @@ async def third_party_callback(
             ),
         )
 
+    if isinstance(result, ThirdPartyRegistrationRequiredResult):
+        return Response.success(
+            msg="请先验证联系方式",
+            data=ThirdPartyRegistrationRequiredResponse(
+                pending_token=result.pending_token,
+                contact_requirement=result.contact_requirement,
+                expires_in=result.expires_in,
+            ),
+        )
+
     raise HTTPException(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         detail="Unexpected third-party callback result",
+    )
+
+
+@router.post(
+    path="/registration/challenges",
+    response_model=Response[dict],
+    summary="发送第三方注册联系方式验证码",
+    description="仅对处于待注册状态的第三方首次登录有效；不创建用户、不签发令牌",
+)
+async def request_third_party_registration_challenge(
+    request: ThirdPartyRegistrationChallengeRequest,
+    service: ThirdPartyLoginService = Depends(get_third_party_login_service),
+) -> Response[dict]:
+    """向待注册用户要求验证的联系方式发送验证码
+
+    Args:
+        request: 待注册凭据与目标联系方式
+        service: 第三方登录服务
+    """
+    result = await service.request_registration_challenge(
+        request.pending_token, request.channel, request.address,
+    )
+    return Response.success(
+        msg="If the contact is available, a verification code will be sent",
+        data=result,
+    )
+
+
+@router.post(
+    path="/{code}/complete-registration",
+    response_model=Response[ThirdPartyLoginResponse],
+    summary="完成第三方首次注册",
+    description="验证联系方式后在同一事务内创建普通用户、已验证联系方式与第三方绑定并签发令牌",
+)
+async def complete_third_party_registration(
+    code: str,
+    request: ThirdPartyCompleteRegistrationRequest,
+    service: ThirdPartyLoginService = Depends(get_third_party_login_service),
+) -> Response[ThirdPartyLoginResponse]:
+    """完成联系方式验证并创建第三方注册用户
+
+    Args:
+        code: 平台标识
+        request: 补验证与建号参数
+        service: 第三方登录服务
+    """
+    result = await service.complete_registration(
+        pending_token=request.pending_token,
+        challenge_id=request.challenge_id,
+        address=request.address,
+        verification_code=request.verification_code,
+        username=request.username,
+        password=request.password,
+    )
+    user = result.user
+    return Response.success(
+        msg="Registration completed",
+        data=ThirdPartyLoginResponse(
+            access_token=result.access_token,
+            refresh_token=result.refresh_token,
+            user_id=user.id,
+            username=user.username,
+            role=user.role.value,
+            display_name=user.display_name,
+            avatar=user.avatar,
+        ),
     )
 
 

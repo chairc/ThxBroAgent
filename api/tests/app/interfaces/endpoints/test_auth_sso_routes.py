@@ -13,7 +13,7 @@ from app.domain.identity.models.user import User, UserRole
 
 class FakeAppConfigService:
     def __init__(self, sso_enabled: bool = True) -> None:
-        self._config = AuthConfig(sso_enabled=sso_enabled, password_enabled=True)
+        self._config = AuthConfig(sso_enabled=sso_enabled, phone_login_enabled=True)
 
     async def get_auth_config(self) -> AuthConfig:
         return self._config

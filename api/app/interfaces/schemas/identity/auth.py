@@ -35,11 +35,10 @@ class RegistrationMethodsResponse(BaseModel):
 
 
 class RegistrationChallengeRequest(BaseModel):
-    """Request a verification challenge for a registration channel."""
+    """Request an email verification challenge for registration."""
 
-    channel: str = Field(..., pattern="^(phone|email)$")
+    channel: str = Field(..., pattern="^email$")
     address: str = Field(..., min_length=3, max_length=254)
-    region: Optional[str] = Field(default=None, min_length=2, max_length=2)
 
 
 class RegistrationChallengeResponse(BaseModel):

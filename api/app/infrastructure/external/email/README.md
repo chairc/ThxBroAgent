@@ -1,3 +1,3 @@
-# Email adapters
+# 邮件适配器
 
-SMTP delivery adapter for application notification ports. Credentials are passed in from the protected settings boundary and are never logged.
+面向应用通知端口的 SMTP 投递适配器。凭据由受保护的系统设置边界传入，且不会写入日志。

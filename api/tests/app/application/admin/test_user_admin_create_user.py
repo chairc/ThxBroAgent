@@ -12,11 +12,18 @@ from app.domain.identity.models.user import User, UserRole
 class FakeUow:
     def __init__(self, users=None) -> None:
         self.users = users or []
+        self.contacts = []
         self.user = SimpleNamespace(
             get_by_username=self.get_by_username,
             get_by_phone=self.get_by_phone,
             get_by_email=self.get_by_email,
+            get_by_id=self.get_by_id,
             save=self.save,
+        )
+        self.user_contact = SimpleNamespace(
+            get_by_value=self.get_contact_by_value,
+            save=self.save_contact,
+            delete_by_user_and_channel=self.delete_contact_by_user_and_channel,
         )
 
     async def __aenter__(self):
@@ -34,8 +41,27 @@ class FakeUow:
     async def get_by_email(self, value):
         return next((user for user in self.users if (user.email or "").casefold() == value), None)
 
+    async def get_by_id(self, value):
+        return next((user for user in self.users if user.id == value), None)
+
     async def save(self, user):
         self.users.append(user)
+
+    async def get_contact_by_value(self, channel, value):
+        return next(
+            (contact for contact in self.contacts
+             if contact.channel == channel and contact.normalized_value == value),
+            None,
+        )
+
+    async def save_contact(self, contact):
+        self.contacts.append(contact)
+
+    async def delete_contact_by_user_and_channel(self, user_id, channel):
+        self.contacts = [
+            contact for contact in self.contacts
+            if not (contact.user_id == user_id and contact.channel == channel)
+        ]
 
 
 def _service(uow):
@@ -56,6 +82,33 @@ async def test_manual_user_creation_hashes_password_and_defaults_to_user_role():
     assert verify_password("correct horse battery", created.hashed_password)
     assert result.email == "alice@example.test"
     assert "password" not in result.model_dump()
+    assert [(contact.channel, contact.normalized_value) for contact in uow.contacts] == [
+        ("email", "alice@example.test"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_profile_email_update_keeps_verified_contact_in_sync():
+    user = User(
+        id="user-1", username="alice", phone="", email="old@example.test",
+        role=UserRole.USER,
+    )
+    uow = FakeUow([user])
+    uow.contacts.append(SimpleNamespace(
+        user_id=user.id, channel="email", normalized_value="old@example.test",
+    ))
+
+    await _service(uow).update_user_profile(user.id, email="New@Example.test")
+
+    assert user.email == "new@example.test"
+    assert [(contact.channel, contact.normalized_value) for contact in uow.contacts] == [
+        ("email", "new@example.test"),
+    ]
+
+    await _service(uow).update_user_profile(user.id, email="")
+
+    assert user.email is None
+    assert uow.contacts == []
 
 
 @pytest.mark.asyncio

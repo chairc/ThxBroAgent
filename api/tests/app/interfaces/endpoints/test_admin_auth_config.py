@@ -25,10 +25,6 @@ class FakeEmailConfigService:
     ("config", "message"),
     [
         (
-            AuthConfig(registration_enabled=True, phone_registration_enabled=True),
-            "SMS provider",
-        ),
-        (
             AuthConfig(registration_enabled=True, email_registration_enabled=True),
             "SMTP",
         ),

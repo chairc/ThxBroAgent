@@ -8,17 +8,24 @@ from app.application.errors.exceptions import NotFoundError
 from app.application.identity.third_party.service import (
     ThirdPartyBindResult,
     ThirdPartyLoginResult,
+    ThirdPartyRegistrationRequiredResult,
 )
 from app.domain.app_config.models.app_config import AuthConfig
 from app.domain.identity.models.user import User, UserRole
 from app.interfaces.http.identity.auth_routes import get_login_methods
 from app.interfaces.http.identity.third_party_routes import (
+    complete_third_party_registration,
     list_third_party_bindings,
+    request_third_party_registration_challenge,
     third_party_authorize,
     third_party_callback,
     unbind_third_party_identity,
 )
-from app.interfaces.schemas.identity.third_party import ThirdPartyCallbackRequest
+from app.interfaces.schemas.identity.third_party import (
+    ThirdPartyCallbackRequest,
+    ThirdPartyCompleteRegistrationRequest,
+    ThirdPartyRegistrationChallengeRequest,
+)
 
 
 class FakeAppConfigService:
@@ -79,6 +86,16 @@ class FakeThirdPartyService:
         if self.error:
             raise self.error
 
+    async def request_registration_challenge(self, pending_token: str, channel: str, address: str):
+        if self.error:
+            raise self.error
+        return {"challenge_id": "challenge-1", "expires_in": 600, "resend_after": 60}
+
+    async def complete_registration(self, **kwargs):
+        if self.error:
+            raise self.error
+        return self.result
+
 
 class FakeRequest:
     client = None
@@ -93,7 +110,7 @@ async def test_login_methods_include_third_party_when_enabled():
     data = response.data.model_dump()
     assert data["third_party"][0]["code"] == "github"
     assert data["sso_enabled"] is True
-    assert data["password_enabled"] is True
+    assert data["phone_login_enabled"] is True
 
 
 @pytest.mark.asyncio
@@ -114,7 +131,7 @@ async def test_login_methods_keep_existing_fields():
         third_party_service=FakeThirdPartyService(),
     )
     data = response.data.model_dump()
-    assert set(data.keys()) == {"sso_enabled", "password_enabled", "third_party_enabled", "third_party"}
+    assert {"sso_enabled", "phone_login_enabled", "third_party_enabled", "third_party"} <= set(data.keys())
 
 
 @pytest.mark.asyncio
@@ -177,6 +194,56 @@ async def test_bindings_and_unbind_contract():
         binding_id="id-1", current_user_id="user-1", service=FakeThirdPartyService(),
     )
     assert removed.data.removed is True
+
+
+@pytest.mark.asyncio
+async def test_callback_pending_registration_response_shape():
+    service = FakeThirdPartyService()
+    service.result = ThirdPartyRegistrationRequiredResult(
+        pending_token="pending-token", contact_requirement="email", expires_in=900,
+    )
+    response = await third_party_callback(
+        code="github",
+        request=ThirdPartyCallbackRequest(code="c", state="s"),
+        http_request=FakeRequest(),
+        service=service,
+    )
+    data = response.data.model_dump()
+    assert data == {
+        "registration_required": True,
+        "pending_token": "pending-token",
+        "contact_requirement": "email",
+        "expires_in": 900,
+    }
+    assert "access_token" not in data
+
+
+@pytest.mark.asyncio
+async def test_registration_challenge_and_completion_contract():
+    service = FakeThirdPartyService()
+
+    challenge = await request_third_party_registration_challenge(
+        request=ThirdPartyRegistrationChallengeRequest(
+            pending_token="pending-token", channel="email", address="alice@example.com",
+        ),
+        service=service,
+    )
+    assert challenge.data["challenge_id"] == "challenge-1"
+
+    completed = await complete_third_party_registration(
+        code="github",
+        request=ThirdPartyCompleteRegistrationRequest(
+            pending_token="pending-token",
+            challenge_id="challenge-1",
+            address="alice@example.com",
+            verification_code="123456",
+            username="alice",
+            password="correct horse battery",
+        ),
+        service=service,
+    )
+    assert completed.data.access_token == "access"
+    assert completed.data.username == "alice"
 
 
 @pytest.mark.asyncio

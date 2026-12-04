@@ -41,7 +41,6 @@ async def test_registration_is_closed_by_default_and_phone_email_stay_unavailabl
 async def test_registration_methods_expose_only_ready_third_party_channel():
     config = AuthConfig(
         registration_enabled=True,
-        phone_registration_enabled=True,
         email_registration_enabled=True,
         third_party_registration_enabled=True,
     )

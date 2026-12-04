@@ -57,16 +57,22 @@ async def get_registration_methods(
     """返回当前配置且通知能力可用的匿名注册渠道"""
     auth_config = await app_config_service.get_auth_config()
     methods: list[RegistrationMethod] = []
+    email_settings = (
+        await email_config_service.get_config() if auth_config.registration_enabled else {}
+    )
 
-    # Phone and email remain unavailable until their notification adapters are configured.
     if auth_config.registration_enabled:
-        if auth_config.email_registration_enabled:
-            email_settings = await email_config_service.get_config()
-            if email_settings.get("has_password"):
-                methods.append(RegistrationMethod(code="email", display_name="Email"))
+        if auth_config.email_registration_enabled and email_settings.get("has_password"):
+            methods.append(RegistrationMethod(code="email", display_name="Email"))
         third_party_available = await third_party_service.is_user_side_enabled()
         contact_requirement = auth_config.third_party_contact_requirement
-        required_channels_ready = contact_requirement == "none"
+        required_channels_ready = (
+            contact_requirement == "none"
+            or (
+                contact_requirement in ("email", "phone_or_email")
+                and bool(email_settings.get("has_password"))
+            )
+        )
         if auth_config.third_party_registration_enabled and third_party_available and required_channels_ready:
             methods.append(RegistrationMethod(code="third_party", display_name="Third-party"))
 
@@ -87,8 +93,8 @@ async def request_registration_challenge(
         request: RegistrationChallengeRequest,
         service: RegistrationService = Depends(get_registration_service),
 ) -> Response[RegistrationChallengeResponse]:
-    """Request an email verification code; phone is rejected until SMS is configured."""
-    result = await service.request_challenge(request.channel, request.address, request.region)
+    """请求电子邮件验证码进行注册"""
+    result = await service.request_challenge(request.channel, request.address)
     return Response.success(
         msg="If the channel is available, a verification code will be sent",
         data=RegistrationChallengeResponse.model_validate(result),
@@ -150,7 +156,7 @@ async def email_login(
     response_model=Response[LoginMethodsResponse],
     response_model_exclude_none=True,
     summary="获取可用登录方式",
-    description="登录页免鉴权获取当前启用的登录方式(统一身份认证/手机号密码/第三方),供登录页渲染",
+    description="登录页免鉴权获取当前启用的登录方式(统一身份认证/手机号密码/邮箱/第三方),供登录页渲染",
 )
 async def get_login_methods(
         app_config_service: AppConfigService = Depends(get_app_config_service),
@@ -284,7 +290,7 @@ async def password_login(
         locale: 请求语言
     """
     auth_config = await app_config_service.get_auth_config()
-    if not auth_config.password_enabled:
+    if not auth_config.phone_login_enabled:
         return JSONResponse(
             status_code=403,
             content={

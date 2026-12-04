@@ -1,3 +1,3 @@
-# Notification ports
+# 通知端口
 
-Ports for one-time verification challenges and outbound email/SMS delivery. Implementations belong to infrastructure adapters.
+一次性验证码与出站邮件/短信投递的端口定义，具体实现位于基础设施适配器层。

@@ -60,6 +60,34 @@ class ThirdPartyBindResponse(BaseModel):
     subject_masked: str = Field(..., description="脱敏后的平台主体")
 
 
+class ThirdPartyRegistrationRequiredResponse(BaseModel):
+    """首次登录但需先验证联系方式的响应（不签发令牌、不建号）"""
+
+    registration_required: bool = Field(default=True, description="是否需要完成联系方式验证")
+    pending_token: str = Field(..., description="一次性待注册凭据")
+    contact_requirement: str = Field(..., description="要求验证的联系方式策略")
+    expires_in: int = Field(..., description="凭据有效期（秒）")
+
+
+class ThirdPartyRegistrationChallengeRequest(BaseModel):
+    """第三方补验证联系方式的验证码请求"""
+
+    pending_token: str = Field(..., min_length=1, description="一次性待注册凭据")
+    channel: str = Field(default="email", description="联系方式渠道，当前仅 email")
+    address: str = Field(..., min_length=1, description="目标邮箱")
+
+
+class ThirdPartyCompleteRegistrationRequest(BaseModel):
+    """第三方首次注册补验证并建号请求"""
+
+    pending_token: str = Field(..., min_length=1, description="一次性待注册凭据")
+    challenge_id: str = Field(..., min_length=1, description="验证码挑战 ID")
+    address: str = Field(..., min_length=1, description="验证邮箱")
+    verification_code: str = Field(..., min_length=1, description="验证码")
+    username: str = Field(..., min_length=1, max_length=200, description="用户名")
+    password: str = Field(..., min_length=8, description="登录密码")
+
+
 class ThirdPartyBindingItem(BaseModel):
     """用户已关联的第三方账号"""
 
@@ -86,4 +114,8 @@ class ThirdPartyUnbindResponse(BaseModel):
     removed: bool = Field(..., description="是否已解除绑定")
 
 
-ThirdPartyCallbackResult = Union[ThirdPartyLoginResponse, ThirdPartyBindResponse]
+ThirdPartyCallbackResult = Union[
+    ThirdPartyLoginResponse,
+    ThirdPartyBindResponse,
+    ThirdPartyRegistrationRequiredResponse,
+]

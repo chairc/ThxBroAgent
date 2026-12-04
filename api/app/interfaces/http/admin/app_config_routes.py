@@ -251,8 +251,6 @@ async def update_auth_config(
         new_auth_config: 认证配置更新请求
     """
     if new_auth_config.registration_enabled:
-        if new_auth_config.phone_registration_enabled:
-            raise BadRequestError("Phone registration is unavailable until an SMS provider is configured")
         if new_auth_config.email_registration_enabled:
             email_settings = await email_config_service.get_config()
             if not email_settings.get("has_password"):

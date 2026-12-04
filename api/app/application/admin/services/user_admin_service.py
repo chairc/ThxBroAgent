@@ -12,10 +12,11 @@ from app.application.errors.exceptions import (
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.domain.identity.models.user import User, UserRole
+from app.domain.identity.models.user_contact import UserContact
 from app.domain.ports.storage.session_prompt_cache import ISessionPromptCache
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.sessions.models.session import Session
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.exc import IntegrityError
 from typing import Callable, Dict, List, Optional, Tuple
 from app.application.admin.base import AdminSubService, logger
@@ -63,6 +64,8 @@ class UserAdminService(AdminSubService):
                 raise BadRequestError("Unable to create user with the supplied details")
             if normalized_email and await uow.user.get_by_email(normalized_email):
                 raise BadRequestError("Unable to create user with the supplied details")
+            if normalized_email and await uow.user_contact.get_by_value("email", normalized_email):
+                raise BadRequestError("Unable to create user with the supplied details")
             user = User(
                 username=normalized_username,
                 phone=phone.strip(),
@@ -75,6 +78,14 @@ class UserAdminService(AdminSubService):
                 await uow.user.save(user)
             except ConflictError:
                 raise BadRequestError("Unable to create user with the supplied details") from None
+            if normalized_email:
+                # 管理员创建的邮箱视为已验证，允许后续使用邮箱+密码登录
+                await uow.user_contact.save(UserContact(
+                    user_id=user.id,
+                    channel="email",
+                    normalized_value=normalized_email,
+                    verified_at=datetime.now(timezone.utc),
+                ))
         return self._user_to_item(user)
 
     async def list_users(
@@ -219,7 +230,24 @@ class UserAdminService(AdminSubService):
             if phone is not None:
                 user.phone = phone
             if email is not None:
-                user.email = email
+                normalized_email = email.strip().casefold()
+                if normalized_email:
+                    owner = await uow.user_contact.get_by_value("email", normalized_email)
+                    if owner and owner.user_id != user.id:
+                        raise BadRequestError("Unable to update user with the supplied details")
+                    existing = await uow.user.get_by_email(normalized_email)
+                    if existing and existing.id != user.id:
+                        raise BadRequestError("Unable to update user with the supplied details")
+                # 管理员维护的邮箱同步重建已验证联系方式，保证邮箱+密码登录可用
+                await uow.user_contact.delete_by_user_and_channel(user.id, "email")
+                if normalized_email:
+                    await uow.user_contact.save(UserContact(
+                        user_id=user.id,
+                        channel="email",
+                        normalized_value=normalized_email,
+                        verified_at=datetime.now(timezone.utc),
+                    ))
+                user.email = normalized_email or None
             if avatar is not None:
                 user.avatar = avatar
 
