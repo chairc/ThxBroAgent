@@ -15,7 +15,6 @@ import { ContentGovernance } from './content-governance'
 import { SkillManagement } from './skill-management'
 import { DesktopReleaseManager } from './desktop-release-manager'
 import { ToolPackManagement } from './tool-pack-management'
-import { ThirdPartyLoginManagement } from './third-party-login'
 import { BotManagement } from './bot-management'
 import { AssetOverview } from './asset-overview'
 import { ContentReview } from './content-review'
@@ -24,7 +23,7 @@ import { useAuth } from '@/providers/auth-provider'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 
-type ViewType = 'users' | 'services' | 'assets' | 'config' | 'model' | 'content' | 'skills' | 'reviews' | 'orphans' | 'releases' | 'toolpacks' | 'bots' | 'thirdparty'
+type ViewType = 'users' | 'services' | 'assets' | 'config' | 'model' | 'content' | 'skills' | 'reviews' | 'orphans' | 'releases' | 'toolpacks' | 'bots'
 
 const VIEW_OPTIONS: { value: ViewType; labelKey: MessageKey }[] = [
   { value: 'users', labelKey: 'admin.system.panel.view.users' },
@@ -32,7 +31,6 @@ const VIEW_OPTIONS: { value: ViewType; labelKey: MessageKey }[] = [
   { value: 'services', labelKey: 'admin.system.panel.view.services' },
   { value: 'skills', labelKey: 'admin.system.panel.view.skills' },
   { value: 'bots', labelKey: 'admin.system.panel.view.bots' },
-  { value: 'thirdparty', labelKey: 'admin.system.panel.view.thirdparty' },
   { value: 'model', labelKey: 'admin.system.panel.view.model' },
   { value: 'toolpacks', labelKey: 'admin.system.panel.view.toolpacks' },
   { value: 'content', labelKey: 'admin.system.panel.view.content' },
@@ -53,6 +51,8 @@ const LEGACY_VIEW_ALIASES: Record<string, ViewType> = {
   mcp: 'services',
   a2a: 'services',
   usage: 'services',
+  // 第三方登录平台管理已迁入通用配置-登录页配置, 保留旧书签可达
+  thirdparty: 'config',
 }
 
 /**
@@ -249,11 +249,6 @@ export function SystemManagementPanel() {
         {isMounted('bots') && (
           <div className={view === 'bots' ? '' : 'hidden'}>
             <BotManagement canTransfer={isSuperAdmin} />
-          </div>
-        )}
-        {isMounted('thirdparty') && (
-          <div className={view === 'thirdparty' ? '' : 'hidden'}>
-            <ThirdPartyLoginManagement />
           </div>
         )}
         {isMounted('orphans') && (

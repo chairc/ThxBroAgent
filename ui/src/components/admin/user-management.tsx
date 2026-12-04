@@ -6,6 +6,8 @@ import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { toast } from 'sonner'
 import {
   Trash2,
@@ -29,6 +31,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   Dialog,
   DialogContent,
@@ -55,7 +64,7 @@ import { adminApi } from '@/lib/api'
 import { useAuth } from '@/providers/auth-provider'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
-import type { AdminUser, UserRole, PaginationMeta, AdminMCPServer, AdminA2AServer, UpdateUserProfileParams, Session, SessionFile, AdminAssetImpact } from '@/lib/api/types'
+import type { AdminUser, UserRole, PaginationMeta, AdminMCPServer, AdminA2AServer, UpdateUserProfileParams, Session, SessionFile, AdminAssetImpact, AdminPendingDeletionUser } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
 
 /** 删除前预检是否存在需要提示的自建资产 */
@@ -112,7 +121,7 @@ const DEFAULT_PAGE_SIZE = 20
  * - 查看用户全部会话(超管专属,只读列表: 状态/最新消息/未读/自动化标识)
  */
 export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMCPServer[]; a2aServers: AdminA2AServer[] }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   /** 当前登录用户: 用于超管判定与「不能操作自己」校验 */
   const { user: currentUser, isSuperAdmin } = useAuth()
   /** 平台管理员视角: 仅管理其绑定平台MCP下的授权用户与密钥 */
@@ -154,6 +163,11 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
   /** 查看用户会话弹窗目标(非null时显示弹窗) */
   const [sessionsTarget, setSessionsTarget] = useState<AdminUser | null>(null)
   const [createUserOpen, setCreateUserOpen] = useState(false)
+  /** 待注销账户(仅超管可见, 脱敏列表) */
+  const [pendingDeletions, setPendingDeletions] = useState<AdminPendingDeletionUser[]>([])
+  const [pendingDeletionsState, setPendingDeletionsState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [cancelDeletionTarget, setCancelDeletionTarget] = useState<AdminPendingDeletionUser | null>(null)
+  const [cancellingDeletion, setCancellingDeletion] = useState(false)
 
   /** 当前筛选条件引用(供操作后刷新使用,避免状态闭包过期) */
   const filtersRef = useRef({ mcpFilter, a2aFilter, roleFilter, searchQuery })
@@ -190,6 +204,24 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
       if (seq === fetchSeqRef.current) setLoading(false)
     }
   }, [t])
+
+  /** 待注销账户列表(仅超管接口, 失败只影响本区块) */
+  const loadPendingDeletions = useCallback(async () => {
+    setPendingDeletionsState('loading')
+    try {
+      const data = await adminApi.listPendingDeletions()
+      setPendingDeletions(data.users ?? [])
+      setPendingDeletionsState('ready')
+    } catch {
+      setPendingDeletionsState('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isSuperAdmin) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 超管进入页面时拉取待注销列表
+    void loadPendingDeletions()
+  }, [isSuperAdmin, loadPendingDeletions])
 
   // MCP/A2A筛选下拉选项由父组件传入的服务列表派生(仅展示平台类服务)
   const mcpOptions = useMemo(() =>
@@ -320,6 +352,25 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
     } finally {
       setDeleting(false)
       setDeleteTarget(null)
+    }
+  }
+
+  /** 超管撤销待注销账户的注销请求(恢复启用, 不恢复已下架资产) */
+  const handleCancelDeletion = async () => {
+    if (!cancelDeletionTarget) return
+    setCancellingDeletion(true)
+    try {
+      await adminApi.cancelPendingDeletion(cancelDeletionTarget.user_id)
+      toast.success(t('admin.users.pendingDeletion.cancelSuccess'))
+      setCancelDeletionTarget(null)
+      await loadPendingDeletions()
+      refreshCurrentPage()
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : t('admin.users.pendingDeletion.cancelFailed')
+      )
+    } finally {
+      setCancellingDeletion(false)
     }
   }
 
@@ -514,6 +565,95 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
           filtersRef.current.searchQuery,
         )}
       />
+
+      {/* 待注销账户(超管): 恢复期内撤销注销请求 */}
+      {isSuperAdmin && (
+        <section className="rounded-lg border" aria-labelledby="pending-deletion-heading">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3">
+            <div className="min-w-0">
+              <h3 id="pending-deletion-heading" className="text-sm font-medium">
+                {t('admin.users.pendingDeletion.title')}
+              </h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t('admin.users.pendingDeletion.description')}
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="cursor-pointer"
+              onClick={() => void loadPendingDeletions()}
+              disabled={pendingDeletionsState === 'loading'}
+            >
+              <RefreshIcon
+                spinning={pendingDeletionsState === 'loading'}
+                className="h-4 w-4"
+              />
+              {t('admin.users.pendingDeletion.refresh')}
+            </Button>
+          </div>
+
+          <RefreshableContent
+            refreshing={
+              pendingDeletionsState === 'loading' && pendingDeletions.length > 0
+            }
+          >
+          {pendingDeletionsState === 'loading' && pendingDeletions.length === 0 ? (
+            <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              {t('admin.users.pendingDeletion.loading')}
+            </div>
+          ) : pendingDeletionsState === 'error' ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">
+              {t('admin.users.pendingDeletion.loadFailed')}
+            </p>
+          ) : pendingDeletions.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">
+              {t('admin.users.pendingDeletion.empty')}
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {pendingDeletions.map((item) => (
+                <li
+                  key={item.user_id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {item.username_masked}
+                      {item.display_name_masked ? ` · ${item.display_name_masked}` : ''}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t('admin.users.pendingDeletion.requestedAt')}:{' '}
+                      {item.deletion_requested_at
+                        ? new Date(item.deletion_requested_at).toLocaleString(locale)
+                        : '-'}
+                      {' · '}
+                      {t('admin.users.pendingDeletion.dueAt')}:{' '}
+                      {item.deletion_due_at
+                        ? new Date(item.deletion_due_at).toLocaleString(locale)
+                        : '-'}
+                      {' · '}
+                      {t('admin.users.pendingDeletion.attempts', { count: item.cleanup_attempts })}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="cursor-pointer"
+                    onClick={() => setCancelDeletionTarget(item)}
+                  >
+                    {t('admin.users.pendingDeletion.cancel')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          </RefreshableContent>
+        </section>
+      )}
 
       {/* 用户列表 */}
       {users.length === 0 && !loading ? (
@@ -866,6 +1006,21 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         onOpenChange={(open) => !open && setSessionsTarget(null)}
         user={sessionsTarget}
       />
+
+      {/* 撤销待注销确认 */}
+      <ConfirmDialog
+        open={cancelDeletionTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancelDeletionTarget(null)
+        }}
+        title={t('admin.users.pendingDeletion.cancelTitle')}
+        description={t('admin.users.pendingDeletion.cancelDescription', {
+          name: cancelDeletionTarget?.username_masked || '',
+        })}
+        confirmText={t('admin.users.pendingDeletion.cancel')}
+        loading={cancellingDeletion}
+        onConfirm={() => void handleCancelDeletion()}
+      />
     </div>
   )
 }
@@ -937,10 +1092,22 @@ function CreateUserDialog({
           </div>
           <div className="space-y-1">
             <Label htmlFor="create-user-role">{t('admin.users.create.role')}</Label>
-            <select id="create-user-role" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={role} onChange={(event) => setRole(event.target.value as 'user' | 'admin')}>
-              <option value="user">{t('admin.users.role.user')}</option>
-              <option value="admin">{t('admin.users.role.admin')}</option>
-            </select>
+            <Select
+              value={role}
+              onValueChange={(value) => setRole(value as 'user' | 'admin')}
+            >
+              <SelectTrigger id="create-user-role" className="h-9">
+                <SelectValue
+                  placeholder={t(
+                    role === 'admin' ? 'admin.users.role.admin' : 'admin.users.role.user',
+                  )}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="user">{t('admin.users.role.user')}</SelectItem>
+                <SelectItem value="admin">{t('admin.users.role.admin')}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
         <DialogFooter>

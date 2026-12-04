@@ -3,12 +3,13 @@
 /**
  * 第三方登录平台配置(超管)
  *
- * 平台端点由后端固定适配器提供, 本页只维护启用状态、ClientID/Secret、排序与展示信息。
+ * 内嵌于「通用配置 → 登录页配置 → 其他登录方式」卡片:
+ * 平台端点由后端固定适配器提供, 本组件只维护启用状态、ClientID/Secret、排序与展示信息。
  * ClientSecret 只写不读: 列表仅展示是否已配置, 编辑时留空表示保持原值。
  * 环境级开关 THIRD_PARTY_LOGIN_ENABLED 是最终否决门, 本页配置不能覆盖。
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, Pencil, PlugZap, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Loader2, Pencil, PlugZap, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
@@ -24,7 +25,10 @@ import {
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { Switch } from '@/components/ui/switch'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import { adminApi } from '@/lib/api'
 import type { AdminIdentityProvider } from '@/lib/api'
@@ -83,6 +87,8 @@ export function ThirdPartyLoginManagement() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时拉取平台配置
     void load()
   }, [load])
+
+  const { refreshing, refresh } = useRefresh(load)
 
   const openCreate = () => {
     setEditing(null)
@@ -199,10 +205,10 @@ export function ThirdPartyLoginManagement() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 className="text-sm font-medium">{t('admin.thirdParty.title')}</h2>
+        <div className="space-y-0.5">
+          <p className="text-sm font-medium">{t('admin.thirdParty.title')}</p>
           <p className="max-w-2xl text-xs text-muted-foreground">
             {t('admin.thirdParty.description')}
           </p>
@@ -213,10 +219,10 @@ export function ThirdPartyLoginManagement() {
             size="sm"
             variant="outline"
             className="cursor-pointer"
-            onClick={() => void load()}
-            disabled={loading}
+            onClick={() => void refresh()}
+            disabled={loading || refreshing}
           >
-            <RefreshCw className={loading ? 'size-4 animate-spin' : 'size-4'} aria-hidden />
+            <RefreshIcon spinning={refreshing} className="size-4" />
             {t('admin.thirdParty.refresh')}
           </Button>
           <Button type="button" size="sm" className="cursor-pointer" onClick={openCreate}>
@@ -230,7 +236,8 @@ export function ThirdPartyLoginManagement() {
         {t('admin.thirdParty.envGateHint')}
       </p>
 
-      {loading ? (
+      <RefreshableContent refreshing={refreshing && providers.length > 0}>
+      {loading && providers.length === 0 ? (
         <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden />
           {t('admin.thirdParty.loading')}
@@ -247,7 +254,7 @@ export function ThirdPartyLoginManagement() {
       ) : (
         <ul className="flex flex-col gap-2">
           {providers.map((provider) => (
-            <li key={provider.id} className="rounded-lg border p-4">
+            <li key={provider.id} className="rounded-lg border p-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -319,6 +326,7 @@ export function ThirdPartyLoginManagement() {
           ))}
         </ul>
       )}
+      </RefreshableContent>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>

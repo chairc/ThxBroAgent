@@ -38,6 +38,7 @@ import type {
   AdminIdentityProvider,
   AdminIdentityProviderListData,
   AdminIdentityProviderTestResult,
+  AdminPendingDeletionListData,
 } from "./types";
 
 /**
@@ -121,6 +122,16 @@ export const adminApi = {
   /** 用户资产影响面预检(删除前盘查Bot/MCP/A2A/技能/入站凭证/会话) */
   getUserAssetImpact: (userId: string): Promise<AdminAssetImpact> => {
     return get<AdminAssetImpact>(`/admin/users/${userId}/asset-impact`);
+  },
+
+  /** 待注销账户列表(仅超管, 返回脱敏用户名与注销时间) */
+  listPendingDeletions: (): Promise<AdminPendingDeletionListData> => {
+    return get<AdminPendingDeletionListData>("/admin/users/deletion-requests");
+  },
+
+  /** 超管撤销待注销状态(恢复账户启用, 不恢复已下架资产) */
+  cancelPendingDeletion: (userId: string): Promise<{ cancelled: boolean }> => {
+    return post<{ cancelled: boolean }>(`/admin/users/${userId}/cancel-deletion`, {});
   },
 
   /**

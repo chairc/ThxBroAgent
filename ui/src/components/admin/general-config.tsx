@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ChangeEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,6 +31,7 @@ import type {
   UiSettings,
 } from '@/lib/api'
 import { AdminSectionLayout } from './admin-section-layout'
+import { ThirdPartyLoginManagement } from './third-party-login'
 
 /** LOGO/Banner 体积上限(与后端校验保持一致): 512KB */
 const MAX_LOGO_BYTES = 512 * 1024
@@ -53,6 +54,18 @@ const LOGIN_LINE_STYLE_OPTIONS: { value: LoginBrandLineStyle; labelKey: MessageK
 
 /** 登录页标语最大行数(与后端校验一致) */
 const LOGIN_BRAND_LINES_MAX = 6
+
+/** 第三方登录联系方式要求选项 */
+const CONTACT_REQUIREMENT_OPTIONS: {
+  value: NonNullable<AuthConfig['third_party_contact_requirement']>
+  labelKey: MessageKey
+  disabled?: boolean
+}[] = [
+  { value: 'none', labelKey: 'admin.system.auth.contactNone' },
+  { value: 'email', labelKey: 'admin.system.auth.contactEmail' },
+  { value: 'phone', labelKey: 'admin.system.auth.contactPhone', disabled: true },
+  { value: 'phone_or_email', labelKey: 'admin.system.auth.contactEither', disabled: true },
+]
 
 /** 对话提炼为技能的模式 */
 type SkillExtractionMode = 'off' | 'auto' | 'manual'
@@ -183,7 +196,7 @@ const CONFIG_TABS: {
  * 通用配置视图
  *
  * Agent通用参数配置: max_iterations/max_retries/max_search_results/技能提炼模式
- * 登录/注册方式与 SMTP 邮箱投递配置(仅超级管理员可改)
+ * 登录配置与 SMTP 邮箱投递配置(仅超级管理员可改)
  * 复用现有 configApi.getAgentConfig() / configApi.updateAgentConfig() / configApi.*AuthConfig()
  */
 export function GeneralConfig() {
@@ -194,10 +207,10 @@ export function GeneralConfig() {
   const [config, setConfig] = useState<AgentConfig>({})
   const [authConfig, setAuthConfig] = useState<AuthConfig>({
     sso_enabled: true,
-    password_enabled: true,
+    phone_login_enabled: true,
+    email_login_enabled: true,
     third_party_enabled: false,
     registration_enabled: false,
-    phone_registration_enabled: false,
     email_registration_enabled: false,
     third_party_registration_enabled: false,
     third_party_contact_requirement: 'none',
@@ -208,6 +221,10 @@ export function GeneralConfig() {
   const [emailPassword, setEmailPassword] = useState('')
   // 平台品牌/侧边栏显隐(仅超级管理员可读写, DB > config.yaml > 代码默认值)
   const [brand, setBrand] = useState<UiSettings | null>(null)
+  /** 图片选择器当前文件名: 用本地化文本替代浏览器原生控件文案 */
+  const [imageFileNames, setImageFileNames] = useState<Partial<Record<BrandImageKey, string>>>({})
+  /** 图片文件输入框引用(隐藏原生控件, 由「选择图片」按钮触发) */
+  const imageInputRefs = useRef<Partial<Record<BrandImageKey, HTMLInputElement | null>>>({})
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [savingAuth, setSavingAuth] = useState(false)
@@ -273,22 +290,33 @@ export function GeneralConfig() {
   }
 
   const updateAuthField = (
-    key: 'sso_enabled' | 'password_enabled' | 'third_party_enabled' | 'registration_enabled' |
-      'phone_registration_enabled' | 'email_registration_enabled' | 'third_party_registration_enabled',
+    key: 'sso_enabled' | 'phone_login_enabled' | 'email_login_enabled' | 'third_party_enabled' |
+      'registration_enabled' | 'email_registration_enabled' | 'third_party_registration_enabled',
     value: boolean
   ) => {
     setAuthConfig((prev) => ({ ...prev, [key]: value }))
   }
 
+  const passwordEnabled = Boolean(authConfig.phone_login_enabled)
+  const emailLoginEnabled = Boolean(authConfig.email_login_enabled)
+
+  /** SMTP 表单校验: 端口必须在 1-65535, 必填项不能为空白 */
+  const emailPortValid =
+    Number.isInteger(emailConfig.port) && emailConfig.port >= 1 && emailConfig.port <= 65535
+  const emailFormReady =
+    emailPortValid &&
+    Boolean(emailConfig.host.trim() && emailConfig.username.trim() && emailConfig.sender.trim())
+
   const handleSaveEmail = async () => {
+    if (!emailFormReady) return
     setSavingAuth(true)
     try {
       const updated = await configApi.updateEmailConfig({
-        host: emailConfig.host,
+        host: emailConfig.host.trim(),
         port: emailConfig.port,
-        username: emailConfig.username,
+        username: emailConfig.username.trim(),
         password: emailPassword,
-        sender: emailConfig.sender,
+        sender: emailConfig.sender.trim(),
         use_ssl: emailConfig.use_ssl,
         use_starttls: emailConfig.use_starttls,
       })
@@ -377,6 +405,7 @@ export function GeneralConfig() {
       toast.error(t('admin.system.brand.imageTooLarge', { label }))
       return
     }
+    setImageFileNames((prev) => ({ ...prev, [key]: file.name }))
     const reader = new FileReader()
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : ''
@@ -414,16 +443,34 @@ export function GeneralConfig() {
             </div>
           )}
           <div className="flex items-center gap-2">
-            <Input
+            <Button
+              type="button"
+              variant="outline"
+              className="cursor-pointer"
+              onClick={() => imageInputRefs.current[key]?.click()}
+            >
+              {t('admin.system.brand.chooseImage')}
+            </Button>
+            <span className="max-w-[160px] truncate text-xs text-muted-foreground">
+              {imageFileNames[key] ?? t('admin.system.brand.noFileChosen')}
+            </span>
+            <input
+              ref={(element) => {
+                imageInputRefs.current[key] = element
+              }}
               type="file"
               accept="image/*"
+              className="hidden"
               onChange={handleImageChange(key, label)}
-              className="max-w-[240px] cursor-pointer"
             />
             {value && (
               <Button
                 variant="ghost"
-                onClick={() => setBrand((prev) => (prev ? { ...prev, [key]: '' } : prev))}
+                className="cursor-pointer"
+                onClick={() => {
+                  setBrand((prev) => (prev ? { ...prev, [key]: '' } : prev))
+                  setImageFileNames((prev) => ({ ...prev, [key]: undefined }))
+                }}
               >
                 {t('admin.system.brand.clear')}
               </Button>
@@ -699,24 +746,72 @@ export function GeneralConfig() {
 
       {currentTab === 'auth' && isSuperAdmin && (
         <div className="space-y-4">
-          <div className="space-y-4 rounded-lg border p-6">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <Label htmlFor="login-sso">{t('admin.system.auth.sso')}</Label>
-                <p className="text-xs text-muted-foreground">
-                  {t('admin.system.auth.ssoHint')}
-                </p>
-              </div>
-              <Switch
+          <div className="rounded-lg border p-5">
+            <p className="text-sm font-semibold">{t('admin.system.auth.loginMethods')}</p>
+            <div className="mt-3 space-y-3">
+              <ToggleRow
                 id="login-sso"
+                label={t('admin.system.auth.sso')}
+                hint={t('admin.system.auth.ssoHint')}
                 checked={authConfig.sso_enabled}
-                disabled={savingAuth || (authConfig.sso_enabled && !authConfig.password_enabled)}
-                onCheckedChange={(checked) => updateAuthField('sso_enabled', checked)}
+                disabled={
+                  savingAuth ||
+                  (authConfig.sso_enabled &&
+                    !passwordEnabled &&
+                    !emailLoginEnabled &&
+                    !authConfig.third_party_enabled)
+                }
+                onChange={(checked) => updateAuthField('sso_enabled', checked)}
+              />
+              <ToggleRow
+                id="login-phone-password"
+                label={t('admin.system.auth.password')}
+                hint={t('admin.system.auth.passwordHint')}
+                checked={passwordEnabled}
+                disabled={
+                  savingAuth ||
+                  (passwordEnabled &&
+                    !authConfig.sso_enabled &&
+                    !emailLoginEnabled &&
+                    !authConfig.third_party_enabled)
+                }
+                onChange={(checked) => updateAuthField('phone_login_enabled', checked)}
+              />
+              <ToggleRow
+                id="login-email"
+                label={t('admin.system.auth.emailLogin')}
+                hint={t('admin.system.auth.emailLoginHint')}
+                checked={emailLoginEnabled}
+                disabled={savingAuth}
+                onChange={(checked) => updateAuthField('email_login_enabled', checked)}
               />
             </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              {t('admin.system.auth.keepOne')}
+            </p>
+          </div>
 
-            <div className="border-t pt-4 space-y-4">
-              <p className="font-medium">{t('admin.system.auth.registration')}</p>
+          <div className="rounded-lg border p-5">
+            <p className="text-sm font-semibold">{t('admin.system.auth.otherMethods')}</p>
+            <div className="mt-3 space-y-3">
+              <ToggleRow
+                id="login-third-party"
+                label={t('admin.system.auth.thirdParty')}
+                hint={t('admin.system.auth.thirdPartyHint')}
+                checked={Boolean(authConfig.third_party_enabled)}
+                disabled={savingAuth}
+                onChange={(checked) => updateAuthField('third_party_enabled', checked)}
+              />
+            </div>
+            {/* 平台配置内嵌在「其他登录方式」卡片, 避免系统管理顶部再维护一个独立视图 */}
+            <div className="mt-4 border-t pt-4">
+              <ThirdPartyLoginManagement />
+            </div>
+          </div>
+
+          <div className="rounded-lg border p-5">
+            <p className="text-sm font-semibold">{t('admin.system.auth.registration')}</p>
+            <div className="mt-3 space-y-3">
               <ToggleRow
                 id="registration-enabled"
                 label={t('admin.system.auth.registrationEnabled')}
@@ -734,14 +829,6 @@ export function GeneralConfig() {
                 onChange={(checked) => updateAuthField('email_registration_enabled', checked)}
               />
               <ToggleRow
-                id="registration-phone"
-                label={t('admin.system.auth.phoneRegistration')}
-                hint={t('admin.system.auth.phoneUnavailable')}
-                checked={Boolean(authConfig.phone_registration_enabled)}
-                disabled
-                onChange={() => undefined}
-              />
-              <ToggleRow
                 id="registration-third-party"
                 label={t('admin.system.auth.thirdPartyRegistration')}
                 hint={t('admin.system.auth.thirdPartyRegistrationHint')}
@@ -749,51 +836,48 @@ export function GeneralConfig() {
                 disabled={savingAuth || !authConfig.registration_enabled}
                 onChange={(checked) => updateAuthField('third_party_registration_enabled', checked)}
               />
-              <div className="space-y-1">
+              <div className="space-y-1 pt-1">
                 <Label htmlFor="third-party-contact">{t('admin.system.auth.thirdPartyContact')}</Label>
-                <select id="third-party-contact" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={authConfig.third_party_contact_requirement || 'none'} disabled>
-                  <option value="none">{t('admin.system.auth.contactNone')}</option>
-                  <option value="phone">{t('admin.system.auth.contactPhone')}</option>
-                  <option value="email">{t('admin.system.auth.contactEmail')}</option>
-                  <option value="phone_or_email">{t('admin.system.auth.contactEither')}</option>
-                </select>
-                <p className="text-xs text-muted-foreground">{t('admin.system.auth.contactUnavailable')}</p>
+                <Select
+                  value={authConfig.third_party_contact_requirement || 'none'}
+                  onValueChange={(value) =>
+                    setAuthConfig((prev) => ({
+                      ...prev,
+                      third_party_contact_requirement: value as
+                        AuthConfig['third_party_contact_requirement'],
+                    }))
+                  }
+                  className="w-full max-w-xs"
+                >
+                  <SelectTrigger
+                    id="third-party-contact"
+                    disabled={savingAuth}
+                    className="h-9"
+                  >
+                    <SelectValue
+                      placeholder={t(
+                        CONTACT_REQUIREMENT_OPTIONS.find(
+                          (option) =>
+                            option.value === (authConfig.third_party_contact_requirement || 'none'),
+                        )?.labelKey ?? 'admin.system.auth.contactNone',
+                      )}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CONTACT_REQUIREMENT_OPTIONS.map((option) => (
+                      <SelectItem
+                        key={option.value}
+                        value={option.value}
+                        disabled={option.disabled}
+                      >
+                        {t(option.labelKey)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">{t('admin.system.auth.contactSmsHint')}</p>
               </div>
             </div>
-
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <Label htmlFor="login-password">{t('admin.system.auth.password')}</Label>
-                <p className="text-xs text-muted-foreground">
-                  {t('admin.system.auth.passwordHint')}
-                </p>
-              </div>
-              <Switch
-                id="login-password"
-                checked={authConfig.password_enabled}
-                disabled={savingAuth || (authConfig.password_enabled && !authConfig.sso_enabled)}
-                onCheckedChange={(checked) => updateAuthField('password_enabled', checked)}
-              />
-            </div>
-
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <Label htmlFor="login-third-party">{t('admin.system.auth.thirdParty')}</Label>
-                <p className="text-xs text-muted-foreground">
-                  {t('admin.system.auth.thirdPartyHint')}
-                </p>
-              </div>
-              <Switch
-                id="login-third-party"
-                checked={Boolean(authConfig.third_party_enabled)}
-                disabled={savingAuth}
-                onCheckedChange={(checked) => updateAuthField('third_party_enabled', checked)}
-              />
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              {t('admin.system.auth.keepOne')}
-            </p>
           </div>
 
           <div className="flex justify-end">
@@ -820,10 +904,13 @@ export function GeneralConfig() {
           </div>
           <ToggleRow id="smtp-ssl" label={t('admin.system.email.useSsl')} hint="" checked={emailConfig.use_ssl} disabled={savingAuth} onChange={(checked) => setEmailConfig((prev) => ({ ...prev, use_ssl: checked }))} />
           <ToggleRow id="smtp-starttls" label={t('admin.system.email.useStarttls')} hint="" checked={emailConfig.use_starttls} disabled={savingAuth} onChange={(checked) => setEmailConfig((prev) => ({ ...prev, use_starttls: checked }))} />
+          {!emailPortValid && (
+            <p className="text-xs text-destructive">{t('admin.system.email.portInvalid')}</p>
+          )}
           <p className="text-xs text-muted-foreground">{t('admin.system.email.secretWriteOnly')}</p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={handleTestEmail} disabled={!emailConfig.has_password}>{t('admin.system.email.test')}</Button>
-            <Button onClick={handleSaveEmail} disabled={savingAuth || !emailConfig.host || !emailConfig.username || !emailConfig.sender}>
+            <Button onClick={handleSaveEmail} disabled={savingAuth || !emailFormReady}>
               {savingAuth ? t('admin.system.saving') : t('admin.system.email.save')}
             </Button>
           </div>
@@ -919,10 +1006,11 @@ function ToggleRow({
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="space-y-1">
-        <Label htmlFor={id}>{label}</Label>
+        {/* 文案不绑定开关: 仅点击开关本身切换, 避免误触描述文字 */}
+        <span className="text-sm font-medium">{label}</span>
         {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
       </div>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <Switch id={id} aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </div>
   )
 }
