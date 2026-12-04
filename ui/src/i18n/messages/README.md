@@ -9,7 +9,7 @@
 
 - 键名统一 `域.组件.语义`，如 `nav.sessions.newSession`、`auth.password.submit`。
 - 同一域的文案放同域文件，当前域文件：
-  - 通用：`common` / `errors` / `nav` / `auth` / `ui`
+  - 通用：`common` / `errors` / `nav` / `auth`（含登录、邮箱注册与验证码状态） / `ui`
   - 会话与项目：`sessions` / `projects` / `chat`（对话核心）/ `chat-shell`（会话外壳、工具与计划面板）/ `tasks`
   - 业务域：`knowledge` / `automation` / `skills` / `preview` / `services` / `bots` / `memory` / `vnc`
   - 设置窗口：`settings`（左下角齿轮入口的导航与六个面板文案）

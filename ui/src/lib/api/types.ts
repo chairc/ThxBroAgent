@@ -118,6 +118,18 @@ export type EmailConfig = {
   has_password: boolean;
 };
 
+export type RegistrationMethods = {
+  enabled: boolean;
+  methods: Array<{ code: 'email' | 'phone' | 'third_party'; display_name: string }>;
+  third_party_contact_requirement: 'none' | 'phone' | 'email' | 'phone_or_email';
+};
+
+export type RegistrationChallenge = {
+  challenge_id: string;
+  expires_in: number;
+  resend_after: number;
+};
+
 /** 第三方登录平台 */
 export type ThirdPartyProvider = {
   code: string;

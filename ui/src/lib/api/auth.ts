@@ -12,6 +12,8 @@ import type {
   ThirdPartyLoginResponse,
   ThirdPartyBindResponse,
   ThirdPartyBinding,
+  RegistrationMethods,
+  RegistrationChallenge,
 } from "./types";
 
 export const authApi = {
@@ -19,6 +21,19 @@ export const authApi = {
   getLoginMethods: (): Promise<AuthConfig> => {
     return get<AuthConfig>("/auth/login-methods");
   },
+
+  getRegistrationMethods: (): Promise<RegistrationMethods> =>
+    get<RegistrationMethods>("/auth/registration-methods"),
+
+  requestRegistrationChallenge: (address: string): Promise<RegistrationChallenge> =>
+    post<RegistrationChallenge>("/auth/registration/challenges", { channel: "email", address }),
+
+  registerEmail: (params: {
+    address: string; challenge_id: string; verification_code: string; username: string; password: string;
+  }): Promise<SSOLoginResponse> => post<SSOLoginResponse>("/auth/register", params),
+
+  emailLogin: (email: string, password: string): Promise<SSOLoginResponse> =>
+    post<SSOLoginResponse>("/auth/email-login", { email, password }),
 
   /** 获取SSO配置(OIDC授权页URL和回调地址)
    *

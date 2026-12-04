@@ -43,6 +43,8 @@ interface AuthContextType {
   handleSSOCallback: (code: string, state?: string) => Promise<void>
   /** 手机号+密码登录(需管理员预先设置密码) */
   passwordLogin: (phone: string, password: string) => Promise<void>
+  emailLogin: (email: string, password: string) => Promise<void>
+  registerEmail: (params: { address: string; challenge_id: string; verification_code: string; username: string; password: string }) => Promise<void>
   /** 跳转到第三方平台授权页(login 登录 / bind 关联当前账号) */
   thirdPartyLogin: (code: string, intent?: ThirdPartyIntent) => Promise<void>
   /** 处理第三方回调: 登录意图落盘令牌, 绑定意图只返回结果 */
@@ -235,6 +237,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await applyLoginResponse(response)
   }, [applyLoginResponse])
 
+  const emailLogin = useCallback(async (email: string, password: string) => {
+    const response = await authApi.emailLogin(email, password)
+    await applyLoginResponse(response)
+  }, [applyLoginResponse])
+
+  const registerEmail = useCallback(async (params: {
+    address: string; challenge_id: string; verification_code: string; username: string; password: string;
+  }) => {
+    const response = await authApi.registerEmail(params)
+    await applyLoginResponse(response)
+  }, [applyLoginResponse])
+
   /** 跳转第三方平台授权页; 记录平台与意图供 /callback 页面识别 */
   const thirdPartyLogin = useCallback(async (code: string, intent: ThirdPartyIntent = 'login') => {
     const config = await authApi.getThirdPartyAuthorizeUrl(code, intent)
@@ -320,7 +334,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isSuperAdmin = user?.role === 'super_admin'
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin, ssoLogin, handleSSOCallback, passwordLogin, thirdPartyLogin, handleThirdPartyCallback, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin, ssoLogin, handleSSOCallback, passwordLogin, emailLogin, registerEmail, thirdPartyLogin, handleThirdPartyCallback, logout, refreshUser }}>
       {children}
       {/* 会话过期(长时间未操作)自动登出弹窗 */}
       <SessionExpiredDialog open={sessionExpired} onRelogin={relogin} />

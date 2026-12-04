@@ -20,7 +20,7 @@ ui/
 │   │   ├── layout.tsx          # 根布局（服务端注入 API 地址 + 动效首屏脚本）
 │   │   ├── layout-client.tsx   # 路由守卫（登录态/管理员权限）
 │   │   ├── template.tsx        # 路由切换入场动效容器
-│   │   ├── login/              # SSO 登录页
+│   │   ├── login/              # SSO、手机号/邮箱登录与受配置控制的邮箱注册页
 │   │   ├── callback/           # 统一回调（OIDC 换 JWT / 第三方登录与关联）
 │   │   ├── sessions/           # 兼容路由，重定向到 /
 │   │   ├── tasks/              # 任务账本

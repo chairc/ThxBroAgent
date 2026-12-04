@@ -28,6 +28,7 @@ import {
 
 /** 登录方式: 统一身份认证(SSO) / 手机号密码 */
 type LoginMode = 'sso' | 'password'
+type CredentialMode = 'phone' | 'email'
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/
 
@@ -53,7 +54,7 @@ export default function LoginPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const { t } = useI18n()
-  const { ssoLogin, handleSSOCallback, passwordLogin, thirdPartyLogin } = useAuth()
+  const { ssoLogin, handleSSOCallback, passwordLogin, emailLogin, registerEmail, thirdPartyLogin } = useAuth()
   // 品牌名/LOGO 支持后台运行期配置(公开设置接口, 登录前即可读取)
   const {
     app_name: appName,
@@ -76,6 +77,16 @@ export default function LoginPage() {
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [credentialMode, setCredentialMode] = useState<CredentialMode>('phone')
+  const [email, setEmail] = useState('')
+  const [registrationMethods, setRegistrationMethods] = useState<{ enabled: boolean; methods: Array<{ code: string }> }>({ enabled: false, methods: [] })
+  const [showRegistration, setShowRegistration] = useState(false)
+  const [registerUsername, setRegisterUsername] = useState('')
+  const [registerPassword, setRegisterPassword] = useState('')
+  const [verificationCode, setVerificationCode] = useState('')
+  const [registrationChallengeId, setRegistrationChallengeId] = useState('')
+  const [resendCountdown, setResendCountdown] = useState(0)
+  const [requestingCode, setRequestingCode] = useState(false)
 
   useEffect(() => {
     // SSO回调处理优先: IdP重定向到/login?code=xxx&state=xxx时,用授权码换取JWT令牌
@@ -108,6 +119,22 @@ export default function LoginPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    authApi.getRegistrationMethods().then((data) => {
+      if (!cancelled) setRegistrationMethods(data)
+    }).catch(() => {
+      // Older backends omit registration support; keep registration hidden.
+    })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    if (resendCountdown <= 0) return
+    const timer = window.setTimeout(() => setResendCountdown((value) => Math.max(0, value - 1)), 1000)
+    return () => window.clearTimeout(timer)
+  }, [resendCountdown])
 
   // 获取管理员配置的可用登录方式: 仅剩一种时直接进入该方式,并隐藏切换入口
   useEffect(() => {
@@ -179,6 +206,59 @@ export default function LoginPage() {
     setJustLoggedOut(false)
     try {
       await passwordLogin(trimmedPhone, password)
+      sessionStorage.removeItem('just_logged_out')
+      router.push('/')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('auth.error.generic'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleEmailLogin = async (e: FormEvent) => {
+    e.preventDefault()
+    if (loading) return
+    setLoading(true)
+    setError(null)
+    try {
+      await emailLogin(email.trim(), password)
+      sessionStorage.removeItem('just_logged_out')
+      router.push('/')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('auth.error.generic'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleRequestRegistrationCode = async () => {
+    if (!email.trim() || requestingCode || resendCountdown > 0) return
+    setRequestingCode(true)
+    setError(null)
+    try {
+      const result = await authApi.requestRegistrationChallenge(email.trim())
+      setRegistrationChallengeId(result.challenge_id)
+      setResendCountdown(result.resend_after)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('auth.error.generic'))
+    } finally {
+      setRequestingCode(false)
+    }
+  }
+
+  const handleEmailRegistration = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!registrationChallengeId || loading) return
+    setLoading(true)
+    setError(null)
+    try {
+      await registerEmail({
+        address: email.trim(),
+        challenge_id: registrationChallengeId,
+        verification_code: verificationCode,
+        username: registerUsername.trim(),
+        password: registerPassword,
+      })
       sessionStorage.removeItem('just_logged_out')
       router.push('/')
     } catch (err) {
@@ -332,7 +412,7 @@ export default function LoginPage() {
               )}
 
               {/* 统一身份认证 */}
-              {loginMethods.sso_enabled && mode === 'sso' && (
+              {!showRegistration && loginMethods.sso_enabled && mode === 'sso' && (
                 <div className="space-y-4">
                   <p className="text-sm leading-6 text-muted-foreground">
                     {t('auth.sso.description')}
@@ -357,7 +437,17 @@ export default function LoginPage() {
               )}
 
               {/* 手机号 + 密码 */}
-              {loginMethods.password_enabled && mode === 'password' && (
+              {loginMethods.password_enabled && mode === 'password' && !showRegistration && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="tablist" aria-label={t('auth.credential.tabAria')}>
+                    <button type="button" role="tab" aria-selected={credentialMode === 'phone'} onClick={() => setCredentialMode('phone')} className={cn('rounded-lg px-3 py-2 text-sm font-medium', credentialMode === 'phone' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
+                      {t('auth.credential.phone')}
+                    </button>
+                    <button type="button" role="tab" aria-selected={credentialMode === 'email'} onClick={() => setCredentialMode('email')} className={cn('rounded-lg px-3 py-2 text-sm font-medium', credentialMode === 'email' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
+                      {t('auth.credential.email')}
+                    </button>
+                  </div>
+                  {credentialMode === 'phone' ? (
                 <form onSubmit={handlePasswordSubmit} className="space-y-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="login-phone">{t('auth.password.phoneLabel')}</Label>
@@ -416,6 +506,62 @@ export default function LoginPage() {
                   <p className="text-center text-xs text-muted-foreground">
                     {t('auth.password.hint')}
                   </p>
+                </form>
+                  ) : (
+                    <form onSubmit={handleEmailLogin} className="space-y-4">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="login-email">{t('auth.email.emailLabel')}</Label>
+                        <Input id="login-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" maxLength={254} disabled={loading} className="h-11" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="login-email-password">{t('auth.password.passwordLabel')}</Label>
+                        <Input id="login-email-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" maxLength={128} disabled={loading} className="h-11" />
+                      </div>
+                      <Button type="submit" className="h-11 w-full" disabled={loading || !email.trim() || !password}>
+                        {loading ? <Loader2 className="size-4 animate-spin" /> : t('auth.password.submit')}
+                      </Button>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {!showRegistration && registrationMethods.methods.some((method) => method.code === 'email') && (
+                <div className="text-center text-sm">
+                  <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => { setShowRegistration(true); setError(null) }}>
+                    {t('auth.registration.open')}
+                  </button>
+                </div>
+              )}
+
+              {showRegistration && registrationMethods.methods.some((method) => method.code === 'email') && (
+                <form onSubmit={handleEmailRegistration} className="space-y-4">
+                  <h2 className="text-lg font-semibold">{t('auth.registration.title')}</h2>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="register-email">{t('auth.email.emailLabel')}</Label>
+                    <Input id="register-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={254} disabled={loading} required />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" className="shrink-0" onClick={handleRequestRegistrationCode} disabled={requestingCode || loading || !email.trim() || resendCountdown > 0}>
+                      {requestingCode ? t('common.loading') : resendCountdown > 0 ? t('auth.registration.resendAfter', { seconds: resendCountdown }) : t('auth.registration.sendCode')}
+                    </Button>
+                    <Input aria-label={t('auth.registration.code')} value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" maxLength={8} disabled={loading || !registrationChallengeId} required />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="register-username">{t('auth.registration.username')}</Label>
+                    <Input id="register-username" value={registerUsername} onChange={(event) => setRegisterUsername(event.target.value)} autoComplete="username" maxLength={64} disabled={loading} required />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="register-password">{t('auth.registration.password')}</Label>
+                    <Input id="register-password" type="password" value={registerPassword} onChange={(event) => setRegisterPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={128} disabled={loading} required />
+                  </div>
+                  <Button type="submit" className="h-11 w-full" disabled={loading || !registrationChallengeId || verificationCode.length < 6 || registerPassword.length < 8 || !registerUsername.trim()}>
+                    {loading ? <Loader2 className="size-4 animate-spin" /> : t('auth.registration.submit')}
+                  </Button>
+                  <div className="text-center text-sm">
+                    <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => { setShowRegistration(false); setError(null) }}>
+                      {t('auth.registration.backToSignIn')}
+                    </button>
+                  </div>
                 </form>
               )}
 
