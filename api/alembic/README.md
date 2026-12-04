@@ -17,7 +17,9 @@ api/
     ├── script.py.mako          # 新迁移脚本的模板
     └── versions/
         ├── <revision>_<slug>.py  # 每个版本一个文件，按 down_revision 串成链
-        └── 0004registration_lifecycle.py  # 已验证联系方式与账户生命周期字段
+        ├── 0004registration_lifecycle.py  # 已验证联系方式与账户生命周期字段
+        ├── 0005account_cleanup.py  # 注销恢复状态与到期清理租约字段
+        └── 0006legacy_email_contacts.py  # 存量邮箱回填为已验证联系方式
 ```
 
 | 文件/目录 | 作用 |

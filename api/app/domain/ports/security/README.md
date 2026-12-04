@@ -1,3 +1,3 @@
-# Security ports
+# 安全端口
 
-Protocols for cryptographic operations that application services need without depending on infrastructure implementations.
+应用服务所需的加密操作协议，使应用层无需依赖基础设施实现。

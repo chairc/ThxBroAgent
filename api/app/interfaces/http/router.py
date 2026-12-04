@@ -10,6 +10,7 @@ from fastapi import APIRouter
 from app.interfaces.http.a2a import a2a_inbound_routes
 from app.interfaces.http.admin import (
     admin_content_routes,
+    admin_deletion_routes,
     admin_routes,
     admin_skill_routes,
     app_config_routes,
@@ -28,7 +29,11 @@ from app.interfaces.http.bots import bot_routes
 from app.interfaces.http.connectors import connector_routes
 from app.interfaces.http.desktop_release import desktop_release_routes
 from app.interfaces.http.files import file_routes
-from app.interfaces.http.identity import auth_routes, third_party_routes
+from app.interfaces.http.identity import (
+    account_deletion_routes,
+    auth_routes,
+    third_party_routes,
+)
 from app.interfaces.http.knowledge import knowledge_routes
 from app.interfaces.http.memory import memory_routes
 from app.interfaces.http.projects import project_routes
@@ -55,6 +60,9 @@ def create_api_routes() -> APIRouter:
     # 2.将各个模块添加到api_router中
     api_router.include_router(auth_routes.router)
     api_router.include_router(third_party_routes.router)
+    api_router.include_router(account_deletion_routes.router)
+    # 超管注销复核: 待注销列表与恢复期撤销
+    api_router.include_router(admin_deletion_routes.router)
     api_router.include_router(status_routes.router)
     api_router.include_router(app_config_routes.router)
     # 系统设置模块: 公开品牌/导航 + 超级管理员读写(DB > config.yaml > 代码默认值)

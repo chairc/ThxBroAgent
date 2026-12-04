@@ -33,6 +33,11 @@ class User(BaseModel):
     auth_version: int = Field(default=0, ge=0)
     deletion_requested_at: Optional[datetime] = Field(default=None)
     deletion_due_at: Optional[datetime] = Field(default=None)
+    # 注销受理前的启用状态，用于恢复期撤销时还原
+    deletion_original_active: Optional[bool] = Field(default=None)
+    # 到期清理 worker 的领取租约与尝试次数（多副本原子领取与有界重试）
+    deletion_cleanup_claimed_at: Optional[datetime] = Field(default=None)
+    deletion_cleanup_attempts: int = Field(default=0, ge=0)
     # 平台管理员管理域: 绑定的平台MCP服务名(仅role=admin有效,超管/普通用户为空)
     managed_mcp_server: Optional[str] = Field(default=None, description="平台管理员绑定的平台MCP服务名")
     # SSO集成字段: OIDC统一身份认证返回的用户信息

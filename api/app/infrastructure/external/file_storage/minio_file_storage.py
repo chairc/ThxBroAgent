@@ -152,6 +152,9 @@ class MinioFileStorage(BaseObjectFileStorage):
             ExpiresIn=self.presign_expires_seconds,
         )
 
+    def _delete_object(self, key: str) -> None:
+        self._client.delete_object(Bucket=self.bucket, Key=key)
+
 
 def _client_error_code(error: Exception) -> str:
     """提取 boto3 ClientError 错误码

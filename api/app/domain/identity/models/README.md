@@ -20,7 +20,7 @@ models/
 | `oidc.py` | OIDC 用户信息与令牌模型 |
 | `third_party.py` | `IdentityProvider` / `ExternalProfile` / `UserIdentity` / `OAuthTokenResult` / `ThirdPartyIntent` |
 | `user_contact.py` | 已验证手机号/邮箱及其规范化值、地区和验证时间 |
-| `user.py` | 用户领域模型及认证版本、注销生命周期字段 |
+| `user.py` | 用户领域模型及认证版本、注销生命周期、恢复状态与清理租约字段 |
 
 ## 依赖与边界
 

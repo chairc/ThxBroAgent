@@ -44,6 +44,9 @@ class DBUserRepository:
             existing.auth_version = user.auth_version
             existing.deletion_requested_at = user.deletion_requested_at
             existing.deletion_due_at = user.deletion_due_at
+            existing.deletion_original_active = user.deletion_original_active
+            existing.deletion_cleanup_claimed_at = user.deletion_cleanup_claimed_at
+            existing.deletion_cleanup_attempts = user.deletion_cleanup_attempts
             existing.sso_user_id = user.sso_user_id
             existing.display_name = user.display_name
             existing.avatar = user.avatar
@@ -182,6 +185,38 @@ class DBUserRepository:
         result = await self._session.execute(stmt)
         users = [m.to_domain() for m in result.scalars().all()]
         return users, total
+
+    async def list_by_role(self, role: str, active_only: bool = False) -> List[User]:
+        """按角色查询用户
+
+        Args:
+            role: 角色值
+            active_only: 仅返回启用用户
+        """
+        stmt = select(UserModel).where(UserModel.role == role)
+        if active_only:
+            stmt = stmt.where(UserModel.is_active.is_(True))
+        stmt = stmt.order_by(UserModel.created_at.asc())
+        result = await self._session.execute(stmt)
+        return [m.to_domain() for m in result.scalars().all()]
+
+    async def list_pending_deletion(self) -> List[User]:
+        """查询已受理注销且尚未完成物理清理的用户"""
+        stmt = (
+            select(UserModel)
+            .where(UserModel.deletion_due_at.is_not(None))
+            .order_by(UserModel.deletion_due_at.asc())
+        )
+        result = await self._session.execute(stmt)
+        return [m.to_domain() for m in result.scalars().all()]
+
+    async def count_active_super_admins(self) -> int:
+        """统计启用中的超级管理员数量"""
+        stmt = select(func.count()).select_from(UserModel).where(
+            UserModel.role == "super_admin",
+            UserModel.is_active.is_(True),
+        )
+        return (await self._session.execute(stmt)).scalar() or 0
 
     async def get_by_id_for_update(self, user_id: str) -> Optional[User]:
         """按 ID 加锁读取用户

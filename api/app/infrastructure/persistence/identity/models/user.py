@@ -48,6 +48,11 @@ class UserModel(Base):
     )
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     deletion_due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    deletion_original_active: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    deletion_cleanup_claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    deletion_cleanup_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0"),
+    )
     # 平台管理员管理域: 绑定的平台MCP服务名(仅role=admin有效)
     managed_mcp_server: Mapped[str | None] = mapped_column(
         String(255), nullable=True,
@@ -92,6 +97,9 @@ class UserModel(Base):
             auth_version=user.auth_version,
             deletion_requested_at=user.deletion_requested_at,
             deletion_due_at=user.deletion_due_at,
+            deletion_original_active=user.deletion_original_active,
+            deletion_cleanup_claimed_at=user.deletion_cleanup_claimed_at,
+            deletion_cleanup_attempts=user.deletion_cleanup_attempts,
             managed_mcp_server=user.managed_mcp_server,
             sso_user_id=user.sso_user_id,
             display_name=user.display_name,
@@ -115,6 +123,9 @@ class UserModel(Base):
             auth_version=self.auth_version,
             deletion_requested_at=self.deletion_requested_at,
             deletion_due_at=self.deletion_due_at,
+            deletion_original_active=self.deletion_original_active,
+            deletion_cleanup_claimed_at=self.deletion_cleanup_claimed_at,
+            deletion_cleanup_attempts=self.deletion_cleanup_attempts,
             managed_mcp_server=self.managed_mcp_server,
             sso_user_id=self.sso_user_id,
             display_name=self.display_name,

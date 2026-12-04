@@ -17,6 +17,7 @@ from app.infrastructure.persistence.identity.repositories.db_user_repository imp
 from app.infrastructure.persistence.identity.repositories.db_identity_provider_repository import DBIdentityProviderRepository
 from app.infrastructure.persistence.identity.repositories.db_user_identity_repository import DBUserIdentityRepository
 from app.infrastructure.persistence.identity.repositories.db_user_contact_repository import DBUserContactRepository
+from app.infrastructure.persistence.identity.repositories.db_account_cleanup_repository import DBAccountCleanupRepository
 from app.infrastructure.persistence.automation.repositories.db_scheduled_task_repository import DBScheduledTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_template_task_repository import DBTemplateTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_task_execution_repository import DBTaskExecutionRepository
@@ -67,6 +68,7 @@ class DBUnitOfWork(IUnitOfWork):
         self.identity_provider = DBIdentityProviderRepository(db_session=self.db_session)
         self.user_identity = DBUserIdentityRepository(db_session=self.db_session)
         self.user_contact = DBUserContactRepository(db_session=self.db_session)
+        self.account_cleanup = DBAccountCleanupRepository(db_session=self.db_session)
         self.scheduled_task = DBScheduledTaskRepository(db_session=self.db_session)
         self.template_task = DBTemplateTaskRepository(db_session=self.db_session)
         self.task_execution = DBTaskExecutionRepository(db_session=self.db_session)

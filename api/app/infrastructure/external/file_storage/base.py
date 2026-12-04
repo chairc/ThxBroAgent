@@ -193,6 +193,24 @@ class BaseObjectFileStorage(FileStorage):
         await asyncio.to_thread(self._presign_get, key, "deploy-smoke.txt")
         return key
 
+    async def delete_object(self, key: str) -> None:
+        """删除对象存储中的对象（幂等）
+
+        Args:
+            key: 对象键
+
+        Raises:
+            RuntimeError: 对象存储删除失败
+        """
+        if not key or is_browser_url(key):
+            return
+        await self._ensure_ready()
+        try:
+            await asyncio.to_thread(self._delete_object, key)
+        except Exception as e:
+            logger.error(f"Object storage delete failed: key={key}, error={e}")
+            raise RuntimeError(f"对象存储删除失败: {e}")
+
     # ==================== 公共校验与键生成 ====================
 
     async def _get_downloadable_file(self, file_id: str) -> File:
@@ -286,6 +304,14 @@ class BaseObjectFileStorage(FileStorage):
         Args:
             key: 对象键
             filename: 原始文件名(用于 Content-Disposition)
+        """
+        raise NotImplementedError
+
+    def _delete_object(self, key: str) -> None:
+        """删除对象(由具体后端实现)
+
+        Args:
+            key: 对象键
         """
         raise NotImplementedError
 

@@ -66,3 +66,6 @@ class AliyunOssFileStorage(BaseObjectFileStorage):
             params={"response-content-disposition": build_content_disposition(filename)},
             slash_safe=True,
         )
+
+    def _delete_object(self, key: str) -> None:
+        self._bucket.delete_object(key)

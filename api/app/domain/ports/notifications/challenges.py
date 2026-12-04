@@ -11,7 +11,7 @@ class VerificationChallenge(BaseModel):
     id: str
     channel: Literal["phone", "email"]
     destination: str
-    purpose: Literal["registration", "account_recovery"]
+    purpose: Literal["registration", "third_party_registration", "account_recovery", "account_deletion"]
     code_digest: str
     expires_at: datetime
     max_attempts: int = 5

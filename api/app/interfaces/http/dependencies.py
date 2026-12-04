@@ -35,21 +35,31 @@ async def get_request_locale(request: Request) -> str:
 
 
 async def get_current_user(
+        request: Request,
         user_id: str = Depends(get_current_user_id),
 ) -> User:
     """获取当前登录的完整User对象(含角色信息)
 
-    用于需要角色判断的路由,通过UoW从DB加载用户。
+    用于需要角色判断的路由,通过UoW从DB加载用户。注销冻结或认证版本
+    不一致的账户在此路径同样拒绝。
 
     Args:
+        request: 当前请求(复用中间件写入的认证版本)
         user_id: 用户 ID
     """
     async with get_uow() as uow:
         user = await uow.user.get_by_id(user_id)
-    if not user:
+    if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or invalid token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    token_version = getattr(request.state, "auth_version", None)
+    if token_version is not None and int(token_version) != user.auth_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="The token is no longer valid, please sign in again",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user

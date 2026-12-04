@@ -71,3 +71,88 @@ def test_invalid_token_english_when_enabled(i18n_on):
 def test_public_path_bypasses_auth(i18n_off):
     resp = _client().get("/api/app-config/ui")
     assert resp.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("get", "/api/auth/registration-methods"),
+        ("post", "/api/auth/registration/challenges"),
+        ("post", "/api/auth/register"),
+        ("post", "/api/auth/email-login"),
+    ],
+)
+def test_anonymous_registration_paths_bypass_auth(i18n_off, method, path):
+    """注册渠道查询、验证码申请、建号与邮箱登录在未登录时不得被中间件 401 拦截"""
+    resp = getattr(_client(), method)(path)
+    assert resp.status_code == 404
+
+
+class _FakeUserRepository:
+    def __init__(self, user):
+        self.user = user
+
+    async def get_by_id(self, user_id):
+        return self.user if self.user and self.user.id == user_id else None
+
+
+class _FakeUow:
+    def __init__(self, user):
+        self.user = _FakeUserRepository(user)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+
+class _FakeBlacklist:
+    async def is_blacklisted(self, token):
+        return False
+
+
+def _authorized_client(monkeypatch, user) -> TestClient:
+    """构造带认证中间件、伪造用户状态的客户端"""
+    from app.interfaces.middleware import auth as auth_module
+
+    monkeypatch.setattr(auth_module, "get_uow", lambda: _FakeUow(user))
+    monkeypatch.setattr(auth_module, "_get_token_blacklist", lambda: _FakeBlacklist())
+    return _client()
+
+
+def test_active_user_token_passes(monkeypatch, i18n_off):
+    from app.core.security import create_access_token
+    from app.domain.identity.models.user import User
+
+    user = User(username="alice")
+    token = create_access_token({"sub": user.id, "ver": 0})
+    response = _authorized_client(monkeypatch, user).get(
+        "/api/protected", headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+
+
+def test_frozen_user_token_is_rejected(monkeypatch, i18n_off):
+    from app.core.security import create_access_token
+    from app.domain.identity.models.user import User
+
+    user = User(username="alice", is_active=False)
+    token = create_access_token({"sub": user.id, "ver": 0})
+    response = _authorized_client(monkeypatch, user).get(
+        "/api/protected", headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 401
+    assert "令牌已失效" in response.json()["msg"]
+
+
+def test_stale_auth_version_token_is_rejected(monkeypatch, i18n_off):
+    from app.core.security import create_access_token
+    from app.domain.identity.models.user import User
+
+    user = User(username="alice", auth_version=1)
+    token = create_access_token({"sub": user.id, "ver": 0})
+    response = _authorized_client(monkeypatch, user).get(
+        "/api/protected", headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 401

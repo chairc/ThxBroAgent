@@ -13,6 +13,7 @@ from app.domain.identity.repositories.user_repository import UserRepository
 from app.domain.identity.repositories.identity_provider_repository import IdentityProviderRepository
 from app.domain.identity.repositories.user_identity_repository import UserIdentityRepository
 from app.domain.identity.repositories.user_contact_repository import UserContactRepository
+from app.domain.identity.repositories.account_cleanup_repository import AccountCleanupRepository
 from app.domain.automation.repositories.automation_repository import (
     ScheduledTaskRepository,
     TemplateTaskRepository,
@@ -45,6 +46,7 @@ class IUnitOfWork(ABC):
     identity_provider: IdentityProviderRepository
     user_identity: UserIdentityRepository
     user_contact: UserContactRepository
+    account_cleanup: AccountCleanupRepository
     scheduled_task: ScheduledTaskRepository
     template_task: TemplateTaskRepository
     task_execution: TaskExecutionRepository

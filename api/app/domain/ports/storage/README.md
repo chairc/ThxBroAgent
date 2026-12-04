@@ -24,7 +24,7 @@ storage/
 | `idempotent_tool_registry.py` | 幂等工具调用去重注册表端口。 |
 | `session_prompt_cache.py` | 会话级提示词缓存端口（MCP/Skills/A2A 提示词 L1 内存 + L2 Redis 持久化）。 |
 | `tool_cache.py` | 工具结果缓存端口（幂等工具结果去重）。 |
-| `uow.py` | Unit of Work 端口，聚合用户、已验证联系方式等事务仓储。 |
+| `uow.py` | Unit of Work 端口，聚合用户、已验证联系方式与到期清理等事务仓储。 |
 
 ## 依赖与边界
 

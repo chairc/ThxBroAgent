@@ -116,16 +116,17 @@ def create_refresh_token(data: dict, expires_delta: Optional[timedelta] = None) 
     return jwt.encode(to_encode, settings.secret_key, algorithm=settings.algorithm)
 
 
-def create_token_pair(user_id: str) -> Tuple[str, str]:
+def create_token_pair(user_id: str, auth_version: int = 0) -> Tuple[str, str]:
     """创建访问令牌与刷新令牌
 
     Args:
         user_id: 用户 ID，写入 sub 声明
+        auth_version: 用户认证版本，写入 ver 声明；旧令牌缺省视为 0
 
     Returns:
         tuple[str, str]: (access_token, refresh_token)
     """
-    token_data = {"sub": user_id}
+    token_data = {"sub": user_id, "ver": auth_version}
     access_token = create_access_token(data=token_data)
     refresh_token = create_refresh_token(data=token_data)
     return access_token, refresh_token
@@ -156,8 +157,8 @@ def decode_token(token: str) -> dict:
         raise credentials_exception
 
 
-def _validate_token_type(token: str, expected_type: str) -> str:
-    """校验令牌类型并返回用户ID, 类型不匹配或令牌无效则抛出401"""
+def _validate_token_payload(token: str, expected_type: str) -> dict:
+    """校验令牌类型并返回完整 payload, 类型不匹配或令牌无效则抛出401"""
     payload = decode_token(token)
     token_type = payload.get("type")
     if token_type != expected_type:
@@ -166,14 +167,30 @@ def _validate_token_type(token: str, expected_type: str) -> str:
             detail=localized("Invalid token type, a {expected_type} token is required", expected_type=expected_type),
             headers={"WWW-Authenticate": "Bearer"},
         )
-    user_id: Optional[str] = payload.get("sub")
-    if user_id is None:
+    if payload.get("sub") is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="The token is missing the user identifier",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return user_id
+    return payload
+
+
+def _validate_token_type(token: str, expected_type: str) -> str:
+    """校验令牌类型并返回用户ID, 类型不匹配或令牌无效则抛出401"""
+    return str(_validate_token_payload(token, expected_type)["sub"])
+
+
+def token_auth_version(payload: dict) -> int:
+    """读取令牌中的认证版本声明, 旧令牌缺省为 0
+
+    Args:
+        payload: 解码后的 JWT payload
+    """
+    try:
+        return int(payload.get("ver", 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 async def get_current_user_id(

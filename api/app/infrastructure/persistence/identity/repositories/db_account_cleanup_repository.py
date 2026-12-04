@@ -1,0 +1,199 @@
+"""PostgreSQL implementation of account cleanup claiming and purging."""
+import logging
+import uuid
+from datetime import datetime, timedelta
+from typing import List, Optional, Tuple
+
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.infrastructure.persistence.a2a.models.a2a_inbound import (
+    A2AInboundClientModel,
+    A2AInboundTaskModel,
+)
+from app.infrastructure.persistence.agents.models.tool_audit import ToolAuditLogModel
+from app.infrastructure.persistence.automation.models.automation import (
+    RoutineModel,
+    ScheduledTaskModel,
+    TaskExecutionModel,
+    TemplateTaskModel,
+)
+from app.infrastructure.persistence.files.models.file import FileModel
+from app.infrastructure.persistence.identity.models.user import UserModel
+from app.infrastructure.persistence.knowledge.models.knowledge import KnowledgeBaseModel
+from app.infrastructure.persistence.memory.models.user_memory import UserMemoryModel
+from app.infrastructure.persistence.projects.models.project import ProjectModel
+from app.infrastructure.persistence.sessions.models.session import SessionModel
+from app.infrastructure.persistence.sessions.models.session_event import SessionEventModel
+from app.infrastructure.persistence.sessions.models.session_message_queue import (
+    SessionMessageQueueModel,
+)
+from app.infrastructure.persistence.skills.models.skill_catalog import (
+    SkillModel,
+    SkillUserStateModel,
+    SkillVersionModel,
+)
+from app.infrastructure.persistence.skills.models.skill_usage import SkillUsageModel
+
+logger = logging.getLogger(__name__)
+
+
+class DBAccountCleanupRepository:
+    """Claim due accounts and permanently remove personal rows."""
+
+    def __init__(self, db_session: AsyncSession) -> None:
+        self._session = db_session
+
+    async def claim_due_user(
+        self, now: datetime, lease_seconds: int, max_attempts: int,
+    ) -> Optional[str]:
+        """Lease one due account with SKIP LOCKED so replicas never collide."""
+        lease_cutoff = now - timedelta(seconds=lease_seconds)
+        due_ids = (
+            select(UserModel.id)
+            .where(
+                UserModel.deletion_due_at.is_not(None),
+                UserModel.deletion_due_at <= now,
+                UserModel.is_active.is_(False),
+                UserModel.deletion_cleanup_attempts < max_attempts,
+                or_(
+                    UserModel.deletion_cleanup_claimed_at.is_(None),
+                    UserModel.deletion_cleanup_claimed_at < lease_cutoff,
+                ),
+            )
+            .order_by(UserModel.deletion_due_at.asc())
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        stmt = (
+            update(UserModel)
+            .where(UserModel.id.in_(due_ids))
+            .values(
+                deletion_cleanup_claimed_at=now,
+                deletion_cleanup_attempts=UserModel.deletion_cleanup_attempts + 1,
+            )
+            .returning(UserModel.id)
+        )
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def collect_file_assets(self, user_id: str) -> List[Tuple[str, str]]:
+        """Collect file ids and object keys from the user's session file lists."""
+        stmt = select(SessionModel.files).where(SessionModel.user_id == user_id)
+        result = await self._session.execute(stmt)
+        assets: dict[str, str] = {}
+        for files in result.scalars().all() or []:
+            for item in files or []:
+                if not isinstance(item, dict):
+                    continue
+                file_id = str(item.get("id") or "")
+                key = str(item.get("key") or "")
+                if file_id:
+                    assets[file_id] = key
+        return list(assets.items())
+
+    async def purge_user(self, user_id: str, file_ids: List[str]) -> None:
+        """Delete personal rows in dependency order, then the user row."""
+        session_ids = select(SessionModel.id).where(SessionModel.user_id == user_id)
+        inbound_client_ids = select(A2AInboundClientModel.id).where(
+            A2AInboundClientModel.created_by == user_id,
+        )
+
+        # A2A 入站任务先于凭证删除（client_id 为 RESTRICT）
+        await self._session.execute(
+            delete(A2AInboundTaskModel).where(
+                A2AInboundTaskModel.client_id.in_(inbound_client_ids),
+            ),
+        )
+        await self._session.execute(
+            delete(A2AInboundClientModel).where(A2AInboundClientModel.created_by == user_id),
+        )
+
+        # 会话事件/排队/会话本体
+        await self._session.execute(
+            delete(SessionEventModel).where(SessionEventModel.session_id.in_(session_ids)),
+        )
+        await self._session.execute(
+            delete(SessionMessageQueueModel).where(SessionMessageQueueModel.user_id == user_id),
+        )
+        await self._session.execute(
+            delete(SessionModel).where(SessionModel.user_id == user_id),
+        )
+
+        # 自动化与执行记录
+        await self._session.execute(
+            delete(TaskExecutionModel).where(TaskExecutionModel.user_id == user_id),
+        )
+        await self._session.execute(
+            delete(ScheduledTaskModel).where(ScheduledTaskModel.user_id == user_id),
+        )
+        await self._session.execute(
+            delete(RoutineModel).where(RoutineModel.user_id == user_id),
+        )
+        await self._session.execute(
+            delete(TemplateTaskModel).where(TemplateTaskModel.user_id == user_id),
+        )
+
+        # 知识库（文档/分块级联删除）、项目、长期记忆
+        await self._session.execute(
+            delete(KnowledgeBaseModel).where(KnowledgeBaseModel.user_id == user_id),
+        )
+        await self._session.execute(
+            delete(ProjectModel).where(ProjectModel.user_id == user_id),
+        )
+        await self._session.execute(
+            delete(UserMemoryModel).where(UserMemoryModel.user_id == user_id),
+        )
+
+        # 技能使用状态与个人技能去属主（技能本体保留为归档资产，属主改为不可逆占位符）
+        await self._session.execute(
+            delete(SkillUsageModel).where(SkillUsageModel.user_id == user_id),
+        )
+        await self._session.execute(
+            delete(SkillUserStateModel).where(SkillUserStateModel.user_id == user_id),
+        )
+        await self._session.execute(
+            update(SkillModel)
+            .where(SkillModel.owner_user_id == user_id)
+            .values(owner_user_id=f"deleted_{uuid.uuid4().hex}"),
+        )
+        await self._session.execute(
+            update(SkillVersionModel)
+            .where(SkillVersionModel.author_user_id == user_id)
+            .values(author_user_id=""),
+        )
+
+        # 审计日志属于个人数据，随账户删除
+        await self._session.execute(
+            delete(ToolAuditLogModel).where(ToolAuditLogModel.user_id == user_id),
+        )
+
+        if file_ids:
+            await self._session.execute(
+                delete(FileModel).where(FileModel.id.in_(file_ids)),
+            )
+
+        # 用户行最后删除，级联清理联系人/第三方绑定/权限/API Key
+        await self._session.execute(
+            delete(UserModel).where(UserModel.id == user_id),
+        )
+
+    async def release_claim(self, user_id: str) -> None:
+        """Release the lease so another replica can retry."""
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id == user_id)
+            .values(deletion_cleanup_claimed_at=None),
+        )
+
+    async def cancel_pending_messages(self, user_id: str) -> int:
+        """Cancel queued/claimed messages for the frozen account."""
+        result = await self._session.execute(
+            update(SessionMessageQueueModel)
+            .where(
+                SessionMessageQueueModel.user_id == user_id,
+                SessionMessageQueueModel.status.in_(("queued", "claimed")),
+            )
+            .values(status="canceled", finished_at=datetime.now(), updated_at=datetime.now()),
+        )
+        return result.rowcount or 0

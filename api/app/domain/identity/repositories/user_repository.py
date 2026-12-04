@@ -61,6 +61,22 @@ class UserRepository(Protocol):
         """查询全部用户
         """
         ...
+    async def list_by_role(self, role: str, active_only: bool = False) -> List[User]:
+        """按角色查询用户
+
+        Args:
+            role: 角色值
+            active_only: 仅返回启用用户
+        """
+        ...
+    async def list_pending_deletion(self) -> List[User]:
+        """查询已受理注销且尚未清理的用户
+        """
+        ...
+    async def count_active_super_admins(self) -> int:
+        """统计启用中的超级管理员数量
+        """
+        ...
     async def get_all_paginated(
         self, offset: int, limit: int,
         mcp_server: Optional[str] = None,

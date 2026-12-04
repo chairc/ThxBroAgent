@@ -58,6 +58,17 @@ class FileStorage(Protocol):
         """
         ...
 
+    async def delete_object(self, key: str) -> None:
+        """删除对象存储中的对象（幂等）
+
+        Args:
+            key: 对象键
+
+        Raises:
+            RuntimeError: 对象存储删除失败
+        """
+        ...
+
     async def health_check(self) -> str:
         """上传探针对象验证存储可用(部署冒烟用,不写业务表)
 

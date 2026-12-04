@@ -28,6 +28,10 @@ from app.bootstrap.wiring.agents import (
 from app.bootstrap.wiring.automation import get_mcp_event_subscriber, get_task_scheduler
 from app.bootstrap.wiring.a2a import get_a2a_inbound_service
 from app.bootstrap.wiring.files import shutdown_file_sync_worker, start_file_sync_worker
+from app.bootstrap.wiring.identity import (
+    start_account_cleanup_worker,
+    stop_account_cleanup_worker,
+)
 from app.bootstrap.wiring.queue import shutdown_queued_execution, start_queued_execution
 from app.bootstrap.wiring.skills import get_skill_service
 from app.core.config import get_settings
@@ -240,6 +244,12 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Queued dispatch loop start failed (non-blocking): {str(e)}")
 
+    # 账号注销到期清理: 数据库到期记录 + 多副本原子领取, 失败不阻断主流程
+    try:
+        await start_account_cleanup_worker()
+    except Exception as e:
+        logger.warning(f"Account cleanup worker start failed (non-blocking): {str(e)}")
+
     # U5 A2A 入站恢复: 超龄活跃任务置失败 + 过期终态任务清理
     # 开关关闭时也安全(仅做数据清理,不暴露任何入站接口)
     try:
@@ -252,6 +262,12 @@ async def lifespan(app: FastAPI):
         # 6.lifespan分界点
         yield
     finally:
+        # 停止到期清理任务(未处理账户保留冻结与租约, 由其他副本或下次启动继续)
+        try:
+            await stop_account_cleanup_worker()
+        except Exception as e:
+            logger.warning(f"Account cleanup worker shutdown failed (non-blocking): {str(e)}")
+
         # 停止排队派发循环(未完成的排队行保留 running, 交由其他副本回收)
         try:
             await shutdown_queued_execution()

@@ -76,3 +76,6 @@ class TencentCosFileStorage(BaseObjectFileStorage):
             Expired=self.presign_expires_seconds,
             Params={"response-content-disposition": build_content_disposition(filename)},
         )
+
+    def _delete_object(self, key: str) -> None:
+        self._client.delete_object(Bucket=self.bucket, Key=key)

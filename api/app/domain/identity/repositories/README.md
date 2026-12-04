@@ -1,12 +1,13 @@
 # domain/identity/repositories
 
-用户与第三方绑定仓储端口。
+用户、第三方绑定与到期清理仓储端口。
 
 ## 目录结构
 
 ```text
 repositories/
 ├── __init__.py  # 包入口
+├── account_cleanup_repository.py  # 到期账户原子领取与个人数据清理端口
 ├── identity_provider_repository.py  # 第三方平台配置仓储端口
 ├── user_contact_repository.py  # 已验证联系方式仓储端口
 ├── user_identity_repository.py  # 用户第三方绑定仓储端口
@@ -17,10 +18,11 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
+| `account_cleanup_repository.py` | 到期账户租约领取、会话文件清点、按依赖顺序清理个人数据与释放租约 |
 | `identity_provider_repository.py` | 第三方平台配置读写端口 |
-| `user_contact_repository.py` | 已验证联系方式的保存、所有者查询与删除端口 |
+| `user_contact_repository.py` | 已验证联系方式的保存、所有者查询、按渠道删除与整体删除端口 |
 | `user_identity_repository.py` | 第三方绑定命中、列表、计数与解绑端口 |
-| `user_repository.py` | 用户仓储端口，含用户名/手机号/邮箱冲突检查。 |
+| `user_repository.py` | 用户仓储端口，含用户名/手机号/邮箱冲突检查、角色查询与待注销查询。 |
 
 ## 依赖与边界
 

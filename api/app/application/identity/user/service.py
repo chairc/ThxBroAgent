@@ -13,6 +13,7 @@ from typing import Optional, Tuple, Callable
 from app.application.errors.exceptions import BadRequestError, NotFoundError
 from app.core.security import (
     create_token_pair, decode_token,
+    token_auth_version,
     verify_password,
     TokenBlacklist,
 )
@@ -61,7 +62,7 @@ class UserService:
         if not user.is_active:
             raise BadRequestError("The user has been disabled, please contact an administrator")
 
-        access_token, refresh_token = create_token_pair(user.id)
+        access_token, refresh_token = create_token_pair(user.id, user.auth_version)
         logger.info(f"SSO login succeeded: {user.username}(role={user.role.value})")
         return user, access_token, refresh_token
 
@@ -94,7 +95,7 @@ class UserService:
         if not user.is_active:
             raise BadRequestError("The user has been disabled, please contact an administrator")
 
-        access_token, refresh_token = create_token_pair(user.id)
+        access_token, refresh_token = create_token_pair(user.id, user.auth_version)
         logger.info(f"phone and password login succeeded: {user.username}(role={user.role.value})")
         return user, access_token, refresh_token
 
@@ -203,11 +204,13 @@ class UserService:
             raise NotFoundError("User not found")
         if not user.is_active:
             raise BadRequestError("The user has been disabled")
+        if token_auth_version(payload) != user.auth_version:
+            raise BadRequestError("The refresh token is no longer valid, please sign in again")
 
         remaining = TokenBlacklist.get_remaining_seconds(payload)
         await self._token_blacklist.add(refresh_token, remaining)
 
-        new_access, new_refresh = create_token_pair(user.id)
+        new_access, new_refresh = create_token_pair(user.id, user.auth_version)
         logger.info(f"user token refresh succeeded: {user.username}")
         return new_access, new_refresh
 
