@@ -89,6 +89,13 @@ class DBUserRepository:
         user_model = result.scalar_one_or_none()
         return user_model.to_domain() if user_model else None
 
+    async def get_by_email(self, email: str) -> Optional[User]:
+        """Look up a profile email case-insensitively."""
+        stmt = select(UserModel).where(func.lower(UserModel.email) == email.strip().casefold())
+        result = await self._session.execute(stmt)
+        user_model = result.scalar_one_or_none()
+        return user_model.to_domain() if user_model else None
+
     async def get_by_sso_user_id(self, sso_user_id: str) -> Optional[User]:
         """按 SSO 用户 ID 查询用户
 

@@ -25,7 +25,7 @@ user_admin_service.py
 | `mcp_admin_service.py` | `MCPAdminService` | MCP 管理子服务：列表、工具探测、凭证校验、增删改与启停 |
 | `permission_admin_service.py` | `PermissionAdminService` | 权限子服务：用户 MCP/A2A 权限读写与运行配置构建 |
 | `usage_admin_service.py` | `UsageAdminService` | 用量子服务：服务用量列表与逐用户 MCP/A2A 启停 |
-| `user_admin_service.py` | `UserAdminService` | 用户管理子服务：列表、角色/状态/资料/密码、删除、会话列表 |
+| `user_admin_service.py` | `UserAdminService` | 用户管理子服务：手动创建、列表、角色/状态/资料/密码、删除、会话列表 |
 
 ## 依赖
 

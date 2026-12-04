@@ -9,7 +9,7 @@
 | `system-management-panel.tsx` | 面板容器：视图切换、懒加载与保活、共享 MCP/A2A 数据 |
 | `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式总闸、Agent 配置 |
 | `third-party-login.tsx` | 第三方登录平台配置：CRUD、启停、排序、密钥只写不读、连通性测试 |
-| `user-management.tsx` | 用户管理 |
+| `user-management.tsx` | 用户管理与超管手动创建用户（密码只写入后端哈希，不发送给用户） |
 | `service-management.tsx` | MCP / A2A 服务管理 |
 | `model-provider.tsx` | 模型供应商配置 |
 | `content-governance.tsx` / `content-review.tsx` | 内容治理与审核 |

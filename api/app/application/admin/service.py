@@ -40,6 +40,12 @@ class AdminService:
         self._permissions = PermissionAdminService(uow_factory, prompt_cache)
         self._usage = UsageAdminService(uow_factory, prompt_cache)
 
+    async def create_user(
+        self, username: str, password: str, phone: str = "", email: str = "", role: str = "user",
+    ) -> AdminUserItem:
+        """Create a user via the user management application service."""
+        return await self._users.create_user(username, password, phone, email, role)
+
     async def list_users(
         self, page: int = 1, page_size: int = 20,
         mcp_server: Optional[str] = None,

@@ -31,7 +31,7 @@ settings/
 | --- | --- | --- |
 | `base.py` | `AdminSubService` | 管理端子服务基类：共享 UoW 工厂、提示词缓存与 logger |
 | `models.py` | `AdminUserItem`、`PaginationMeta`、`AdminUserListResponse`、`UpdateUserRoleRequest`、`UpdateUserStatusRequest`、`SetUserPasswordRequest`、`UpdateUserProfileRequest`、`AdminUserSessionsResponse` 等 42 个 | 管理端请求/响应 DTO |
-| `service.py` | `AdminService` | 系统管理门面 - 按资源组合用户/资产/MCP/A2A/权限/用量子服务 |
+| `service.py` | `AdminService` | 系统管理门面 - 按资源组合用户创建/用户管理、资产/MCP/A2A/权限/用量子服务 |
 
 - `services/`：按资源拆分的七个管理端子服务，由 AdminService 门面装配（含第三方登录平台配置）
 - `settings/`：系统设置覆盖项的读写与公开只读视图

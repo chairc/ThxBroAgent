@@ -20,7 +20,7 @@ repositories/
 | `db_identity_provider_repository.py` | 平台配置读写，secret 加密落库、读取时解密 |
 | `db_user_contact_repository.py` | 已验证联系方式保存、唯一值查询、用户列表和删除 |
 | `db_user_identity_repository.py` | 绑定查询/写入/解绑，唯一约束冲突转 `ConflictError` |
-| `db_user_repository.py` | 用户仓库PostgreSQL实现；唯一约束冲突转换为通用领域冲突 |
+| `db_user_repository.py` | 用户仓库PostgreSQL实现；用户名/手机号/邮箱查询与唯一约束冲突转换 |
 
 ## 依赖与边界
 

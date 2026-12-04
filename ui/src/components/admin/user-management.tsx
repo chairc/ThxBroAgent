@@ -21,6 +21,7 @@ import {
   ChevronDown,
   KeyRound,
   FileText,
+  Plus,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -152,6 +153,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
   const [editTarget, setEditTarget] = useState<AdminUser | null>(null)
   /** 查看用户会话弹窗目标(非null时显示弹窗) */
   const [sessionsTarget, setSessionsTarget] = useState<AdminUser | null>(null)
+  const [createUserOpen, setCreateUserOpen] = useState(false)
 
   /** 当前筛选条件引用(供操作后刷新使用,避免状态闭包过期) */
   const filtersRef = useRef({ mcpFilter, a2aFilter, roleFilter, searchQuery })
@@ -488,12 +490,30 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             })}
           </Badge>
         )}
-        <span className="text-sm text-muted-foreground ml-auto">
+        {isSuperAdmin && (
+          <Button size="sm" onClick={() => setCreateUserOpen(true)}>
+            <Plus className="mr-1 h-4 w-4" />
+            {t('admin.users.create.open')}
+          </Button>
+        )}
+        <span className="text-sm text-muted-foreground">
           {loading
             ? t('common.loading')
             : t('admin.users.toolbar.totalUsers', { count: total })}
         </span>
       </div>
+
+      <CreateUserDialog
+        open={createUserOpen}
+        onOpenChange={setCreateUserOpen}
+        onCreated={() => fetchUsers(
+          page,
+          filtersRef.current.mcpFilter,
+          filtersRef.current.a2aFilter,
+          filtersRef.current.roleFilter === 'all' ? undefined : filtersRef.current.roleFilter,
+          filtersRef.current.searchQuery,
+        )}
+      />
 
       {/* 用户列表 */}
       {users.length === 0 && !loading ? (
@@ -847,6 +867,91 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         user={sessionsTarget}
       />
     </div>
+  )
+}
+
+function CreateUserDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCreated: () => void
+}) {
+  const { t } = useI18n()
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [phone, setPhone] = useState('')
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<'user' | 'admin'>('user')
+  const [saving, setSaving] = useState(false)
+
+  const reset = () => {
+    setUsername('')
+    setPassword('')
+    setPhone('')
+    setEmail('')
+    setRole('user')
+  }
+
+  const create = async () => {
+    if (!username.trim() || password.length < 8 || (!phone.trim() && !email.trim())) return
+    setSaving(true)
+    try {
+      await adminApi.createUser({ username: username.trim(), password, phone, email, role })
+      toast.success(t('admin.users.create.success'))
+      onOpenChange(false)
+      reset()
+      onCreated()
+    } catch {
+      toast.error(t('admin.users.create.failed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) reset() }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('admin.users.create.title')}</DialogTitle>
+          <DialogDescription>{t('admin.users.create.description')}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label htmlFor="create-user-username">{t('admin.users.create.username')}</Label>
+            <Input id="create-user-username" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="create-user-password">{t('admin.users.create.password')}</Label>
+            <Input id="create-user-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="create-user-phone">{t('admin.users.create.phone')}</Label>
+            <Input id="create-user-phone" value={phone} onChange={(event) => setPhone(event.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="create-user-email">{t('admin.users.create.email')}</Label>
+            <Input id="create-user-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="create-user-role">{t('admin.users.create.role')}</Label>
+            <select id="create-user-role" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={role} onChange={(event) => setRole(event.target.value as 'user' | 'admin')}>
+              <option value="user">{t('admin.users.role.user')}</option>
+              <option value="admin">{t('admin.users.role.admin')}</option>
+            </select>
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>{t('common.cancel')}</Button>
+          <Button onClick={create} disabled={saving || !username.trim() || password.length < 8 || (!phone.trim() && !email.trim())}>
+            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {t('admin.users.create.submit')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

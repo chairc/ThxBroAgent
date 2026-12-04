@@ -47,6 +47,9 @@ class UserRepository(Protocol):
             phone: 手机号
         """
         ...
+    async def get_by_email(self, email: str) -> Optional[User]:
+        """Find a user by a case-insensitive profile email."""
+        ...
     async def get_by_sso_user_id(self, sso_user_id: str) -> Optional[User]:
         """按 SSO 用户 ID 查询用户
 

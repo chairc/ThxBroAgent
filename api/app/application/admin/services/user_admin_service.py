@@ -3,7 +3,12 @@
 """用户管理子服务：列表、角色/状态/资料/密码、删除、会话列表。"""
 import json
 from app.application.admin.models import AdminUserItem, PaginationMeta
-from app.application.errors.exceptions import AssetDeletionBlockedError, BadRequestError, NotFoundError
+from app.application.errors.exceptions import (
+    AssetDeletionBlockedError,
+    BadRequestError,
+    ConflictError,
+    NotFoundError,
+)
 from app.core.config import get_settings
 from app.core.security import hash_password
 from app.domain.identity.models.user import User, UserRole
@@ -32,6 +37,45 @@ class UserAdminService(AdminSubService):
         self._assets = asset_service
 
     # ==================== 用户管理 ====================
+
+    async def create_user(
+        self,
+        username: str,
+        password: str,
+        phone: str = "",
+        email: str = "",
+        role: str = UserRole.USER.value,
+    ) -> AdminUserItem:
+        """Create a user with a hashed password and a non-privileged default role."""
+        if role not in (UserRole.USER.value, UserRole.ADMIN.value):
+            raise BadRequestError("Only user and admin roles can be assigned")
+        normalized_username = username.strip()
+        normalized_email = email.strip().casefold()
+        if not normalized_username:
+            raise BadRequestError("A username is required")
+        if not phone.strip() and not normalized_email:
+            raise BadRequestError("A phone number or email address is required")
+
+        async with self._uow_factory() as uow:
+            if await uow.user.get_by_username(normalized_username):
+                raise BadRequestError("Unable to create user with the supplied details")
+            if phone.strip() and await uow.user.get_by_phone(phone.strip()):
+                raise BadRequestError("Unable to create user with the supplied details")
+            if normalized_email and await uow.user.get_by_email(normalized_email):
+                raise BadRequestError("Unable to create user with the supplied details")
+            user = User(
+                username=normalized_username,
+                phone=phone.strip(),
+                email=normalized_email or None,
+                hashed_password=hash_password(password),
+                role=UserRole(role),
+                is_active=True,
+            )
+            try:
+                await uow.user.save(user)
+            except ConflictError:
+                raise BadRequestError("Unable to create user with the supplied details") from None
+        return self._user_to_item(user)
 
     async def list_users(
         self, page: int = 1, page_size: int = 20,

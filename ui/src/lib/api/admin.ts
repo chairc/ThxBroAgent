@@ -65,6 +65,15 @@ export const adminApi = {
     return get<AdminUserListData>(qs ? `/admin/users?${qs}` : "/admin/users");
   },
 
+  /** Create a user (super-admin only); the initial password is never returned. */
+  createUser: (params: {
+    username: string;
+    password: string;
+    phone?: string;
+    email?: string;
+    role?: Exclude<UserRole, 'super_admin'>;
+  }): Promise<AdminUser> => post<AdminUser>("/admin/users", params),
+
   /**
    * 更新用户角色(super_admin不可被修改,仅超级管理员可操作)
    * managedMcpServer: 平台管理员绑定的平台MCP服务名(role=admin时生效,不传=清除绑定)

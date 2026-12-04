@@ -25,6 +25,7 @@ from app.domain.app_config.models.app_config import (
 from app.domain.identity.models.user import User, UserRole
 from app.interfaces.schemas.admin.admin import (
     AdminUserListResponse, AdminUserItem,
+    CreateUserRequest,
     UpdateUserRoleRequest, UpdateUserStatusRequest, UpdateUserProfileRequest,
     SetUserPasswordRequest,
     AdminUserSessionsResponse,
@@ -70,6 +71,27 @@ def _parse_a2a_auth_scheme(value: Optional[str]) -> A2AAuthScheme:
 
 
 # ==================== 用户管理 ====================
+
+@router.post(
+    path="/users",
+    response_model=Response[AdminUserItem],
+    summary="手动创建用户(超级管理员)",
+    description="创建普通用户或管理员；密码只用于写入，不会返回",
+)
+async def create_user(
+        request: CreateUserRequest,
+        admin_service: AdminService = Depends(get_admin_service),
+        _super_admin: User = Depends(require_super_admin),
+) -> Response[AdminUserItem]:
+    """Create a user with the requested role and a hashed initial password."""
+    user = await admin_service.create_user(
+        username=request.username,
+        password=request.password,
+        phone=request.phone,
+        email=request.email or "",
+        role=request.role,
+    )
+    return Response.success(msg="User created", data=user)
 
 @router.get(
     path="/users",

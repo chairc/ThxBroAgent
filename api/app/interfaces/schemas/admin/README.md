@@ -7,7 +7,7 @@
 ```text
 admin/
 ├── __init__.py  # 包入口
-├── admin.py  # 管理端 HTTP DTO（定义在 application/admin/models.py，此处重导出供路由使用）。
+├── admin.py  # 管理端 HTTP DTO（含超管创建用户请求；响应多由 application/admin/models.py 定义）。
 ├── app_config.py  # 管理端配置 DTO。
 ├── identity_provider.py  # 第三方登录平台配置 DTO
 ├── email_config.py  # SMTP 配置请求与安全响应 DTO
@@ -18,7 +18,7 @@ admin/
 
 | 文件 | 职责 |
 | --- | --- |
-| `admin.py` | 管理端 HTTP DTO（定义在 application/admin/models.py，此处重导出供路由使用）。 |
+| `admin.py` | 管理端 HTTP DTO，含超管创建用户请求。 |
 | `app_config.py` | 管理端配置 DTO。 |
 | `identity_provider.py` | 第三方登录平台配置 DTO（secret 只写不读） |
 | `email_config.py` | SMTP 配置请求与不含密码的安全响应模型 |

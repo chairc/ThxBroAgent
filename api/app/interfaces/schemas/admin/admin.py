@@ -1,6 +1,10 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""管理端 HTTP DTO（定义在 application/admin/models.py，此处重导出供路由使用）。"""
+"""管理端 HTTP DTO（主要响应定义在 application/admin/models.py）。"""
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field, model_validator
+
 from app.application.admin.models import (
     AdminUserItem, PaginationMeta, AdminUserListResponse, UpdateUserRoleRequest,
     UpdateUserStatusRequest, SetUserPasswordRequest, UpdateUserProfileRequest,
@@ -19,6 +23,23 @@ from app.application.admin.models import (
     AdminUserServiceEnabledResponse,
 )
 
+
+class CreateUserRequest(BaseModel):
+    """Super-admin request to create a user without returning their password."""
+
+    username: str = Field(..., min_length=1, max_length=255)
+    password: str = Field(..., min_length=8, max_length=128)
+    phone: str = Field(default="", max_length=20)
+    email: Optional[str] = Field(default=None, max_length=254)
+    role: Literal["user", "admin"] = "user"
+
+    @model_validator(mode="after")
+    def require_contact(self):
+        """Require at least one contact method for manually created users."""
+        if not self.phone.strip() and not (self.email or "").strip():
+            raise ValueError("A phone number or email address is required")
+        return self
+
 __all__ = [
     "AdminUserItem", "PaginationMeta", "AdminUserListResponse", "UpdateUserRoleRequest",
     "UpdateUserStatusRequest", "SetUserPasswordRequest", "UpdateUserProfileRequest",
@@ -35,4 +56,5 @@ __all__ = [
     "AdminToolPackToolItem", "AdminToolPackItem", "AdminToolPackListResponse",
     "AdminToolLoadingStatusResponse", "UserServiceUsageItem", "UserServiceUsageResponse",
     "AdminUserServiceEnabledResponse",
+    "CreateUserRequest",
 ]
