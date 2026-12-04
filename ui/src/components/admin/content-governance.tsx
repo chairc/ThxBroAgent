@@ -2,15 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Archive, Ban, RefreshCw } from 'lucide-react'
+import { Archive, Ban } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
-import { withMinDuration } from '@/lib/utils'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { memoryCategoryLabel } from '@/lib/api/memory'
@@ -51,24 +52,30 @@ export function ContentGovernance() {
   const [pendingDispose, setPendingDispose] = useState<PendingDispose | null>(null)
   const [disposing, setDisposing] = useState(false)
 
-  const loadAll = useCallback(async (withFeedback = false) => {
+  const loadAll = useCallback(async () => {
     try {
       setLoading(true)
       // 双列表并行加载(总览接口轻量, 一次拉全供本地过滤)
-      const request = Promise.all([
+      const [memoryData, skillData] = await Promise.all([
         adminApi.listAllMemories(),
         adminApi.listAllPersonalSkills(),
       ])
-      const [memoryData, skillData] = withFeedback ? await withMinDuration(request) : await request
       setMemories(memoryData.memories || [])
       setSkills(skillData.skills || [])
-      if (withFeedback) toast.success(t('admin.skills.toast.refreshed'))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('admin.skills.governance.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
   }, [t])
+
+  /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
+  const refreshAll = useCallback(async () => {
+    await loadAll()
+    toast.success(t('admin.skills.toast.refreshed'))
+  }, [loadAll, t])
+
+  const { refreshing, refresh } = useRefresh(refreshAll)
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 首次挂载拉取治理总览
@@ -132,14 +139,14 @@ export function ContentGovernance() {
           />
           {t('admin.skills.governance.filter.activeOnly')}
         </label>
-        <Button variant="outline" size="sm" onClick={() => void loadAll(true)} disabled={loading}>
-          <RefreshCw className={`size-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading || refreshing}>
+          <RefreshIcon spinning={refreshing} className="size-3.5" />
           {t('admin.skills.action.refresh')}
         </Button>
       </div>
 
       <RefreshableContent
-        refreshing={loading && (memories.length > 0 || skills.length > 0)}
+        refreshing={refreshing && (memories.length > 0 || skills.length > 0)}
       >
         {loading && memories.length === 0 && skills.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.loading')}</p>

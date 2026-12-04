@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { adminApi } from '@/lib/api'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import type {
@@ -126,6 +129,8 @@ export function AssetOverview() {
     void load(1)
   }, [load])
 
+  const { refreshing, refresh } = useRefresh(useCallback(() => load(page), [load, page]))
+
   const summary = data?.summary
   const pagination = data?.pagination
   const roleLabel = useMemo(() => {
@@ -181,15 +186,19 @@ export function AssetOverview() {
           <Button
             variant="outline"
             size="sm"
-            disabled={loading}
-            onClick={() => void load(page)}
+            disabled={loading || refreshing}
+            onClick={() => void refresh()}
           >
-            <RefreshCw className={`mr-1 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshIcon spinning={refreshing} className="mr-1 h-4 w-4" />
             {t('admin.system.assets.refresh')}
           </Button>
         </div>
       </div>
 
+      <RefreshableContent
+        refreshing={refreshing && data !== null}
+        className="space-y-4"
+      >
       {/* 类型维度汇总 */}
       {summary && (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -300,6 +309,7 @@ export function AssetOverview() {
           </div>
         </div>
       )}
+      </RefreshableContent>
     </div>
   )
 }

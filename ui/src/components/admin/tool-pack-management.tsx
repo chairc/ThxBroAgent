@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Package, RefreshCw } from 'lucide-react'
+import { Package } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import type {
@@ -154,6 +156,8 @@ export function ToolPackManagement() {
     load()
   }, [load])
 
+  const { refreshing, refresh } = useRefresh(load)
+
   const corePacks = packs.filter((p) => !p.optional)
   const optionalPacks = packs.filter((p) => p.optional)
 
@@ -164,8 +168,8 @@ export function ToolPackManagement() {
         <p className="text-sm text-muted-foreground">
           {t('admin.integrations.toolPacks.headerDescription')}
         </p>
-        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-          <RefreshCw className={`size-3.5 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading || refreshing}>
+          <RefreshIcon spinning={refreshing} className="size-3.5" />
           {t('admin.integrations.common.refresh')}
         </Button>
       </div>
@@ -208,7 +212,7 @@ export function ToolPackManagement() {
         </div>
       )}
 
-      <RefreshableContent refreshing={loading && packs.length > 0}>
+      <RefreshableContent refreshing={refreshing && packs.length > 0}>
         {loading && packs.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">
             {t('admin.integrations.toolPacks.loading')}

@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Archive, RefreshCw } from 'lucide-react'
+import { Archive } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import type { AdminOrphanAssetGroup, AdminOrphanAssets } from '@/lib/api/types'
@@ -102,6 +105,8 @@ export function OrphanAssets() {
     void load()
   }, [load])
 
+  const { refreshing, refresh } = useRefresh(load)
+
   const handleArchive = async () => {
     setArchiving(true)
     try {
@@ -139,33 +144,35 @@ export function OrphanAssets() {
             <Archive className="mr-1 h-4 w-4" />
             {t('admin.release.orphan.action.archive')}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={`mr-1 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading || refreshing}>
+            <RefreshIcon spinning={refreshing} className="mr-1 h-4 w-4" />
             {t('admin.release.action.refresh')}
           </Button>
         </div>
       </div>
 
-      {loading ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
-      ) : error ? (
-        <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
-          <p>{error}</p>
-          <Button variant="outline" size="sm" onClick={() => void load()}>{t('common.retry')}</Button>
-        </div>
-      ) : data ? (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {GROUPS.map((group) => (
-            <GroupCard
-              key={group.key}
-              label={t(group.labelKey)}
-              hint={t(group.hintKey)}
-              countLabel={t('admin.release.orphan.itemCount', { count: data[group.key].total })}
-              group={data[group.key]}
-            />
-          ))}
-        </div>
-      ) : null}
+      <RefreshableContent refreshing={refreshing && data !== null}>
+        {loading && !data ? (
+          <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
+        ) : error ? (
+          <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
+            <p>{error}</p>
+            <Button variant="outline" size="sm" onClick={() => void load()}>{t('common.retry')}</Button>
+          </div>
+        ) : data ? (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            {GROUPS.map((group) => (
+              <GroupCard
+                key={group.key}
+                label={t(group.labelKey)}
+                hint={t(group.hintKey)}
+                countLabel={t('admin.release.orphan.itemCount', { count: data[group.key].total })}
+                group={data[group.key]}
+              />
+            ))}
+          </div>
+        ) : null}
+      </RefreshableContent>
 
       <ConfirmDialog
         open={confirmOpen}

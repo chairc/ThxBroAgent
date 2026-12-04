@@ -2,20 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Briefcase, Globe2, History, Pencil, RefreshCw, Search, Server, UserRound } from 'lucide-react'
+import { Briefcase, Globe2, History, Pencil, Search, Server, UserRound } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { Switch } from '@/components/ui/switch'
 import { MarkdownContent } from '@/components/markdown/markdown-content'
 import { resolveSkillIcon, resolveSkillIconTone } from '@/components/skills/skill-icon'
 import { useAuth } from '@/providers/auth-provider'
 import { adminApi } from '@/lib/api'
 import { skillCenterApi, type SkillAssetItem, type SkillItem } from '@/lib/api/skill-center'
-import { withMinDuration } from '@/lib/utils'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import type { SkillUsageStatItem } from '@/lib/api/types'
@@ -159,24 +160,30 @@ export function SkillManagement() {
     return key ? t(key) : value
   }
 
-  const loadAll = useCallback(async (withFeedback = false) => {
+  const loadAll = useCallback(async () => {
     try {
       setLoading(true)
-      const request = Promise.all([
+      const [skillData, statData] = await Promise.all([
         skillCenterApi.listSkills({ scope, page, page_size: PAGE_SIZE, q, sort: 'updated' }),
         adminApi.getCatalogSkillUsageStats(),
       ])
-      const [skillData, statData] = withFeedback ? await withMinDuration(request) : await request
       setSkills(skillData.skills || [])
       setTotal(skillData.total || 0)
       setStats(statData.stats || [])
-      if (withFeedback) toast.success(t('admin.skills.toast.refreshed'))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('admin.skills.management.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
   }, [scope, page, q, t])
+
+  /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
+  const refreshAll = useCallback(async () => {
+    await loadAll()
+    toast.success(t('admin.skills.toast.refreshed'))
+  }, [loadAll, t])
+
+  const { refreshing, refresh } = useRefresh(refreshAll)
 
   // 搜索防抖: 输入变化后回到第 1 页
   useEffect(() => {
@@ -393,8 +400,8 @@ export function SkillManagement() {
             <Button size="sm" variant="outline" onClick={() => void handleOpenReport()} disabled={reportLoading}>
               {t('admin.skills.management.action.importReport')}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => void loadAll(true)} disabled={loading}>
-              <RefreshCw className={`mr-1 h-4 w-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+            <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={loading || refreshing}>
+              <RefreshIcon spinning={refreshing} className="mr-1 h-4 w-4" />
               {t('admin.skills.action.refresh')}
             </Button>
           </>
@@ -411,7 +418,7 @@ export function SkillManagement() {
         </div>
 
         <RefreshableContent
-          refreshing={loading && skills.length > 0}
+          refreshing={refreshing && skills.length > 0}
           className="flex min-h-0 flex-1 flex-col"
           contentClassName="flex min-h-0 flex-1 flex-col"
         >

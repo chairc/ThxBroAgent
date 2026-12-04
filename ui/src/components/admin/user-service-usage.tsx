@@ -1,11 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowRightLeft, Power, RefreshCw, Search } from 'lucide-react'
+import { ArrowRightLeft, Power, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { adminApi } from '@/lib/api'
@@ -92,6 +95,8 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
     void load(1)
   }, [load])
 
+  const { refreshing, refresh } = useRefresh(useCallback(() => load(page), [load, page]))
+
   const items = data?.items ?? []
   const pagination = data?.pagination
   const kindLabel = kind === 'mcp' ? 'MCP' : 'A2A'
@@ -157,13 +162,14 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
               }}
             />
           </div>
-          <Button variant="outline" size="icon" onClick={() => void load(page)} disabled={loading}>
-            <RefreshCw className="h-4 w-4" />
+          <Button variant="outline" size="icon" onClick={() => void refresh()} disabled={loading || refreshing}>
+            <RefreshIcon spinning={refreshing} className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      {loading ? (
+      <RefreshableContent refreshing={refreshing && data !== null}>
+      {loading && !data ? (
         <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : items.length === 0 ? (
         <p className="py-12 text-center text-sm text-muted-foreground">
@@ -242,6 +248,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
           ))}
         </div>
       )}
+      </RefreshableContent>
 
       {pagination && pagination.total > 0 && (
         <div className="flex items-center justify-between text-xs text-muted-foreground">

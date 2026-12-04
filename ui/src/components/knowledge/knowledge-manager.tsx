@@ -10,7 +10,6 @@ import {
   Plus,
   Power,
   Pencil,
-  RefreshCw,
   Settings2,
   Trash,
 } from 'lucide-react'
@@ -18,12 +17,13 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
+import { useRefresh } from '@/hooks/use-refresh'
 import { resolveClientLocale } from '@/i18n/client'
 import { useI18n } from '@/i18n/provider'
 import { translate } from '@/i18n/translate'
 import { knowledgeApi } from '@/lib/api/knowledge'
-import { withMinDuration } from '@/lib/utils'
 import type {
   KnowledgeBase,
   KnowledgeDocument,
@@ -146,16 +146,14 @@ export function KnowledgeManager() {
     })
   }, [])
 
-  /** 刷新知识库列表(事件处理器路径: 刷新按钮/变更后重载) */
-  const loadKnowledgeBases = useCallback(async (withFeedback = false) => {
+  /** 刷新知识库列表(事件处理器路径: 变更后重载) */
+  const loadKnowledgeBases = useCallback(async () => {
     setLoading(true)
     const seq = ++kbLoadSeqRef.current
     try {
-      const request = knowledgeApi.listKnowledgeBases()
-      const data = withFeedback ? await withMinDuration(request) : await request
+      const data = await knowledgeApi.listKnowledgeBases()
       if (seq !== kbLoadSeqRef.current) return // 已有更新请求, 丢弃过期结果
       applyKnowledgeBaseList(data)
-      if (withFeedback) toast.success(t('knowledge.common.refreshed'))
     } catch (error) {
       if (seq === kbLoadSeqRef.current) {
         toast.error(t('knowledge.list.loadFailed'), {
@@ -169,6 +167,14 @@ export function KnowledgeManager() {
       }
     }
   }, [applyKnowledgeBaseList, t])
+
+  /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
+  const refreshKnowledgeBases = useCallback(async () => {
+    await loadKnowledgeBases()
+    toast.success(t('knowledge.common.refreshed'))
+  }, [loadKnowledgeBases, t])
+
+  const { refreshing, refresh } = useRefresh(refreshKnowledgeBases)
 
   /** 加载选中库的文档列表(结果带归属库id, 供渲染期派生loading) */
   useEffect(() => {
@@ -368,11 +374,11 @@ export function KnowledgeManager() {
               size="icon-xs"
               variant="ghost"
               className="cursor-pointer"
-              title={loading ? t('knowledge.common.refreshing') : t('knowledge.common.refresh')}
-              disabled={loading}
-              onClick={() => void loadKnowledgeBases(true)}
+              title={refreshing ? t('knowledge.common.refreshing') : t('knowledge.common.refresh')}
+              disabled={loading || refreshing}
+              onClick={() => void refresh()}
             >
-              <RefreshCw className={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
+              <RefreshIcon spinning={refreshing} />
             </Button>
             <Button
               size="icon-xs"
@@ -388,7 +394,7 @@ export function KnowledgeManager() {
           </div>
         </div>
         <RefreshableContent
-          refreshing={loading && kbs.length > 0}
+          refreshing={refreshing && kbs.length > 0}
           className="min-h-0 flex-1"
           contentClassName="h-full overflow-y-auto p-2"
         >

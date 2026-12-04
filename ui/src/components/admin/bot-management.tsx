@@ -2,11 +2,20 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { ArrowRightLeft, Bot, RefreshCw } from 'lucide-react'
+import { ArrowRightLeft, Bot } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { botApi, adminApi } from '@/lib/api'
@@ -246,6 +255,22 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
     if (data?.can_manage) await loadAcl(selectedId)
   }, [selectedId, loadDetail, loadVersions, loadAcl])
 
+  /** 刷新列表与当前选中详情 */
+  const refreshAll = useCallback(async () => {
+    if (selectedId) await refreshDetail()
+    await loadBots()
+  }, [selectedId, refreshDetail, loadBots])
+
+  const { refreshing, refresh } = useRefresh(refreshAll)
+
+  /** 单独刷新当前 Bot 的版本列表 */
+  const { refreshing: versionsRefreshing, refresh: refreshVersions } = useRefresh(
+    useCallback(
+      () => (selectedId ? loadVersions(selectedId) : Promise.resolve()),
+      [selectedId, loadVersions],
+    ),
+  )
+
   const handleCreate = useCallback(async () => {
     if (!createForm.slug.trim() || !createForm.name.trim()) {
       toast.error(t('admin.bots.toast.createMissingFields'))
@@ -423,10 +448,10 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
           variant="outline"
           size="sm"
           className="cursor-pointer"
-          onClick={() => void refreshDetail().then(() => loadBots())}
-          disabled={listLoading}
+          onClick={() => void refresh()}
+          disabled={listLoading || refreshing}
         >
-          <RefreshCw className={`size-3.5 ${listLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+          <RefreshIcon spinning={refreshing} className="size-3.5" />
           {t('admin.bots.action.refresh')}
         </Button>
       </div>
@@ -463,15 +488,27 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
           </label>
           <label className="text-xs text-muted-foreground space-y-1">
             <span>{t('admin.bots.form.visibility')}</span>
-            <select
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground"
+            <Select
               value={createForm.visibility}
-              onChange={(e) => setCreateForm({ ...createForm, visibility: e.target.value })}
+              onValueChange={(value) => setCreateForm({ ...createForm, visibility: value })}
             >
-              <option value="private">{t('admin.bots.visibility.private')}</option>
-              <option value="team">{t('admin.bots.form.visibilityTeamOption')}</option>
-              <option value="public">{t('admin.bots.visibility.public')}</option>
-            </select>
+              <SelectTrigger className="h-9">
+                <SelectValue
+                  placeholder={t(
+                    createForm.visibility === 'team'
+                      ? 'admin.bots.form.visibilityTeamOption'
+                      : createForm.visibility === 'public'
+                        ? 'admin.bots.visibility.public'
+                        : 'admin.bots.visibility.private',
+                  )}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="private">{t('admin.bots.visibility.private')}</SelectItem>
+                <SelectItem value="team">{t('admin.bots.form.visibilityTeamOption')}</SelectItem>
+                <SelectItem value="public">{t('admin.bots.visibility.public')}</SelectItem>
+              </SelectContent>
+            </Select>
           </label>
           <label className="text-xs text-muted-foreground space-y-1 md:col-span-2">
             <span>{t('admin.bots.form.systemPrompt')}</span>
@@ -497,7 +534,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
               {t('admin.bots.list.count', { count: bots.length })}
             </span>
           </div>
-          <RefreshableContent refreshing={listLoading && bots.length > 0}>
+          <RefreshableContent refreshing={refreshing && bots.length > 0}>
             {listLoading && bots.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 {t('admin.bots.loading')}
@@ -633,8 +670,10 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                       variant="outline"
                       size="sm"
                       className="cursor-pointer"
-                      onClick={() => void loadVersions(selectedId)}
+                      disabled={versionsRefreshing}
+                      onClick={() => void refreshVersions()}
                     >
+                      <RefreshIcon spinning={versionsRefreshing} className="mr-1 h-3.5 w-3.5" />
                       {t('admin.bots.action.refresh')}
                     </Button>
                     {canManageSelected && (
@@ -657,6 +696,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                   </div>
                 </div>
 
+                <RefreshableContent refreshing={versionsRefreshing && versions.length > 0}>
                 {versionsLoading && versions.length === 0 ? (
                   <p className="py-6 text-center text-sm text-muted-foreground">
                     {t('admin.bots.loading')}
@@ -790,6 +830,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                     ))}
                   </ul>
                 )}
+                </RefreshableContent>
               </div>
 
               {/* ACL：仅配置管理者可见，管理员查看他人 Bot 时不展示 */}
@@ -797,17 +838,27 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
               <div className="rounded-lg border bg-card p-4 space-y-3">
                 <h3 className="text-sm font-medium">{t('admin.bots.acl.title')}</h3>
                 <div className="grid gap-2 md:grid-cols-4">
-                  <select
-                    className="rounded-md border bg-background px-3 py-2 text-sm text-foreground"
+                  <Select
                     value={grantForm.subject_type}
-                    onChange={(e) => setGrantForm({
+                    onValueChange={(value) => setGrantForm({
                       ...grantForm,
-                      subject_type: e.target.value as AdminBotAclGrant['subject_type'],
+                      subject_type: value as AdminBotAclGrant['subject_type'],
                     })}
                   >
-                    <option value="user">{t('admin.bots.acl.subjectUser')}</option>
-                    <option value="role">{t('admin.bots.acl.subjectRole')}</option>
-                  </select>
+                    <SelectTrigger className="h-9">
+                      <SelectValue
+                        placeholder={t(
+                          grantForm.subject_type === 'role'
+                            ? 'admin.bots.acl.subjectRole'
+                            : 'admin.bots.acl.subjectUser',
+                        )}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="user">{t('admin.bots.acl.subjectUser')}</SelectItem>
+                      <SelectItem value="role">{t('admin.bots.acl.subjectRole')}</SelectItem>
+                    </SelectContent>
+                  </Select>
                   <input
                     className="rounded-md border bg-background px-3 py-2 text-sm text-foreground"
                     placeholder={
@@ -818,18 +869,30 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                     value={grantForm.subject_id}
                     onChange={(e) => setGrantForm({ ...grantForm, subject_id: e.target.value })}
                   />
-                  <select
-                    className="rounded-md border bg-background px-3 py-2 text-sm text-foreground"
+                  <Select
                     value={grantForm.permission}
-                    onChange={(e) => setGrantForm({
+                    onValueChange={(value) => setGrantForm({
                       ...grantForm,
-                      permission: e.target.value as AdminBotAclGrant['permission'],
+                      permission: value as AdminBotAclGrant['permission'],
                     })}
                   >
-                    <option value="view">{t('admin.bots.acl.permissionView')}</option>
-                    <option value="use">{t('admin.bots.acl.permissionUse')}</option>
-                    <option value="manage">{t('admin.bots.acl.permissionManage')}</option>
-                  </select>
+                    <SelectTrigger className="h-9">
+                      <SelectValue
+                        placeholder={t(
+                          grantForm.permission === 'manage'
+                            ? 'admin.bots.acl.permissionManage'
+                            : grantForm.permission === 'use'
+                              ? 'admin.bots.acl.permissionUse'
+                              : 'admin.bots.acl.permissionView',
+                        )}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="view">{t('admin.bots.acl.permissionView')}</SelectItem>
+                      <SelectItem value="use">{t('admin.bots.acl.permissionUse')}</SelectItem>
+                      <SelectItem value="manage">{t('admin.bots.acl.permissionManage')}</SelectItem>
+                    </SelectContent>
+                  </Select>
                   <Button className="cursor-pointer" disabled={granting} onClick={() => void handleGrant()}>
                     {granting ? t('admin.bots.acl.granting') : t('admin.bots.acl.grant')}
                   </Button>
@@ -977,16 +1040,27 @@ function PolicyFields({
         />
         <label className="block text-xs text-muted-foreground space-y-1">
           <span>{t('admin.bots.policy.budgetMode')}</span>
-          <select
-            aria-label={t('admin.bots.policy.budgetMode')}
-            className={INPUT_CLASS}
+          <Select
             value={budget.mode}
-            onChange={(e) => onBudgetChange({ mode: e.target.value as BudgetForm['mode'] })}
+            onValueChange={(value) => onBudgetChange({ mode: value as BudgetForm['mode'] })}
           >
-            <option value="inherit">{t('admin.bots.policy.inherit')}</option>
-            <option value="observe">{t('admin.bots.policy.modeObserve')}</option>
-            <option value="enforce">{t('admin.bots.policy.modeEnforce')}</option>
-          </select>
+            <SelectTrigger ariaLabel={t('admin.bots.policy.budgetMode')} className={INPUT_CLASS}>
+              <SelectValue
+                placeholder={t(
+                  budget.mode === 'observe'
+                    ? 'admin.bots.policy.modeObserve'
+                    : budget.mode === 'enforce'
+                      ? 'admin.bots.policy.modeEnforce'
+                      : 'admin.bots.policy.inherit',
+                )}
+              />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="inherit">{t('admin.bots.policy.inherit')}</SelectItem>
+              <SelectItem value="observe">{t('admin.bots.policy.modeObserve')}</SelectItem>
+              <SelectItem value="enforce">{t('admin.bots.policy.modeEnforce')}</SelectItem>
+            </SelectContent>
+          </Select>
           <span>
             {t('admin.bots.policy.current', {
               value: displayWithInheritance(
@@ -1017,17 +1091,33 @@ function PolicyFields({
         <div className="grid gap-2 md:grid-cols-2">
           <label className="block text-xs text-muted-foreground space-y-1">
             <span>{t('admin.bots.policy.approvalMode')}</span>
-            <select
-              aria-label={t('admin.bots.policy.approvalModeAria')}
-              className={INPUT_CLASS}
+            <Select
               value={approval.mode}
-              onChange={(e) => onApprovalChange({ mode: e.target.value as ApprovalForm['mode'] })}
+              onValueChange={(value) => onApprovalChange({ mode: value as ApprovalForm['mode'] })}
             >
-              <option value="inherit">{t('admin.bots.policy.inherit')}</option>
-              <option value="ask">{t('admin.bots.policy.modeAsk')}</option>
-              <option value="deny">{t('admin.bots.policy.modeDeny')}</option>
-              <option value="allow">{t('admin.bots.policy.modeAllow')}</option>
-            </select>
+              <SelectTrigger
+                ariaLabel={t('admin.bots.policy.approvalModeAria')}
+                className={INPUT_CLASS}
+              >
+                <SelectValue
+                  placeholder={t(
+                    approval.mode === 'ask'
+                      ? 'admin.bots.policy.modeAsk'
+                      : approval.mode === 'deny'
+                        ? 'admin.bots.policy.modeDeny'
+                        : approval.mode === 'allow'
+                          ? 'admin.bots.policy.modeAllow'
+                          : 'admin.bots.policy.inherit',
+                  )}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="inherit">{t('admin.bots.policy.inherit')}</SelectItem>
+                <SelectItem value="ask">{t('admin.bots.policy.modeAsk')}</SelectItem>
+                <SelectItem value="deny">{t('admin.bots.policy.modeDeny')}</SelectItem>
+                <SelectItem value="allow">{t('admin.bots.policy.modeAllow')}</SelectItem>
+              </SelectContent>
+            </Select>
             <span>
               {t('admin.bots.policy.current', {
                 value: displayWithInheritance(
@@ -1066,20 +1156,26 @@ function PolicyFields({
                   onApprovalChange({ rules })
                 }}
               />
-              <select
-                aria-label={t('admin.bots.policy.ruleEffectAria', { index })}
-                className={INPUT_CLASS}
+              <Select
                 value={rule.effect}
-                onChange={(e) => {
+                onValueChange={(value) => {
                   const rules = [...approval.rules]
-                  rules[index] = { ...rules[index], effect: e.target.value as ApprovalEffect }
+                  rules[index] = { ...rules[index], effect: value as ApprovalEffect }
                   onApprovalChange({ rules })
                 }}
               >
-                <option value="allow">allow</option>
-                <option value="ask">ask</option>
-                <option value="deny">deny</option>
-              </select>
+                <SelectTrigger
+                  ariaLabel={t('admin.bots.policy.ruleEffectAria', { index })}
+                  className="w-auto shrink-0"
+                >
+                  <SelectValue placeholder={rule.effect} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="allow">allow</SelectItem>
+                  <SelectItem value="ask">ask</SelectItem>
+                  <SelectItem value="deny">deny</SelectItem>
+                </SelectContent>
+              </Select>
               <Button
                 variant="outline"
                 size="sm"

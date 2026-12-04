@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, KeyRound, Loader2, RefreshCw, ShieldOff } from 'lucide-react'
+import { Copy, KeyRound, Loader2, ShieldOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
   botApi,
   buildBotInboundBaseUrl,
@@ -16,6 +18,7 @@ import {
 import { buildInboundAuthHeaderLines } from '@/lib/bots/bot-inbound'
 import { deferTask } from '@/lib/ui/defer'
 import { useHydrated } from '@/hooks/use-hydrated'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 
 const SCHEMES = [
@@ -94,6 +97,13 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
   }, [selectedId, loadClients])
 
   const selected = manageable.find((bot) => bot.id === selectedId) ?? null
+
+  const { refreshing, refresh } = useRefresh(
+    useCallback(
+      () => (selectedId ? loadClients(selectedId) : Promise.resolve()),
+      [selectedId, loadClients],
+    ),
+  )
 
   const copy = async (text: string, message = t('bots.inbound.copied')) => {
     try {
@@ -202,14 +212,10 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
               size="sm"
               variant="ghost"
               className="cursor-pointer"
-              disabled={loading}
-              onClick={() => void loadClients(selected.id)}
+              disabled={loading || refreshing}
+              onClick={() => void refresh()}
             >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
-              ) : (
-                <RefreshCw className="h-4 w-4" />
-              )}
+              <RefreshIcon spinning={refreshing} className="h-4 w-4" />
               {t('bots.inbound.refresh')}
             </Button>
           </div>
@@ -305,6 +311,7 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
               </div>
             )}
 
+            <RefreshableContent refreshing={refreshing && clients.length > 0}>
             {loading && clients.length === 0 && (
               <p className="text-xs text-muted-foreground">{t('bots.inbound.loading')}</p>
             )}
@@ -363,6 +370,7 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
                 })}
               </div>
             )}
+            </RefreshableContent>
           </section>
 
           <section className="rounded-lg border bg-card p-4">

@@ -6,13 +6,15 @@ import {
   AlertCircle,
   FileText,
   Inbox,
-  RefreshCw,
   XCircle,
 } from 'lucide-react'
 
 import { SessionStatusBadge } from '@/components/tasks/session-status-badge'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useTaskLedger } from '@/hooks/use-task-ledger'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import type { TaskLedgerItem } from '@/lib/api'
@@ -240,12 +242,14 @@ export function TaskLedgerView() {
   const { enabled: motionEnabled } = useMotion()
   const uiFeatures = useUiFeatures()
   const { t, locale } = useI18n()
-  const { data, loading, refreshing, disabled, refresh } = useTaskLedger({
+  const { data, loading, disabled, refresh: refreshLedger } = useTaskLedger({
     recent: 12,
     artifacts: 20,
     intervalMs: AUTO_REFRESH_MS,
     errorMessage: t('tasks.loadFailed'),
   })
+  // 手动刷新统一走 useRefresh: 动效开启时保证反馈时长, 关闭时直接等待请求完成
+  const { refreshing, refresh } = useRefresh(refreshLedger)
 
   const openSession = (sessionId: string) => router.push(`/sessions/${sessionId}`)
 
@@ -262,13 +266,17 @@ export function TaskLedgerView() {
             disabled={refreshing}
             onClick={() => void refresh()}
           >
-            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshIcon spinning={refreshing} className="h-4 w-4" />
             {t('tasks.actions.refresh')}
           </Button>
         }
       />
 
-      <section className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
+      <RefreshableContent
+        refreshing={refreshing}
+        className="flex-1 min-h-0"
+        contentClassName="h-full overflow-y-auto px-6 py-4"
+      >
         {loading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">{t('tasks.loading')}</p>
         ) : disabled ? (
@@ -374,7 +382,7 @@ export function TaskLedgerView() {
             </div>
           </div>
         )}
-      </section>
+      </RefreshableContent>
     </div>
   )
 }

@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/ui/defer'
-import { Pencil, Plus, RefreshCw, Search, Trash } from 'lucide-react'
+import { Pencil, Plus, Search, Trash } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
   Dialog,
   DialogContent,
@@ -17,10 +19,18 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
 import { userServiceApi } from '@/lib/api'
+import { useRefresh } from '@/hooks/use-refresh'
 import type {
   CreateUserA2AServerParams,
   CreateUserMCPServerParams,
@@ -111,6 +121,8 @@ export function MyServices() {
   useEffect(() => {
     deferTask(loadAll)
   }, [loadAll])
+
+  const { refreshing, refresh } = useRefresh(loadAll)
 
   // ---------- MCP 操作 ----------
   const openCreateMcp = () => {
@@ -348,8 +360,8 @@ export function MyServices() {
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          <Button variant="outline" size="icon" onClick={() => void loadAll()} disabled={loading}>
-            <RefreshCw className="h-4 w-4" />
+          <Button variant="outline" size="icon" onClick={() => void refresh()} disabled={loading || refreshing}>
+            <RefreshIcon spinning={refreshing} className="h-4 w-4" />
           </Button>
           <Button onClick={tab === 'mcp' ? openCreateMcp : openCreateA2a}>
             <Plus className="mr-1 h-4 w-4" />
@@ -375,8 +387,12 @@ export function MyServices() {
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {loading ? (
+      <RefreshableContent
+        refreshing={refreshing && (mcpServers.length > 0 || a2aServers.length > 0)}
+        className="min-h-0 flex-1"
+        contentClassName="h-full overflow-auto p-4"
+      >
+        {loading && mcpServers.length === 0 && a2aServers.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
         ) : tab === 'mcp' ? (
           visibleMcp.length === 0 ? (
@@ -499,7 +515,7 @@ export function MyServices() {
             ))}
           </div>
         )}
-      </div>
+      </RefreshableContent>
 
       {/* MCP 新增/编辑 */}
       <Dialog open={mcpDialogOpen} onOpenChange={setMcpDialogOpen}>
@@ -541,29 +557,37 @@ export function MyServices() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>{t('services.mcp.transportLabel')}</Label>
-                <select
-                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                <Select
                   value={mcpTransport}
-                  onChange={(event) =>
-                    setMcpTransport(event.target.value as 'streamable_http' | 'sse')
+                  onValueChange={(value) =>
+                    setMcpTransport(value as 'streamable_http' | 'sse')
                   }
                 >
-                  <option value="streamable_http">streamable_http</option>
-                  <option value="sse">sse</option>
-                </select>
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder={mcpTransport} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="streamable_http">streamable_http</SelectItem>
+                    <SelectItem value="sse">sse</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="space-y-1.5">
                 <Label>{t('services.form.authLabel')}</Label>
-                <select
-                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                <Select
                   value={mcpAuthScheme}
-                  onChange={(event) =>
-                    setMcpAuthScheme(event.target.value as 'none' | 'static_headers')
+                  onValueChange={(value) =>
+                    setMcpAuthScheme(value as 'none' | 'static_headers')
                   }
                 >
-                  <option value="none">none</option>
-                  <option value="static_headers">static_headers</option>
-                </select>
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder={mcpAuthScheme} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">none</SelectItem>
+                    <SelectItem value="static_headers">static_headers</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
             {mcpAuthScheme === 'static_headers' && (
@@ -614,19 +638,23 @@ export function MyServices() {
             </div>
             <div className="space-y-1.5">
               <Label>{t('services.form.authLabel')}</Label>
-              <select
-                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              <Select
                 value={a2aAuthScheme}
-                onChange={(event) =>
+                onValueChange={(value) =>
                   setA2aAuthScheme(
-                    event.target.value as 'static_headers' | 'bearer_token' | 'api_key'
+                    value as 'static_headers' | 'bearer_token' | 'api_key'
                   )
                 }
               >
-                <option value="bearer_token">bearer_token</option>
-                <option value="api_key">api_key</option>
-                <option value="static_headers">static_headers</option>
-              </select>
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder={a2aAuthScheme} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="bearer_token">bearer_token</SelectItem>
+                  <SelectItem value="api_key">api_key</SelectItem>
+                  <SelectItem value="static_headers">static_headers</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             {a2aAuthScheme === 'api_key' && (
               <div className="space-y-1.5">

@@ -7,12 +7,17 @@ import {
 } from 'lucide-react'
 import {
   Children,
+  cloneElement,
   isValidElement,
+  useCallback,
   useRef,
   useState,
   useEffect,
+  type CSSProperties,
+  type ReactElement,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 
 type SelectProps = Readonly<{
   value: string
@@ -22,9 +27,12 @@ type SelectProps = Readonly<{
 }>
 
 type SelectTriggerProps = Readonly<{
+  id?: string
   className?: string
   children?: ReactNode
   onClick?: () => void
+  disabled?: boolean
+  ariaLabel?: string
 }>
 
 type SelectContentProps = Readonly<{
@@ -37,6 +45,8 @@ type SelectItemProps = Readonly<{
   children?: ReactNode
   className?: string
   onClick?: () => void
+  disabled?: boolean
+  active?: boolean
 }>
 
 /**
@@ -53,21 +63,73 @@ function getDisplayName(node: ReactNode): string | undefined {
   return (node.type as unknown as { displayName?: string }).displayName
 }
 
-export function Select({ onValueChange, children, className }: SelectProps) {
+export function Select({ value, onValueChange, children, className }: SelectProps) {
   const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
+  const [popupStyle, setPopupStyle] = useState<CSSProperties | null>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const popupRef = useRef<HTMLDivElement>(null)
 
-  // 点击外部关闭
+  /**
+   * 以触发器为基准计算弹层 fixed 坐标
+   *
+   * 弹层挂载到 body 并脱离文档流, 避免撑高可滚动容器导致右侧出现滚动条;
+   * 下方空间不足时自动向上展开。
+   */
+  const updatePopupPosition = useCallback(() => {
+    const el = rootRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const gap = 4
+    const maxHeight = 288
+    const viewportWidth = window.innerWidth
+    const viewportHeight = window.innerHeight
+    const spaceBelow = viewportHeight - rect.bottom - gap
+    const spaceAbove = rect.top - gap
+    const openAbove = spaceBelow < 160 && spaceAbove > spaceBelow
+    const availableHeight = Math.max(
+      Math.min(maxHeight, openAbove ? spaceAbove : spaceBelow),
+      80,
+    )
+    const left = Math.max(8, Math.min(rect.left, viewportWidth - rect.width - 8))
+
+    setPopupStyle({
+      position: 'fixed',
+      left,
+      top: openAbove ? undefined : rect.bottom + gap,
+      bottom: openAbove ? viewportHeight - rect.top + gap : undefined,
+      minWidth: rect.width,
+      maxWidth: viewportWidth - 16,
+      maxHeight: availableHeight,
+    })
+  }, [])
+
+  // 点击外部关闭(弹层经 Portal 挂到 body, 需同时排除弹层内部)
   useEffect(() => {
     if (!open) return
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
+      const target = e.target as Node
+      if (rootRef.current?.contains(target) || popupRef.current?.contains(target)) return
+      setOpen(false)
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
+
+  // 打开期间页面滚动/窗口尺寸变化时保持弹层贴合触发器
+  useEffect(() => {
+    if (!open) return
+    const handler = (e: Event) => {
+      // 弹层内部滚动不改变触发器位置, 无需重算
+      if (popupRef.current?.contains(e.target as Node)) return
+      updatePopupPosition()
+    }
+    window.addEventListener('scroll', handler, true)
+    window.addEventListener('resize', handler)
+    return () => {
+      window.removeEventListener('scroll', handler, true)
+      window.removeEventListener('resize', handler)
+    }
+  }, [open, updatePopupPosition])
 
   const items = Children.toArray(children)
   const trigger = items.find((child) => getDisplayName(child) === 'SelectTrigger')
@@ -76,45 +138,83 @@ export function Select({ onValueChange, children, className }: SelectProps) {
     ? content.props.children
     : undefined
 
+  const handleTriggerClick = () => {
+    if (open) {
+      setOpen(false)
+      return
+    }
+    updatePopupPosition()
+    setOpen(true)
+  }
+
   return (
-    <div ref={ref} className={cn('relative', className)}>
-      {trigger && (
-        <div onClick={() => setOpen(!open)}>
-          {trigger}
-        </div>
-      )}
-      {open && content && (
-        <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover text-popover-foreground shadow-md">
-          <div className="p-1">
-            {contentChildren && (
-              <SelectItemWrapper onSelect={(val: string) => {
-                onValueChange(val)
-                setOpen(false)
-              }}>
-                {contentChildren}
-              </SelectItemWrapper>
-            )}
+    <>
+      <div ref={rootRef} className={cn('relative', className)}>
+        {trigger && (
+          <div onClick={handleTriggerClick}>
+            {trigger}
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+      {open &&
+        content &&
+        popupStyle &&
+        createPortal(
+          <div
+            ref={popupRef}
+            style={popupStyle}
+            className="z-[120] overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-lg"
+          >
+            <div className="p-1">
+              {contentChildren && (
+                <SelectItemWrapper
+                  activeValue={value}
+                  onSelect={(val: string) => {
+                    onValueChange(val)
+                    setOpen(false)
+                  }}
+                >
+                  {contentChildren}
+                </SelectItemWrapper>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
   )
 }
 
-function SelectItemWrapper({ children, onSelect }: { children: ReactNode; onSelect: (v: string) => void }) {
+function SelectItemWrapper({
+  children,
+  onSelect,
+  activeValue,
+}: {
+  children: ReactNode
+  onSelect: (v: string) => void
+  activeValue: string
+}) {
   return (
     <>
       {Children.toArray(children).map((child, i) => {
-        if (!isValidElement<{ value: string }>(child) || getDisplayName(child) !== 'SelectItem') {
+        if (
+          !isValidElement<{ value: string; disabled?: boolean }>(child) ||
+          getDisplayName(child) !== 'SelectItem'
+        ) {
           return child
         }
         const itemValue = child.props.value
+        const disabled = child.props.disabled
         return (
           <div
             key={itemValue ?? i}
-            onClick={() => onSelect(itemValue)}
+            onClick={() => {
+              if (!disabled) onSelect(itemValue)
+            }}
           >
-            {child}
+            {cloneElement(child as ReactElement<SelectItemProps>, {
+              active: itemValue === activeValue,
+            })}
           </div>
         )
       })}
@@ -122,18 +222,28 @@ function SelectItemWrapper({ children, onSelect }: { children: ReactNode; onSele
   )
 }
 
-export function SelectTrigger({ className, children, onClick }: SelectTriggerProps) {
+export function SelectTrigger({
+  id,
+  className,
+  children,
+  onClick,
+  disabled,
+  ariaLabel,
+}: SelectTriggerProps) {
   return (
     <button
+      id={id}
       type="button"
+      aria-label={ariaLabel}
+      disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex h-10 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
         className,
       )}
     >
       {children}
-      <ChevronDown className="h-4 w-4 opacity-50" />
+      <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
     </button>
   )
 }
@@ -144,11 +254,13 @@ export function SelectContent({ children, className }: SelectContentProps) {
 }
 SelectContent.displayName = 'SelectContent'
 
-export function SelectItem({ children, className }: SelectItemProps) {
+export function SelectItem({ children, className, disabled, active }: SelectItemProps) {
   return (
     <div
+      data-active={active || undefined}
+      data-disabled={disabled || undefined}
       className={cn(
-        'relative flex w-full cursor-pointer select-none items-center rounded-sm px-3 py-2 text-sm outline-none hover:bg-accent hover:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex w-full cursor-pointer select-none items-center rounded-md px-3 py-2 text-sm outline-none transition-colors hover:bg-accent hover:text-accent-foreground data-[active=true]:bg-accent data-[active=true]:font-medium data-[active=true]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}
     >

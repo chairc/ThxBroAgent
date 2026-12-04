@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { deferTask } from '@/lib/ui/defer'
 import { toast } from 'sonner'
-import { MonitorUp, RefreshCw, Trash2 } from 'lucide-react'
+import { MonitorUp, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { Textarea } from '@/components/ui/textarea'
 import { adminApi } from '@/lib/api'
-import { withMinDuration } from '@/lib/utils'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { AdminDesktopReleaseItem } from '@/lib/api/types'
 
@@ -44,19 +45,25 @@ export function DesktopReleaseManager() {
   const [pendingDelete, setPendingDelete] = useState<AdminDesktopReleaseItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const loadReleases = useCallback(async (withFeedback = false) => {
+  const loadReleases = useCallback(async () => {
     try {
       setLoading(true)
-      const request = adminApi.listDesktopReleases()
-      const data = withFeedback ? await withMinDuration(request) : await request
+      const data = await adminApi.listDesktopReleases()
       setReleases(data.releases || [])
-      if (withFeedback) toast.success(t('admin.release.toast.refreshed'))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('admin.release.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
   }, [t])
+
+  /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
+  const refreshReleases = useCallback(async () => {
+    await loadReleases()
+    toast.success(t('admin.release.toast.refreshed'))
+  }, [loadReleases, t])
+
+  const { refreshing, refresh } = useRefresh(refreshReleases)
 
   useEffect(() => {
     deferTask(loadReleases)
@@ -118,8 +125,8 @@ export function DesktopReleaseManager() {
             {t('admin.release.description')}
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={() => void loadReleases(true)} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 mr-1 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={loading || refreshing}>
+          <RefreshIcon spinning={refreshing} className="h-4 w-4 mr-1" />
           {t('admin.release.action.refresh')}
         </Button>
       </div>
@@ -172,7 +179,7 @@ export function DesktopReleaseManager() {
       {/* 发布历史 */}
       <section>
         <h4 className="text-sm font-medium mb-2">{t('admin.release.history.title')}</h4>
-        <RefreshableContent refreshing={loading && releases.length > 0}>
+        <RefreshableContent refreshing={refreshing && releases.length > 0}>
           {loading && releases.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground text-sm">{t('common.loading')}</div>
         ) : releases.length === 0 ? (

@@ -11,13 +11,13 @@ import {
   Layers,
   Pencil,
   Plus,
-  RefreshCw,
   Trash,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { knowledgeApi } from '@/lib/api/knowledge'
-import { withMinDuration } from '@/lib/utils'
+import { useRefresh } from '@/hooks/use-refresh'
 import { SidebarTrigger } from '@/components/ui/sidebar'
 import { useI18n } from '@/i18n/provider'
 import type {
@@ -89,7 +89,6 @@ export function DocumentDetailView({
   const [deleteTarget, setDeleteTarget] = useState<KnowledgeChunk | null>(null)
   const [clearVectorTarget, setClearVectorTarget] = useState<KnowledgeChunk | null>(null)
   const [busy, setBusy] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
 
   // 分块分页(服务端分页: 翻页/改每页条数触发查询)
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE)
@@ -110,22 +109,20 @@ export function DocumentDetailView({
   /** 触发详情与当前页分块重新加载(变更后调用) */
   const refresh = useCallback(() => setReloadKey((key) => key + 1), [])
 
-  /** 手动刷新: 按钮点击后并行拉取详情与当前页分块, 期间旋转图标并禁用重复点击 */
-  const handleManualRefresh = useCallback(async () => {
-    if (refreshing) return
-    setRefreshing(true)
+  /** 并行拉取详情与当前页分块(手动刷新与动效反馈解耦) */
+  const reloadDetail = useCallback(async () => {
     const detailSeq = ++detailSeqRef.current
     const chunksSeq = ++chunksSeqRef.current
     const detailKey = `${kbId}:${document.doc_id}`
     const pageKey = `${page}:${pageSize}`
     try {
-      const [detailData, chunksData] = await withMinDuration(Promise.all([
+      const [detailData, chunksData] = await Promise.all([
         knowledgeApi.getDocument(kbId, document.doc_id),
         knowledgeApi.listChunks(kbId, document.doc_id, {
           offset: (page - 1) * pageSize,
           limit: pageSize,
         }),
-      ]))
+      ])
       if (detailSeq === detailSeqRef.current) {
         setDetail(detailData)
         setLoadedDocKey(detailKey)
@@ -146,10 +143,10 @@ export function DocumentDetailView({
         description:
           error instanceof Error ? error.message : t('knowledge.common.errorHint'),
       })
-    } finally {
-      setRefreshing(false)
     }
-  }, [refreshing, kbId, document.doc_id, page, pageSize, t])
+  }, [kbId, document.doc_id, page, pageSize, t])
+
+  const { refreshing, refresh: handleManualRefresh } = useRefresh(reloadDetail)
 
   // 文档详情(切换文档/刷新时加载; setState仅位于promise回调中, effect体零同步setState)
   useEffect(() => {
@@ -346,7 +343,7 @@ export function DocumentDetailView({
             disabled={refreshing}
             onClick={() => void handleManualRefresh()}
           >
-            <RefreshCw className={refreshing ? 'animate-spin motion-reduce:animate-none' : ''} />
+            <RefreshIcon spinning={refreshing} />
           </Button>
         </div>
       </div>

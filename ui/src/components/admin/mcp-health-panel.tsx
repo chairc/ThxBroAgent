@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { deferTask } from '@/lib/ui/defer'
-import { Activity, RefreshCw } from 'lucide-react'
+import { Activity } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { adminApi } from '@/lib/api'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import type { AdminMCPServerHealthData, AdminMCPServerHealthItem } from '@/lib/api/types'
@@ -84,6 +87,8 @@ export function MCPServerHealthPanel() {
     deferTask(load)
   }, [load])
 
+  const { refreshing, refresh } = useRefresh(load)
+
   return (
     <div className="rounded-lg border bg-card">
       <div className="flex items-center justify-between gap-3 px-4 py-3 border-b">
@@ -96,12 +101,13 @@ export function MCPServerHealthPanel() {
             })}
           </span>
         </div>
-        <Button size="sm" variant="ghost" onClick={load} disabled={loading}>
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+        <Button size="sm" variant="ghost" onClick={() => void refresh()} disabled={loading || refreshing}>
+          <RefreshIcon spinning={refreshing} className="h-3.5 w-3.5" />
           {t('admin.integrations.common.refresh')}
         </Button>
       </div>
 
+      <RefreshableContent refreshing={refreshing && data !== null}>
       {error ? (
         <div className="flex flex-col items-center gap-2 px-4 py-6 text-sm text-destructive">
           <p>{error}</p>
@@ -196,6 +202,7 @@ export function MCPServerHealthPanel() {
           </table>
         </div>
       )}
+      </RefreshableContent>
     </div>
   )
 }

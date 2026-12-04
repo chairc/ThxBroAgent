@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { HoverScrollText } from '@/components/ui/hover-scroll-text'
 import { cn } from '@/lib/utils'
 
 /** 左侧分类标签项 */
@@ -59,14 +60,14 @@ export function AdminSectionLayout<T extends string>({
               onClick={() => onChange(tab.value)}
               aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer',
+                'flex min-w-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer md:w-full',
                 isActive
                   ? 'bg-muted font-medium text-foreground'
                   : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
               )}
             >
               <Icon className="h-4 w-4 shrink-0" />
-              {tab.label}
+              <HoverScrollText text={tab.label} className="min-w-0 md:flex-1" />
             </button>
           )
         })}

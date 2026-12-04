@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, RefreshCw, X } from 'lucide-react'
+import { Check, X } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
   Dialog,
   DialogContent,
@@ -15,6 +17,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { adminApi } from '@/lib/api'
@@ -102,6 +105,8 @@ export function SkillReviewQueue() {
     void load(1)
   }, [load])
 
+  const { refreshing, refresh } = useRefresh(useCallback(() => load(page), [load, page]))
+
   const handleApprove = async (item: AdminSkillReviewItem) => {
     setBusyId(item.skill_id)
     try {
@@ -172,16 +177,20 @@ export function SkillReviewQueue() {
             </Button>
           ))}
         </div>
-        <Button variant="outline" size="icon" onClick={() => void load(page)} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+        <Button variant="outline" size="icon" onClick={() => void refresh()} disabled={loading || refreshing}>
+          <RefreshIcon spinning={refreshing} className="h-4 w-4" />
         </Button>
       </div>
 
       <p className="text-xs text-muted-foreground">{activeTab.hint}</p>
 
       {/* 卡片网格区: 仅此区域滚动, 分页固定在底部 */}
-      <div className="min-h-0 flex-1 overflow-y-auto pb-1 pr-1">
-        {loading ? (
+      <RefreshableContent
+        refreshing={refreshing && data !== null}
+        className="min-h-0 flex-1"
+        contentClassName="h-full overflow-y-auto pb-1 pr-1"
+      >
+        {loading && !data ? (
           <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
         ) : error ? (
           <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
@@ -261,7 +270,7 @@ export function SkillReviewQueue() {
             ))}
           </div>
         )}
-      </div>
+      </RefreshableContent>
 
       {totalPages > 1 && (
         <nav

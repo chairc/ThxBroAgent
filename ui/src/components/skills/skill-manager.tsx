@@ -7,7 +7,6 @@ import {
   PackagePlus,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Star,
   Trash2,
@@ -19,9 +18,12 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { PageHeader } from '@/components/ui/page-header'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { Textarea } from '@/components/ui/textarea'
 import { resolveSkillIcon, resolveSkillIconTone } from '@/components/skills/skill-icon'
 import { MarkdownContent } from '@/components/markdown/markdown-content'
+import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
@@ -77,7 +79,6 @@ export function SkillManager() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [page, setPage] = useState(0)
   const [total, setTotal] = useState(0)
-  const [refreshKey, setRefreshKey] = useState(0)
   const [busyId, setBusyId] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
@@ -149,7 +150,24 @@ export function SkillManager() {
       void fetchPage(1, true, generation)
     }, 250)
     return () => window.clearTimeout(timer)
-  }, [tab, q, refreshKey, fetchPage])
+  }, [tab, q, fetchPage])
+
+  /** 静默重载第 1 页(增删改后调用, 不触发刷新动效) */
+  const reloadList = useCallback(() => {
+    const generation = ++generationRef.current
+    setSkills([])
+    setPage(0)
+    setTotal(0)
+    void fetchPage(1, true, generation)
+  }, [fetchPage])
+
+  /** 手动刷新: 保留当前列表并在其上展示刷新反馈, 成功后直接替换 */
+  const refreshList = useCallback(async () => {
+    const generation = ++generationRef.current
+    await fetchPage(1, true, generation)
+  }, [fetchPage])
+
+  const { refreshing, refresh } = useRefresh(refreshList)
 
   const hasMore = skills.length < total
 
@@ -200,7 +218,7 @@ export function SkillManager() {
         await skillCenterApi.install(skill.skill_id)
         toast.success(t('skills.manager.toast.installed', { name: skill.name }))
       }
-      setRefreshKey((k) => k + 1)
+      reloadList()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('skills.manager.toast.actionFailed'))
     } finally {
@@ -216,7 +234,7 @@ export function SkillManager() {
       } else {
         await skillCenterApi.favorite(skill.skill_id)
       }
-      setRefreshKey((k) => k + 1)
+      reloadList()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('skills.manager.toast.actionFailed'))
     } finally {
@@ -284,7 +302,7 @@ export function SkillManager() {
         toast.success(t('skills.manager.toast.savedNewVersion'))
       }
       setForm(null)
-      setRefreshKey((k) => k + 1)
+      reloadList()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('skills.manager.toast.saveFailed'))
     } finally {
@@ -300,7 +318,7 @@ export function SkillManager() {
       toast.success(t('skills.manager.toast.archived'))
       setPendingDelete(null)
       setDetail(null)
-      setRefreshKey((k) => k + 1)
+      reloadList()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('skills.manager.toast.deleteFailed'))
     } finally {
@@ -317,7 +335,7 @@ export function SkillManager() {
       toast.success(t('skills.manager.toast.reviewSubmitted'))
       setPendingReview(null)
       setDetail(null)
-      setRefreshKey((k) => k + 1)
+      reloadList()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('skills.manager.toast.reviewSubmitFailed'))
     } finally {
@@ -350,7 +368,7 @@ export function SkillManager() {
       setUploadFiles([])
       setParsed(null)
       setTab('created')
-      setRefreshKey((k) => k + 1)
+      reloadList()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('skills.manager.toast.saveFailed'))
     } finally {
@@ -374,7 +392,7 @@ export function SkillManager() {
       await skillCenterApi.rollback(detail.skill.skill_id, versionId)
       toast.success(t('skills.manager.toast.rollbackSuccess'))
       await openDetail(detail.skill)
-      setRefreshKey((k) => k + 1)
+      reloadList()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('skills.manager.toast.rollbackFailed'))
     }
@@ -452,8 +470,8 @@ export function SkillManager() {
               <Button size="sm" onClick={openCreate}>
                 <Plus className="mr-1 h-4 w-4" /> {t('skills.manager.action.newSkill')}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setRefreshKey((k) => k + 1)} disabled={loading}>
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+              <Button size="sm" variant="ghost" onClick={() => void refresh()} disabled={loading || refreshing}>
+                <RefreshIcon spinning={refreshing} className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -469,7 +487,12 @@ export function SkillManager() {
         </div>
       </section>
 
-      <section ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+      <RefreshableContent
+        refreshing={refreshing && skills.length > 0}
+        className="min-h-0 flex-1"
+        contentClassName="h-full"
+      >
+      <section ref={scrollRef} className="h-full overflow-y-auto px-6 pb-6">
         {loading && skills.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{t('skills.manager.loading')}</p>
         ) : skills.length === 0 ? (
@@ -583,6 +606,7 @@ export function SkillManager() {
           </>
         )}
       </section>
+      </RefreshableContent>
 
       {/* 详情/版本 */}
       <Dialog open={detail !== null} onOpenChange={(open) => !open && setDetail(null)}>

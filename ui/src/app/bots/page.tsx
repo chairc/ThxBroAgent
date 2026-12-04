@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bot, Check, RefreshCw, Users, X } from 'lucide-react'
+import { Bot, Check, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { RefreshableContent } from '@/components/ui/refreshable-content'
+import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
 import { BotInboundPanel } from '@/components/bots/bot-inbound-panel'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { useHydrated } from '@/hooks/use-hydrated'
+import { useRefresh } from '@/hooks/use-refresh'
 import { deferTask } from '@/lib/ui/defer'
 import { botApi, botGroupApi, type AdminBot } from '@/lib/api/bots'
 import { ApiError } from '@/lib/api/fetch'
@@ -78,6 +81,8 @@ export default function BotGroupPage() {
       loadSeqRef.current += 1
     }
   }, [loadBots])
+
+  const { refreshing, refresh } = useRefresh(loadBots)
 
   // U6 引导：水合后按本地关闭状态派生可见性，不用 effect 同步
   const hydrated = useHydrated()
@@ -176,11 +181,11 @@ export default function BotGroupPage() {
             size="icon-xs"
             variant="ghost"
             className="cursor-pointer"
-            title={loading ? t('bots.page.refreshing') : t('bots.page.refresh')}
-            disabled={loading}
-            onClick={() => void loadBots()}
+            title={refreshing ? t('bots.page.refreshing') : t('bots.page.refresh')}
+            disabled={loading || refreshing}
+            onClick={() => void refresh()}
           >
-            <RefreshCw className={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
+            <RefreshIcon spinning={refreshing} />
           </Button>
           {tab === 'group' && (
             <Button
@@ -196,7 +201,11 @@ export default function BotGroupPage() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <RefreshableContent
+        refreshing={refreshing && bots.length > 0}
+        className="min-h-0 flex-1"
+        contentClassName="h-full overflow-y-auto p-4"
+      >
         {showDiscovery && tab === 'inbound' ? (
           <>
             {disabled && (
@@ -328,7 +337,7 @@ export default function BotGroupPage() {
         )}
           </>
         )}
-      </div>
+      </RefreshableContent>
     </div>
   )
 }

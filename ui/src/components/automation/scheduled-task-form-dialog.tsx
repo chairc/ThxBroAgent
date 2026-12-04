@@ -5,6 +5,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { scheduledTaskApi, routineApi } from '@/lib/api'
@@ -81,6 +88,14 @@ export function ScheduledTaskFormDialog({
   const messageRef = useRef<HTMLTextAreaElement>(null)
   // 事件类型(无时间排程): webhook=外部HTTP事件, mcp_event=MCP服务端推送
   const isEvent = scheduleType === 'webhook' || scheduleType === 'mcp_event'
+  const selectedRoutine = routines.find((routine) => routine.routine_id === routineId)
+  const selectedRoutineLabel = selectedRoutine
+    ? `${selectedRoutine.name}${
+        selectedRoutine.slots.length > 0
+          ? t('automation.form.routineSlots', { count: selectedRoutine.slots.length })
+          : ''
+      }`
+    : t('automation.form.routineNone')
 
   /** 自适应高度: 内容驱动高度增长, 上限200px超出滚动 */
   const adjustTextareaHeight = () => {
@@ -267,17 +282,27 @@ export function ScheduledTaskFormDialog({
           <div className="space-y-1.5">
             <Label>{t('automation.form.scheduleType')}</Label>
             <div className="flex gap-2 flex-wrap items-center">
-              <select
-                className="border rounded px-2 py-1.5 text-sm bg-background"
+              <Select
                 value={scheduleType}
-                onChange={(e) => setScheduleType(e.target.value as ScheduleType)}
+                onValueChange={(value) => setScheduleType(value as ScheduleType)}
+                className="w-auto shrink-0"
               >
-                {SCHEDULE_TYPES.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.key)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9">
+                  <SelectValue
+                    placeholder={t(
+                      SCHEDULE_TYPES.find((option) => option.value === scheduleType)?.key ??
+                        'automation.form.scheduleType.once',
+                    )}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {SCHEDULE_TYPES.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {t(option.key)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
 
               {scheduleType === 'once' && (
                 <Input
@@ -298,17 +323,22 @@ export function ScheduledTaskFormDialog({
               )}
 
               {scheduleType === 'monthly' && (
-                <select
-                  className="border rounded px-2 py-1.5 text-sm bg-background"
-                  value={dayOfMonth}
-                  onChange={(e) => setDayOfMonth(Number(e.target.value))}
+                <Select
+                  value={String(dayOfMonth)}
+                  onValueChange={(value) => setDayOfMonth(Number(value))}
+                  className="w-auto shrink-0"
                 >
-                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>
-                      {t('automation.form.dayOption', { day: d })}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder={t('automation.form.dayOption', { day: dayOfMonth })} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                      <SelectItem key={d} value={String(d)}>
+                        {t('automation.form.dayOption', { day: d })}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
 
               {scheduleType === 'cron' && (
@@ -424,17 +454,27 @@ export function ScheduledTaskFormDialog({
           <div className="space-y-1.5">
             <Label>{t('automation.form.execEnv')}</Label>
             <div className="flex gap-2 flex-wrap items-center">
-              <select
-                className="border rounded px-2 py-1.5 text-sm bg-background"
+              <Select
                 value={executionEnv}
-                onChange={(e) => setExecutionEnv(e.target.value as TaskExecutionEnv)}
+                onValueChange={(value) => setExecutionEnv(value as TaskExecutionEnv)}
+                className="w-auto shrink-0"
               >
-                {EXECUTION_ENVS.map((env) => (
-                  <option key={env.value} value={env.value}>
-                    {t(env.key)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9">
+                  <SelectValue
+                    placeholder={t(
+                      EXECUTION_ENVS.find((env) => env.value === executionEnv)?.key ??
+                        'automation.form.execEnv.auto',
+                    )}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {EXECUTION_ENVS.map((env) => (
+                    <SelectItem key={env.value} value={env.value}>
+                      {t(env.key)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <span className="text-xs text-muted-foreground">
                 {executionEnv === 'local_node'
                   ? t('automation.form.execEnv.localNodeHint')
@@ -469,18 +509,26 @@ export function ScheduledTaskFormDialog({
           <div className="space-y-1.5">
             <Label>{t('automation.form.routine')}</Label>
             <div className="flex gap-2 flex-wrap items-center">
-              <select
-                className="border rounded px-2 py-1.5 text-sm bg-background"
+              <Select
                 value={routineId}
-                onChange={(e) => setRoutineId(e.target.value)}
+                onValueChange={setRoutineId}
+                className="w-auto shrink-0"
               >
-                <option value="">{t('automation.form.routineNone')}</option>
-                {routines.map((r) => (
-                  <option key={r.routine_id} value={r.routine_id}>
-                    {r.name}{r.slots.length > 0 ? t('automation.form.routineSlots', { count: r.slots.length }) : ''}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder={selectedRoutineLabel} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">{t('automation.form.routineNone')}</SelectItem>
+                  {routines.map((r) => (
+                    <SelectItem key={r.routine_id} value={r.routine_id}>
+                      {r.name}
+                      {r.slots.length > 0
+                        ? t('automation.form.routineSlots', { count: r.slots.length })
+                        : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <span className="text-xs text-muted-foreground">
                 {routineId
                   ? t('automation.form.routineBoundHint')
