@@ -8,6 +8,7 @@
 external/
 ├── __init__.py  # 包入口
 ├── browser/  # 浏览器自动化适配：Playwright/CDP、无障碍树、对话框与视觉点击兜底。
+├── email/  # SMTP 邮件投递适配器。
 ├── file_storage/  # 对象存储适配：MinIO / 腾讯 COS / 阿里 OSS 与工厂。
 ├── health_checker/  # Postgres / Redis 健康检查实现。
 ├── image/  # 图片附件压缩。
@@ -30,6 +31,7 @@ external/
 | 子包 | 职责 |
 | --- | --- |
 | [`browser/`](./browser/README.md) | 浏览器自动化适配：Playwright/CDP、无障碍树、对话框与视觉点击兜底。 |
+| [`email/`](./email/README.md) | SMTP 邮件投递适配器，归一化投递异常并限制发送超时。 |
 | [`file_storage/`](./file_storage/README.md) | 对象存储适配：MinIO / 腾讯 COS / 阿里 OSS 与工厂。 |
 | [`health_checker/`](./health_checker/README.md) | Postgres / Redis 健康检查实现。 |
 | [`image/`](./image/README.md) | 图片附件压缩。 |

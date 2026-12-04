@@ -16,6 +16,7 @@ storage/
 ├── postgres.py  # Postgres 客户端单例。
 ├── pubsub_pool.py  # 会话列表SSE订阅多路复用池(T1.1, 1000人并发方案)
 ├── redis.py  # Redis 客户端单例。
+├── redis_challenge_store.py  # 注册/恢复验证码摘要、冷却及原子一次性验证。
 ├── redis_task_change_bus.py  # 任务排程变更事件总线的Redis Pub/Sub实现
 ├── sandbox_ttl_manager.py  # 并发优化: 基于Redis Sorted Set的沙箱TTL延迟任务管理器
 ├── search_cache.py  # 搜索结果Redis缓存 - 基于RedisClient实现查询结果缓存，避免相同query重复调用搜索引擎。
@@ -38,6 +39,7 @@ storage/
 | `postgres.py` | Postgres 客户端单例。 |
 | `pubsub_pool.py` | 会话列表SSE订阅多路复用池(T1.1, 1000人并发方案) |
 | `redis.py` | Redis 客户端单例。 |
+| `redis_challenge_store.py` | 验证挑战 Redis 存储，使用 Lua 原子执行冷却、错误次数与一次性消费。 |
 | `redis_task_change_bus.py` | 任务排程变更事件总线的Redis Pub/Sub实现 |
 | `sandbox_ttl_manager.py` | 并发优化: 基于Redis Sorted Set的沙箱TTL延迟任务管理器 |
 | `search_cache.py` | 搜索结果Redis缓存 - 基于RedisClient实现查询结果缓存，避免相同query重复调用搜索引擎。 |
