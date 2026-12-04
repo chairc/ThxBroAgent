@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { Bot, Palette, PanelLeft, ShieldCheck } from 'lucide-react'
+import { Bot, Palette, PanelLeft, ShieldCheck, Mail } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { configApi, systemSettingsApi } from '@/lib/api'
@@ -22,7 +22,7 @@ import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { useAuth } from '@/providers/auth-provider'
 import { useAppSettings } from '@/providers/app-settings-provider'
-import type { AgentConfig, AuthConfig } from '@/lib/api/types'
+import type { AgentConfig, AuthConfig, EmailConfig } from '@/lib/api/types'
 import type {
   AppHeaderMode,
   LoginBrandLine,
@@ -144,7 +144,7 @@ const NAV_GROUPS: {
 ]
 
 /** 通用配置左侧标签页 */
-type ConfigTabKey = 'brand' | 'nav' | 'auth' | 'agent'
+type ConfigTabKey = 'brand' | 'nav' | 'auth' | 'email' | 'agent'
 
 const CONFIG_TABS: {
   key: ConfigTabKey
@@ -170,6 +170,7 @@ const CONFIG_TABS: {
     hintKey: 'admin.system.tabs.authHint',
     icon: ShieldCheck,
   },
+  { key: 'email', labelKey: 'admin.system.tabs.emailLabel', hintKey: 'admin.system.tabs.emailHint', icon: Mail },
   {
     key: 'agent',
     labelKey: 'admin.system.tabs.agentLabel',
@@ -182,7 +183,7 @@ const CONFIG_TABS: {
  * 通用配置视图
  *
  * Agent通用参数配置: max_iterations/max_retries/max_search_results/技能提炼模式
- * 登录方式配置: 统一身份认证(SSO) / 手机号密码 启用开关(仅超级管理员可改)
+ * 登录/注册方式与 SMTP 邮箱投递配置(仅超级管理员可改)
  * 复用现有 configApi.getAgentConfig() / configApi.updateAgentConfig() / configApi.*AuthConfig()
  */
 export function GeneralConfig() {
@@ -195,7 +196,16 @@ export function GeneralConfig() {
     sso_enabled: true,
     password_enabled: true,
     third_party_enabled: false,
+    registration_enabled: false,
+    phone_registration_enabled: false,
+    email_registration_enabled: false,
+    third_party_registration_enabled: false,
+    third_party_contact_requirement: 'none',
   })
+  const [emailConfig, setEmailConfig] = useState<EmailConfig>({
+    host: '', port: 587, username: '', sender: '', use_ssl: false, use_starttls: true, has_password: false,
+  })
+  const [emailPassword, setEmailPassword] = useState('')
   // 平台品牌/侧边栏显隐(仅超级管理员可读写, DB > config.yaml > 代码默认值)
   const [brand, setBrand] = useState<UiSettings | null>(null)
   const [loading, setLoading] = useState(true)
@@ -216,6 +226,8 @@ export function GeneralConfig() {
       if (isSuperAdmin) {
         const authData = await configApi.getAuthConfig()
         if (authData) setAuthConfig(authData)
+        const emailData = await configApi.getEmailConfig()
+        if (emailData) setEmailConfig(emailData)
         const settings = await systemSettingsApi.getAdmin()
         if (settings?.effective) setBrand(settings.effective)
       }
@@ -261,10 +273,42 @@ export function GeneralConfig() {
   }
 
   const updateAuthField = (
-    key: 'sso_enabled' | 'password_enabled' | 'third_party_enabled',
+    key: 'sso_enabled' | 'password_enabled' | 'third_party_enabled' | 'registration_enabled' |
+      'phone_registration_enabled' | 'email_registration_enabled' | 'third_party_registration_enabled',
     value: boolean
   ) => {
     setAuthConfig((prev) => ({ ...prev, [key]: value }))
+  }
+
+  const handleSaveEmail = async () => {
+    setSavingAuth(true)
+    try {
+      const updated = await configApi.updateEmailConfig({
+        host: emailConfig.host,
+        port: emailConfig.port,
+        username: emailConfig.username,
+        password: emailPassword,
+        sender: emailConfig.sender,
+        use_ssl: emailConfig.use_ssl,
+        use_starttls: emailConfig.use_starttls,
+      })
+      setEmailConfig(updated)
+      setEmailPassword('')
+      toast.success(t('admin.system.email.saved'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('admin.system.email.saveFailed'))
+    } finally {
+      setSavingAuth(false)
+    }
+  }
+
+  const handleTestEmail = async () => {
+    try {
+      await configApi.sendTestEmail()
+      toast.success(t('admin.system.email.testSent'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('admin.system.email.testFailed'))
+    }
   }
 
   const updateBrandField = (key: 'app_name' | 'app_nickname' | 'app_creator', value: string) => {
@@ -671,6 +715,52 @@ export function GeneralConfig() {
               />
             </div>
 
+            <div className="border-t pt-4 space-y-4">
+              <p className="font-medium">{t('admin.system.auth.registration')}</p>
+              <ToggleRow
+                id="registration-enabled"
+                label={t('admin.system.auth.registrationEnabled')}
+                hint={t('admin.system.auth.registrationHint')}
+                checked={Boolean(authConfig.registration_enabled)}
+                disabled={savingAuth}
+                onChange={(checked) => updateAuthField('registration_enabled', checked)}
+              />
+              <ToggleRow
+                id="registration-email"
+                label={t('admin.system.auth.emailRegistration')}
+                hint={t('admin.system.auth.emailRegistrationHint')}
+                checked={Boolean(authConfig.email_registration_enabled)}
+                disabled={savingAuth || !emailConfig.has_password || !authConfig.registration_enabled}
+                onChange={(checked) => updateAuthField('email_registration_enabled', checked)}
+              />
+              <ToggleRow
+                id="registration-phone"
+                label={t('admin.system.auth.phoneRegistration')}
+                hint={t('admin.system.auth.phoneUnavailable')}
+                checked={Boolean(authConfig.phone_registration_enabled)}
+                disabled
+                onChange={() => undefined}
+              />
+              <ToggleRow
+                id="registration-third-party"
+                label={t('admin.system.auth.thirdPartyRegistration')}
+                hint={t('admin.system.auth.thirdPartyRegistrationHint')}
+                checked={Boolean(authConfig.third_party_registration_enabled)}
+                disabled={savingAuth || !authConfig.registration_enabled}
+                onChange={(checked) => updateAuthField('third_party_registration_enabled', checked)}
+              />
+              <div className="space-y-1">
+                <Label htmlFor="third-party-contact">{t('admin.system.auth.thirdPartyContact')}</Label>
+                <select id="third-party-contact" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={authConfig.third_party_contact_requirement || 'none'} disabled>
+                  <option value="none">{t('admin.system.auth.contactNone')}</option>
+                  <option value="phone">{t('admin.system.auth.contactPhone')}</option>
+                  <option value="email">{t('admin.system.auth.contactEmail')}</option>
+                  <option value="phone_or_email">{t('admin.system.auth.contactEither')}</option>
+                </select>
+                <p className="text-xs text-muted-foreground">{t('admin.system.auth.contactUnavailable')}</p>
+              </div>
+            </div>
+
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-1">
                 <Label htmlFor="login-password">{t('admin.system.auth.password')}</Label>
@@ -711,6 +801,30 @@ export function GeneralConfig() {
               {savingAuth
                 ? t('admin.system.saving')
                 : t('admin.system.auth.save')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {currentTab === 'email' && isSuperAdmin && (
+        <div className="space-y-4 rounded-lg border p-6">
+          <div className="grid gap-4 md:grid-cols-2">
+            <ConfigTextField label={t('admin.system.email.host')} value={emailConfig.host} onChange={(value) => setEmailConfig((prev) => ({ ...prev, host: value }))} />
+            <ConfigTextField label={t('admin.system.email.port')} type="number" value={String(emailConfig.port)} onChange={(value) => setEmailConfig((prev) => ({ ...prev, port: Number(value) || 0 }))} />
+            <ConfigTextField label={t('admin.system.email.username')} value={emailConfig.username} onChange={(value) => setEmailConfig((prev) => ({ ...prev, username: value }))} />
+            <ConfigTextField label={t('admin.system.email.sender')} value={emailConfig.sender} onChange={(value) => setEmailConfig((prev) => ({ ...prev, sender: value }))} />
+            <div className="space-y-1">
+              <Label htmlFor="smtp-password">{t('admin.system.email.password')}</Label>
+              <Input id="smtp-password" type="password" autoComplete="new-password" value={emailPassword} onChange={(event) => setEmailPassword(event.target.value)} placeholder={emailConfig.has_password ? t('admin.system.email.passwordSaved') : ''} />
+            </div>
+          </div>
+          <ToggleRow id="smtp-ssl" label={t('admin.system.email.useSsl')} hint="" checked={emailConfig.use_ssl} disabled={savingAuth} onChange={(checked) => setEmailConfig((prev) => ({ ...prev, use_ssl: checked }))} />
+          <ToggleRow id="smtp-starttls" label={t('admin.system.email.useStarttls')} hint="" checked={emailConfig.use_starttls} disabled={savingAuth} onChange={(checked) => setEmailConfig((prev) => ({ ...prev, use_starttls: checked }))} />
+          <p className="text-xs text-muted-foreground">{t('admin.system.email.secretWriteOnly')}</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={handleTestEmail} disabled={!emailConfig.has_password}>{t('admin.system.email.test')}</Button>
+            <Button onClick={handleSaveEmail} disabled={savingAuth || !emailConfig.host || !emailConfig.username || !emailConfig.sender}>
+              {savingAuth ? t('admin.system.saving') : t('admin.system.email.save')}
             </Button>
           </div>
         </div>
@@ -784,5 +898,51 @@ export function GeneralConfig() {
       </div>
       </div>
     </AdminSectionLayout>
+  )
+}
+
+function ToggleRow({
+  id,
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string
+  label: string
+  hint: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="space-y-1">
+        <Label htmlFor={id}>{label}</Label>
+        {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      </div>
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </div>
+  )
+}
+
+function ConfigTextField({
+  label,
+  value,
+  onChange,
+  type = 'text',
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  type?: 'text' | 'number' | 'email' | 'password'
+}) {
+  const id = `email-config-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} type={type} value={value} onChange={(event) => onChange(event.target.value)} />
+    </div>
   )
 }

@@ -1,9 +1,10 @@
-import { get, post } from "./fetch";
+import { get, post, put } from "./fetch";
 import type {
   LLMConfig,
   LLMConnectionTestResult,
   AgentConfig,
   AuthConfig,
+  EmailConfig,
   DerivedLLMConfigs,
   DerivedLLMKind,
 } from "./types";
@@ -80,5 +81,13 @@ export const configApi = {
   updateAuthConfig: (config: AuthConfig): Promise<AuthConfig> => {
     return post<AuthConfig>("/app-config/auth", config);
   },
-};
 
+  getEmailConfig: (): Promise<EmailConfig> => get<EmailConfig>("/admin/email-config"),
+
+  updateEmailConfig: (config: {
+    host: string; port: number; username: string; password: string; sender: string;
+    use_ssl: boolean; use_starttls: boolean;
+  }): Promise<EmailConfig> => put<EmailConfig>("/admin/email-config", config),
+
+  sendTestEmail: (): Promise<{ sent: boolean }> => post<{ sent: boolean }>("/admin/email-config/test", {}),
+};

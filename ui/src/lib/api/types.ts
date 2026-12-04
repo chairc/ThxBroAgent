@@ -99,8 +99,23 @@ export type AuthConfig = {
   password_enabled: boolean;
   /** 第三方账号登录总闸是否开启(可选, 旧后端无此字段) */
   third_party_enabled?: boolean;
+  registration_enabled?: boolean;
+  phone_registration_enabled?: boolean;
+  email_registration_enabled?: boolean;
+  third_party_registration_enabled?: boolean;
+  third_party_contact_requirement?: 'none' | 'phone' | 'email' | 'phone_or_email';
   /** 已启用的第三方平台(缺省按空数组渲染) */
   third_party?: ThirdPartyProvider[];
+};
+
+export type EmailConfig = {
+  host: string;
+  port: number;
+  username: string;
+  sender: string;
+  use_ssl: boolean;
+  use_starttls: boolean;
+  has_password: boolean;
 };
 
 /** 第三方登录平台 */
