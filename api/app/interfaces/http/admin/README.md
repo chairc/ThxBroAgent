@@ -11,6 +11,7 @@ admin/
 ├── admin_routes.py  # 系统管理路由 - 用户管理/MCP&A2A配置管理/权限分配
 ├── admin_skill_routes.py  # 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计
 ├── app_config_routes.py  # 应用配置管理路由（含登录注册策略与不可用渠道校验）
+├── email_config_routes.py  # SMTP 配置与超管已验证邮箱测试邮件
 ├── identity_provider_routes.py  # 第三方登录平台配置(超管)
 └── system_settings_routes.py  # 系统设置路由
 ```
@@ -23,6 +24,7 @@ admin/
 | `admin_routes.py` | 系统管理路由 - 用户管理/MCP&A2A配置管理/权限分配 |
 | `admin_skill_routes.py` | 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计 |
 | `app_config_routes.py` | 应用配置管理路由，校验注册渠道通知能力已就绪后才允许启用。 |
+| `email_config_routes.py` | SMTP 配置读写与超管专用测试邮件路由，密钥不回显。 |
 | `identity_provider_routes.py` | 第三方登录平台 CRUD/启停/删除保护/连通性测试（超管） |
 | `system_settings_routes.py` | 系统设置路由 |
 

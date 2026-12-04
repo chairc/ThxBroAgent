@@ -60,6 +60,7 @@ _MAX_NAME_CHARS = 64
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 _ALLOWED_KEYS = set(BRAND_KEYS)
+_PROTECTED_KEYS = {"auth.smtp"}
 
 
 class SystemSettingsService:
@@ -96,6 +97,7 @@ class SystemSettingsService:
         """管理端视图: 全部覆盖项 + 当前生效值"""
         async with self._uow_factory() as uow:
             overrides = await uow.system_setting.get_all()
+        overrides.pop("auth.smtp", None)
         set_overrides(overrides)
         return {
             "overrides": overrides,
@@ -121,6 +123,7 @@ class SystemSettingsService:
         await bump_system_settings_version()
         version = await refresh_system_settings_overlay(force=True)
         latest = get_all_overrides()
+        latest.pop("auth.smtp", None)
         logger.info(
             f"system settings updated: wrote {len(to_set)} items / deleted {len(to_delete)} items, "
             f"version={version or '-'}, by={updated_by or '-'}"
@@ -142,6 +145,9 @@ class SystemSettingsService:
             if not isinstance(key, str) or not key.strip():
                 raise BadRequestError("The system settings key cannot be empty")
             key = key.strip()
+
+            if key in _PROTECTED_KEYS:
+                raise BadRequestError("This setting must be managed through the protected email configuration API")
 
             if key in _ALLOWED_KEYS:
                 if self._is_empty(value):

@@ -9,6 +9,7 @@
 ```text
 __init__.py
 service.py
+email_service.py
 ```
 
 ## 模块与入口
@@ -16,6 +17,7 @@ service.py
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `service.py` | `SystemSettingsService` | 系统设置服务(仅超级管理员可写) |
+| `email_service.py` | `EmailConfigurationService` | SMTP 凭据加密读写与超管已验证邮箱测试邮件 |
 
 ## 依赖
 

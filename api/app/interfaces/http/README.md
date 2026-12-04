@@ -10,7 +10,7 @@ http/
 ├── dependencies.py  # HTTP 请求级依赖：当前登录用户与角色校验。
 ├── router.py  # HTTP 路由聚合（按业务域注册）。
 ├── a2a/  # A2A 入站协议路由。
-├── admin/  # 管理端路由：用户/权限/内容治理/系统设置/应用配置/技能。
+├── admin/  # 管理端路由：用户/权限/内容治理/系统设置/应用配置/SMTP 邮件/技能。
 ├── automation/  # 自动化路由：定时/模板任务、执行历史、Webhook 与例程。
 ├── bots/  # Bot 注册表与运行时路由。
 ├── connectors/  # 桌面连接器 WSS 接入路由。
@@ -39,7 +39,7 @@ http/
 | 子包 | 职责 |
 | --- | --- |
 | [`a2a/`](./a2a/README.md) | A2A 入站协议路由。 |
-| [`admin/`](./admin/README.md) | 管理端路由：用户/权限/内容治理/系统设置/应用配置/技能。 |
+| [`admin/`](./admin/README.md) | 管理端路由：用户/权限/内容治理/系统设置/应用配置/SMTP 邮件/技能。 |
 | [`automation/`](./automation/README.md) | 自动化路由：定时/模板任务、执行历史、Webhook 与例程。 |
 | [`bots/`](./bots/README.md) | Bot 注册表与运行时路由。 |
 | [`connectors/`](./connectors/README.md) | 桌面连接器 WSS 接入路由。 |

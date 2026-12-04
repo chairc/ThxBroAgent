@@ -13,6 +13,7 @@ from app.interfaces.http.admin import (
     admin_routes,
     admin_skill_routes,
     app_config_routes,
+    email_config_routes,
     identity_provider_routes,
     system_settings_routes,
 )
@@ -59,6 +60,7 @@ def create_api_routes() -> APIRouter:
     # 系统设置模块: 公开品牌/导航 + 超级管理员读写(DB > config.yaml > 代码默认值)
     api_router.include_router(system_settings_routes.router)
     api_router.include_router(system_settings_routes.admin_router)
+    api_router.include_router(email_config_routes.admin_router)
     # 第三方登录平台配置(超管;用户侧开关关闭时仍可预配置与排障)
     api_router.include_router(identity_provider_routes.admin_router)
     # 用户自建MCP/A2A服务(普通用户自助域,按owner隔离;管理员配置仍在/admin)

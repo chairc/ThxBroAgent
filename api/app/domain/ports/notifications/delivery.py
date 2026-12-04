@@ -1,9 +1,24 @@
 """Domain contracts for outgoing verification messages."""
+from dataclasses import dataclass
 from typing import Protocol
 
 
 class NotificationDeliveryError(RuntimeError):
     """Normalized delivery failure that does not contain provider details."""
+
+
+@dataclass(frozen=True)
+class EmailDeliveryConfig:
+    """SMTP connection settings required by an email adapter."""
+
+    host: str
+    port: int
+    username: str
+    password: str
+    sender: str
+    use_ssl: bool = False
+    use_starttls: bool = True
+    timeout_seconds: float = 10
 
 
 class EmailSender(Protocol):

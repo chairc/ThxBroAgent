@@ -10,6 +10,7 @@ admin/
 ├── admin.py  # 管理端 HTTP DTO（定义在 application/admin/models.py，此处重导出供路由使用）。
 ├── app_config.py  # 管理端配置 DTO。
 ├── identity_provider.py  # 第三方登录平台配置 DTO
+├── email_config.py  # SMTP 配置请求与安全响应 DTO
 └── system_settings.py  # 系统设置接口模型
 ```
 
@@ -20,6 +21,7 @@ admin/
 | `admin.py` | 管理端 HTTP DTO（定义在 application/admin/models.py，此处重导出供路由使用）。 |
 | `app_config.py` | 管理端配置 DTO。 |
 | `identity_provider.py` | 第三方登录平台配置 DTO（secret 只写不读） |
+| `email_config.py` | SMTP 配置请求与不含密码的安全响应模型 |
 | `system_settings.py` | 系统设置接口模型 |
 
 ## 依赖与边界

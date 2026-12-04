@@ -10,6 +10,9 @@ from typing import Optional
 
 from app.application.app_config.service import AppConfigService
 from app.application.admin.settings.service import SystemSettingsService
+from app.application.admin.settings.email_service import EmailConfigurationService
+from app.infrastructure.external.email.smtp_sender import SMTPEmailSender
+from app.infrastructure.security.credential_cipher import get_credential_cipher
 from app.core.config import get_settings
 from app.domain.app_config.models.app_config import ThinkingMode
 from app.infrastructure.external.llm.factory import create_llm
@@ -162,6 +165,15 @@ def get_app_config_service() -> AppConfigService:
 def get_system_settings_service() -> SystemSettingsService:
     """获取系统设置服务(DB覆盖项读写, 仅超管可写)"""
     return SystemSettingsService(uow_factory=get_uow)
+
+
+def get_email_configuration_service() -> EmailConfigurationService:
+    """Build the protected SMTP configuration application service."""
+    return EmailConfigurationService(
+        uow_factory=get_uow,
+        cipher=get_credential_cipher(),
+        sender_factory=SMTPEmailSender,
+    )
 
 
 def _resolve_lightweight_llm_chain():

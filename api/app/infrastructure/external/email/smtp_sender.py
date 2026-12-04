@@ -2,32 +2,17 @@
 import asyncio
 import logging
 import smtplib
-from dataclasses import dataclass
 from email.message import EmailMessage
 
-from app.domain.ports.notifications.delivery import NotificationDeliveryError
+from app.domain.ports.notifications.delivery import EmailDeliveryConfig, NotificationDeliveryError
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class SMTPConfig:
-    """SMTP connection details supplied by the protected configuration service."""
-
-    host: str
-    port: int
-    username: str
-    password: str
-    sender: str
-    use_ssl: bool = False
-    use_starttls: bool = True
-    timeout_seconds: float = 10
 
 
 class SMTPEmailSender:
     """Deliver plain-text messages through a configured SMTP server."""
 
-    def __init__(self, config: SMTPConfig) -> None:
+    def __init__(self, config: EmailDeliveryConfig) -> None:
         self._config = config
 
     async def send(self, recipient: str, subject: str, text: str) -> None:

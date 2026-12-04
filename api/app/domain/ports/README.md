@@ -15,6 +15,7 @@ ports/
 ├── agents/       # Agent 工具依赖的知识库/召回/技能/记忆能力
 ├── identity/     # 第三方登录平台适配器契约
 ├── notifications/ # 验证码存储与邮件/短信投递契约
+├── security/      # 应用服务所需的密钥加解密协议
 ├── media/        # 图片压缩等媒体处理能力
 └── health/       # 健康检查
 ```

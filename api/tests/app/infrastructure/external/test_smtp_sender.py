@@ -5,7 +5,8 @@ import asyncio
 import pytest
 
 from app.domain.ports.notifications.delivery import NotificationDeliveryError
-from app.infrastructure.external.email.smtp_sender import SMTPConfig, SMTPEmailSender
+from app.domain.ports.notifications.delivery import EmailDeliveryConfig
+from app.infrastructure.external.email.smtp_sender import SMTPEmailSender
 
 
 @pytest.mark.asyncio
@@ -19,7 +20,7 @@ async def test_smtp_sender_hides_provider_error_and_credentials(monkeypatch):
         return function(*args)
 
     monkeypatch.setattr("app.infrastructure.external.email.smtp_sender.asyncio.to_thread", run_without_thread)
-    sender = SMTPEmailSender(SMTPConfig(
+    sender = SMTPEmailSender(EmailDeliveryConfig(
         host="smtp.example.test",
         port=587,
         username="user",
@@ -41,7 +42,7 @@ async def test_smtp_sender_normalizes_timeout(monkeypatch):
         raise asyncio.TimeoutError
 
     monkeypatch.setattr("app.infrastructure.external.email.smtp_sender.asyncio.wait_for", timeout)
-    sender = SMTPEmailSender(SMTPConfig(
+    sender = SMTPEmailSender(EmailDeliveryConfig(
         host="smtp.example.test",
         port=587,
         username="user",
