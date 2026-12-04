@@ -1,3 +1,3 @@
-# Administrative application tests
+# 管理端应用测试
 
-Tests for administrative account management, configuration, permissions, and asset operations.
+覆盖管理端账号管理、配置、权限与资产操作的应用层测试。

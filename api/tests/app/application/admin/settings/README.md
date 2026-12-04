@@ -1,3 +1,3 @@
-# Administrative settings service tests
+# 管理端设置服务测试
 
-Tests for protected system settings, encrypted secrets, and administrator-only configuration actions.
+覆盖受保护系统设置、加密密钥与仅超级管理员可执行的配置操作。

@@ -1,3 +1,3 @@
-# External adapter tests
+# 外部适配器测试
 
-Tests for infrastructure adapters, including provider error normalization and secret-safe failure behavior.
+覆盖基础设施适配器的测试，包括供应方错误归一化与密钥安全失败行为。

@@ -1,3 +1,3 @@
-# Identity application tests
+# 身份应用测试
 
-Tests for identity login, registration, and external identity application services.
+覆盖身份登录、注册与外部身份应用服务的测试。

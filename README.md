@@ -102,6 +102,7 @@ python -c "from cryptography.fernet import Fernet;print(Fernet.generate_key().de
 | 文件与对象存储      | 上传/下载、预签名、MinIO/腾讯 COS/阿里 OSS 适配、会话文件交付                    | `/api/files`                                      |
 | 桌面端          | Electron 双窗 + 本地节点连接器，在用户本机受控执行命令                          | `/api/connector/ws`、`/api/desktop/latest-release` |
 | 管理端          | 用户/角色/权限、内容治理、MCP/A2A、用量、系统设置、桌面版本发布                       | `/api/admin`                                      |
+| 账号与注册        | 邮箱注册/登录、第三方登录与首次补验证、自助注销与 30 天恢复期、到期清理                    | `/api/auth`                                       |
 | 多模态 MCP      | 视觉/OCR/语音/视频/绘图（独立服务，经 MCP 管理界面接入）                         | `mcp-multimodal/`                                 |
 
 > Bot / A2A 入站等新能力由代码内置功能开关控制，默认关闭（见 [1.1 环境变量](#11-环境变量根目录-env-文件)），关闭态与会话/工具旧链路行为一致。
@@ -449,7 +450,7 @@ ThxBro/                        # 仓库根目录(默认部署于 /opt/app, 可�
 | **session\_prompt\_cache\_config**                                |                  | 会话级提示词缓存                                                                                       |
 | **file\_presentation\_config**                                    |                  | 文件交付优先级、中间产物/脚本识别规则、单次最大交付文件数                                                                  |
 | **automation\_config**                                            |                  | 定时任务：`timezone: Asia/Shanghai`、执行超时 7200s、Webhook 每分钟限流、可选 fast 档语义过滤                          |
-| **auth\_config**                                                  |                  | 登录方式开关：`sso_enabled` / `password_enabled`（两者不可同时关闭）                                            |
+| **auth\_config**                                                  |                  | 登录方式开关：`sso_enabled` / `phone_login_enabled` / `email_login_enabled`（不可同时关闭）                                            |
 | **memory\_config**                                                |                  | 记忆压缩策略（`profile: balanced`，`compression_strategy: auto`）、溢出滞回参数与 `context_state_block`         |
 | **tool\_loading**                                                 |                  | 工具加载：`mode: full` / `group`，`groups` 指定工具包（过滤为空自动回退 full）                                      |
 | **MCP/A2A**                                                       |                  | `mcp_config` / `a2a_config` 为占位；真实数据在 `mcp_servers`/`a2a_servers` 表，经管理界面在线维护                  |

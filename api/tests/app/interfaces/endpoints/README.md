@@ -1,3 +1,3 @@
-# HTTP endpoint tests
+# HTTP 端点测试
 
-Tests for public and administrative HTTP endpoint contracts, including closed registration defaults.
+覆盖公开与管理员 HTTP 端点契约的测试，包括注册默认关闭等行为。

@@ -20,8 +20,9 @@ ui/
 │   │   ├── layout.tsx          # 根布局（服务端注入 API 地址 + 动效首屏脚本）
 │   │   ├── layout-client.tsx   # 路由守卫（登录态/管理员权限）
 │   │   ├── template.tsx        # 路由切换入场动效容器
-│   │   ├── login/              # SSO、手机号/邮箱登录与受配置控制的邮箱注册页
-│   │   ├── callback/           # 统一回调（OIDC 换 JWT / 第三方登录与关联）
+│   │   ├── login/              # 统一身份认证/手机号密码/邮箱登录与受配置控制的注册页
+│   │   ├── callback/           # 统一回调（OIDC 换 JWT / 第三方登录、关联与首登补验证）
+│   │   ├── recovery/           # 公开的注销恢复页（邮箱验证码取消注销）
 │   │   ├── sessions/           # 兼容路由，重定向到 /
 │   │   ├── tasks/              # 任务账本
 │   │   ├── knowledge/          # 知识库
@@ -52,7 +53,7 @@ ui/
 │   │   ├── ui/                 # 动效、主题过渡、快捷键、剪贴板、通知
 │   │   ├── config/             # 构建期品牌配置
 │   │   └── utils/              # cn()、相对时间与文件大小格式化（index.ts 即 @/lib/utils）
-│   ├── hooks/                  # use-sessions / use-session-detail / use-task-ledger 等
+│   ├── hooks/                  # use-sessions / use-session-detail / use-task-ledger / use-refresh 等
 │   ├── providers/              # 认证、会话、项目、主题、动效、应用设置 Provider
 │   ├── config/app.config.ts    # 推荐问题、SSO 路由等静态配置
 │   └── types/                  # noVNC 声明与 Web API 类型补充
@@ -92,7 +93,15 @@ ui/
 
 1. 发起前先请求 `/auth/third-party/{code}/authorize?intent=login|bind` 拿授权地址，并把 `{code,intent}` 写入 `sessionStorage`（`third_party_pending`）；
 2. 平台回调 `/callback?code=...&state=...` 后，页面按 `third_party_pending` 分流：有标记走 `/auth/third-party/{code}/callback`，无标记走 `/auth/sso/callback`；
-3. 关联（bind）意图不替换当前会话，成功后回到 `/?settings=profile` 自动打开个人主页。
+3. 关联（bind）意图不替换当前会话，成功后回到 `/?settings=profile` 自动打开个人主页；
+4. 首次登录（平台身份未绑定本地账号）不签发令牌，`/callback` 原地展示邮箱验证码与建号表单，补验证成功后直接登录。
+
+自助注销与恢复：
+
+1. 个人主页危险区读取 `/auth/account-deletion/impact`，展示资产处置清单、可用再验证方式与恢复期；
+2. 确认注销调用 `/auth/account-deletion`（密码或邮箱验证码），受理后本地登出并跳转登录页；
+3. 恢复期内可通过公开页面 `/recovery`（`recovery-challenges` + `cancel`）用原已验证邮箱恢复账号；
+4. 超管在用户管理页的「待注销账户」区查看脱敏列表并撤销注销。
 
 `/callback` 属于公开路径，且**已登录用户不再被踢回首页**：已登录用户发起关联时也要在本页完成 state 兑换，路由守卫仅在 `/login` 对已登录用户重定向。
 
@@ -104,8 +113,15 @@ ui/
 
 - 开关入口：左侧头像菜单「外观设置」里的「界面动效」Switch，以及侧栏顶部/登录页主题下拉菜单中的同名开关。
 - 偏好仅存本机 `localStorage`（`ui-motion-preference`）；未手动设置时默认「跟随系统」，系统开启「减少动态效果」时自动关闭，用户手动打开后覆盖系统。
-- 生效时 `<html data-motion="on">`，关闭时 `data-motion="off"`：组件不追加动效类，且既有装饰动效（标题高光、会话标题跑马灯、折叠过渡）停止；加载转圈、进度条与 Radix 弹层开合属于功能性反馈，不受开关影响。
+- 生效时 `<html data-motion="on">`，关闭时 `data-motion="off"`：组件不追加动效类，且既有装饰动效（标题高光、会话标题跑马灯、折叠过渡）停止；刷新反馈（毛玻璃遮罩、加载圈、图标旋转）同样受开关控制，进度条与 Radix 弹层开合等基础功能性反馈不受影响。
 - 组件内用 `useMotion().enabled` 决定是否追加动效类；新增动效参数统一走 `globals.css` 的 `--motion-*` token，不写散落魔法值。
+
+## 刷新（Refresh）
+
+- 手动刷新统一使用 `@/hooks/use-refresh` 的 `useRefresh(action)`：负责并发守卫、动效开启时的最短反馈时长，动效关闭时直接等待请求完成、不额外延时。
+- 需要展示刷新反馈的内容区用 `@/components/ui/refreshable-content` 包裹，并将 `useRefresh` 返回的 `refreshing` 同时传给刷新按钮与内容区。
+- 刷新图标统一使用 `@/components/ui/refresh-icon`：`spinning` 仅在界面动效开启时生效。
+- 动效开启：内容区覆盖 `backdrop-blur` 毛玻璃遮罩、中央旋转加载圈并暂时禁用交互；动效关闭：不渲染遮罩、过渡与加载圈，内容原样保留并直接刷新。
 
 ## 国际化（i18n）
 

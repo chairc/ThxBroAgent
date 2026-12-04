@@ -1,3 +1,3 @@
-# Identity domain tests
+# 身份领域测试
 
-Tests for identity domain models and their persistence mapping contracts.
+覆盖身份领域模型及其持久化映射契约的测试。

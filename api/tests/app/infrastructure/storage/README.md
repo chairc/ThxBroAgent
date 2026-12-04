@@ -1,3 +1,3 @@
-# Storage adapter tests
+# 存储适配器测试
 
-Tests for Redis-backed storage contracts and atomic distributed state transitions.
+覆盖基于 Redis 的存储契约与原子化分布式状态转换的测试。
