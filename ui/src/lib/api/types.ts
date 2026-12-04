@@ -96,11 +96,12 @@ export type AuthConfig = {
   /** 统一身份认证(OIDC)是否启用 */
   sso_enabled: boolean;
   /** 手机号+密码登录是否启用 */
-  password_enabled: boolean;
+  phone_login_enabled: boolean;
+  /** 邮箱+密码登录是否启用 */
+  email_login_enabled?: boolean;
   /** 第三方账号登录总闸是否开启(可选, 旧后端无此字段) */
   third_party_enabled?: boolean;
   registration_enabled?: boolean;
-  phone_registration_enabled?: boolean;
   email_registration_enabled?: boolean;
   third_party_registration_enabled?: boolean;
   third_party_contact_requirement?: 'none' | 'phone' | 'email' | 'phone_or_email';
@@ -120,7 +121,7 @@ export type EmailConfig = {
 
 export type RegistrationMethods = {
   enabled: boolean;
-  methods: Array<{ code: 'email' | 'phone' | 'third_party'; display_name: string }>;
+  methods: Array<{ code: 'email' | 'third_party'; display_name: string }>;
   third_party_contact_requirement: 'none' | 'phone' | 'email' | 'phone_or_email';
 };
 
@@ -153,6 +154,40 @@ export type ThirdPartyBindResponse = {
   bound: boolean;
   provider_code: string;
   subject_masked: string;
+};
+
+/** 第三方首次登录要求先验证联系方式(不签发令牌、不建号) */
+export type ThirdPartyRegistrationRequiredResponse = {
+  registration_required: boolean;
+  /** 一次性待注册凭据 */
+  pending_token: string;
+  /** 要求验证的联系方式策略 */
+  contact_requirement: 'none' | 'phone' | 'email' | 'phone_or_email';
+  /** 待注册凭据有效期(秒) */
+  expires_in: number;
+};
+
+/** 第三方回调结果(登录 / 绑定 / 需补验证联系方式三态) */
+export type ThirdPartyCallbackResult =
+  | ThirdPartyLoginResponse
+  | ThirdPartyBindResponse
+  | ThirdPartyRegistrationRequiredResponse;
+
+/** 第三方首次注册补验证联系方式请求 */
+export type ThirdPartyRegistrationChallengeParams = {
+  pending_token: string;
+  channel: 'email';
+  address: string;
+};
+
+/** 第三方首次注册补验证并建号请求 */
+export type ThirdPartyCompleteRegistrationParams = {
+  pending_token: string;
+  challenge_id: string;
+  address: string;
+  verification_code: string;
+  username: string;
+  password: string;
 };
 
 /** 用户已关联的第三方账号 */
@@ -1182,6 +1217,70 @@ export type RefreshTokenResponse = {
   access_token: string;
   refresh_token: string;
   token_type: string;
+};
+
+// ==================== 自助账号注销与恢复 ====================
+
+/** 注销再验证方式 */
+export type AccountDeletionVerificationType = "password" | "email";
+
+/**
+ * 注销影响预览(当前用户视角)
+ *
+ * 资产字段复用管理端影响面口径; 不含联系方式等敏感值。
+ */
+export type AccountDeletionPreview = {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  role: UserRole;
+  /** 是否已受理注销(冻结中) */
+  is_pending_deletion: boolean;
+  deletion_requested_at: string | null;
+  deletion_due_at: string | null;
+  /** 恢复期天数 */
+  grace_days: number;
+  /** 可用再验证方式(password / email) */
+  verification_methods: string[];
+  /** 是否绑定了第三方身份 */
+  has_third_party_identity: boolean;
+  assets: AdminAssetImpact;
+};
+
+/** 注销受理结果 */
+export type AccountDeletionAccepted = {
+  accepted: boolean;
+  deletion_requested_at: string;
+  deletion_due_at: string;
+};
+
+/** 注销受理请求 */
+export type AccountDeletionRequestParams = {
+  verification_type: AccountDeletionVerificationType;
+  password?: string;
+  challenge_id?: string;
+  verification_code?: string;
+};
+
+/** 恢复期取消注销请求 */
+export type AccountDeletionCancelParams = AccountDeletionRequestParams & {
+  /** 已验证邮箱或用户名 */
+  identifier: string;
+};
+
+/** 管理端待注销账户(脱敏) */
+export type AdminPendingDeletionUser = {
+  user_id: string;
+  username_masked: string;
+  display_name_masked: string;
+  deletion_requested_at: string | null;
+  deletion_due_at: string | null;
+  cleanup_attempts: number;
+};
+
+/** 管理端待注销账户列表响应 */
+export type AdminPendingDeletionListData = {
+  users: AdminPendingDeletionUser[];
 };
 
 // ==================== 自动化任务模块类型 ====================

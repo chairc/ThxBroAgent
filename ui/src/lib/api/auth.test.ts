@@ -93,3 +93,97 @@ describe('authApi 第三方登录', () => {
     )
   })
 })
+
+describe('authApi 第三方首登补验证', () => {
+  beforeEach(() => {
+    mocks.post.mockReset()
+  })
+
+  it('验证码请求携带待注册凭据与邮箱渠道', async () => {
+    mocks.post.mockResolvedValue({ challenge_id: 'c1', expires_in: 300, resend_after: 60 })
+
+    await authApi.requestThirdPartyRegistrationChallenge({
+      pending_token: 'pending-1',
+      channel: 'email',
+      address: 'a@example.com',
+    })
+
+    expect(mocks.post).toHaveBeenCalledWith('/auth/third-party/registration/challenges', {
+      pending_token: 'pending-1',
+      channel: 'email',
+      address: 'a@example.com',
+    })
+  })
+
+  it('完成注册按平台编码 POST 完整补验证参数', async () => {
+    mocks.post.mockResolvedValue({ access_token: 'a' })
+
+    await authApi.completeThirdPartyRegistration('github', {
+      pending_token: 'pending-1',
+      challenge_id: 'c1',
+      address: 'a@example.com',
+      verification_code: '123456',
+      username: 'alice',
+      password: 'password123',
+    })
+
+    expect(mocks.post).toHaveBeenCalledWith('/auth/third-party/github/complete-registration', {
+      pending_token: 'pending-1',
+      challenge_id: 'c1',
+      address: 'a@example.com',
+      verification_code: '123456',
+      username: 'alice',
+      password: 'password123',
+    })
+  })
+})
+
+describe('authApi 账号注销与恢复', () => {
+  beforeEach(() => {
+    mocks.get.mockReset()
+    mocks.post.mockReset()
+  })
+
+  it('影响预览走 GET 契约路径', async () => {
+    mocks.get.mockResolvedValue({ user_id: 'u1' })
+
+    await authApi.getAccountDeletionImpact()
+
+    expect(mocks.get).toHaveBeenCalledWith('/auth/account-deletion/impact')
+  })
+
+  it('注销确认验证码与注销提交使用约定路径', async () => {
+    mocks.post.mockResolvedValue({ challenge_id: 'c1', expires_in: 300, resend_after: 60 })
+
+    await authApi.requestAccountDeletionChallenge()
+    expect(mocks.post).toHaveBeenCalledWith('/auth/account-deletion/challenges', {})
+
+    await authApi.requestAccountDeletion({ verification_type: 'password', password: 'p' })
+    expect(mocks.post).toHaveBeenCalledWith('/auth/account-deletion', {
+      verification_type: 'password',
+      password: 'p',
+    })
+  })
+
+  it('恢复期验证码与取消注销使用公开路径', async () => {
+    mocks.post.mockResolvedValue({ challenge_id: 'c1', expires_in: 300, resend_after: 60 })
+
+    await authApi.requestAccountDeletionRecoveryChallenge('a@example.com')
+    expect(mocks.post).toHaveBeenCalledWith('/auth/account-deletion/recovery-challenges', {
+      email: 'a@example.com',
+    })
+
+    await authApi.cancelAccountDeletion({
+      identifier: 'a@example.com',
+      verification_type: 'email',
+      challenge_id: 'c1',
+      verification_code: '123456',
+    })
+    expect(mocks.post).toHaveBeenCalledWith('/auth/account-deletion/cancel', {
+      identifier: 'a@example.com',
+      verification_type: 'email',
+      challenge_id: 'c1',
+      verification_code: '123456',
+    })
+  })
+})

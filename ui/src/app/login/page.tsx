@@ -21,14 +21,14 @@ import {
   EyeOff,
   Loader2,
   Lock,
+  Mail,
   Phone,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 
-/** 登录方式: 统一身份认证(SSO) / 手机号密码 */
-type LoginMode = 'sso' | 'password'
-type CredentialMode = 'phone' | 'email'
+/** 主登录方式: 统一身份认证 / 手机号密码 / 邮箱 */
+type LoginMode = 'sso' | 'phone' | 'email'
 
 const PHONE_REGEX = /^1[3-9]\d{9}$/
 
@@ -63,11 +63,11 @@ export default function LoginPage() {
     login_brand_lines: brandLines,
   } = useAppSettings()
   const callbackRef = useRef(false)
-  const [mode, setMode] = useState<LoginMode>('sso')
+  const [loginMode, setLoginMode] = useState<LoginMode>('sso')
   /** 超级管理员配置的可用登录方式(加载失败时保持两种均可用,避免影响登录) */
   const [loginMethods, setLoginMethods] = useState<AuthConfig>({
     sso_enabled: true,
-    password_enabled: true,
+    phone_login_enabled: true,
     third_party: [],
   })
   const [loading, setLoading] = useState(false)
@@ -77,7 +77,6 @@ export default function LoginPage() {
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [credentialMode, setCredentialMode] = useState<CredentialMode>('phone')
   const [email, setEmail] = useState('')
   const [registrationMethods, setRegistrationMethods] = useState<{ enabled: boolean; methods: Array<{ code: string }> }>({ enabled: false, methods: [] })
   const [showRegistration, setShowRegistration] = useState(false)
@@ -144,31 +143,39 @@ export default function LoginPage() {
       .then((data) => {
         if (cancelled || !data) return
         setLoginMethods(data)
-        if (!data.sso_enabled && data.password_enabled) {
-          setMode('password')
-        } else if (data.sso_enabled && !data.password_enabled) {
-          setMode('sso')
-        }
       })
       .catch(() => {
-        // 获取失败时保持两种方式均可用,不影响正常登录
+        // 获取失败时保持默认可用方式,不影响正常登录
       })
     return () => {
       cancelled = true
     }
   }, [])
 
-  /** 是否两种主登录方式均启用(决定是否展示切换标签) */
-  const bothMethodsEnabled = loginMethods.sso_enabled && loginMethods.password_enabled
   /** 已启用的第三方平台(旧后端无该字段时按空数组降级) */
   const thirdPartyProviders = loginMethods.third_party ?? []
+  const ssoEnabled = loginMethods.sso_enabled
+  const phoneEnabled = Boolean(loginMethods.phone_login_enabled)
+  const emailLoginEnabled = Boolean(loginMethods.email_login_enabled)
+  /** 可展示的主登录方式(按统一身份认证、手机号、邮箱顺序) */
+  const availableLoginModes: LoginMode[] = [
+    ...(ssoEnabled ? (['sso'] as const) : []),
+    ...(phoneEnabled ? (['phone'] as const) : []),
+    ...(emailLoginEnabled ? (['email'] as const) : []),
+  ]
+  /** 生效的主方式: 后端关闭当前方式时回落到第一个可用方式 */
+  const activeLoginMode: LoginMode | null = availableLoginModes.includes(loginMode)
+    ? loginMode
+    : availableLoginModes[0] ?? null
   /** 是否存在可用登录方式(防御性: 后端已校验至少启用一种) */
-  const hasLoginMethod =
-    loginMethods.sso_enabled || loginMethods.password_enabled || thirdPartyProviders.length > 0
+  const hasLoginMethod = availableLoginModes.length > 0 || thirdPartyProviders.length > 0
+  /** 注册渠道门控: 当前仅支持邮箱注册 */
+  const hasEmailRegistration = registrationMethods.methods.some((method) => method.code === 'email')
+  const hasAnyRegistration = hasEmailRegistration
 
   const switchMode = (nextMode: LoginMode) => {
-    if (loading || nextMode === mode) return
-    setMode(nextMode)
+    if (loading || nextMode === activeLoginMode) return
+    setLoginMode(nextMode)
     setError(null)
   }
 
@@ -231,12 +238,23 @@ export default function LoginPage() {
     }
   }
 
+  /** 注册提交地址: 邮箱原文 */
+  const resolveRegistrationTarget = (): string | null => {
+    const address = email.trim()
+    return address || null
+  }
+
   const handleRequestRegistrationCode = async () => {
-    if (!email.trim() || requestingCode || resendCountdown > 0) return
+    if (requestingCode || resendCountdown > 0) return
+    const address = resolveRegistrationTarget()
+    if (!address) return
     setRequestingCode(true)
     setError(null)
     try {
-      const result = await authApi.requestRegistrationChallenge(email.trim())
+      const result = await authApi.requestRegistrationChallenge({
+        channel: 'email',
+        address,
+      })
       setRegistrationChallengeId(result.challenge_id)
       setResendCountdown(result.resend_after)
     } catch (err) {
@@ -363,44 +381,46 @@ export default function LoginPage() {
                 </div>
               )}
 
-              {/* 登录方式切换: 仅两种方式均启用时展示 */}
-              {bothMethodsEnabled && (
-              <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="tablist" aria-label={t('auth.tab.aria')}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'sso'}
-                  disabled={loading}
-                  onClick={() => switchMode('sso')}
+              {/* 登录方式切换: 统一身份认证 / 手机号 / 邮箱, 仅多种可用时展示 */}
+              {availableLoginModes.length > 1 && (
+                <div
                   className={cn(
-                    'flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-all',
-                    mode === 'sso'
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground',
-                    loading && 'cursor-not-allowed opacity-60',
+                    'mb-6 grid gap-1 rounded-xl bg-muted p-1',
+                    availableLoginModes.length === 3 ? 'grid-cols-3' : 'grid-cols-2',
                   )}
+                  role="tablist"
+                  aria-label={t('auth.tab.aria')}
                 >
-                  <ShieldCheck className="size-4" />
-                  {t('auth.tab.sso')}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'password'}
-                  disabled={loading}
-                  onClick={() => switchMode('password')}
-                  className={cn(
-                    'flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-all',
-                    mode === 'password'
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground',
-                    loading && 'cursor-not-allowed opacity-60',
-                  )}
-                >
-                  <Phone className="size-4" />
-                  {t('auth.tab.password')}
-                </button>
-              </div>
+                  {availableLoginModes.map((item) => {
+                    const Icon = item === 'sso' ? ShieldCheck : item === 'phone' ? Phone : Mail
+                    const label =
+                      item === 'sso'
+                        ? t('auth.tab.sso')
+                        : item === 'phone'
+                          ? t('auth.tab.password')
+                          : t('auth.tab.email')
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeLoginMode === item}
+                        disabled={loading}
+                        onClick={() => switchMode(item)}
+                        className={cn(
+                          'flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-all',
+                          activeLoginMode === item
+                            ? 'bg-background text-foreground shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground',
+                          loading && 'cursor-not-allowed opacity-60',
+                        )}
+                      >
+                        <Icon className="size-4" />
+                        {label}
+                      </button>
+                    )
+                  })}
+                </div>
               )}
 
               {/* 错误提示 */}
@@ -412,7 +432,7 @@ export default function LoginPage() {
               )}
 
               {/* 统一身份认证 */}
-              {!showRegistration && loginMethods.sso_enabled && mode === 'sso' && (
+              {!showRegistration && activeLoginMode === 'sso' && (
                 <div className="space-y-4">
                   <p className="text-sm leading-6 text-muted-foreground">
                     {t('auth.sso.description')}
@@ -436,18 +456,8 @@ export default function LoginPage() {
                 </div>
               )}
 
-              {/* 手机号 + 密码 */}
-              {loginMethods.password_enabled && mode === 'password' && !showRegistration && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" role="tablist" aria-label={t('auth.credential.tabAria')}>
-                    <button type="button" role="tab" aria-selected={credentialMode === 'phone'} onClick={() => setCredentialMode('phone')} className={cn('rounded-lg px-3 py-2 text-sm font-medium', credentialMode === 'phone' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
-                      {t('auth.credential.phone')}
-                    </button>
-                    <button type="button" role="tab" aria-selected={credentialMode === 'email'} onClick={() => setCredentialMode('email')} className={cn('rounded-lg px-3 py-2 text-sm font-medium', credentialMode === 'email' ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
-                      {t('auth.credential.email')}
-                    </button>
-                  </div>
-                  {credentialMode === 'phone' ? (
+              {/* 手机号密码登录 */}
+              {!showRegistration && activeLoginMode === 'phone' && phoneEnabled && (
                 <form onSubmit={handlePasswordSubmit} className="space-y-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="login-phone">{t('auth.password.phoneLabel')}</Label>
@@ -507,62 +517,99 @@ export default function LoginPage() {
                     {t('auth.password.hint')}
                   </p>
                 </form>
-                  ) : (
-                    <form onSubmit={handleEmailLogin} className="space-y-4">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="login-email">{t('auth.email.emailLabel')}</Label>
-                        <Input id="login-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="username" maxLength={254} disabled={loading} className="h-11" />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="login-email-password">{t('auth.password.passwordLabel')}</Label>
-                        <Input id="login-email-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" maxLength={128} disabled={loading} className="h-11" />
-                      </div>
-                      <Button type="submit" className="h-11 w-full" disabled={loading || !email.trim() || !password}>
-                        {loading ? <Loader2 className="size-4 animate-spin" /> : t('auth.password.submit')}
-                      </Button>
-                    </form>
-                  )}
-                </div>
               )}
 
-              {!showRegistration && registrationMethods.methods.some((method) => method.code === 'email') && (
-                <div className="text-center text-sm">
-                  <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => { setShowRegistration(true); setError(null) }}>
+              {/* 邮箱登录 */}
+              {!showRegistration && activeLoginMode === 'email' && emailLoginEnabled && (
+                <form onSubmit={handleEmailLogin} className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-email">{t('auth.email.emailLabel')}</Label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id="login-email"
+                        type="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        placeholder={t('auth.email.emailPlaceholder')}
+                        autoComplete="username"
+                        maxLength={254}
+                        disabled={loading}
+                        className="h-11 pl-10"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="login-email-password">{t('auth.password.passwordLabel')}</Label>
+                    <div className="relative">
+                      <Lock className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        id="login-email-password"
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        placeholder={t('auth.password.passwordPlaceholder')}
+                        autoComplete="current-password"
+                        maxLength={128}
+                        disabled={loading}
+                        className="h-11 pl-10 pr-10"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-2 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        aria-label={showPassword ? t('auth.password.hide') : t('auth.password.show')}
+                      >
+                        {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <Button type="submit" className="h-11 w-full cursor-pointer" disabled={loading || !email.trim() || !password}>
+                    {loading ? <Loader2 className="size-4 animate-spin" /> : t('auth.password.submit')}
+                  </Button>
+                </form>
+              )}
+
+              {!showRegistration && hasAnyRegistration && (
+                <div className="mt-4 text-center text-sm">
+                  <button type="button" className="cursor-pointer text-primary underline-offset-4 hover:underline" onClick={() => { setShowRegistration(true); setError(null) }}>
                     {t('auth.registration.open')}
                   </button>
                 </div>
               )}
 
-              {showRegistration && registrationMethods.methods.some((method) => method.code === 'email') && (
-                <form onSubmit={handleEmailRegistration} className="space-y-4">
+              {showRegistration && hasAnyRegistration && (
+                <div className="space-y-4">
                   <h2 className="text-lg font-semibold">{t('auth.registration.title')}</h2>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="register-email">{t('auth.email.emailLabel')}</Label>
-                    <Input id="register-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={254} disabled={loading} required />
-                  </div>
-                  <div className="flex gap-2">
-                    <Button type="button" variant="outline" className="shrink-0" onClick={handleRequestRegistrationCode} disabled={requestingCode || loading || !email.trim() || resendCountdown > 0}>
-                      {requestingCode ? t('common.loading') : resendCountdown > 0 ? t('auth.registration.resendAfter', { seconds: resendCountdown }) : t('auth.registration.sendCode')}
+                  <form onSubmit={handleEmailRegistration} className="space-y-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="register-email">{t('auth.email.emailLabel')}</Label>
+                      <Input id="register-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={254} disabled={loading} required />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button type="button" variant="outline" className="shrink-0" onClick={handleRequestRegistrationCode} disabled={requestingCode || loading || !email.trim() || resendCountdown > 0}>
+                        {requestingCode ? t('common.loading') : resendCountdown > 0 ? t('auth.registration.resendAfter', { seconds: resendCountdown }) : t('auth.registration.sendCode')}
+                      </Button>
+                      <Input aria-label={t('auth.registration.code')} value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" maxLength={8} disabled={loading || !registrationChallengeId} required />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="register-username">{t('auth.registration.username')}</Label>
+                      <Input id="register-username" value={registerUsername} onChange={(event) => setRegisterUsername(event.target.value)} autoComplete="username" maxLength={64} disabled={loading} required />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="register-password">{t('auth.registration.password')}</Label>
+                      <Input id="register-password" type="password" value={registerPassword} onChange={(event) => setRegisterPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={128} disabled={loading} required />
+                    </div>
+                    <Button type="submit" className="h-11 w-full" disabled={loading || !registrationChallengeId || verificationCode.length < 6 || registerPassword.length < 8 || !registerUsername.trim()}>
+                      {loading ? <Loader2 className="size-4 animate-spin" /> : t('auth.registration.submit')}
                     </Button>
-                    <Input aria-label={t('auth.registration.code')} value={verificationCode} onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" maxLength={8} disabled={loading || !registrationChallengeId} required />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="register-username">{t('auth.registration.username')}</Label>
-                    <Input id="register-username" value={registerUsername} onChange={(event) => setRegisterUsername(event.target.value)} autoComplete="username" maxLength={64} disabled={loading} required />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="register-password">{t('auth.registration.password')}</Label>
-                    <Input id="register-password" type="password" value={registerPassword} onChange={(event) => setRegisterPassword(event.target.value)} autoComplete="new-password" minLength={8} maxLength={128} disabled={loading} required />
-                  </div>
-                  <Button type="submit" className="h-11 w-full" disabled={loading || !registrationChallengeId || verificationCode.length < 6 || registerPassword.length < 8 || !registerUsername.trim()}>
-                    {loading ? <Loader2 className="size-4 animate-spin" /> : t('auth.registration.submit')}
-                  </Button>
+                  </form>
                   <div className="text-center text-sm">
-                    <button type="button" className="text-primary underline-offset-4 hover:underline" onClick={() => { setShowRegistration(false); setError(null) }}>
+                    <button type="button" className="cursor-pointer text-primary underline-offset-4 hover:underline" onClick={() => { setShowRegistration(false); setError(null) }}>
                       {t('auth.registration.backToSignIn')}
                     </button>
                   </div>
-                </form>
+                </div>
               )}
 
               {/* 第三方账号登录: 由后台配置启用, 旧后端无 third_party 时整块不渲染 */}

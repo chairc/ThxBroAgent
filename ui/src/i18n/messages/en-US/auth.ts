@@ -4,6 +4,7 @@
 export const auth = {
   'auth.tab.sso': 'Single Sign-On',
   'auth.tab.password': 'Phone Number',
+  'auth.tab.email': 'Email',
   'auth.tab.aria': 'Sign-in method',
   'auth.processing': 'Signing you in...',
   'auth.loggedOut': 'You have signed out. Choose a sign-in method to continue.',
@@ -22,10 +23,8 @@ export const auth = {
   'auth.password.submitting': 'Signing in...',
   'auth.password.hint':
     'The password is initialized by an administrator. Contact your system administrator if you forget it.',
-  'auth.credential.tabAria': 'Credential sign-in method',
-  'auth.credential.phone': 'Phone',
-  'auth.credential.email': 'Email',
   'auth.email.emailLabel': 'Email address',
+  'auth.email.emailPlaceholder': 'Enter your email address',
   'auth.registration.open': 'Create an account',
   'auth.registration.title': 'Create your account',
   'auth.registration.resendAfter': 'Resend in {seconds}s',
@@ -58,4 +57,34 @@ export const auth = {
   'auth.error.thirdPartyNotConfigured':
     'Third-party sign-in is not configured: the backend did not return an authorize URL',
   'auth.error.thirdPartyStateMissing': 'Third-party sign-in state is missing. Please start again.',
+  'auth.thirdPartyRegistration.title': 'Verify your contact to finish sign-up',
+  'auth.thirdPartyRegistration.description':
+    'This is your first sign-in with this provider. Verify an email address to create your account.',
+  'auth.thirdPartyRegistration.phoneUnavailable':
+    'This platform requires phone verification, but phone verification is disabled. Contact a super administrator or use another sign-in method.',
+  'auth.thirdPartyRegistration.emailLabel': 'Email address',
+  'auth.thirdPartyRegistration.sendCode': 'Send code',
+  'auth.thirdPartyRegistration.resendAfter': 'Resend in {seconds}s',
+  'auth.thirdPartyRegistration.codeLabel': 'Verification code',
+  'auth.thirdPartyRegistration.username': 'Username',
+  'auth.thirdPartyRegistration.password': 'Password (at least 8 characters)',
+  'auth.thirdPartyRegistration.submit': 'Create account and sign in',
+  'auth.thirdPartyRegistration.submitting': 'Creating account...',
+  'auth.thirdPartyRegistration.success': 'Account created',
+  'auth.thirdPartyRegistration.backToSignIn': 'Back to sign in',
+  'auth.recovery.title': 'Restore account',
+  'auth.recovery.description':
+    'Enter the verified email of a deactivated account to cancel its deletion during the grace period.',
+  'auth.recovery.emailLabel': 'Email address',
+  'auth.recovery.codeLabel': 'Verification code',
+  'auth.recovery.sendCode': 'Send code',
+  'auth.recovery.resendAfter': 'Resend in {seconds}s',
+  'auth.recovery.requestedHint':
+    'If the account is pending deletion, a verification code is sent to its verified email.',
+  'auth.recovery.submit': 'Restore account',
+  'auth.recovery.submitting': 'Restoring...',
+  'auth.recovery.successDescription':
+    'Your account is active again. Previous sessions stay signed out, so please sign in again.',
+  'auth.recovery.backToSignIn': 'Go to sign in',
+  'auth.recovery.failed': 'Failed to restore the account. Check the email or code and try again.',
 } as const

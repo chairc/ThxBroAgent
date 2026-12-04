@@ -10,10 +10,16 @@ import type {
   RefreshTokenResponse,
   ThirdPartyAuthorizeResponse,
   ThirdPartyLoginResponse,
-  ThirdPartyBindResponse,
+  ThirdPartyCallbackResult,
   ThirdPartyBinding,
+  ThirdPartyRegistrationChallengeParams,
+  ThirdPartyCompleteRegistrationParams,
   RegistrationMethods,
   RegistrationChallenge,
+  AccountDeletionPreview,
+  AccountDeletionAccepted,
+  AccountDeletionRequestParams,
+  AccountDeletionCancelParams,
 } from "./types";
 
 export const authApi = {
@@ -25,8 +31,10 @@ export const authApi = {
   getRegistrationMethods: (): Promise<RegistrationMethods> =>
     get<RegistrationMethods>("/auth/registration-methods"),
 
-  requestRegistrationChallenge: (address: string): Promise<RegistrationChallenge> =>
-    post<RegistrationChallenge>("/auth/registration/challenges", { channel: "email", address }),
+  requestRegistrationChallenge: (params: {
+    channel: 'email'; address: string;
+  }): Promise<RegistrationChallenge> =>
+    post<RegistrationChallenge>("/auth/registration/challenges", params),
 
   registerEmail: (params: {
     address: string; challenge_id: string; verification_code: string; username: string; password: string;
@@ -87,9 +95,27 @@ export const authApi = {
       code: string;
       state: string;
     }
-  ): Promise<ThirdPartyLoginResponse | ThirdPartyBindResponse> => {
-    return post<ThirdPartyLoginResponse | ThirdPartyBindResponse>(
+  ): Promise<ThirdPartyCallbackResult> => {
+    return post<ThirdPartyCallbackResult>(
       `/auth/third-party/${providerCode}/callback`,
+      params
+    );
+  },
+
+  /** 第三方首次注册: 向待验证的联系方式发送验证码(不建号、不签发令牌) */
+  requestThirdPartyRegistrationChallenge: (
+    params: ThirdPartyRegistrationChallengeParams
+  ): Promise<RegistrationChallenge> => {
+    return post<RegistrationChallenge>("/auth/third-party/registration/challenges", params);
+  },
+
+  /** 第三方首次注册: 验证联系方式并在同一事务内建号登录 */
+  completeThirdPartyRegistration: (
+    providerCode: string,
+    params: ThirdPartyCompleteRegistrationParams
+  ): Promise<ThirdPartyLoginResponse> => {
+    return post<ThirdPartyLoginResponse>(
+      `/auth/third-party/${providerCode}/complete-registration`,
       params
     );
   },
@@ -102,5 +128,30 @@ export const authApi = {
   /** 解绑第三方账号 */
   unbindThirdParty: (bindingId: string): Promise<{ removed: boolean }> => {
     return del<{ removed: boolean }>(`/auth/third-party/bindings/${bindingId}`);
+  },
+
+  /** 注销影响预览(需登录): 资产处置清单、可用再验证方式与恢复期 */
+  getAccountDeletionImpact: (): Promise<AccountDeletionPreview> => {
+    return get<AccountDeletionPreview>("/auth/account-deletion/impact");
+  },
+
+  /** 注销确认: 向当前账户已验证邮箱发送一次性验证码 */
+  requestAccountDeletionChallenge: (): Promise<RegistrationChallenge> => {
+    return post<RegistrationChallenge>("/auth/account-deletion/challenges", {});
+  },
+
+  /** 提交注销申请(再验证通过后立即冻结账户, 恢复期内可取消) */
+  requestAccountDeletion: (params: AccountDeletionRequestParams): Promise<AccountDeletionAccepted> => {
+    return post<AccountDeletionAccepted>("/auth/account-deletion", params);
+  },
+
+  /** 恢复期重新发送验证码(公开入口, 响应形态固定) */
+  requestAccountDeletionRecoveryChallenge: (email: string): Promise<RegistrationChallenge> => {
+    return post<RegistrationChallenge>("/auth/account-deletion/recovery-challenges", { email });
+  },
+
+  /** 恢复期内取消注销并恢复账户(公开入口, 需再验证) */
+  cancelAccountDeletion: (params: AccountDeletionCancelParams): Promise<{ cancelled: boolean }> => {
+    return post<{ cancelled: boolean }>("/auth/account-deletion/cancel", params);
   },
 };

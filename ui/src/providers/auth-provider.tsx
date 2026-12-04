@@ -25,6 +25,22 @@ export const THIRD_PARTY_PENDING_KEY = 'third_party_pending'
 export type ThirdPartyCallbackOutcome =
   | { kind: 'login' }
   | { kind: 'bind'; providerCode: string }
+  | {
+      kind: 'registration_required'
+      providerCode: string
+      pendingToken: string
+      contactRequirement: 'none' | 'phone' | 'email' | 'phone_or_email'
+      expiresIn: number
+    }
+
+/** 第三方首登补验证联系方式并建号的表单参数(不含一次性待注册凭据) */
+export type ThirdPartyRegistrationFormParams = {
+  address: string
+  challenge_id: string
+  verification_code: string
+  username: string
+  password: string
+}
 
 /** 第三方授权意图 */
 export type ThirdPartyIntent = 'login' | 'bind'
@@ -47,8 +63,14 @@ interface AuthContextType {
   registerEmail: (params: { address: string; challenge_id: string; verification_code: string; username: string; password: string }) => Promise<void>
   /** 跳转到第三方平台授权页(login 登录 / bind 关联当前账号) */
   thirdPartyLogin: (code: string, intent?: ThirdPartyIntent) => Promise<void>
-  /** 处理第三方回调: 登录意图落盘令牌, 绑定意图只返回结果 */
+  /** 处理第三方回调: 登录意图落盘令牌, 绑定意图只返回结果, 首登需补验证联系方式 */
   handleThirdPartyCallback: (code: string, state?: string) => Promise<ThirdPartyCallbackOutcome>
+  /** 第三方首登补验证联系方式并建号, 成功后与回调登录一致地落盘登录态 */
+  completeThirdPartyRegistration: (
+    providerCode: string,
+    pendingToken: string,
+    params: ThirdPartyRegistrationFormParams
+  ) => Promise<void>
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
@@ -279,11 +301,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       code,
       state: state ?? '',
     })
+    if ('registration_required' in result) {
+      // 首登待补验证: 不落盘任何令牌, 由回调页原地完成联系方式验证后再登录
+      return {
+        kind: 'registration_required',
+        providerCode,
+        pendingToken: result.pending_token,
+        contactRequirement: result.contact_requirement,
+        expiresIn: result.expires_in,
+      }
+    }
     if ('access_token' in result) {
       await applyLoginResponse(result as ThirdPartyLoginResponse)
       return { kind: 'login' }
     }
     return { kind: 'bind', providerCode: result.provider_code }
+  }, [applyLoginResponse])
+
+  /** 第三方首登补验证联系方式并建号: 建号成功后复用登录响应落盘 */
+  const completeThirdPartyRegistration = useCallback(async (
+    providerCode: string,
+    pendingToken: string,
+    params: ThirdPartyRegistrationFormParams
+  ) => {
+    const response = await authApi.completeThirdPartyRegistration(providerCode, {
+      pending_token: pendingToken,
+      ...params,
+    })
+    await applyLoginResponse(response)
   }, [applyLoginResponse])
 
   const logout = useCallback(async () => {
@@ -334,7 +379,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isSuperAdmin = user?.role === 'super_admin'
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin, ssoLogin, handleSSOCallback, passwordLogin, emailLogin, registerEmail, thirdPartyLogin, handleThirdPartyCallback, logout, refreshUser }}>
+    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin, ssoLogin, handleSSOCallback, passwordLogin, emailLogin, registerEmail, thirdPartyLogin, handleThirdPartyCallback, completeThirdPartyRegistration, logout, refreshUser }}>
       {children}
       {/* 会话过期(长时间未操作)自动登出弹窗 */}
       <SessionExpiredDialog open={sessionExpired} onRelogin={relogin} />
