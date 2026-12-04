@@ -8,6 +8,7 @@
 repositories/
 ├── __init__.py  # 包入口
 ├── db_identity_provider_repository.py  # 第三方平台配置PostgreSQL实现（secret 加解密）
+├── db_user_contact_repository.py  # 已验证联系方式PostgreSQL实现
 ├── db_user_identity_repository.py  # 用户第三方绑定PostgreSQL实现
 └── db_user_repository.py  # 用户仓库PostgreSQL实现
 ```
@@ -17,6 +18,7 @@ repositories/
 | 文件 | 职责 |
 | --- | --- |
 | `db_identity_provider_repository.py` | 平台配置读写，secret 加密落库、读取时解密 |
+| `db_user_contact_repository.py` | 已验证联系方式保存、唯一值查询、用户列表和删除 |
 | `db_user_identity_repository.py` | 绑定查询/写入/解绑，唯一约束冲突转 `ConflictError` |
 | `db_user_repository.py` | 用户仓库PostgreSQL实现 |
 

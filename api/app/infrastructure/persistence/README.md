@@ -32,7 +32,7 @@ persistence/
 | --- | --- |
 | `base.py` | SQLAlchemy 声明基类。 |
 | `models_registry.py` | ORM 模型注册入口。 |
-| `uow.py` | Unit of Work DB 实现。 |
+| `uow.py` | Unit of Work DB 实现，聚合用户、已验证联系方式等事务仓储。 |
 
 ## 子包
 

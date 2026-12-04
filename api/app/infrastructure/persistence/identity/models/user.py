@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, Boolean, DateTime, text
+from sqlalchemy import String, Boolean, DateTime, Integer, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.persistence.base import Base
@@ -43,6 +43,11 @@ class UserModel(Base):
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true"),
     )
+    auth_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0"),
+    )
+    deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    deletion_due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     # 平台管理员管理域: 绑定的平台MCP服务名(仅role=admin有效)
     managed_mcp_server: Mapped[str | None] = mapped_column(
         String(255), nullable=True,
@@ -84,6 +89,9 @@ class UserModel(Base):
             hashed_password=user.hashed_password or "",
             role=user.role.value if isinstance(user.role, str) is False else user.role,
             is_active=user.is_active,
+            auth_version=user.auth_version,
+            deletion_requested_at=user.deletion_requested_at,
+            deletion_due_at=user.deletion_due_at,
             managed_mcp_server=user.managed_mcp_server,
             sso_user_id=user.sso_user_id,
             display_name=user.display_name,
@@ -104,6 +112,9 @@ class UserModel(Base):
             hashed_password=self.hashed_password,
             role=UserRole(self.role),
             is_active=self.is_active,
+            auth_version=self.auth_version,
+            deletion_requested_at=self.deletion_requested_at,
+            deletion_due_at=self.deletion_due_at,
             managed_mcp_server=self.managed_mcp_server,
             sso_user_id=self.sso_user_id,
             display_name=self.display_name,

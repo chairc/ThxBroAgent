@@ -9,6 +9,7 @@ models/
 ├── __init__.py  # 包入口
 ├── identity_provider.py  # 第三方平台配置ORM模型
 ├── user_identity.py  # 用户第三方绑定ORM模型
+├── user_contact.py  # 已验证联系方式ORM模型
 └── user.py  # 用户ORM模型
 ```
 
@@ -18,7 +19,8 @@ models/
 | --- | --- |
 | `identity_provider.py` | `identity_providers` 表映射，secret 密文列 |
 | `user_identity.py` | `user_identities` 表映射与领域转换 |
-| `user.py` | 用户ORM模型 |
+| `user_contact.py` | `user_contacts` 表映射、唯一所有权约束与领域转换 |
+| `user.py` | 用户ORM模型，含认证版本与注销生命周期字段 |
 
 ## 依赖与边界
 

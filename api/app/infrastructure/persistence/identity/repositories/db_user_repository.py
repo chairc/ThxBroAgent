@@ -39,6 +39,9 @@ class DBUserRepository:
             existing.hashed_password = user.hashed_password or ""
             existing.role = user.role.value if not isinstance(user.role, str) else user.role
             existing.is_active = user.is_active
+            existing.auth_version = user.auth_version
+            existing.deletion_requested_at = user.deletion_requested_at
+            existing.deletion_due_at = user.deletion_due_at
             existing.sso_user_id = user.sso_user_id
             existing.display_name = user.display_name
             existing.avatar = user.avatar

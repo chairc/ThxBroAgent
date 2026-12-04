@@ -8,6 +8,7 @@
 repositories/
 ├── __init__.py  # 包入口
 ├── identity_provider_repository.py  # 第三方平台配置仓储端口
+├── user_contact_repository.py  # 已验证联系方式仓储端口
 ├── user_identity_repository.py  # 用户第三方绑定仓储端口
 └── user_repository.py  # 用户仓储端口。
 ```
@@ -17,6 +18,7 @@ repositories/
 | 文件 | 职责 |
 | --- | --- |
 | `identity_provider_repository.py` | 第三方平台配置读写端口 |
+| `user_contact_repository.py` | 已验证联系方式的保存、所有者查询与删除端口 |
 | `user_identity_repository.py` | 第三方绑定命中、列表、计数与解绑端口 |
 | `user_repository.py` | 用户仓储端口。 |
 

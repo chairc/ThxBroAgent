@@ -1,0 +1,41 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""PostgreSQL implementation for verified user contacts."""
+from typing import List, Optional
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domain.identity.models.user_contact import UserContact
+from app.infrastructure.persistence.identity.models.user_contact import UserContactModel
+
+
+class DBUserContactRepository:
+    """Persist verified contact ownership in PostgreSQL."""
+
+    def __init__(self, db_session: AsyncSession) -> None:
+        self._session = db_session
+
+    async def save(self, contact: UserContact) -> None:
+        self._session.add(UserContactModel.from_domain(contact))
+        await self._session.flush()
+
+    async def get_by_value(self, channel: str, normalized_value: str) -> Optional[UserContact]:
+        stmt = select(UserContactModel).where(
+            UserContactModel.channel == channel,
+            UserContactModel.normalized_value == normalized_value,
+        )
+        result = await self._session.execute(stmt)
+        model = result.scalar_one_or_none()
+        return model.to_domain() if model else None
+
+    async def list_for_user(self, user_id: str) -> List[UserContact]:
+        stmt = select(UserContactModel).where(UserContactModel.user_id == user_id)
+        result = await self._session.execute(stmt)
+        return [model.to_domain() for model in result.scalars().all()]
+
+    async def delete_for_user(self, user_id: str) -> None:
+        await self._session.execute(
+            delete(UserContactModel).where(UserContactModel.user_id == user_id),
+        )
+        await self._session.flush()

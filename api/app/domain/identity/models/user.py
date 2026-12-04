@@ -30,6 +30,9 @@ class User(BaseModel):
     hashed_password: Optional[str] = Field(default="")
     role: UserRole = Field(default=UserRole.USER)
     is_active: bool = Field(default=True)
+    auth_version: int = Field(default=0, ge=0)
+    deletion_requested_at: Optional[datetime] = Field(default=None)
+    deletion_due_at: Optional[datetime] = Field(default=None)
     # 平台管理员管理域: 绑定的平台MCP服务名(仅role=admin有效,超管/普通用户为空)
     managed_mcp_server: Optional[str] = Field(default=None, description="平台管理员绑定的平台MCP服务名")
     # SSO集成字段: OIDC统一身份认证返回的用户信息

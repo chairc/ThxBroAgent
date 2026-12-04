@@ -16,7 +16,8 @@ api/
     ├── env.py                  # Alembic 运行时入口（连接数据库、注入元数据）
     ├── script.py.mako          # 新迁移脚本的模板
     └── versions/
-        └── <revision>_<slug>.py  # 每个版本一个文件，按 down_revision 串成链
+        ├── <revision>_<slug>.py  # 每个版本一个文件，按 down_revision 串成链
+        └── 0004registration_lifecycle.py  # 已验证联系方式与账户生命周期字段
 ```
 
 | 文件/目录 | 作用 |
