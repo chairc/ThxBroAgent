@@ -1,12 +1,15 @@
 'use client'
 
-import {useRef, useState, type CSSProperties} from 'react'
+import {useCallback, useRef, useState, type CSSProperties} from 'react'
 import {useRouter} from 'next/navigation'
 import {ChatHeader} from '@/components/chat/chat-header'
 import {ChatInput, type ChatInputRef} from '@/components/chat/chat-input'
+import {ModelPicker} from '@/components/chat/model-picker'
 import {SuggestedQuestions} from '@/components/chat/suggested-questions'
 import {sessionApi} from '@/lib/api/session'
 import {useSessions} from '@/hooks/use-sessions'
+import {useUiFeatures} from '@/hooks/use-ui-features'
+import {writeModelChoice} from '@/lib/chat/model-selection'
 import type {LocalScopePrefs} from '@/lib/local/local-scope'
 import type {FileInfo} from '@/lib/api/types'
 import {useAppSettings} from '@/providers/app-settings-provider'
@@ -17,11 +20,14 @@ import {toast} from 'sonner'
 export default function Page() {
   const {app_name: appName} = useAppSettings()
   const {enabled: motionEnabled} = useMotion()
+  const uiFeatures = useUiFeatures()
   const {t} = useI18n()
   const router = useRouter()
   const {refresh, prependSession} = useSessions()
   const chatInputRef = useRef<ChatInputRef>(null)
   const [sending, setSending] = useState(false)
+  /** 新建任务时选择的模型; 建会话后写入该会话的本地记忆, 首条消息即携带 */
+  const [modelId, setModelId] = useState<string | null>(null)
   /** 发起前预选的知识库挂载(空=全部启用库), 建会话后写入该会话挂载 */
   const [kbIds, setKbIds] = useState<string[]>([])
   /**
@@ -37,6 +43,11 @@ export default function Page() {
     chatInputRef.current?.setInputText(question)
   }
 
+  /** 无可用模型: 请求打开设置-自定义模型 */
+  const handleConfigureModels = useCallback(() => {
+    window.dispatchEvent(new CustomEvent('app:open-settings', { detail: { section: 'customModel' } }))
+  }, [])
+
   const handleSend = async (message: string, files: FileInfo[], localPrefs?: LocalScopePrefs, skillIds?: string[]) => {
     // 同步锁: ref检查在函数入口立即生效,不受React批处理延迟影响
     if (creatingRef.current) return
@@ -50,6 +61,11 @@ export default function Page() {
 
       // P7.1: 乐观插入侧边栏 —— 创建返回即置顶显示,不等REST/SSE对账
       prependSession(session)
+
+      // 2. 新建任务时选择的模型写入该会话的本地记忆, 详情页首条消息即携带
+      if (uiFeatures.model_chat_selector && modelId) {
+        writeModelChoice(sessionId, modelId)
+      }
 
       // 2. 应用发起前预选的知识库挂载(空=全部启用库, 无需额外调用)
       //    失败不阻塞发起: 会话按默认范围继续
@@ -115,6 +131,15 @@ export default function Page() {
             style={{'--motion-index': '2'} as CSSProperties}
             onSend={handleSend}
             disabled={sending}
+            modelPicker={
+              uiFeatures.model_chat_selector ? (
+                <ModelPicker
+                  value={modelId}
+                  onChange={setModelId}
+                  onConfigure={handleConfigureModels}
+                />
+              ) : undefined
+            }
             kbIds={kbIds}
             onKbIdsChange={setKbIds}
           />
