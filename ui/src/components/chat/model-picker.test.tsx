@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ModelPicker } from './model-picker'
 import { I18nProvider } from '@/i18n/provider'
+import { MODEL_CATALOG_CHANGED_EVENT } from '@/lib/chat/model-selection'
 import type { ChatModelCatalog } from '@/lib/api/types'
 
 const mocks = vi.hoisted(() => ({
@@ -165,12 +166,20 @@ describe('ModelPicker', () => {
     expect(mocks.listChatModels).toHaveBeenCalledTimes(2)
   })
 
-  it('设置面板的查看官方模型事件可打开面板', async () => {
+  it('模型目录变更事件触发静默刷新, 停用模型立即消失', async () => {
     renderPicker()
     await screen.findByRole('button', { name: '选择模型' })
+    expect(mocks.listChatModels).toHaveBeenCalledTimes(1)
 
-    fireEvent(window, new Event('app:open-model-picker'))
+    mocks.listChatModels.mockResolvedValue({
+      ...catalog,
+      official: catalog.official.filter((model) => model.id !== 'o2'),
+    })
+    fireEvent(window, new Event(MODEL_CATALOG_CHANGED_EVENT))
 
-    expect(await screen.findByRole('listbox', { name: '选择模型' })).toBeInTheDocument()
+    await waitFor(() => expect(mocks.listChatModels).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: '选择模型' }))
+    expect(await screen.findByRole('option', { name: /官方 A/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /官方 B/ })).not.toBeInTheDocument()
   })
 })

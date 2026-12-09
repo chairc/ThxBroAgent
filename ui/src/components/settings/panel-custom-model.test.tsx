@@ -68,7 +68,7 @@ function catalogWithOfficial(count: number): ChatModelCatalog {
 function renderPanel() {
   return render(
     <I18nProvider initialLocale="zh-CN">
-      <PanelCustomModel onNavigate={() => {}} />
+      <PanelCustomModel />
     </I18nProvider>,
   )
 }
@@ -98,6 +98,16 @@ describe('PanelCustomModel', () => {
     expect(await screen.findByText('还没有自定义模型')).toBeInTheDocument()
     expect(screen.getByText('对话中已有 2 个官方模型可用。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '查看官方模型' })).toBeInTheDocument()
+  })
+
+  it('查看官方模型就地展开只读列表', async () => {
+    renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: '查看官方模型' }))
+
+    expect(screen.getByText('官方 1')).toBeInTheDocument()
+    expect(screen.getByText('官方 2')).toBeInTheDocument()
+    expect(screen.getAllByText('免费')).toHaveLength(2)
   })
 
   it('新建时校验必填项与密钥', async () => {

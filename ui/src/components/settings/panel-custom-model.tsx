@@ -4,7 +4,7 @@
  * 设置面板: 自定义模型
  *
  * 管理当前用户自带密钥的模型(个人模型): 卡片列表 + 右侧抽屉编辑。
- * 平台官方模型不在本面板重复列出, 仅在顶部给出数量提示与聊天选择器入口;
+ * 平台官方模型在面板内可展开查看(只读), 顶部给出数量提示;
  * 模型目录功能未开放时(后端 404)展示加载失败态, 不影响其他设置项。
  */
 import { useCallback, useEffect, useState } from 'react'
@@ -46,7 +46,9 @@ import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
 import { modelApi } from '@/lib/api'
+import { notifyModelCatalogChanged } from '@/lib/chat/model-selection'
 import type {
+  ChatModelOption,
   ModelParams,
   ModelProbeResult,
   ModelProviderKind,
@@ -212,11 +214,12 @@ function validateForm(form: ModelForm, editing: PersonalLLMModel | null): Messag
   return null
 }
 
-export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
+export function PanelCustomModel() {
   const { t, locale } = useI18n()
   const [models, setModels] = useState<PersonalLLMModel[]>([])
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [officialCount, setOfficialCount] = useState(0)
+  const [officialModels, setOfficialModels] = useState<ChatModelOption[]>([])
+  const [officialOpen, setOfficialOpen] = useState(false)
   const [editorOpen, setEditorOpen] = useState(false)
   const [editing, setEditing] = useState<PersonalLLMModel | null>(null)
   const [form, setForm] = useState<ModelForm>(EMPTY_FORM)
@@ -236,7 +239,7 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
         modelApi.listChatModels(),
       ])
       setModels(mine.models ?? [])
-      setOfficialCount(catalog.official?.length ?? 0)
+      setOfficialModels(catalog.official ?? [])
       setState('ready')
     } catch {
       setState('error')
@@ -294,6 +297,8 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
         await modelApi.createMyModel(payload)
       }
       setEditorOpen(false)
+      // 通知聊天选择器立即刷新, 无需用户手动刷新页面
+      notifyModelCatalogChanged()
       toast.success(
         t(editing ? 'settings.customModel.saveUpdated' : 'settings.customModel.saveCreated'),
       )
@@ -358,6 +363,7 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
     setPendingId(model.id)
     try {
       await modelApi.setMyModelEnabled(model.id, enabled)
+      notifyModelCatalogChanged()
       await load()
     } catch (err) {
       toast.error(
@@ -372,6 +378,7 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
     setPendingId(model.id)
     try {
       await modelApi.setMyModelDefault(model.id)
+      notifyModelCatalogChanged()
       await load()
       toast.success(t('settings.customModel.defaultSet'))
     } catch (err) {
@@ -389,6 +396,7 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
     try {
       await modelApi.deleteMyModel(deleteTarget.id)
       setDeleteTarget(null)
+      notifyModelCatalogChanged()
       await load()
       toast.success(t('settings.customModel.deleteDone'))
     } catch (err) {
@@ -400,12 +408,9 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
     }
   }
 
-  /** 跳到聊天模型选择器(由聊天输入区监听该事件) */
+  /** 在本面板内展开/收起官方模型只读列表 */
   const handleViewOfficial = () => {
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('app:open-model-picker'))
-    }
-    onNavigate()
+    setOfficialOpen((prev) => !prev)
   }
 
   const formatTokens = (value: number) => new Intl.NumberFormat(locale).format(value)
@@ -418,17 +423,18 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
-            {officialCount > 0
-              ? t('settings.customModel.officialHint', { count: officialCount })
+            {officialModels.length > 0
+              ? t('settings.customModel.officialHint', { count: officialModels.length })
               : t('settings.customModel.officialEmpty')}
           </p>
           <div className="flex shrink-0 items-center gap-2">
-            {officialCount > 0 && (
+            {officialModels.length > 0 && (
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
                 className="cursor-pointer"
+                aria-expanded={officialOpen}
                 onClick={handleViewOfficial}
               >
                 {t('settings.customModel.officialAction')}
@@ -440,6 +446,35 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
             </Button>
           </div>
         </div>
+
+        {/* 官方模型只读列表: 点击「查看官方模型」就地展开, 不打断设置流程 */}
+        {officialOpen && officialModels.length > 0 && (
+          <div className="overflow-hidden rounded-lg border">
+            <ul className="divide-y">
+              {officialModels.map((model) => (
+                <li
+                  key={model.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm">{model.display_name}</p>
+                    <p className="truncate font-mono text-[11px] text-muted-foreground">
+                      {model.provider} · {model.model_name}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {model.is_default && (
+                      <Badge variant="outline">
+                        {t('chat.modelPicker.defaultBadge')}
+                      </Badge>
+                    )}
+                    <Badge variant="secondary">{t('chat.modelPicker.free')}</Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {state === 'loading' ? (
           <div className="flex items-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground">

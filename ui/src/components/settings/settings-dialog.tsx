@@ -69,7 +69,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
       case 'memory':
         return <PanelMemory />
       case 'customModel':
-        return <PanelCustomModel onNavigate={() => onOpenChange(false)} />
+        return <PanelCustomModel />
       case 'about':
         return <PanelAbout />
       default:

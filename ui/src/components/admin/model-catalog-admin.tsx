@@ -40,6 +40,7 @@ import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
 import { modelApi } from '@/lib/api'
+import { notifyModelCatalogChanged } from '@/lib/chat/model-selection'
 import type {
   AdminLLMModel,
   AdminLLMModelPayload,
@@ -334,6 +335,7 @@ export function ModelCatalogAdmin() {
         await modelApi.createAdminModel(payload)
       }
       setEditorOpen(false)
+      notifyModelCatalogChanged()
       toast.success(t(editing ? 'admin.models.saveUpdated' : 'admin.models.saveCreated'))
       await load()
     } catch (err) {
@@ -393,6 +395,7 @@ export function ModelCatalogAdmin() {
     setBusyId(model.id)
     try {
       await modelApi.setAdminModelEnabled(model.id, enabled)
+      notifyModelCatalogChanged()
       await load()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.models.actionFailed'))
@@ -405,6 +408,7 @@ export function ModelCatalogAdmin() {
     setBusyId(model.id)
     try {
       await modelApi.setAdminModelDefault(model.id)
+      notifyModelCatalogChanged()
       await load()
       toast.success(t('admin.models.defaultSet'))
     } catch (err) {
@@ -418,6 +422,7 @@ export function ModelCatalogAdmin() {
     setBusyId(model.id)
     try {
       const result = await modelApi.probeAdminModel(model.id)
+      notifyModelCatalogChanged()
       if (result.success) {
         toast.success(t('admin.models.probeSuccess', { latency: result.latency_ms }))
       } else {
@@ -437,6 +442,7 @@ export function ModelCatalogAdmin() {
     try {
       await modelApi.deleteAdminModel(deleteTarget.id)
       setDeleteTarget(null)
+      notifyModelCatalogChanged()
       await load()
       toast.success(t('admin.models.deleteDone'))
     } catch (err) {

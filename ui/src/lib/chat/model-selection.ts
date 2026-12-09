@@ -7,6 +7,15 @@
 
 const STORAGE_PREFIX = 'thxbro:chat-model:'
 
+/** 模型目录变更事件: 增删改/启停/设默认后通知聊天选择器立即刷新 */
+export const MODEL_CATALOG_CHANGED_EVENT = 'app:model-catalog-changed'
+
+/** 广播模型目录变更(无 window 环境静默跳过) */
+export function notifyModelCatalogChanged(): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new Event(MODEL_CATALOG_CHANGED_EVENT))
+}
+
 /** 会话对应的存储键 */
 export function modelSelectionKey(sessionId: string): string {
   return `${STORAGE_PREFIX}${sessionId}`

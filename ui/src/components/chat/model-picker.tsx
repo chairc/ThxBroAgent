@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/i18n/provider'
 import { modelApi } from '@/lib/api'
 import type { ChatModelCatalog, ChatModelOption } from '@/lib/api/types'
+import { MODEL_CATALOG_CHANGED_EVENT } from '@/lib/chat/model-selection'
 import { cn } from '@/lib/utils'
 
 export type ModelPickerProps = Readonly<{
@@ -46,19 +47,36 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [open, setOpen] = useState(false)
 
-  const load = useCallback(async () => {
-    setState('loading')
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setState('loading')
     try {
       const data = await modelApi.listChatModels()
       setCatalog(data)
       setState('ready')
     } catch {
-      setState('error')
+      // 静默刷新失败时保留现有列表, 避免把可用模型误显示为加载失败
+      if (!silent) setState('error')
     }
   }, [])
 
   useEffect(() => {
     void load()
+  }, [load])
+
+  // 模型目录变更(设置页增删改/启停)或页面重新获得焦点时静默刷新, 无需手动刷新页面
+  useEffect(() => {
+    const refresh = () => void load(true)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    window.addEventListener(MODEL_CATALOG_CHANGED_EVENT, refresh)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener(MODEL_CATALOG_CHANGED_EVENT, refresh)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [load])
 
   const options = useMemo(
@@ -83,18 +101,13 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
     onChange(null)
   }, [state, value, options, onChange])
 
-  // 设置-自定义模型里的「查看官方模型」: 打开选择面板(开关关闭时本组件不渲染)
-  useEffect(() => {
-    const handler = () => setOpen(true)
-    window.addEventListener('app:open-model-picker', handler)
-    return () => window.removeEventListener('app:open-model-picker', handler)
-  }, [])
-
   const handleTrigger = () => {
     if (noModel) {
       onConfigure()
       return
     }
+    // 打开前静默刷新, 确保列表反映设置页最新增删改/启停(失败态交给重试按钮)
+    if (!open && state === 'ready') void load(true)
     setOpen((prev) => !prev)
   }
 
@@ -195,8 +208,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
                   type="button"
                   onClick={() => void load()}
                   className="cursor-pointer text-xs font-medium text-primary hover:underline"
-                >
-                  {t('chat.modelPicker.retry')}
+                >                  {t('chat.modelPicker.retry')}
                 </button>
               </div>
             ) : (
