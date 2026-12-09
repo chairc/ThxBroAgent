@@ -156,6 +156,31 @@ describe('PanelCustomModel', () => {
     await waitFor(() => expect(mocks.listMyModels).toHaveBeenCalledTimes(2))
   })
 
+  it('切换接入协议后自动填充预设地址并按所选协议保存', async () => {
+    renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: '新增模型' }))
+    fireEvent.click(screen.getByLabelText('接入协议'))
+    fireEvent.click(screen.getByText('anthropic'))
+
+    expect(screen.getByLabelText('接入协议')).toHaveTextContent('anthropic')
+    expect(screen.getByLabelText('Base URL')).toHaveValue('https://api.anthropic.com/v1')
+
+    fillField('显示名称', 'Claude')
+    fillField('模型名', 'claude-sonnet-4')
+    fillField('API 密钥', 'sk-ant')
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => {
+      expect(mocks.createMyModel).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: 'anthropic',
+          base_url: 'https://api.anthropic.com/v1',
+        }),
+      )
+    })
+  })
+
   it('测试连接展示成功结果', async () => {
     renderPanel()
 

@@ -171,6 +171,19 @@ describe('ModelCatalogAdmin', () => {
     expect(mocks.createAdminModel).not.toHaveBeenCalled()
   })
 
+  it('新建官方模型时切换接入协议为 Gemini 并填充预设地址', async () => {
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '新增官方模型' }))
+    fireEvent.click(screen.getByLabelText('接入协议'))
+    fireEvent.click(screen.getByText('gemini'))
+
+    expect(screen.getByLabelText('接入协议')).toHaveTextContent('gemini')
+    expect(screen.getByLabelText('Base URL')).toHaveValue(
+      'https://generativelanguage.googleapis.com/v1beta',
+    )
+  })
+
   it('编辑抽屉回填已有配置', async () => {
     renderAdmin()
 

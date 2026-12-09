@@ -100,6 +100,9 @@ export function Select({ value, onValueChange, children, className }: SelectProp
       minWidth: rect.width,
       maxWidth: viewportWidth - 16,
       maxHeight: availableHeight,
+      // 弹层挂在 body 上: Radix Dialog 打开时会把 body 置为 pointer-events:none,
+      // 需显式恢复, 否则抽屉内的下拉项无法点击
+      pointerEvents: 'auto',
     })
   }, [])
 
@@ -162,6 +165,7 @@ export function Select({ value, onValueChange, children, className }: SelectProp
         createPortal(
           <div
             ref={popupRef}
+            data-slot="select-content"
             style={popupStyle}
             className="z-[120] overflow-y-auto rounded-lg border bg-popover text-popover-foreground shadow-lg"
           >
