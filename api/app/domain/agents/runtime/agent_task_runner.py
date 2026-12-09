@@ -192,6 +192,8 @@ class AgentTaskRunner(TaskRunner):
             bot_approval: Optional[Any] = None,
             # 图片压缩器(组合根注入; None 时 view_image/图片附件直发降级跳过)
             image_compressor: Optional["IImageCompressor"] = None,
+            # 本轮模型用量累加器(None=未选用官方/个人模型或模型目录关闭)
+            turn_usage_accumulator: Optional[Any] = None,
     ) -> None:
         """构造函数，完成Agent任务运行器的创建"""
         self._uow_factory = uow_factory
@@ -201,6 +203,7 @@ class AgentTaskRunner(TaskRunner):
         # (单测用__new__绕过构造函数手工塞属性,未能暴露断链)
         self._llm = llm
         self._session_id = session_id
+        self._turn_usage_accumulator = turn_usage_accumulator
         self._sandbox = sandbox
         # 图片压缩能力由组合根注入, 领域层不直接依赖基础设施实现
         self._image_compressor = image_compressor
@@ -709,11 +712,37 @@ class AgentTaskRunner(TaskRunner):
         # getattr防御: 部分单测绕过__init__构造实例(无_metrics),此时上报静默降级。
         # U7: bot_budget 作为额外sink接收同一批供应商side真实用量(tokens/成本)。
         bot_budget = getattr(getattr(self, "_flow", None), "_bot_budget", None)
-        with llm_usage_scope(
-                getattr(self, "_metrics", None),
-                extra_sink=bot_budget.record_usage if bot_budget is not None else None,
-        ):
-            await self._invoke_inner(task)
+        accumulator = getattr(self, "_turn_usage_accumulator", None)
+        sinks = []
+        if bot_budget is not None:
+            sinks.append(bot_budget.record_usage)
+        if accumulator is not None:
+            sinks.append(accumulator.record)
+
+        def _usage_sink(stats) -> None:
+            for sink in sinks:
+                sink(stats)
+
+        started = time.monotonic()
+        success = True
+        error_code = None
+        try:
+            with llm_usage_scope(
+                    getattr(self, "_metrics", None),
+                    extra_sink=_usage_sink if sinks else None,
+            ):
+                await self._invoke_inner(task)
+        except BaseException as e:
+            success = False
+            error_code = type(e).__name__[:64]
+            raise
+        finally:
+            if accumulator is not None:
+                await accumulator.flush(
+                    success=success,
+                    error_code=error_code,
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                )
 
     async def _invoke_inner(self, task: Task) -> None:
         """invoke的内部实现(usage作用域内执行)"""

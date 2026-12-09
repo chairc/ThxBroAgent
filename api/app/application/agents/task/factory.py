@@ -46,6 +46,7 @@ class TaskFactoryMixin:
     async def _create_direct_reply_task(
             self, session: Session, message_event: Optional[MessageEvent], bot_profile,
             turn_model: Optional[Any] = None,
+            turn_usage: Optional[Any] = None,
     ) -> Optional[Task]:
         """按意图分流创建直答任务(无沙箱/工具)
 
@@ -57,6 +58,7 @@ class TaskFactoryMixin:
             message_event: 本轮用户消息事件
             bot_profile: 本轮 Bot 画像(None=普通会话)
             turn_model: 本轮模型解析结果(None=部署主模型)
+            turn_usage: 本轮用量累加器(None=不计量)
 
         Returns:
             直答任务实例; 未命中直答分流时返回 None
@@ -83,6 +85,7 @@ class TaskFactoryMixin:
             uow_factory=self._uow_factory,
             llm=turn_model.llm if turn_model is not None else (self._planner_llm or self._llm),
             session_id=session.id,
+            turn_usage_accumulator=turn_usage,
         )
         task = self._task_cls.create(task_runner=task_runner)
         session.task_id = task.id
@@ -110,7 +113,43 @@ class TaskFactoryMixin:
         resolver = getattr(self, "_turn_model_resolver", None)
         if bot_profile is not None or not model_id or resolver is None:
             return None
-        return await resolver.resolve(session.user_id, model_id)
+        resolved = await resolver.resolve(session.user_id, model_id)
+        if resolved is None:
+            return None
+        usage_service = getattr(self, "_model_usage_service", None)
+        if usage_service is not None:
+            await usage_service.precheck(
+                session.user_id,
+                resolved.model_id,
+                resolved.model_name,
+                resolved.scope,
+                resolved.daily_request_limit,
+                resolved.daily_token_limit,
+            )
+        return resolved
+
+    def _build_turn_usage_accumulator(
+            self, session: Session, turn_model: Optional[Any],
+    ) -> Optional[Any]:
+        """为本轮构建用量累加器
+
+        Args:
+            session: 会话对象
+            turn_model: 本轮模型解析结果
+
+        Returns:
+            用量累加器；未选模型或开关关闭时为 None
+        """
+        usage_service = getattr(self, "_model_usage_service", None)
+        if turn_model is None or usage_service is None:
+            return None
+        from app.application.app_config.usage.turn_usage_accumulator import (
+            TurnUsageAccumulator,
+        )
+
+        return TurnUsageAccumulator(
+            usage_service, session.user_id, turn_model, session.id,
+        )
 
     async def _acquire_session_sandbox(self, session: Session) -> Sandbox:
         """获取会话可用沙箱并完成健康校验
@@ -209,9 +248,10 @@ class TaskFactoryMixin:
         bot_profile = await self._resolve_bot_profile(session)
         # 消息级模型选择: 普通会话按 model_id 解析; Bot 会话按 G8 忽略(始终弹出防串轮)
         turn_model = await self._consume_turn_model(session, bot_profile)
+        turn_usage = self._build_turn_usage_accumulator(session, turn_model)
         # 0.意图分流: 闲聊/简单问答走无沙箱直答, 其余进入完整 Agent 流程
         direct_task = await self._create_direct_reply_task(
-            session, message_event, bot_profile, turn_model,
+            session, message_event, bot_profile, turn_model, turn_usage,
         )
         if direct_task is not None:
             return direct_task
@@ -487,6 +527,7 @@ class TaskFactoryMixin:
             skill_service=self._skill_service,
             token_counter=turn_model.token_counter if turn_model is not None else self._token_counter,
             context_window=turn_model.context_window if turn_model is not None else self._context_window,
+            turn_usage_accumulator=turn_usage,
             tool_cache=self._tool_cache,  # 工具结果缓存(可选)
             tool_execution_config=self._tool_execution_config,  # 工具并行执行配置(可选)
             idempotent_registry=self._idempotent_registry,  # 幂等工具调用去重注册表(可选)

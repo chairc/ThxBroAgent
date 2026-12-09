@@ -335,6 +335,8 @@
     "temperature must be between 0 and 2": "temperature 必须在 0 到 2 之间",
     "thinking_mode is invalid": "thinking_mode 取值非法",
     "timeout_seconds must be between 30 and 3600": "timeout_seconds 必须在 30 到 3600 之间",
-    "{key} must be an object": "{key} 必须是对象"
+    "{key} must be an object": "{key} 必须是对象",
+    "Daily request quota for this model is exhausted": "该模型今日请求次数已达上限",
+    "Daily token quota for this model is exhausted": "该模型今日 token 用量已达上限"
   }
 }

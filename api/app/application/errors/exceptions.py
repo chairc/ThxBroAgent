@@ -8,6 +8,7 @@
 """
 from typing import Any, List, Optional
 
+from app.domain.app_config.models.llm_model import ModelScope
 from app.domain.errors import ConflictError, NotFoundError, ServerRequestsError, ValidationError
 
 __all__ = [
@@ -20,6 +21,7 @@ __all__ = [
     "ValidationError",
     "AssetDeletionBlockedError",
     "TooManyRequestsError",
+    "ModelQuotaExceededError",
     "ServiceUnavailableError",
     "ServerRequestsError",
 ]
@@ -92,6 +94,25 @@ class TooManyRequestsError(AppException):
 
     def __init__(self, msg: str = "请求过多，触发限流，请稍后重试"):
         super().__init__(status_code=429, code=429, msg=msg)
+
+
+class ModelQuotaExceededError(AppException):
+    """官方模型每日配额耗尽（业务码 46002，不做隐式降级）
+
+    model_id / scope 供审计记录使用；前端按 `46002` 展示配额提示。
+    """
+
+    def __init__(
+            self,
+            msg: str,
+            model_id: Optional[str] = None,
+            model_name: Optional[str] = None,
+            scope: ModelScope = ModelScope.OFFICIAL,
+    ):
+        self.model_id = model_id
+        self.model_name = model_name or model_id or ""
+        self.scope = scope
+        super().__init__(status_code=429, code=46002, msg=msg)
 
 
 class ServiceUnavailableError(AppException):

@@ -11,11 +11,13 @@
 """
 import asyncio
 import logging
-from typing import Callable
+import time
+from typing import Any, Callable, Optional
 
 from pydantic import TypeAdapter
 
 from app.domain.ports.llm.llm import LLM
+from app.domain.ports.llm.usage import llm_usage_scope
 from app.domain.ports.task.task import Task, TaskRunner
 from app.domain.sessions.models.event import BaseEvent, DoneEvent, ErrorEvent, Event, MessageEvent, TitleEvent
 from app.domain.sessions.models.session import SessionStatus
@@ -63,10 +65,13 @@ class DirectReplyRunner(TaskRunner):
             uow_factory: Callable[[], IUnitOfWork],
             llm: LLM,
             session_id: str,
+            turn_usage_accumulator: Optional[Any] = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._llm = llm
         self._session_id = session_id
+        # 本轮模型用量累加器(None=未选用官方/个人模型或模型目录关闭)
+        self._turn_usage_accumulator = turn_usage_accumulator
 
     async def invoke(self, task: Task) -> None:
         """读取并回复任务输入流中的消息,结束后将会话置为 COMPLETED
@@ -74,6 +79,8 @@ class DirectReplyRunner(TaskRunner):
         Args:
             task: 任务对象
         """
+        started = time.monotonic()
+        success = True
         try:
             while not await task.input_stream.is_empty():
                 event_id, event_str = await task.input_stream.pop()
@@ -106,7 +113,7 @@ class DirectReplyRunner(TaskRunner):
                 # 保证"你好/我是谁/地月距离"等直答会话也能自动生成题目
                 await self._ensure_title(task, user_text)
 
-                content = await self._generate_reply(user_text)
+                content = await self._generate_metered_reply(user_text)
                 final_event = MessageEvent(
                     role="assistant",
                     message=content,
@@ -125,9 +132,11 @@ class DirectReplyRunner(TaskRunner):
 
             await self._put_and_add_event(task, DoneEvent())
         except asyncio.CancelledError:
+            success = False
             logger.info(f"session[{self._session_id}] simple-question direct reply cancelled")
             raise
         except Exception as e:
+            success = False
             logger.exception(f"session[{self._session_id}] simple-question direct reply run failed: {e}")
             try:
                 await self._put_and_add_event(
@@ -142,11 +151,28 @@ class DirectReplyRunner(TaskRunner):
             except Exception as put_err:
                 logger.warning(f"session[{self._session_id}] direct reply error event write failed: {put_err}")
         finally:
+            if self._turn_usage_accumulator is not None:
+                await self._turn_usage_accumulator.flush(
+                    success=success,
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                )
             try:
                 async with self._uow_factory() as uow:
                     await uow.session.update_status(self._session_id, SessionStatus.COMPLETED)
             except Exception as e:
                 logger.warning(f"session[{self._session_id}] direct reply session state update failed: {e}")
+
+    async def _generate_metered_reply(self, user_text: str) -> str:
+        """在用量作用域内生成直答内容
+
+        Args:
+            user_text: 用户消息
+        """
+        accumulator = self._turn_usage_accumulator
+        if accumulator is None:
+            return await self._generate_reply(user_text)
+        with llm_usage_scope(None, extra_sink=accumulator.record):
+            return await self._generate_reply(user_text)
 
     async def _ensure_title(self, task: Task, user_text: str) -> None:
         """首次直答时生成会话标题(已有标题不覆盖,避免覆盖用户重命名)

@@ -180,10 +180,13 @@ async def _build_agent_service() -> AgentService:
     context_window = app_config.llm_config.context_window
     # 消息级模型解析器: 模型目录开关开启时才注入, 关闭时 AgentService 全链路零行为变化
     turn_model_resolver = None
+    model_usage_service = None
     if is_model_catalog_enabled():
         from app.application.app_config.catalog.model_resolver import TurnModelResolver
+        from app.bootstrap.wiring.models import get_model_usage_service
 
         turn_model_resolver = TurnModelResolver(uow_factory=get_uow)
+        model_usage_service = get_model_usage_service()
     file_storage = get_file_storage()
     search_config = app_config.search_config
     search_engine, content_fetcher = _build_search_stack(app_config, settings)
@@ -296,6 +299,7 @@ async def _build_agent_service() -> AgentService:
         worker_session_service_provider=get_worker_session_service,
         session_wake_service_provider=get_session_wake_service,
         turn_model_resolver=turn_model_resolver,  # 消息级模型选择(开关关闭时为None)
+        model_usage_service=model_usage_service,  # 模型用量/配额(与解析器同开关)
     )
     return agent_service
 

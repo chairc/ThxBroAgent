@@ -11,7 +11,8 @@ from app.application.agents.runtime.shared import (
     _ROUND_INTERRUPTED_ERROR_TEXT,
     _ROUND_START_ERROR_TEXT,
 )
-from app.application.errors.exceptions import BotUnavailableError
+from app.application.errors.exceptions import BotUnavailableError, ModelQuotaExceededError
+from app.domain.app_config.models.llm_model import ModelCallAudit, ModelCallStatus
 from app.domain.sessions.models.event import MessageEvent
 from app.domain.sessions.models.session import Session, SessionStatus
 
@@ -87,6 +88,15 @@ class TaskLaunchMixin:
                 finally:
                     task_finished()
                 logger.info(f"session[{session_id}] background task started, message delivered: {message_event.message[:50]}...")
+        except ModelQuotaExceededError as e:
+            # 官方模型每日配额耗尽: 显式拒绝(429/46002), 不做隐式换模型
+            logger.warning(f"session[{session_id}] model quota exceeded: {e.msg}")
+            await self._remove_stop_request(session_id)
+            await self._persist_round_error(
+                session_id, e.msg, error_code=str(e.code), retryable=False, user_message=e.msg,
+            )
+            await self._record_quota_rejected(session_id, session.user_id, e)
+            asyncio.create_task(self._safe_complete_session(session_id))
         except BotUnavailableError as e:
             # U3 显式拒绝: Bot 停用/无权限/版本撤回/配置非法 → 用户可见错误,不静默降级
             logger.warning(f"session[{session_id}] Bot unavailable: {e.reason} {e.msg}")
@@ -123,6 +133,33 @@ class TaskLaunchMixin:
         finally:
             # 清除"任务创建中"标记(成功/失败/异常均清理;副本崩溃残留由TTL兜底)
             await self._clear_task_creating(session_id)
+
+    async def _record_quota_rejected(
+            self, session_id: str, user_id: Optional[str], error: ModelQuotaExceededError,
+    ) -> None:
+        """记录配额拒绝审计（失败仅告警，不阻断会话收尾）
+
+        Args:
+            session_id: 会话 ID
+            user_id: 用户 ID
+            error: 配额拒绝异常（携带模型信息）
+        """
+        service = getattr(self, "_model_usage_service", None)
+        if service is None or not error.model_id:
+            return
+        try:
+            await service.record_audit(ModelCallAudit(
+                user_id=user_id,
+                model_id=error.model_id,
+                model_name=error.model_name,
+                scope=error.scope,
+                session_id=session_id,
+                request_count=0,
+                status=ModelCallStatus.QUOTA_REJECTED,
+                error_code=str(error.code),
+            ))
+        except Exception as e:
+            logger.warning(f"session[{session_id}] quota audit write failed (ignored): {e}")
 
     def _bind_startup_trace(self, task: object, t0: float) -> None:
         """把首响应埋点基准T0绑定到Runner/Flow(供后续沙箱/工具/Flow/计划分段上报)

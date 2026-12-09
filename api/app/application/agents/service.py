@@ -101,6 +101,7 @@ class AgentService(
             worker_session_service_provider: Optional[Callable[[], Any]] = None,  # 组合根注入:Worker会话服务提供者
             session_wake_service_provider: Optional[Callable[[], Any]] = None,  # 组合根注入:会话唤醒服务提供者
             turn_model_resolver: Optional[Any] = None,  # 消息级模型解析器(MODEL_CATALOG_ENABLED=off 时为None)
+            model_usage_service: Optional[Any] = None,  # 模型用量/配额服务(与解析器同开关)
     ) -> None:
         """构造函数，完成Agent服务初始化"""
         self._uow_factory = uow_factory
@@ -139,6 +140,7 @@ class AgentService(
         # 仅在注入 turn_model_resolver(模型目录开关开启)时生效, 否则恒为空
         self._session_turn_model: Dict[str, Optional[str]] = {}
         self._turn_model_resolver = turn_model_resolver
+        self._model_usage_service = model_usage_service
         # U4 群聊: 本轮 @ 直呼覆盖 {session_id: {"bot_id":..., "bot_version_id":...}},
         # chat 入口登记、_create_task 消费(弹出); 仅群聊轮次使用,普通会话零影响
         self._session_bot_overrides: Dict[str, Dict[str, str]] = {}
