@@ -273,6 +273,7 @@
     "You cannot manage the inbound credentials of this Bot: only the owner or members with manage authorization can; contact the owner for authorization or contact a super administrator": "无权管理该 Bot 的入站凭证：仅 Bot 属主或获 manage 授权的成员可操作；如需处理，请联系属主授权或联系超级管理员",
     "You cannot manage this Bot: only the owner or members with manage authorization can; for configuration, contact the owner for authorization or contact a super administrator to transfer ownership": "无权管理该 Bot：仅 Bot 属主或获 manage 授权的成员可操作；如需配置，请联系属主授权，或联系超级管理员转移所有权",
     "You cannot manage this Bot: only the owner, members with manage authorization or administrators can; contact the owner for authorization or contact a super administrator": "无权管理该 Bot：仅 Bot 属主、获 manage 授权的成员或管理员可操作；如需处理，请联系属主授权或联系超级管理员",
+    "from must not be later than to": "开始日期不能晚于结束日期",
     "You cannot manage this group chat session": "无权管理该群聊会话",
     "You cannot modify this skill: only the skill owner can; for collaboration or handover, contact a super administrator to transfer ownership": "无权修改该技能：仅技能属主可修改；如需协作或交接，请联系超级管理员转移所有权",
     "You cannot operate on this knowledge base": "无权操作该知识库",

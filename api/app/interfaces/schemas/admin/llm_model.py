@@ -10,7 +10,12 @@ from typing import Any, Dict, List, Literal, Optional, Union
 from pydantic import BaseModel, Field
 
 from app.application.app_config.catalog.model_catalog_service import AdminModelEntry
-from app.domain.app_config.models.llm_model import LLMModel, ModelProvider
+from app.domain.app_config.models.llm_model import (
+    LLMModel,
+    ModelCallAudit,
+    ModelProvider,
+    ModelUsageRow,
+)
 
 
 class LLMModelUpsertRequest(BaseModel):
@@ -169,3 +174,91 @@ class LLMModelEnabledRequest(BaseModel):
     """模型启停请求"""
 
     enabled: bool
+
+
+class AdminModelUsageRow(BaseModel):
+    """用量聚合报表行"""
+
+    key: str
+    label: str
+    request_count: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+
+    @classmethod
+    def from_row(cls, row: ModelUsageRow) -> "AdminModelUsageRow":
+        """由领域聚合行构造响应项
+
+        Args:
+            row: 用量聚合行
+        """
+        return cls(
+            key=row.key,
+            label=row.label,
+            request_count=row.request_count,
+            prompt_tokens=row.prompt_tokens,
+            completion_tokens=row.completion_tokens,
+            total_tokens=row.total_tokens,
+        )
+
+
+class AdminModelUsageResponse(BaseModel):
+    """用量聚合响应"""
+
+    rows: List[AdminModelUsageRow] = Field(default_factory=list)
+    from_date: str
+    to_date: str
+    group_by: str
+
+
+class AdminModelAuditItem(BaseModel):
+    """单条调用审计"""
+
+    id: Optional[int] = None
+    user_id: Optional[str] = None
+    model_id: Optional[str] = None
+    model_name: str
+    scope: str
+    session_id: Optional[str] = None
+    request_count: int = 1
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    latency_ms: int = 0
+    status: str
+    error_code: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    @classmethod
+    def from_entry(cls, entry: ModelCallAudit) -> "AdminModelAuditItem":
+        """由领域审计条目构造响应项
+
+        Args:
+            entry: 审计条目
+        """
+        return cls(
+            id=entry.id,
+            user_id=entry.user_id,
+            model_id=entry.model_id,
+            model_name=entry.model_name,
+            scope=entry.scope.value,
+            session_id=entry.session_id,
+            request_count=entry.request_count,
+            prompt_tokens=entry.prompt_tokens,
+            completion_tokens=entry.completion_tokens,
+            total_tokens=entry.prompt_tokens + entry.completion_tokens,
+            latency_ms=entry.latency_ms,
+            status=entry.status.value,
+            error_code=entry.error_code,
+            created_at=entry.created_at,
+        )
+
+
+class AdminModelAuditListResponse(BaseModel):
+    """调用审计分页响应"""
+
+    items: List[AdminModelAuditItem] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 20

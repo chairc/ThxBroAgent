@@ -13,7 +13,7 @@
   - 会话与项目：`sessions` / `projects` / `chat`（对话核心）/ `chat-shell`（会话外壳、工具与计划面板）/ `tasks`
   - 业务域：`knowledge` / `automation` / `skills` / `preview` / `services` / `bots` / `memory` / `vnc`
   - 设置窗口：`settings`（左下角齿轮入口的导航与六个面板文案）
-  - 管理端：`admin-users`（含手动创建用户与待注销账户） / `admin-bots` / `admin-system` / `admin-integrations` / `admin-skills` / `admin-release`（共用 `admin.*` 前缀）
+  - 管理端：`admin-users`（含手动创建用户与待注销账户） / `admin-bots` / `admin-models`（模型供应商与用量报表） / `admin-system` / `admin-integrations` / `admin-skills` / `admin-release`（共用 `admin.*` 前缀）
   - 纯逻辑标签表：`lib`
 - `chat` 与 `chat-shell` 共用 `chat.*` 前缀，拆分只为降低并行维护冲突。
 - 插值使用 `{name}` 占位符，两种语言的占位符名称必须一致；复数统一用 `{count}` 模板。

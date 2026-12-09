@@ -7,6 +7,7 @@
 import { auth } from './auth'
 import { adminBots } from './admin-bots'
 import { adminIntegrations } from './admin-integrations'
+import { adminModels } from './admin-models'
 import { adminRelease } from './admin-release'
 import { adminSkills } from './admin-skills'
 import { adminSystem } from './admin-system'
@@ -54,6 +55,7 @@ export const messages = {
   ...libMessages,
   ...adminUsers,
   ...adminBots,
+  ...adminModels,
   ...adminSystem,
   ...adminIntegrations,
   ...adminSkills,

@@ -1,8 +1,15 @@
 import { del, get, post, put } from "./fetch";
 import type {
+  AdminLLMModel,
+  AdminLLMModelListData,
+  AdminLLMModelPayload,
   ChatModelCatalog,
+  ModelAuditListData,
   ModelProbeResult,
+  ModelScope,
   ModelTestPayload,
+  ModelUsageData,
+  ModelUsageGroupBy,
   PersonalLLMModel,
   PersonalLLMModelListData,
   PersonalLLMModelPayload,
@@ -62,5 +69,80 @@ export const modelApi = {
   /** 探活未落库的模型配置(不会保存) */
   testMyModel: (payload: ModelTestPayload): Promise<ModelProbeResult> => {
     return post<ModelProbeResult>("/app-config/my-models/test", payload);
+  },
+
+  // ---------- 管理端 ----------
+
+  /** 模型目录(scope=all 含个人模型所有者信息) */
+  listAdminModels: (scope: ModelScope | "all" = "all"): Promise<AdminLLMModelListData> => {
+    return get<AdminLLMModelListData>(`/app-config/models?scope=${scope}`);
+  },
+
+  /** 新建官方模型 */
+  createAdminModel: (payload: AdminLLMModelPayload): Promise<AdminLLMModel> => {
+    return post<AdminLLMModel>("/app-config/models", payload);
+  },
+
+  /** 更新官方模型(api_key 留空保持原密钥) */
+  updateAdminModel: (
+    modelId: string,
+    payload: AdminLLMModelPayload,
+  ): Promise<AdminLLMModel> => {
+    return put<AdminLLMModel>(`/app-config/models/${encodeURIComponent(modelId)}`, payload);
+  },
+
+  deleteAdminModel: (modelId: string): Promise<void> => {
+    return del<void>(`/app-config/models/${encodeURIComponent(modelId)}`);
+  },
+
+  setAdminModelEnabled: (modelId: string, enabled: boolean): Promise<void> => {
+    return post<void>(`/app-config/models/${encodeURIComponent(modelId)}/enabled`, { enabled });
+  },
+
+  setAdminModelDefault: (modelId: string): Promise<void> => {
+    return post<void>(`/app-config/models/${encodeURIComponent(modelId)}/default`, {});
+  },
+
+  /** 探活未落库的模型配置(管理端编辑抽屉) */
+  testAdminModel: (payload: ModelTestPayload): Promise<ModelProbeResult> => {
+    return post<ModelProbeResult>("/app-config/models/test", payload);
+  },
+
+  /** 立即巡检已保存模型并回写健康状态 */
+  probeAdminModel: (modelId: string): Promise<ModelProbeResult> => {
+    return post<ModelProbeResult>(
+      `/app-config/models/${encodeURIComponent(modelId)}/probe`,
+      {},
+    );
+  },
+
+  /** 用量聚合(from/to 为 YYYY-MM-DD, 含首尾) */
+  getAdminModelUsage: (
+    from: string,
+    to: string,
+    groupBy: ModelUsageGroupBy = "model",
+  ): Promise<ModelUsageData> => {
+    return get<ModelUsageData>(
+      `/app-config/models/usage?from=${from}&to=${to}&group_by=${groupBy}`,
+    );
+  },
+
+  /** 调用审计分页 */
+  listAdminModelAudit: (params: {
+    from?: string;
+    to?: string;
+    model_id?: string;
+    user_id?: string;
+    page?: number;
+    page_size?: number;
+  } = {}): Promise<ModelAuditListData> => {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") query.set(key, String(value));
+    });
+    const suffix = query.toString();
+    return get<ModelAuditListData>(
+      `/app-config/models/audit${suffix ? `?${suffix}` : ""}`,
+    );
   },
 };

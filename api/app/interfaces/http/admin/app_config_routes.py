@@ -5,9 +5,10 @@
 提供 LLM/Agent/Auth/MCP/A2A 配置的查询、更新与连通性测试接口。
 """
 import logging
+from datetime import date, datetime
 from typing import Literal, Optional, Dict
 
-from fastapi import APIRouter, Depends, Body
+from fastapi import APIRouter, Depends, Body, Query
 
 from app.application.app_config.catalog.model_catalog_service import ModelCatalogService
 from app.application.app_config.catalog.model_health_service import ModelHealthService
@@ -50,6 +51,10 @@ from app.interfaces.schemas.admin.app_config import (
 from app.interfaces.schemas.admin.llm_model import (
     AdminLLMModelItem,
     AdminLLMModelListResponse,
+    AdminModelAuditItem,
+    AdminModelAuditListResponse,
+    AdminModelUsageResponse,
+    AdminModelUsageRow,
     LLMModelEnabledRequest,
     LLMModelUpsertRequest,
     ModelTestRequest,
@@ -58,7 +63,12 @@ from app.domain.app_config.models.llm_model import ModelProbeResult
 from app.interfaces.http.app_config.guards import require_model_catalog_enabled
 from app.interfaces.schemas.base import Response
 from app.bootstrap.wiring.config import get_app_config_service, get_email_configuration_service
-from app.bootstrap.wiring.models import get_model_catalog_service, get_model_health_service
+from app.bootstrap.wiring.models import (
+    get_model_catalog_service,
+    get_model_health_service,
+    get_model_usage_service,
+)
+from app.application.app_config.usage.model_usage_service import ModelUsageService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/app-config", tags=["设置模块"])
@@ -701,3 +711,79 @@ async def probe_llm_model(
     """
     result = await health_service.probe_model(model_id)
     return Response.success(data=result)
+
+
+@router.get(
+    path="/models/usage",
+    response_model=Response[AdminModelUsageResponse],
+    summary="模型用量聚合",
+    description="按模型/用户/天聚合每日用量；日期为 Asia/Shanghai 自然日（含首尾）",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def get_model_usage(
+        from_date: date = Query(alias="from"),
+        to_date: date = Query(alias="to"),
+        group_by: Literal["model", "user", "day"] = "model",
+        service: ModelUsageService = Depends(get_model_usage_service),
+        _admin: User = Depends(require_admin),
+) -> Response[AdminModelUsageResponse]:
+    """读取模型用量聚合
+
+    Args:
+        from_date: 起始日期（含）
+        to_date: 结束日期（含）
+        group_by: 分组维度
+        service: 用量服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    if from_date > to_date:
+        raise BadRequestError("from must not be later than to")
+    rows = await service.aggregate(from_date, to_date, group_by)
+    return Response.success(data=AdminModelUsageResponse(
+        rows=[AdminModelUsageRow.from_row(row) for row in rows],
+        from_date=from_date.isoformat(),
+        to_date=to_date.isoformat(),
+        group_by=group_by,
+    ))
+
+
+@router.get(
+    path="/models/audit",
+    response_model=Response[AdminModelAuditListResponse],
+    summary="模型调用审计",
+    description="按时间倒序分页返回逐轮调用审计（保留 30 天）",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def list_model_audit(
+        from_dt: Optional[datetime] = Query(default=None, alias="from"),
+        to_dt: Optional[datetime] = Query(default=None, alias="to"),
+        model_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        page: int = Query(default=1, ge=1),
+        page_size: int = Query(default=20, ge=1, le=200),
+        service: ModelUsageService = Depends(get_model_usage_service),
+        _admin: User = Depends(require_admin),
+) -> Response[AdminModelAuditListResponse]:
+    """分页读取调用审计
+
+    Args:
+        from_dt: 起始时间
+        to_dt: 结束时间
+        model_id: 模型 ID 过滤
+        user_id: 用户 ID 过滤
+        page: 页码（从 1 开始）
+        page_size: 每页条数
+        service: 用量服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    items, total = await service.list_audit(
+        from_dt, to_dt, model_id, user_id,
+        offset=(page - 1) * page_size,
+        limit=page_size,
+    )
+    return Response.success(data=AdminModelAuditListResponse(
+        items=[AdminModelAuditItem.from_entry(item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+    ))

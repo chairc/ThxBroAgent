@@ -200,6 +200,107 @@ export type ModelProbeResult = {
   latency_ms: number;
 };
 
+/** 管理端模型目录条目（官方/个人同表，个人条目带所有者信息） */
+export type AdminLLMModel = {
+  id: string;
+  scope: ModelScope | string;
+  owner_user_id: string | null;
+  owner_username: string | null;
+  owner_email: string | null;
+  display_name: string;
+  provider: string;
+  base_url: string;
+  model_name: string;
+  api_key_hint: string | null;
+  context_window: number;
+  max_output_tokens: number;
+  supports_vision: ModelVisionSupport;
+  supports_tools: boolean;
+  supports_thinking: boolean;
+  is_default: boolean;
+  enabled: boolean;
+  daily_request_limit: number;
+  daily_token_limit: number;
+  health_status: ModelHealthStatus | string;
+  health_checked_at: string | null;
+  health_error: string | null;
+  params: ModelParams;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+/** 管理端官方模型新建/更新请求 */
+export type AdminLLMModelPayload = {
+  display_name: string;
+  provider: ModelProviderKind;
+  base_url: string;
+  model_name: string;
+  /** 留空表示保持原密钥(仅更新时生效) */
+  api_key?: string;
+  context_window: number;
+  max_output_tokens: number;
+  supports_vision: ModelVisionSupport;
+  supports_tools: boolean;
+  supports_thinking: boolean;
+  enabled: boolean;
+  is_default: boolean;
+  daily_request_limit: number;
+  daily_token_limit: number;
+  params: ModelParams;
+};
+
+/** 管理端模型列表响应 */
+export type AdminLLMModelListData = {
+  models: AdminLLMModel[];
+};
+
+/** 用量报表分组维度 */
+export type ModelUsageGroupBy = "model" | "user" | "day";
+
+/** 用量聚合行 */
+export type ModelUsageRow = {
+  key: string;
+  label: string;
+  request_count: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+};
+
+/** 用量聚合响应 */
+export type ModelUsageData = {
+  rows: ModelUsageRow[];
+  from_date: string;
+  to_date: string;
+  group_by: ModelUsageGroupBy | string;
+};
+
+/** 单条模型调用审计 */
+export type ModelAuditItem = {
+  id: number | null;
+  user_id: string | null;
+  model_id: string | null;
+  model_name: string;
+  scope: string;
+  session_id: string | null;
+  request_count: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  latency_ms: number;
+  status: string;
+  error_code: string | null;
+  created_at: string | null;
+};
+
+/** 调用审计分页响应 */
+export type ModelAuditListData = {
+  items: ModelAuditItem[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
 /**
  * Agent 通用配置
  */
