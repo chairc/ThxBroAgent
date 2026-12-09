@@ -139,15 +139,30 @@ export function LeftPanel() {
   // 悬停收起的延迟定时器: 留出鼠标从按钮移入菜单的过渡时间
   const moreCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // 第三方关联完成后回到 /?settings=profile: 自动打开设置并定位到个人主页
+  // 第三方关联完成后回到 /?settings=profile: 自动打开设置并定位到个人主页;
+  // 无可用模型时聊天选择器/设置面板也会带 ?settings=customModel 直达自定义模型
   useEffect(() => {
     if (typeof window === 'undefined') return
     const target = new URLSearchParams(window.location.search).get('settings')
-    if (target !== 'profile') return
+    const section: SettingsSectionId | null =
+      target === 'profile' || target === 'customModel' ? target : null
+    if (!section) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时按回调页携带的 query 打开设置
-    setSettingsSection('profile')
+    setSettingsSection(section)
     setSettingsOpen(true)
     window.history.replaceState(null, '', window.location.pathname)
+  }, [])
+
+  // 聊天选择器「未配置模型」: 局部事件打开设置-自定义模型(不跳路由, 保留当前会话)
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const section = (event as CustomEvent<{ section?: string }>).detail?.section
+      if (section !== 'customModel') return
+      setSettingsSection('customModel')
+      setSettingsOpen(true)
+    }
+    window.addEventListener('app:open-settings', handler)
+    return () => window.removeEventListener('app:open-settings', handler)
   }, [])
 
   /** 指针当前是否仍悬停在左侧面板上(菜单收起时决定是否连带收起悬停浮层) */

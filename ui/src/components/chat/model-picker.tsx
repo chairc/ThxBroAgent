@@ -1,0 +1,258 @@
+'use client'
+
+/**
+ * 聊天输入区模型选择器(U11)
+ *
+ * 胶囊按钮 + 分组面板(官方/我的模型): 官方模型标注「免费」并展示当日配额,
+ * 不可用(巡检失败/配额耗尽)置灰不可选; 未选择时回落到后端默认模型。
+ * 无任何可用模型时按钮变为「未配置模型」, 直接跳转设置-自定义模型。
+ * 选择结果由上层按会话写入 localStorage, 发送时携带 `model_id`。
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Check, ChevronDown, Cpu, Loader2, TriangleAlert } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { useI18n } from '@/i18n/provider'
+import { modelApi } from '@/lib/api'
+import type { ChatModelCatalog, ChatModelOption } from '@/lib/api/types'
+import { cn } from '@/lib/utils'
+
+export type ModelPickerProps = Readonly<{
+  /** 当前选中的模型ID; null 表示按后端默认 */
+  value: string | null
+  onChange: (modelId: string | null) => void
+  /** 无可用模型时跳转设置-自定义模型 */
+  onConfigure: () => void
+}>
+
+/** 官方模型当日配额是否已用尽 */
+function isQuotaExhausted(option: ChatModelOption): boolean {
+  const quota = option.quota
+  if (!quota) return false
+  const requestExhausted =
+    quota.daily_request_limit > 0 && quota.used_requests >= quota.daily_request_limit
+  const tokenExhausted =
+    quota.daily_token_limit > 0 && quota.used_tokens >= quota.daily_token_limit
+  return requestExhausted || tokenExhausted
+}
+
+/** 模型是否可选: 巡检明确的 unhealthy 与配额耗尽不可选(unknown 放行, 交给后端探活兜底) */
+function isSelectable(option: ChatModelOption): boolean {
+  return option.health_status !== 'unhealthy' && !isQuotaExhausted(option)
+}
+
+export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) {
+  const { t } = useI18n()
+  const [catalog, setCatalog] = useState<ChatModelCatalog | null>(null)
+  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [open, setOpen] = useState(false)
+
+  const load = useCallback(async () => {
+    setState('loading')
+    try {
+      const data = await modelApi.listChatModels()
+      setCatalog(data)
+      setState('ready')
+    } catch {
+      setState('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const options = useMemo(
+    () => [...(catalog?.official ?? []), ...(catalog?.personal ?? [])],
+    [catalog],
+  )
+  const defaultOption = useMemo(
+    () => options.find((option) => option.id === catalog?.default_model_id) ?? null,
+    [options, catalog],
+  )
+  const selectedOption = useMemo(
+    () => (value ? options.find((option) => option.id === value) ?? null : null),
+    [options, value],
+  )
+  const effectiveOption = selectedOption ?? defaultOption
+  const noModel = state === 'ready' && options.length === 0
+
+  // 记住的模型已被删除/停用: 清空本地选择, 回落后端默认, 避免发送时才报错
+  useEffect(() => {
+    if (state !== 'ready' || !value) return
+    if (options.some((option) => option.id === value)) return
+    onChange(null)
+  }, [state, value, options, onChange])
+
+  // 设置-自定义模型里的「查看官方模型」: 打开选择面板(开关关闭时本组件不渲染)
+  useEffect(() => {
+    const handler = () => setOpen(true)
+    window.addEventListener('app:open-model-picker', handler)
+    return () => window.removeEventListener('app:open-model-picker', handler)
+  }, [])
+
+  const handleTrigger = () => {
+    if (noModel) {
+      onConfigure()
+      return
+    }
+    setOpen((prev) => !prev)
+  }
+
+  const handleSelect = (option: ChatModelOption) => {
+    if (!isSelectable(option)) return
+    onChange(option.id)
+    setOpen(false)
+  }
+
+  const label =
+    state === 'loading'
+      ? t('chat.modelPicker.loading')
+      : state === 'error'
+        ? t('chat.modelPicker.loadFailedShort')
+        : effectiveOption?.display_name || (noModel ? t('chat.modelPicker.notConfigured') : t('chat.modelPicker.default'))
+
+  const renderOption = (option: ChatModelOption, scope: 'official' | 'personal') => {
+    const selected = effectiveOption?.id === option.id
+    const selectable = isSelectable(option)
+    const exhausted = isQuotaExhausted(option)
+    return (
+      <li key={option.id}>
+        <button
+          type="button"
+          role="option"
+          aria-selected={selected}
+          disabled={!selectable}
+          onClick={() => handleSelect(option)}
+          className={cn(
+            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors outline-none',
+            selectable
+              ? 'cursor-pointer hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50'
+              : 'cursor-not-allowed opacity-50',
+            selected && 'bg-accent/60',
+          )}
+        >
+          <span className="flex size-4 shrink-0 items-center justify-center">
+            {selected && <Check className="size-3.5 text-primary" aria-hidden />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{option.display_name}</span>
+            <span className="block truncate font-mono text-[10px] text-muted-foreground">
+              {option.model_name}
+            </span>
+          </span>
+          {scope === 'official' && (
+            <Badge variant="secondary" className="shrink-0">
+              {t('chat.modelPicker.free')}
+            </Badge>
+          )}
+          {option.is_default && (
+            <Badge variant="outline" className="shrink-0">
+              {t('chat.modelPicker.defaultBadge')}
+            </Badge>
+          )}
+          {exhausted ? (
+            <span className="shrink-0 text-[10px] text-destructive">
+              {t('chat.modelPicker.quotaExhausted')}
+            </span>
+          ) : (
+            !selectable && (
+              <span className="shrink-0 text-[10px] text-muted-foreground">
+                {t('chat.modelPicker.unavailable')}
+              </span>
+            )
+          )}
+        </button>
+      </li>
+    )
+  }
+
+  return (
+    <div className="relative">
+      {open && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            aria-hidden
+            onClick={() => setOpen(false)}
+          />
+          <div
+            role="listbox"
+            aria-label={t('chat.modelPicker.aria')}
+            className="absolute bottom-full left-0 z-50 mb-2 max-h-72 w-72 overflow-y-auto rounded-xl border bg-popover p-2 shadow-lg"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setOpen(false)
+            }}
+          >
+            {state === 'loading' ? (
+              <div className="flex items-center gap-2 p-2 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                {t('chat.modelPicker.loading')}
+              </div>
+            ) : state === 'error' ? (
+              <div className="flex flex-col items-start gap-2 p-2">
+                <p className="text-xs text-muted-foreground">{t('chat.modelPicker.loadFailed')}</p>
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className="cursor-pointer text-xs font-medium text-primary hover:underline"
+                >
+                  {t('chat.modelPicker.retry')}
+                </button>
+              </div>
+            ) : (
+              <>
+                {(catalog?.official.length ?? 0) > 0 && (
+                  <div className="mb-1">
+                    <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                      {t('chat.modelPicker.officialGroup')}
+                    </p>
+                    <ul>
+                      {catalog?.official.map((option) => renderOption(option, 'official'))}
+                    </ul>
+                  </div>
+                )}
+                {(catalog?.personal.length ?? 0) > 0 && (
+                  <div>
+                    <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                      {t('chat.modelPicker.personalGroup')}
+                    </p>
+                    <ul>
+                      {catalog?.personal.map((option) => renderOption(option, 'personal'))}
+                    </ul>
+                  </div>
+                )}
+                {options.length === 0 && (
+                  <p className="p-2 text-xs text-muted-foreground">
+                    {t('chat.modelPicker.empty')}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
+
+      <button
+        type="button"
+        aria-label={t('chat.modelPicker.aria')}
+        aria-expanded={open}
+        onClick={handleTrigger}
+        className={cn(
+          'inline-flex h-7 max-w-56 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors outline-none',
+          'hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
+          noModel
+            ? 'border-amber-500/40 bg-amber-500/5 text-amber-600 dark:text-amber-400'
+            : 'text-muted-foreground',
+        )}
+      >
+        {noModel ? (
+          <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
+        ) : (
+          <Cpu className="size-3.5 shrink-0" aria-hidden />
+        )}
+        <span className="truncate">{label}</span>
+        {!noModel && <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
+      </button>
+    </div>
+  )
+}

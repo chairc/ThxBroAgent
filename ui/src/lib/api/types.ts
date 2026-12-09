@@ -955,6 +955,10 @@ export type ChatMessage = {
   bot_status?: string | null;
   /** 失败原因(bot_status=failed 时非空,必须展示给用户) */
   bot_error?: string | null;
+  /** 本轮使用的模型(U11: 消息气泡模型徽标; 历史/旧数据为空) */
+  model_id?: string;
+  model_name?: string;
+  model_scope?: string;
   [key: string]: unknown;
 };
 
@@ -971,6 +975,8 @@ export type ChatParams = {
   local_workspace_dirs?: string[];
   /** 本轮显式选择的技能ID(/ 调用, 仅本轮上下文, 不自动安装) */
   skill_ids?: string[];
+  /** 本轮显式选择的模型ID(缺省由后端按个人默认→官方默认解析) */
+  model_id?: string;
   [key: string]: unknown;
 };
 

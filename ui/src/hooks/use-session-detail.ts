@@ -28,7 +28,7 @@ export type UseSessionDetailResult = {
   error: Error | null
   refresh: () => Promise<void>
   refreshFiles: () => Promise<void>
-  sendMessage: (message: string, attachmentIds: string[], localPrefs?: Pick<ChatParams, 'local_approval_mode' | 'local_workspace_dirs'>, skillIds?: string[]) => Promise<void>
+  sendMessage: (message: string, attachmentIds: string[], localPrefs?: Pick<ChatParams, 'local_approval_mode' | 'local_workspace_dirs'>, skillIds?: string[], modelId?: string) => Promise<void>
   stopSession: () => Promise<void>
   streaming: boolean
 }
@@ -671,7 +671,7 @@ export function useSessionDetail(
   }, [])
 
   const sendMessage = useCallback(
-    async (message: string, attachmentIds: string[], localPrefs?: Pick<ChatParams, 'local_approval_mode' | 'local_workspace_dirs'>, skillIds?: string[]) => {
+    async (message: string, attachmentIds: string[], localPrefs?: Pick<ChatParams, 'local_approval_mode' | 'local_workspace_dirs'>, skillIds?: string[], modelId?: string) => {
       if (!sessionId) return
       stopEmptyStream()
       // S2: 用户手势内请求通知授权(完成/失败时后台标签可触达; 拒绝则角标降级)
@@ -763,7 +763,14 @@ export function useSessionDetail(
       const messageStreamCleanup = sessionApi.chat(
         sessionId,
         // W2: 会话级本地节点作用域随消息提交(工作空间/审批模式, 缺省不带=节点默认)
-        { message, attachments: attachmentIds, ...(localPrefs || {}), ...(skillIds?.length ? { skill_ids: skillIds } : {}) },
+        {
+          message,
+          attachments: attachmentIds,
+          ...(localPrefs || {}),
+          ...(skillIds?.length ? { skill_ids: skillIds } : {}),
+          // U11: 显式选择的模型ID; 缺省不带, 由后端按默认模型解析(开关关闭时恒不带)
+          ...(modelId ? { model_id: modelId } : {}),
+        },
         onEvent,
         (err) => {
           clearNoEventTimer()

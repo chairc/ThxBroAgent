@@ -258,6 +258,15 @@ def is_model_catalog_enabled() -> bool:
     return _is_on("MODEL_CATALOG_ENABLED")
 
 
+def is_model_chat_selector_enabled() -> bool:
+    """聊天模型选择器：默认关闭
+
+    关闭时输入区不渲染选择器、不读取本地记忆，发送请求不带 `model_id`，
+    由后端按"个人默认→官方默认"解析（行为与改造前一致）。
+    """
+    return _is_on("MODEL_CHAT_SELECTOR_ENABLED")
+
+
 def is_background_completion_notify_enabled() -> bool:
     """后台完成主动回报：关闭时无 toast/通知/未读点，只有会话内既有通知"""
     return _is_on("BACKGROUND_COMPLETION_NOTIFY_ENABLED")

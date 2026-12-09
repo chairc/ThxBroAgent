@@ -23,6 +23,8 @@ export type SendQueueItem = {
   attachmentIds: string[]
   localPrefs?: SendQueueLocalPrefs
   skillIds?: string[]
+  /** 入队时选择的模型(随消息快照, 不受后续切换影响) */
+  modelId?: string
 }
 
 /** 入队参数(不含内部字段) */
@@ -38,6 +40,7 @@ type UseSessionSendQueueOptions = {
     attachmentIds: string[],
     localPrefs?: SendQueueLocalPrefs,
     skillIds?: string[],
+    modelId?: string,
   ) => Promise<void>
 }
 
@@ -143,7 +146,7 @@ export function useSessionSendQueue({
     if (next.sessionId !== sessionId) return
     phaseRef.current = 'awaiting-start'
     void Promise.resolve(
-      sendMessage(next.text, next.attachmentIds, next.localPrefs, next.skillIds),
+      sendMessage(next.text, next.attachmentIds, next.localPrefs, next.skillIds, next.modelId),
     ).catch(() => {
       // 发送失败由会话流内的错误展示承担, 不阻塞队列后续消息
     })

@@ -44,6 +44,8 @@ export type UiFeatures = {
   session_origin_labels: boolean;
   /** 模型目录(数据库化模型配置): 关闭时设置页无「自定义模型」入口 */
   model_catalog: boolean;
+  /** 聊天模型选择器: 关闭时输入区不渲染选择器、发送不带 model_id */
+  model_chat_selector: boolean;
   tool_loading_default: "full" | "grouped";
 };
 
@@ -70,6 +72,7 @@ export const DEFAULT_UI_FEATURES: UiFeatures = {
   quick_start: false,
   session_origin_labels: true,
   model_catalog: false,
+  model_chat_selector: false,
   tool_loading_default: "full",
 };
 

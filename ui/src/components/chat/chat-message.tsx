@@ -35,12 +35,15 @@ function formatClockTime(ms: number): string {
 function MessageFooter({
   text,
   timestamp,
+  badge,
   className,
 }: {
   /** 复制目标文本 */
   text: string
   /** 事件时间戳(秒级或毫秒级 Unix 时间戳, 缺失/null 则不显示时间) */
   timestamp: unknown
+  /** 模型徽标(U11: 本轮实际使用的模型名; 缺失不渲染) */
+  badge?: string
   className?: string
 }) {
   const [copied, setCopied] = useState(false)
@@ -64,6 +67,11 @@ function MessageFooter({
 
   return (
     <div className={cn('flex h-6 items-center gap-1 text-xs text-muted-foreground', className)}>
+      {badge && (
+        <span className="max-w-40 truncate rounded bg-muted px-1.5 py-0.5 text-[10px]">
+          {badge}
+        </span>
+      )}
       {timeLabel && <span className="tabular-nums">{timeLabel}</span>}
       <button
         type="button"
@@ -109,7 +117,7 @@ export type ChatMessageProps = Readonly<{
   /** U1: 末轮用户消息("换个方式"对话框预填) */
   lastUserMessage?: string
   /** U1: 前端功能开关(工具失败内联卡) */
-  uiFeatures?: { failureCard: boolean }
+  uiFeatures?: { failureCard: boolean; modelChatSelector?: boolean }
   /** assistant项专用: 提炼为技能回调(用户主动触发, 仅生成草稿) */
   onExtractSkill?: (item: Extract<TimelineItem, { kind: 'assistant' }>) => void
 }>
@@ -270,8 +278,16 @@ export function ChatMessage({
             <MarkdownContent content={messageText} />
           </div>
         )}
-        {/* 回答侧: 时间与复制常显 */}
-        <MessageFooter text={displayText} timestamp={item.data.created_at} />
+        {/* 回答侧: 时间与复制常显; U11 附带本轮模型徽标(开关关闭/旧数据不渲染) */}
+        <MessageFooter
+          text={displayText}
+          timestamp={item.data.created_at}
+          badge={
+            uiFeatures?.modelChatSelector && typeof item.data.model_name === 'string'
+              ? item.data.model_name.trim() || undefined
+              : undefined
+          }
+        />
         {/* 技能提炼问询: 仅在本轮最终答案且后端轻量LLM判定"值得沉淀"时展示
             (问候/常识问答/一次性事实不提示; 判定见后端 skill_suggestion 事件) */}
         {onExtractSkill && item.suggestExtract === true && item.data.is_final === true && (

@@ -26,8 +26,21 @@ describe('useSessionSendQueue', () => {
     rerender({ sessionId: 's1', busy: false })
 
     await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1))
-    expect(sendMessage).toHaveBeenCalledWith('第一条', [], undefined, undefined)
+    expect(sendMessage).toHaveBeenCalledWith('第一条', [], undefined, undefined, undefined)
     expect(result.current.items).toHaveLength(0)
+  })
+
+  it('入队的模型选择随消息快照一起发送', async () => {
+    const { result, rerender, sendMessage } = setup({ sessionId: 's1', busy: true })
+
+    act(() => {
+      result.current.enqueue({ text: '带模型', attachmentIds: [], modelId: 'm1' })
+    })
+
+    rerender({ sessionId: 's1', busy: false })
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1))
+    expect(sendMessage).toHaveBeenCalledWith('带模型', [], undefined, undefined, 'm1')
   })
 
   it('多条按顺序逐条发送: 每轮结束后才发下一条', async () => {

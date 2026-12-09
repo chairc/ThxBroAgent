@@ -8,6 +8,7 @@ import { backfillScope, persistScopePrefs, type LocalScopePrefs } from '@/lib/lo
 import { PlanPanel } from '@/components/chat/plan-panel'
 import { WorkerPanel } from '@/components/chat/worker-panel'
 import { ChatMessage } from '@/components/chat/chat-message'
+import { ModelPicker } from '@/components/chat/model-picker'
 import { ParallelDispatchBar } from '@/components/chat/parallel-dispatch-bar'
 import { QueueStatusBar } from '@/components/chat/queue-status-bar'
 import { QueuedSendList } from '@/components/chat/queued-send-list'
@@ -32,6 +33,7 @@ import { VNCOverlay } from '@/components/vnc/vnc-overlay'
 import { useSessionDetail } from '@/hooks/use-session-detail'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { useChatFlowPrefs } from '@/hooks/use-chat-flow-prefs'
+import { useChatModelSelection } from '@/hooks/use-chat-model-selection'
 import { useSessionSendQueue } from '@/hooks/use-session-send-queue'
 import { useSessions } from '@/hooks/use-sessions'
 import { getToolKind } from '@/components/chat/tool-use/utils'
@@ -382,6 +384,8 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   const timeline = useMemo(() => eventsToTimeline(events), [events])
   // U1: 功能开关(工具失败内联卡等纯前端展示; 拉取失败回落全 false=现状)
   const uiFeatures = useUiFeatures()
+  // U11: 会话级模型选择(按 session_id 记忆; 选择器关闭时该值不会随请求发送)
+  const { modelId, setModelId } = useChatModelSelection(sessionId)
   // 对话流本机偏好(右侧面板自动展开 / 运行中发送方式 / 工具明细展示)
   const [chatFlowPrefs] = useChatFlowPrefs()
   // U8: 群 Bot 协作可见（开关关闭时不请求群成员、不渲染面板）
@@ -894,11 +898,13 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
 
   const handleSend = useCallback(
     async (message: string, uploadedFiles: FileInfo[], localPrefs?: LocalScopePrefs, skillIds?: string[]) => {
+      // U11: 开关关闭时不携带 model_id(与改造前一致), 由后端默认模型解析
+      const selectedModelId = uiFeatures.model_chat_selector ? (modelId ?? undefined) : undefined
       try {
         const attachmentIds = uploadedFiles.map((f) => f.id)
         // 「排队」: 运行中只入本地队列(输入框上方列表), 等当前轮结束再按顺序发送, 不打断当前轮
         if (chatFlowPrefs.sendMode === 'queue' && sessionBusy) {
-          enqueueSend({ text: message, attachmentIds, localPrefs, skillIds })
+          enqueueSend({ text: message, attachmentIds, localPrefs, skillIds, modelId: selectedModelId })
           return
         }
         // 「立即发送」: 先停止当前轮(后端同时清空该会话排队项), 再发本条;
@@ -909,7 +915,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
           await stopSession()
           toast.info(t('chat.input.interrupted'))
         }
-        const pending = sendMessage(message, attachmentIds, localPrefs, skillIds)
+        const pending = sendMessage(message, attachmentIds, localPrefs, skillIds, selectedModelId)
         // 用户主动发起新一轮: 回到底部(仅此场景与首次进会话自动到底,
         // 回答流式输出期间不再抢滚动, 便于上滑查看历史)
         requestAnimationFrame(() => handleScrollToBottom())
@@ -929,6 +935,8 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
       interruptBeforeSend,
       sessionBusy,
       chatFlowPrefs.sendMode,
+      modelId,
+      uiFeatures.model_chat_selector,
     ]
   )
 
@@ -939,6 +947,11 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     },
     [enqueueSend]
   )
+
+  /** 无可用模型: 请求打开设置-自定义模型(左栏监听该事件, 不丢失当前会话) */
+  const handleConfigureModels = useCallback(() => {
+    window.dispatchEvent(new CustomEvent('app:open-settings', { detail: { section: 'customModel' } }))
+  }, [])
 
   /** C1重试本轮: 取末轮用户消息原文重发(新轮次续跑, 不覆盖历史; 附件不随重试) */
   const handleRetry = useCallback(
@@ -952,12 +965,18 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
         return
       }
       try {
-        await sendMessage(text, [])
+        await sendMessage(
+          text,
+          [],
+          undefined,
+          undefined,
+          uiFeatures.model_chat_selector ? (modelId ?? undefined) : undefined,
+        )
       } catch (e) {
         toast.error(e instanceof Error ? e.message : t('chat.detail.retryFailed'))
       }
     },
-    [timeline, sendMessage, t]
+    [timeline, sendMessage, t, modelId, uiFeatures.model_chat_selector]
   )
 
   // U1: 末轮用户消息(失败卡片"换个方式"对话框预填)
@@ -969,10 +988,16 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   // U1: 换个方式(用户改写后重新发起); P1-3 只读分支随消息提交审批模式
   const handleChangeApproach = useCallback((text: string, approvalMode?: string) => {
     const prefs = approvalMode ? { local_approval_mode: approvalMode } : undefined
-    void sendMessage(text, [], prefs).catch((e) => {
+    void sendMessage(
+      text,
+      [],
+      prefs,
+      undefined,
+      uiFeatures.model_chat_selector ? (modelId ?? undefined) : undefined,
+    ).catch((e) => {
       toast.error(e instanceof Error ? e.message : t('chat.detail.restartFailed'))
     })
-  }, [sendMessage, t])
+  }, [sendMessage, t, modelId, uiFeatures.model_chat_selector])
 
   const handleViewAllFiles = useCallback(() => {
     refreshFiles()
@@ -1218,7 +1243,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
           : undefined}
         lastUserMessage={lastUserMessageText}
         approachPresets={uiFeatures.failure_approach_presets}
-        uiFeatures={{ failureCard: uiFeatures.failure_card }}
+        uiFeatures={{ failureCard: uiFeatures.failure_card, modelChatSelector: uiFeatures.model_chat_selector }}
         onExtractSkill={!readOnly && skillExtractionMode !== 'off' ? (msg) => setExtractMessageId(
           // 必须传后端事件真实id: 提炼接口按事件id定位该轮回答,
           // 传时间线合成id会匹配失败并退化为"会话最后一条回答"
@@ -1392,6 +1417,16 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                     onEdit={handleEditQueuedSend}
                     onMove={moveQueuedSend}
                   />
+                  {/* U11: 模型选择器(开关关闭时整块不渲染, 发送不带 model_id) */}
+                  {uiFeatures.model_chat_selector && (
+                    <div className="mb-2">
+                      <ModelPicker
+                        value={modelId}
+                        onChange={setModelId}
+                        onConfigure={handleConfigureModels}
+                      />
+                    </div>
+                  )}
                   <ChatInput
                     ref={chatInputRef}
                     onSend={handleSend}
