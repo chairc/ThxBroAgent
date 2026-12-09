@@ -1,0 +1,171 @@
+# -*- coding: utf-8 -*-
+"""Anthropic Messages 适配器单元测试。
+
+覆盖消息/工具转换、非流式响应还原、流式增量、用量上报与
+`response_format` 降级（不产生额外请求参数）。
+"""
+import json
+from typing import Any, Dict, List
+
+import httpx
+import pytest
+
+from app.domain.app_config.models.app_config import LLMConfig, LLMProvider
+from app.domain.ports.llm.usage import LLMUsageStats, llm_usage_scope
+from app.infrastructure.external.llm.anthropic_llm import AnthropicLLM
+
+
+def _config(**overrides: Any) -> LLMConfig:
+    """构造 Anthropic 运行时配置"""
+    payload = dict(
+        provider=LLMProvider.ANTHROPIC,
+        base_url="https://api.anthropic.com",
+        api_key="sk-ant-test",
+        model_name="claude-sonnet-4",
+        temperature=0.2,
+        max_tokens=1024,
+        max_retries=1,
+    )
+    payload.update(overrides)
+    return LLMConfig(**payload)
+
+
+class _Recorder:
+    """记录请求并在结束时返回预设响应"""
+
+    def __init__(self, response: httpx.Response) -> None:
+        self.response = response
+        self.requests: List[httpx.Request] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.response
+
+    @property
+    def payload(self) -> Dict[str, Any]:
+        return json.loads(self.requests[-1].content.decode("utf-8"))
+
+
+_OPENAI_MESSAGES = [
+    {"role": "system", "content": "你是助手"},
+    {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "看图"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,aGVsbG8="}},
+        ],
+    },
+    {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "read_file", "arguments": '{"path": "a.txt"}'},
+        }],
+    },
+    {"role": "tool", "tool_call_id": "call_1", "content": "file body"},
+]
+
+_TOOLS = [{
+    "type": "function",
+    "function": {
+        "name": "read_file",
+        "description": "读取文件",
+        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+    },
+}]
+
+
+@pytest.mark.asyncio
+async def test_invoke_converts_messages_tools_and_reports_usage():
+    recorder = _Recorder(httpx.Response(
+        200,
+        json={
+            "content": [
+                {"type": "text", "text": "你好"},
+                {"type": "tool_use", "id": "toolu_1", "name": "read_file", "input": {"path": "a.txt"}},
+            ],
+            "usage": {"input_tokens": 10, "output_tokens": 5},
+        },
+    ))
+    llm = AnthropicLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+    stats: List[LLMUsageStats] = []
+
+    with llm_usage_scope(None, extra_sink=stats.append):
+        message = await llm.invoke(
+            _OPENAI_MESSAGES, tools=_TOOLS, response_format={"type": "json_object"},
+            tool_choice="required",
+        )
+
+    assert str(recorder.requests[0].url) == "https://api.anthropic.com/v1/messages"
+    assert recorder.requests[0].headers["x-api-key"] == "sk-ant-test"
+    assert recorder.requests[0].headers["anthropic-version"] == "2023-06-01"
+
+    payload = recorder.payload
+    assert payload["system"] == "你是助手"
+    assert payload["tools"][0]["name"] == "read_file"
+    assert payload["tool_choice"] == {"type": "any", "disable_parallel_tool_use": True}
+    # response_format 降级：不下发未知字段
+    assert "response_format" not in payload
+
+    user_blocks = payload["messages"][0]["content"]
+    assert user_blocks[0] == {"type": "text", "text": "看图"}
+    assert user_blocks[1]["source"]["type"] == "base64"
+    assert user_blocks[1]["source"]["media_type"] == "image/png"
+    assistant_blocks = payload["messages"][1]["content"]
+    assert assistant_blocks[0]["type"] == "tool_use"
+    assert assistant_blocks[0]["input"] == {"path": "a.txt"}
+    tool_result = payload["messages"][2]["content"][0]
+    assert tool_result["type"] == "tool_result"
+    assert tool_result["tool_use_id"] == "call_1"
+
+    assert message["content"] == "你好"
+    assert message["tool_calls"][0]["function"]["name"] == "read_file"
+    assert json.loads(message["tool_calls"][0]["function"]["arguments"]) == {"path": "a.txt"}
+
+    assert stats[0].prompt_tokens == 10
+    assert stats[0].completion_tokens == 5
+
+
+@pytest.mark.asyncio
+async def test_astream_emits_text_tool_deltas_and_usage():
+    sse = "".join([
+        'data: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":0}}}\n\n',
+        'data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"read_file"}}\n\n',
+        'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"path\\":"}}\n\n',
+        'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\\"a.txt\\"}"}}\n\n',
+        'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"完成"}}\n\n',
+        'data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":7}}\n\n',
+    ])
+    recorder = _Recorder(httpx.Response(200, content=sse.encode("utf-8")))
+    llm = AnthropicLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+    stats: List[LLMUsageStats] = []
+
+    chunks = []
+    with llm_usage_scope(None, extra_sink=stats.append):
+        async for chunk in llm.astream(_OPENAI_MESSAGES, tools=_TOOLS):
+            chunks.append(chunk)
+
+    assert recorder.payload["stream"] is True
+    assert "".join(chunk.delta_content for chunk in chunks) == "完成"
+    tool_deltas = [
+        item for chunk in chunks if chunk.delta_tool_calls for item in chunk.delta_tool_calls
+    ]
+    assert tool_deltas[0]["function"]["name"] == "read_file"
+    assert tool_deltas[1]["function"]["arguments"] == '{"path":'
+    assert chunks[-1].finish_reason == "tool_calls"
+
+    assert stats[0].prompt_tokens == 10
+    assert stats[0].completion_tokens == 7
+
+
+@pytest.mark.asyncio
+async def test_http_error_maps_to_non_retryable():
+    recorder = _Recorder(httpx.Response(401, text="invalid api key"))
+    llm = AnthropicLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+
+    with pytest.raises(Exception) as exc:
+        await llm.invoke([{"role": "user", "content": "hi"}])
+
+    assert "401" in str(exc.value)

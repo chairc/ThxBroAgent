@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+"""Gemini generateContent 适配器单元测试。
+
+覆盖 contents/functionDeclarations 转换、工具结果名称回填、非流式响应还原、
+SSE 流式增量、用量（含缓存命中）与 JSON 输出格式映射。
+"""
+import json
+from typing import Any, Dict, List
+
+import httpx
+import pytest
+
+from app.domain.app_config.models.app_config import LLMConfig, LLMProvider
+from app.domain.ports.llm.usage import LLMUsageStats, llm_usage_scope
+from app.infrastructure.external.llm.gemini_llm import GeminiLLM
+
+
+def _config(**overrides: Any) -> LLMConfig:
+    """构造 Gemini 运行时配置"""
+    payload = dict(
+        provider=LLMProvider.GEMINI,
+        base_url="https://generativelanguage.googleapis.com",
+        api_key="gm-test-key",
+        model_name="gemini-2.5-pro",
+        temperature=0.1,
+        max_tokens=512,
+        max_retries=1,
+    )
+    payload.update(overrides)
+    return LLMConfig(**payload)
+
+
+class _Recorder:
+    """记录请求并返回预设响应"""
+
+    def __init__(self, response: httpx.Response) -> None:
+        self.response = response
+        self.requests: List[httpx.Request] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.response
+
+    @property
+    def payload(self) -> Dict[str, Any]:
+        return json.loads(self.requests[-1].content.decode("utf-8"))
+
+
+_OPENAI_MESSAGES = [
+    {"role": "system", "content": "你是助手"},
+    {"role": "user", "content": "读取 a.txt"},
+    {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "read_file", "arguments": '{"path": "a.txt"}'},
+        }],
+    },
+    {"role": "tool", "tool_call_id": "call_1", "content": '{"content": "body"}'},
+]
+
+_TOOLS = [{
+    "type": "function",
+    "function": {
+        "name": "read_file",
+        "description": "读取文件",
+        "parameters": {"type": "object", "properties": {"path": {"type": "string"}}},
+    },
+}]
+
+
+@pytest.mark.asyncio
+async def test_invoke_converts_contents_tools_and_reports_usage():
+    recorder = _Recorder(httpx.Response(
+        200,
+        json={
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        {"text": "好的"},
+                        {"functionCall": {"name": "read_file", "args": {"path": "a.txt"}}},
+                    ],
+                },
+                "finishReason": "STOP",
+            }],
+            "usageMetadata": {
+                "promptTokenCount": 8,
+                "candidatesTokenCount": 4,
+                "cachedContentTokenCount": 2,
+            },
+        },
+    ))
+    llm = GeminiLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+    stats: List[LLMUsageStats] = []
+
+    with llm_usage_scope(None, extra_sink=stats.append):
+        message = await llm.invoke(
+            _OPENAI_MESSAGES, tools=_TOOLS,
+            response_format={"type": "json_object"}, tool_choice="required",
+        )
+
+    assert str(recorder.requests[0].url) == (
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
+    )
+    assert recorder.requests[0].headers["x-goog-api-key"] == "gm-test-key"
+
+    payload = recorder.payload
+    assert payload["systemInstruction"] == {"parts": [{"text": "你是助手"}]}
+    assert payload["generationConfig"]["responseMimeType"] == "application/json"
+    assert payload["tools"][0]["functionDeclarations"][0]["name"] == "read_file"
+    assert payload["toolConfig"] == {"functionCallingConfig": {"mode": "ANY"}}
+
+    contents = payload["contents"]
+    assert contents[0] == {"role": "user", "parts": [{"text": "读取 a.txt"}]}
+    assert contents[1]["role"] == "model"
+    assert contents[1]["parts"][0]["functionCall"] == {
+        "name": "read_file", "args": {"path": "a.txt"},
+    }
+    # 工具结果名称由历史 assistant tool_calls 回填
+    assert contents[2]["parts"][0]["functionResponse"] == {
+        "name": "read_file", "response": {"content": "body"},
+    }
+
+    assert message["content"] == "好的"
+    assert json.loads(message["tool_calls"][0]["function"]["arguments"]) == {"path": "a.txt"}
+    assert stats[0].prompt_tokens == 8
+    assert stats[0].cached_tokens == 2
+    assert stats[0].completion_tokens == 4
+
+
+@pytest.mark.asyncio
+async def test_astream_emits_text_tool_calls_and_usage():
+    sse = "".join([
+        'data: {"candidates":[{"content":{"parts":[{"text":"你好"}]}}]}\n\n',
+        'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"read_file","args":{"path":"a.txt"}}}]}}]}\n\n',
+        'data: {"candidates":[{"content":{"parts":[{"text":"完成"}]},"finishReason":"STOP"}],'
+        '"usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":4}}\n\n',
+    ])
+    recorder = _Recorder(httpx.Response(200, content=sse.encode("utf-8")))
+    llm = GeminiLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+    stats: List[LLMUsageStats] = []
+
+    chunks = []
+    with llm_usage_scope(None, extra_sink=stats.append):
+        async for chunk in llm.astream(_OPENAI_MESSAGES, tools=_TOOLS):
+            chunks.append(chunk)
+
+    assert ":streamGenerateContent?alt=sse" in str(recorder.requests[0].url)
+    assert "".join(chunk.delta_content for chunk in chunks) == "你好完成"
+    tool_deltas = [
+        item for chunk in chunks if chunk.delta_tool_calls for item in chunk.delta_tool_calls
+    ]
+    assert tool_deltas[0]["function"]["name"] == "read_file"
+    assert chunks[-1].finish_reason == "stop"
+    assert stats[0].prompt_tokens == 8
+    assert stats[0].completion_tokens == 4
+
+
+@pytest.mark.asyncio
+async def test_invalid_json_tool_arguments_wrapped_as_raw():
+    recorder = _Recorder(httpx.Response(
+        200,
+        json={"candidates": [{"content": {"parts": []}, "finishReason": "STOP"}]},
+    ))
+    llm = GeminiLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+
+    await llm.invoke([{
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [{
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "read_file", "arguments": "not-json"},
+        }],
+    }], tools=_TOOLS)
+
+    args = recorder.payload["contents"][0]["parts"][0]["functionCall"]["args"]
+    assert args == {"raw": "not-json"}
