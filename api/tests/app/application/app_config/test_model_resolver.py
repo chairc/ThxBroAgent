@@ -11,6 +11,10 @@ import pytest
 
 from app.application.app_config.catalog import model_resolver as resolver_module
 from app.application.app_config.catalog.model_resolver import TurnModelResolver
+from app.application.errors.exceptions import (
+    ModelNotAccessibleError,
+    ModelNotConfiguredError,
+)
 from app.domain.app_config.models.llm_model import LLMModel, ModelProvider, ModelScope
 
 
@@ -24,6 +28,21 @@ class _FakeModelRepo:
     async def get(self, model_id: str) -> Optional[LLMModel]:
         self.get_calls += 1
         return self.models.get(model_id)
+
+    async def list_by_scope(self, scope, owner_user_id=None):
+        return [
+            model for model in self.models.values()
+            if model.scope is scope
+            and (scope is not ModelScope.PERSONAL
+                 or owner_user_id is None
+                 or model.owner_user_id == owner_user_id)
+        ]
+
+    async def list_enabled_official(self):
+        return [
+            model for model in self.models.values()
+            if model.scope is ModelScope.OFFICIAL and model.enabled
+        ]
 
 
 class _FakeUow:
@@ -107,7 +126,10 @@ async def test_resolve_rejects_other_users_personal_model(monkeypatch):
     repo = _FakeModelRepo([_model()])
     resolver = _resolver(repo)
 
-    assert await resolver.resolve("u2", "m1") is None
+    with pytest.raises(ModelNotAccessibleError) as exc:
+        await resolver.resolve("u2", "m1")
+
+    assert exc.value.code == 46003
     assert repo.get_calls == 1
 
 
@@ -123,10 +145,12 @@ async def test_resolve_rejects_disabled_and_missing(monkeypatch):
     ])
     resolver = _resolver(repo)
 
-    assert await resolver.resolve("u1", "disabled") is None
-    assert await resolver.resolve("u1", "missing") is None
+    with pytest.raises(ModelNotAccessibleError):
+        await resolver.resolve("u1", "disabled")
+    with pytest.raises(ModelNotAccessibleError):
+        await resolver.resolve("u1", "missing")
     official = await resolver.resolve("u2", "official-vision")
-    assert official is not None
+    assert official.model_id == "official-vision"
 
 
 @pytest.mark.asyncio
@@ -147,18 +171,60 @@ async def test_resolve_reloads_after_cache_ttl(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_resolve_degrades_when_llm_build_fails(monkeypatch):
+async def test_build_failure_maps_to_not_accessible(monkeypatch):
     def _broken(config):
         raise RuntimeError("bad provider")
 
     monkeypatch.setattr(resolver_module, "create_llm", _broken)
     resolver = _resolver(_FakeModelRepo([_model()]))
 
-    assert await resolver.resolve("u1", "m1") is None
+    with pytest.raises(ModelNotAccessibleError) as exc:
+        await resolver.resolve("u1", "m1")
+
+    assert exc.value.code == 46003
 
 
 @pytest.mark.asyncio
-async def test_resolve_without_model_id_returns_none():
+async def test_default_resolution_follows_priority(monkeypatch):
+    monkeypatch.setattr(
+        resolver_module, "create_llm",
+        lambda config: _StubLLM(supports_images=True),
+    )
+    personal = _model(id="p1", display_name="个人默认", is_default=True)
+    official_default = _model(
+        id="o1", scope=ModelScope.OFFICIAL, owner_user_id=None,
+        display_name="官方默认", is_default=True,
+    )
+    repo = _FakeModelRepo([personal, official_default])
+    resolver = _resolver(repo)
+
+    resolved = await resolver.resolve("u1", None)
+
+    assert resolved.model_id == "p1"
+
+
+@pytest.mark.asyncio
+async def test_default_resolution_falls_back_to_official(monkeypatch):
+    monkeypatch.setattr(
+        resolver_module, "create_llm",
+        lambda config: _StubLLM(supports_images=True),
+    )
+    official = _model(
+        id="o1", scope=ModelScope.OFFICIAL, owner_user_id=None,
+        display_name="官方模型", is_default=False,
+    )
+    resolver = _resolver(_FakeModelRepo([official]))
+
+    resolved = await resolver.resolve("u1", None)
+
+    assert resolved.model_id == "o1"
+
+
+@pytest.mark.asyncio
+async def test_no_available_model_raises_not_configured():
     resolver = _resolver(_FakeModelRepo([]))
 
-    assert await resolver.resolve("u1", None) is None
+    with pytest.raises(ModelNotConfiguredError) as exc:
+        await resolver.resolve("u1", None)
+
+    assert exc.value.code == 46001

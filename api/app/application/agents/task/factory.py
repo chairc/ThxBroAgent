@@ -86,6 +86,7 @@ class TaskFactoryMixin:
             llm=turn_model.llm if turn_model is not None else (self._planner_llm or self._llm),
             session_id=session.id,
             turn_usage_accumulator=turn_usage,
+            turn_model_meta=turn_model,
         )
         task = self._task_cls.create(task_runner=task_runner)
         session.task_id = task.id
@@ -111,11 +112,10 @@ class TaskFactoryMixin:
             return None
         model_id = pending.pop(session.id, None)
         resolver = getattr(self, "_turn_model_resolver", None)
-        if bot_profile is not None or not model_id or resolver is None:
+        if bot_profile is not None or resolver is None:
             return None
+        # 未显式选择时按默认顺序选取（个人默认→官方默认→首个可用官方）
         resolved = await resolver.resolve(session.user_id, model_id)
-        if resolved is None:
-            return None
         usage_service = getattr(self, "_model_usage_service", None)
         if usage_service is not None:
             await usage_service.precheck(
@@ -528,6 +528,7 @@ class TaskFactoryMixin:
             token_counter=turn_model.token_counter if turn_model is not None else self._token_counter,
             context_window=turn_model.context_window if turn_model is not None else self._context_window,
             turn_usage_accumulator=turn_usage,
+            turn_model_meta=turn_model,
             tool_cache=self._tool_cache,  # 工具结果缓存(可选)
             tool_execution_config=self._tool_execution_config,  # 工具并行执行配置(可选)
             idempotent_registry=self._idempotent_registry,  # 幂等工具调用去重注册表(可选)

@@ -3,7 +3,8 @@
 """每轮模型解析。
 
 按消息级 `model_id` 解析出可用的官方/个人模型并构建运行时 LLM；
-归属校验、停用判断与实例缓存在此收口，解析失败一律回退部署主模型。
+归属校验、停用与健康判断、实例缓存均在此收口。
+显式指定不可用时抛 46003（不做隐式换模型），无任何可用模型时抛 46001。
 """
 import logging
 import time
@@ -11,8 +12,17 @@ from typing import Any, Callable, Dict, Optional, Tuple
 
 from pydantic import BaseModel, Field
 
+from app.application.errors.exceptions import (
+    ModelNotAccessibleError,
+    ModelNotConfiguredError,
+)
+from app.core.i18n import localized
 from app.domain.agents.core.token_counter import TokenCounter
-from app.domain.app_config.models.llm_model import LLMModel, ModelScope
+from app.domain.app_config.models.llm_model import (
+    LLMModel,
+    ModelHealthStatus,
+    ModelScope,
+)
 from app.domain.ports.runtime.providers import create_llm
 from app.domain.ports.storage.uow import IUnitOfWork
 
@@ -60,18 +70,23 @@ class TurnModelResolver:
         self._llm_cache.clear()
         self._token_counter_cache.clear()
 
-    async def resolve(self, user_id: Optional[str], model_id: Optional[str]) -> Optional[ResolvedTurnModel]:
+    async def resolve(self, user_id: Optional[str], model_id: Optional[str]) -> ResolvedTurnModel:
         """解析本轮模型
 
         Args:
             user_id: 当前用户 ID
-            model_id: 消息级模型 ID
+            model_id: 消息级模型 ID（为空时按默认顺序选择）
 
         Returns:
-            解析结果；模型不存在/停用/无权限/构建失败时返回 None（调用方回退部署模型）
+            可用的模型解析结果
+
+        Raises:
+            ModelNotAccessibleError: 指定模型不存在/停用/不健康/越权（46003）
+            ModelNotConfiguredError: 无任何可用模型（46001）
         """
         if not model_id:
-            return None
+            return await self.resolve_default(user_id)
+
         cache_key = f"{user_id or ''}:{model_id}"
         now = time.monotonic()
         cached = self._model_cache.get(cache_key)
@@ -82,23 +97,81 @@ class TurnModelResolver:
             self._model_cache[cache_key] = (now, model)
 
         if model is None:
-            logger.warning("Turn model[%s] not found, falling back to deployment model", model_id)
-            return None
-        if not model.enabled:
-            logger.warning("Turn model[%s] disabled, falling back to deployment model", model_id)
-            return None
-        if model.scope is ModelScope.PERSONAL and model.owner_user_id != user_id:
+            raise ModelNotAccessibleError(
+                localized("The selected model is unavailable"),
+                model_id=model_id,
+            )
+        if not self._is_usable(model, user_id):
             logger.warning(
-                "Turn model[%s] belongs to another user, falling back to deployment model",
+                "Turn model[%s] unavailable (disabled/unhealthy/not owned), rejected",
                 model_id,
             )
-            return None
-
+            raise ModelNotAccessibleError(
+                localized("The selected model is unavailable"),
+                model_id=model_id,
+            )
         try:
-            llm = self._build_llm(model)
+            return self._build(model)
         except Exception as e:
-            logger.warning("Turn model[%s] LLM build failed (falling back): %s", model_id, e)
-            return None
+            logger.warning("Turn model[%s] LLM build failed: %s", model_id, e)
+            raise ModelNotAccessibleError(
+                localized("The selected model is unavailable"),
+                model_id=model_id,
+            ) from e
+
+    async def resolve_default(self, user_id: Optional[str]) -> ResolvedTurnModel:
+        """按默认顺序选择本轮模型
+
+        顺序：个人默认 → 官方默认 → 首个可用官方 → 首个可用个人；
+        全无可用模型时返回 46001。
+
+        Args:
+            user_id: 当前用户 ID
+
+        Raises:
+            ModelNotConfiguredError: 无任何可用模型
+        """
+        async with self._uow_factory() as uow:
+            personal = await uow.llm_model.list_by_scope(ModelScope.PERSONAL, user_id)
+            official = await uow.llm_model.list_enabled_official()
+
+        usable_personal = [m for m in personal if self._is_usable(m, user_id)]
+        candidates = (
+            [m for m in usable_personal if m.is_default]
+            + [m for m in official if m.is_default]
+            + official
+            + usable_personal
+        )
+        for model in candidates:
+            if self._is_usable(model, user_id):
+                try:
+                    return self._build(model)
+                except Exception as e:
+                    logger.warning("Default model[%s] build failed: %s", model.id, e)
+        raise ModelNotConfiguredError(localized(
+            "No model is configured. Please add one in Settings - Custom Models."
+        ))
+
+    @staticmethod
+    def _is_usable(model: LLMModel, user_id: Optional[str]) -> bool:
+        """判断模型是否可用于当前用户
+
+        Args:
+            model: 模型
+            user_id: 当前用户
+        """
+        if not model.enabled or model.health_status is ModelHealthStatus.UNHEALTHY:
+            return False
+        if model.scope is ModelScope.PERSONAL:
+            return bool(user_id) and model.owner_user_id == user_id
+        return True
+
+    def _build(self, model: LLMModel) -> ResolvedTurnModel:
+        """构建解析结果（LLM 实例缓存复用）
+
+        Args:
+            model: 模型领域对象
+        """
         return ResolvedTurnModel(
             model_id=model.id,
             model_name=model.model_name,
@@ -109,12 +182,12 @@ class TurnModelResolver:
             supports_tools=model.supports_tools,
             daily_request_limit=model.daily_request_limit,
             daily_token_limit=model.daily_token_limit,
-            llm=llm,
+            llm=self._build_llm(model),
             token_counter=self._token_counter(model.model_name),
         )
 
     async def _load_model(self, model_id: str) -> Optional[LLMModel]:
-        """从数据库读取模型（异常降级为 None）
+        """从数据库读取模型（读取异常降级为 None，由调用方按不可用处理）
 
         Args:
             model_id: 模型 ID
@@ -123,7 +196,7 @@ class TurnModelResolver:
             async with self._uow_factory() as uow:
                 return await uow.llm_model.get(model_id)
         except Exception as e:
-            logger.warning("Turn model[%s] load failed (falling back): %s", model_id, e)
+            logger.warning("Turn model[%s] load failed: %s", model_id, e)
             return None
 
     def _build_llm(self, model: LLMModel):

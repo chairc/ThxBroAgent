@@ -337,6 +337,9 @@
     "timeout_seconds must be between 30 and 3600": "timeout_seconds 必须在 30 到 3600 之间",
     "{key} must be an object": "{key} 必须是对象",
     "Daily request quota for this model is exhausted": "该模型今日请求次数已达上限",
-    "Daily token quota for this model is exhausted": "该模型今日 token 用量已达上限"
+    "Daily token quota for this model is exhausted": "该模型今日 token 用量已达上限",
+    "The selected model is unavailable": "所选模型不可用，请切换其他模型",
+    "No model is configured. Please add one in Settings - Custom Models.": "尚未配置可用模型，请前往「设置-自定义模型」添加",
+    "This model does not support image input. Images were skipped for this turn; switch to a vision-capable model if needed.": "当前模型不支持图片输入，本轮已跳过图片；如需识图请切换到支持视觉的模型"
   }
 }

@@ -12,6 +12,7 @@ from typing import Any, Dict, List, AsyncGenerator, Callable, BinaryIO, Optional
 from pydantic import TypeAdapter
 
 from app.core.config import get_settings
+from app.core.i18n import localized
 
 from app.domain.ports.integration.browser import Browser
 from app.domain.ports.storage.file_storage import FileStorage
@@ -26,6 +27,7 @@ from app.domain.app_config.models.app_config import AgentConfig, MCPConfig, A2AC
 from app.domain.sessions.models.event import ErrorEvent, Event, MessageEvent, BaseEvent, ToolEvent, \
     SandboxScanEvent, FileEvent
 from app.domain.files.models.file import File
+from app.domain.files.media.image_types import is_supported_image
 from app.domain.sessions.models.message import Message, AttachmentImage
 from app.domain.sessions.models.plan import Step
 from app.domain.sessions.models.session import SessionStatus
@@ -194,6 +196,8 @@ class AgentTaskRunner(TaskRunner):
             image_compressor: Optional["IImageCompressor"] = None,
             # 本轮模型用量累加器(None=未选用官方/个人模型或模型目录关闭)
             turn_usage_accumulator: Optional[Any] = None,
+            # 本轮模型解析结果(None=部署主模型; 仅用于消息标识与视觉降级提示)
+            turn_model_meta: Optional[Any] = None,
     ) -> None:
         """构造函数，完成Agent任务运行器的创建"""
         self._uow_factory = uow_factory
@@ -204,6 +208,7 @@ class AgentTaskRunner(TaskRunner):
         self._llm = llm
         self._session_id = session_id
         self._turn_usage_accumulator = turn_usage_accumulator
+        self._turn_model_meta = turn_model_meta
         self._sandbox = sandbox
         # 图片压缩能力由组合根注入, 领域层不直接依赖基础设施实现
         self._image_compressor = image_compressor
@@ -575,6 +580,46 @@ class AgentTaskRunner(TaskRunner):
         """为多模态主LLM构建用户图片附件(已迁至DeliveryCoordinator)"""
         return await self._delivery.build_message_image_parts(event)
 
+    def _tag_turn_model(self, event: BaseEvent) -> None:
+        """给本轮助手消息打模型标识（只增不改）
+
+        Args:
+            event: 运行期产出的事件
+        """
+        meta = getattr(self, "_turn_model_meta", None)
+        if meta is None or not isinstance(event, MessageEvent) or event.role != "assistant":
+            return
+        event.model_id = meta.model_id
+        event.model_name = meta.display_name
+        event.model_scope = meta.scope.value
+
+    async def _maybe_emit_vision_degrade_hint(
+            self, task: Task, event: MessageEvent, images: List[AttachmentImage],
+    ) -> None:
+        """本轮模型无视觉能力但消息含图片时提示降级（46004）
+
+        Args:
+            task: 任务对象
+            event: 用户消息事件
+            images: 已构建的图片附件（为空表示未直发）
+        """
+        meta = getattr(self, "_turn_model_meta", None)
+        if meta is None or getattr(meta, "supports_vision", True) or images:
+            return
+        has_image = any(
+            is_supported_image(attachment.filename, attachment.mime_type)
+            for attachment in event.attachments
+        )
+        if not has_image:
+            return
+        text = localized(
+            "This model does not support image input. Images were skipped for this turn; "
+            "switch to a vision-capable model if needed."
+        )
+        await self._put_and_add_event(task, ErrorEvent(
+            error=text, error_code="46004", retryable=False, user_message=text,
+        ))
+
     @classmethod
     def _get_stream_size(cls, f: BinaryIO) -> int:
         """获取文件流大小(已迁至delivery.get_stream_size)"""
@@ -780,17 +825,21 @@ class AgentTaskRunner(TaskRunner):
                 # 5.将消息事件转换为消息对象
                 #    附件路径附带OSS地址,供多模态等URL类MCP工具直接使用(见_attachment_prompt_ref)
                 #    图片附件压缩为data URL直发多模态LLM(非多模态LLM时images为空,纯文本路径不变)
+                images = await self._build_message_image_parts(event)
+                await self._maybe_emit_vision_degrade_hint(task, event, images)
                 message_obj = Message(
                     message=message,
                     attachments=[
                         _attachment_prompt_ref(attachment)
                         for attachment in event.attachments
                     ],
-                    images=await self._build_message_image_parts(event),
+                    images=images,
                 )
 
                 # 6.传递消息对象并运行PlannerReActFlow
                 async for event in self._run_flow(message_obj):
+                    # 6.5 本轮模型标识(只增不改): 仅消息级模型选择生效时填充
+                    self._tag_turn_model(event)
                     # 7.将得到的事件添加到消息队列中
                     await self._put_and_add_event(task, event)
 

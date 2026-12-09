@@ -136,6 +136,10 @@ class MessageEventData(BaseEventData):
     bot_avatar_url: Optional[str] = None
     bot_status: Optional[str] = None  # completed/failed
     bot_error: Optional[str] = None  # 失败原因(bot_status=failed 时非空)
+    # 模型标识(只增不改): 仅消息级模型选择生效时非空, 前端据此显示本轮模型
+    model_id: Optional[str] = None
+    model_name: Optional[str] = None
+    model_scope: Optional[str] = None
 
 
 class MessageSSEEvent(BaseSSEEvent):
@@ -165,6 +169,9 @@ class MessageSSEEvent(BaseSSEEvent):
                 bot_avatar_url=getattr(event, "bot_avatar_url", None),
                 bot_status=getattr(event, "bot_status", None),
                 bot_error=getattr(event, "bot_error", None),
+                model_id=getattr(event, "model_id", None),
+                model_name=getattr(event, "model_name", None),
+                model_scope=getattr(event, "model_scope", None),
             )
         )
 

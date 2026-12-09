@@ -21,6 +21,8 @@ __all__ = [
     "ValidationError",
     "AssetDeletionBlockedError",
     "TooManyRequestsError",
+    "ModelNotConfiguredError",
+    "ModelNotAccessibleError",
     "ModelQuotaExceededError",
     "ServiceUnavailableError",
     "ServerRequestsError",
@@ -94,6 +96,21 @@ class TooManyRequestsError(AppException):
 
     def __init__(self, msg: str = "请求过多，触发限流，请稍后重试"):
         super().__init__(status_code=429, code=429, msg=msg)
+
+
+class ModelNotConfiguredError(AppException):
+    """无任何可用模型（业务码 46001，提示去设置-自定义模型配置）"""
+
+    def __init__(self, msg: str):
+        super().__init__(status_code=400, code=46001, msg=msg)
+
+
+class ModelNotAccessibleError(AppException):
+    """指定模型不可用（越权/已停用/不健康，业务码 46003）"""
+
+    def __init__(self, msg: str, model_id: Optional[str] = None):
+        self.model_id = model_id
+        super().__init__(status_code=403, code=46003, msg=msg)
 
 
 class ModelQuotaExceededError(AppException):

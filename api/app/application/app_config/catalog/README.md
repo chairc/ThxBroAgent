@@ -9,7 +9,7 @@ catalog/
 ├── __init__.py  # 包入口
 ├── base_url_guard.py  # Base URL 私网/回环/链路本地校验
 ├── model_catalog_service.py  # 模型目录应用服务
-└── model_resolver.py  # 消息级模型解析(归属校验/实例缓存/回退)
+└── model_resolver.py  # 消息级模型解析(归属/健康校验、实例缓存、默认顺序)
 ```
 
 ## 模块与入口
@@ -18,7 +18,7 @@ catalog/
 | --- | --- | --- |
 | `base_url_guard.py` | `validate_base_url` / `UnsafeBaseURLError` | 默认拒绝私网地址，`MODEL_ALLOW_PRIVATE_BASE_URL=true` 放开。 |
 | `model_catalog_service.py` | `ModelCatalogService` | 官方/个人模型 CRUD、默认互斥、启停、聊天可用模型组装与探活。 |
-| `model_resolver.py` | `TurnModelResolver` / `ResolvedTurnModel` | 按消息级 `model_id` 解析 LLM、上下文窗口与视觉能力；失败回退部署模型。 |
+| `model_resolver.py` | `TurnModelResolver` / `ResolvedTurnModel` | 按消息级 `model_id` 解析 LLM、上下文窗口与视觉能力；显式指定不可用抛 46003，无可用模型抛 46001，不做隐式换模型。 |
 
 ## 依赖
 

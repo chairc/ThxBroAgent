@@ -11,7 +11,12 @@ from app.application.agents.runtime.shared import (
     _ROUND_INTERRUPTED_ERROR_TEXT,
     _ROUND_START_ERROR_TEXT,
 )
-from app.application.errors.exceptions import BotUnavailableError, ModelQuotaExceededError
+from app.application.errors.exceptions import (
+    BotUnavailableError,
+    ModelNotAccessibleError,
+    ModelNotConfiguredError,
+    ModelQuotaExceededError,
+)
 from app.domain.app_config.models.llm_model import ModelCallAudit, ModelCallStatus
 from app.domain.sessions.models.event import MessageEvent
 from app.domain.sessions.models.session import Session, SessionStatus
@@ -88,6 +93,14 @@ class TaskLaunchMixin:
                 finally:
                     task_finished()
                 logger.info(f"session[{session_id}] background task started, message delivered: {message_event.message[:50]}...")
+        except (ModelNotConfiguredError, ModelNotAccessibleError) as e:
+            # 无可用模型(46001)/指定模型不可用(46003): 明确提示, 不做隐式换模型
+            logger.warning(f"session[{session_id}] turn model rejected({e.code}): {e.msg}")
+            await self._remove_stop_request(session_id)
+            await self._persist_round_error(
+                session_id, e.msg, error_code=str(e.code), retryable=False, user_message=e.msg,
+            )
+            asyncio.create_task(self._safe_complete_session(session_id))
         except ModelQuotaExceededError as e:
             # 官方模型每日配额耗尽: 显式拒绝(429/46002), 不做隐式换模型
             logger.warning(f"session[{session_id}] model quota exceeded: {e.msg}")

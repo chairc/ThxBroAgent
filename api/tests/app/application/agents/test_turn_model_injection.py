@@ -76,9 +76,11 @@ async def test_feature_off_ignores_model_id():
 
 
 @pytest.mark.asyncio
-async def test_no_selection_returns_none():
+async def test_no_selection_uses_default_model():
     resolver = _StubResolver()
     host = _host(resolver, {})
 
-    assert await host._consume_turn_model(_session(), bot_profile=None) is None
-    assert resolver.calls == []
+    result = await host._consume_turn_model(_session(), bot_profile=None)
+
+    assert result == "resolved"
+    assert resolver.calls == [("u1", None)]

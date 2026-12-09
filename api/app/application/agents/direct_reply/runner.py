@@ -66,12 +66,15 @@ class DirectReplyRunner(TaskRunner):
             llm: LLM,
             session_id: str,
             turn_usage_accumulator: Optional[Any] = None,
+            turn_model_meta: Optional[Any] = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._llm = llm
         self._session_id = session_id
         # 本轮模型用量累加器(None=未选用官方/个人模型或模型目录关闭)
         self._turn_usage_accumulator = turn_usage_accumulator
+        # 本轮模型解析结果(None=部署主模型; 仅用于消息标识)
+        self._turn_model_meta = turn_model_meta
 
     async def invoke(self, task: Task) -> None:
         """读取并回复任务输入流中的消息,结束后将会话置为 COMPLETED
@@ -119,6 +122,7 @@ class DirectReplyRunner(TaskRunner):
                     message=content,
                     is_final=True,
                 )
+                self._tag_turn_model(final_event)
                 await self._put_and_add_event(task, final_event)
                 try:
                     async with self._uow_factory() as uow:
@@ -173,6 +177,19 @@ class DirectReplyRunner(TaskRunner):
             return await self._generate_reply(user_text)
         with llm_usage_scope(None, extra_sink=accumulator.record):
             return await self._generate_reply(user_text)
+
+    def _tag_turn_model(self, event: MessageEvent) -> None:
+        """给直答消息打本轮模型标识（只增不改）
+
+        Args:
+            event: 助手消息事件
+        """
+        meta = getattr(self, "_turn_model_meta", None)
+        if meta is None:
+            return
+        event.model_id = meta.model_id
+        event.model_name = meta.display_name
+        event.model_scope = meta.scope.value
 
     async def _ensure_title(self, task: Task, user_text: str) -> None:
         """首次直答时生成会话标题(已有标题不覆盖,避免覆盖用户重命名)

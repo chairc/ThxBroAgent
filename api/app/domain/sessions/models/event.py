@@ -118,6 +118,11 @@ class MessageEvent(BaseEvent):
     bot_avatar_url: Optional[str] = None
     bot_status: Optional[str] = None  # completed/failed;None=非群聊消息
     bot_error: Optional[str] = None  # 失败原因(bot_status=failed 时非空)
+    # 本轮回答所用模型(只增不改): 仅消息级模型选择生效时填充,
+    # 部署主模型/群聊 Bot 路径保持 None, 前端按现状渲染。
+    model_id: Optional[str] = None
+    model_name: Optional[str] = None
+    model_scope: Optional[str] = None  # official/personal
 
 
 class BrowserToolContent(BaseModel):
