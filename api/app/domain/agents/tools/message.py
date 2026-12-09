@@ -4,8 +4,10 @@
 
 向用户输出消息或发起提问/确认，支持等待用户输入。
 """
-from typing import Optional, Union, List
+import copy
+from typing import Any, Dict, List, Optional, Union
 
+from app.core.features import is_ask_user_options_enabled
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.base import BaseTool, tool
 
@@ -17,6 +19,31 @@ class MessageTool(BaseTool):
     def __init__(self) -> None:
         """构造函数，完成消息工具包初始化"""
         super().__init__()
+
+    def get_tools(self, language: Optional[str] = None) -> List[Dict[str, Any]]:
+        """获取工具 schema；开关关闭时对 LLM 隐藏提问候选参数
+
+        Args:
+            language: 工作语言；``None``/``zh`` 返回中文母版，其余返回英文覆盖版本
+
+        Returns:
+            工具 schema 列表（关闭态与改造前逐项一致）
+        """
+        tools = super().get_tools(language)
+        if is_ask_user_options_enabled():
+            return tools
+        filtered: List[Dict[str, Any]] = []
+        for schema in tools:
+            function = schema.get("function", {})
+            if function.get("name") != "message_ask_user":
+                filtered.append(schema)
+                continue
+            localized = copy.deepcopy(schema)
+            properties = localized.get("function", {}).get("parameters", {}).get("properties")
+            if isinstance(properties, dict):
+                properties.pop("options", None)
+            filtered.append(localized)
+        return filtered
 
     @tool(
         name="message_notify_user",
@@ -59,6 +86,11 @@ class MessageTool(BaseTool):
                 "type": "string",
                 "description": "要展示给用户的问题文本，必须包含明确的问题",
             },
+            "options": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "（可选）当问题有有限个合理答案时，提供2-4个简短候选答案供用户一键选择；用户仍可自定义回答",
+            },
             "attachments": {
                 "anyOf": [
                     {"type": "string"},
@@ -79,6 +111,7 @@ class MessageTool(BaseTool):
             text: str,
             attachments: Optional[Union[str, List[str]]] = None,
             suggest_user_takeover: Optional[str] = None,
+            options: Optional[List[str]] = None,
     ) -> ToolResult:
         """向用户提问并等待响应
 
@@ -86,6 +119,7 @@ class MessageTool(BaseTool):
             text: 问题内容
             attachments: 附件路径或路径列表
             suggest_user_takeover: 引导用户接管的提示
+            options: 可选的候选答案，供前端渲染一键选择
 
         Returns:
             ToolResult: 用户响应

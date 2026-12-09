@@ -17,7 +17,7 @@ sessions/
 
 | 文件 | 职责 |
 | --- | --- |
-| `event.py` | 事件到 SSE 映射。 |
+| `event.py` | 事件到 SSE 映射（含 `message.ask_options` 透传）。 |
 | `session.py` | 会话 HTTP DTO。 |
 | `session_queue.py` | 会话排队执行接口模型(P1-3) |
 | `task_ledger.py` | 任务账本接口响应模型(只读投影, 不含内部路径/密钥) |

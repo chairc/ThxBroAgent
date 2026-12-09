@@ -129,6 +129,15 @@ def is_failure_card_enabled() -> bool:
     return _is_on("FAILURE_CARD_ENABLED")
 
 
+def is_ask_user_options_enabled() -> bool:
+    """反问候选答案列表：关闭时 message_ask_user 不暴露 options、事件不带候选
+
+    开启后模型可随提问给出 2-6 个短候选项，前端渲染为可一键发送的选择列表；
+    始终保留自定义回答入口。该能力只影响展示与工具 schema，不改变等待/恢复链路。
+    """
+    return _is_on("ASK_USER_OPTIONS_ENABLED")
+
+
 def is_wait_reason_enabled() -> bool:
     """U2 等待原因可见化：关闭时状态条维持单行文案"""
     return _is_on("WAIT_REASON_ENABLED")

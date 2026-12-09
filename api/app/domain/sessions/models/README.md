@@ -18,7 +18,7 @@ models/
 
 | 文件 | 职责 |
 | --- | --- |
-| `event.py` | 会话事件领域模型。 |
+| `event.py` | 会话事件领域模型（含反问候选答案 `ask_options`）。 |
 | `message.py` | 消息与附件模型。 |
 | `plan.py` | 计划与步骤模型。 |
 | `session.py` | 会话领域模型。 |

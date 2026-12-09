@@ -25,7 +25,7 @@ tools/
 ├── mcp_health.py  # E5 MCP per-server 健康与延迟采集(进程内排障视图)
 ├── mcp_registry.py  # MCP连接注册表(Owner-Task-per-connection,P2连接层核心)
 ├── mcp_resilience.py  # MCP韧性组件——熔断器纯状态机(单一职责,无IO依赖,可独立单测)
-├── message.py  # 消息与提问工具。
+├── message.py  # 消息与提问工具(反问支持候选答案 options)。
 ├── pack_registry.py  # S3插件描述符与工具包注册表(注册层元数据,工具协议与执行器零改动)
 ├── query_refiner.py  # 搜索查询精简器 - 确定性约束关键词数量，提升搜索引擎召回质量
 ├── result_recall.py  # 溢出结果召回工具包(E4 Inline & Spill): 按句柄读回归档的超长工具结果
@@ -67,7 +67,7 @@ tools/
 | `mcp_health.py` | E5 MCP per-server 健康与延迟采集(进程内排障视图) |
 | `mcp_registry.py` | MCP连接注册表(Owner-Task-per-connection,P2连接层核心) |
 | `mcp_resilience.py` | MCP韧性组件——熔断器纯状态机(单一职责,无IO依赖,可独立单测) |
-| `message.py` | 消息与提问工具。 |
+| `message.py` | 消息与提问工具；`message_ask_user` 可携带候选答案 `options`（开关 `ASK_USER_OPTIONS_ENABLED` 关闭时 schema 不暴露该参数）。 |
 | `pack_registry.py` | S3插件描述符与工具包注册表(注册层元数据,工具协议与执行器零改动) |
 | `query_refiner.py` | 搜索查询精简器 - 确定性约束关键词数量，提升搜索引擎召回质量 |
 | `result_recall.py` | 溢出结果召回工具包(E4 Inline & Spill): 按句柄读回归档的超长工具结果 |

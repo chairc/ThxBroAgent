@@ -9,6 +9,8 @@ import { get } from "./fetch";
  */
 export type UiFeatures = {
   failure_card: boolean;
+  /** 模型反问的候选答案选择列表（关闭时按原正文渲染） */
+  ask_user_options: boolean;
   /** P1-3: 失败后的结构化"换路子"(只读/缩小范围/换工具链) */
   failure_approach_presets: boolean;
   wait_reason: boolean;
@@ -49,6 +51,7 @@ export type UiFeatures = {
 
 export const DEFAULT_UI_FEATURES: UiFeatures = {
   failure_card: false,
+  ask_user_options: false,
   failure_approach_presets: false,
   wait_reason: false,
   completion_gate: false,

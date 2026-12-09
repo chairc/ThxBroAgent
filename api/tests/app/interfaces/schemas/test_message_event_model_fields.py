@@ -51,6 +51,27 @@ def test_message_sse_event_model_fields_default_none():
     assert sse.data.model_scope is None
 
 
+def test_message_sse_event_carries_ask_options():
+    event = MessageEvent(
+        role="assistant",
+        message="您希望使用哪种格式？",
+        is_ask=True,
+        ask_options=["PDF", "Word"],
+    )
+
+    sse = MessageSSEEvent.from_event(event)
+
+    assert sse.data.is_ask is True
+    assert sse.data.ask_options == ["PDF", "Word"]
+
+
+def test_message_sse_event_ask_options_default_empty():
+    sse = MessageSSEEvent.from_event(MessageEvent(role="assistant", message="hi"))
+
+    assert sse.data.is_ask is False
+    assert sse.data.ask_options == []
+
+
 def test_tag_turn_model_only_touches_assistant_messages():
     runner = AgentTaskRunner.__new__(AgentTaskRunner)
     runner._turn_model_meta = _meta()

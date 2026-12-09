@@ -509,6 +509,18 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     return -1
   }, [timeline, session?.status])
 
+  // 反问卡片可交互范围: 仅会话处于 waiting、指向最后一个提问, 且其后没有
+  // 新的用户消息(已作答)。历史提问与其他轮次只展示内容, 避免误触重复回答。
+  const lastAskItemId = useMemo(() => {
+    if (session?.status !== 'waiting') return null
+    for (let i = timeline.length - 1; i >= 0; i--) {
+      const item = timeline[i]
+      if (item.kind === 'user') return null
+      if (item.kind === 'assistant' && item.data.is_ask === true) return item.id
+    }
+    return null
+  }, [timeline, session?.status])
+
   // 会话是否仍在推进: 决定最后一轮的耗时长是否持续计时
   const sessionActive =
     session?.status === 'running' || session?.status === 'waiting' || session?.status === 'pending'
@@ -940,6 +952,14 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     ]
   )
 
+  /** 反问卡片回答: 复用既有发送链路(等待态不打断当前轮) */
+  const handleAskAnswer = useCallback(
+    async (answer: string) => {
+      await handleSend(answer, [])
+    },
+    [handleSend],
+  )
+
   /** 排队发送(派活条「排到之后」专用): 固定入队语义, 同样等当前轮结束再发 */
   const handleQueueSend = useCallback(
     async (message: string) => {
@@ -1243,7 +1263,19 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
           : undefined}
         lastUserMessage={lastUserMessageText}
         approachPresets={uiFeatures.failure_approach_presets}
-        uiFeatures={{ failureCard: uiFeatures.failure_card, modelChatSelector: uiFeatures.model_chat_selector }}
+        uiFeatures={{
+          failureCard: uiFeatures.failure_card,
+          modelChatSelector: uiFeatures.model_chat_selector,
+          askUserOptions: uiFeatures.ask_user_options,
+        }}
+        onAskAnswer={
+          !readOnly &&
+          item.kind === 'assistant' &&
+          item.data.is_ask === true &&
+          item.id === lastAskItemId
+            ? handleAskAnswer
+            : undefined
+        }
         onExtractSkill={!readOnly && skillExtractionMode !== 'off' ? (msg) => setExtractMessageId(
           // 必须传后端事件真实id: 提炼接口按事件id定位该轮回答,
           // 传时间线合成id会匹配失败并退化为"会话最后一条回答"

@@ -106,6 +106,15 @@ export const chat = {
   'chat.message.toolFailureHint':
     '工具没有跑通，可能是网络波动、参数不合适或权限不足。可以重试本轮，或换个方式描述任务。',
 
+  'chat.ask.title': '需要你确认',
+  'chat.ask.hint': '模型正在等待你的回答',
+  'chat.ask.optionsLabel': '选择一个回答',
+  'chat.ask.custom': '自定义回答',
+  'chat.ask.customPlaceholder': '输入你的回答…',
+  'chat.ask.send': '发送',
+  'chat.ask.cancel': '取消',
+  'chat.ask.answered': '已作答',
+
   'chat.error.action.retryTurn': '重试本轮',
   'chat.error.action.resumeFromHere': '从这里继续',
   'chat.error.action.adjustBudget': '调整预算',

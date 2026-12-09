@@ -45,6 +45,43 @@ describe('ChatMessage 动效开关', () => {
   })
 })
 
+describe('ChatMessage 反问候选答案', () => {
+  /** 带 is_ask 与候选答案的助手提问 */
+  const askItem = {
+    kind: 'assistant',
+    id: 'ask-1',
+    data: {
+      role: 'assistant',
+      message: '您希望使用哪种格式？',
+      is_ask: true,
+      ask_options: ['PDF', 'Word'],
+    },
+  } as unknown as TimelineItem
+
+  it('开关开启时渲染独立问答卡', () => {
+    render(
+      <I18nProvider initialLocale="zh-CN">
+        <ChatMessage item={askItem} uiFeatures={{ failureCard: true, askUserOptions: true }} />
+      </I18nProvider>,
+    )
+
+    expect(screen.getByText('需要你确认')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'PDF' })).toBeInTheDocument()
+  })
+
+  it('开关关闭时保持原正文渲染', () => {
+    render(
+      <I18nProvider initialLocale="zh-CN">
+        <ChatMessage item={askItem} uiFeatures={{ failureCard: true, askUserOptions: false }} />
+      </I18nProvider>,
+    )
+
+    expect(screen.queryByText('需要你确认')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'PDF' })).toBeNull()
+    expect(screen.getByText('您希望使用哪种格式？')).toBeInTheDocument()
+  })
+})
+
 describe('ChatMessage 模型徽标', () => {
   /** 带轮次模型元数据的助手消息 */
   const assistantItem = {

@@ -38,6 +38,7 @@ orchestration/
 - 技能索引：`SkillsPromptCache.get_prompt(session_id, language)` 的“最近使用”块按工作语言渲染；语言包切换重建系统提示词时经 `_skills_prompt` 重新拼接，避免技能索引丢失（`REPLY_LANGUAGE_MODE=off` 时保持构造期中文）。
 - 工具 schema：`BaseTool.get_tools(language)` 按工作语言返回中英 schema；Planner 工具摘要（类别名、条目描述、无工具兜底）与 ReAct 工具绑定均随语言切换（执行期取 `active_language()`，规划期取提示词包语言）。
 - `react_agent.py` 的 summarize 心跳文案（`正在整理最终结果`）随 `summarize(language=...)` 切换。
+- 反问候选答案：`react_agent._build_ask_message` 在 `ASK_USER_OPTIONS_ENABLED=on` 时把 `message_ask_user.options` 规范化后写入 `MessageEvent.ask_options`；关闭时事件与改造前一致（空列表）。
 
 ## 依赖与边界
 

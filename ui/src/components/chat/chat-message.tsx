@@ -6,6 +6,7 @@ import { CheckIcon, ChevronDown, Copy, Languages, Loader2, Sparkles, XCircle } f
 import { ToolUse } from '@/components/chat/tool-use'
 import { getFriendlyToolLabel } from '@/components/chat/tool-use/utils'
 import { ErrorCard } from '@/components/chat/error-card'
+import { AskUserCard } from '@/components/chat/ask-user-card'
 import { AttachmentsMessage } from '@/components/chat/attachments-message'
 import { LocalFilesMessage } from '@/components/chat/local-files-message'
 import { UploadedFilesMessage } from '@/components/chat/uploaded-files-message'
@@ -116,10 +117,12 @@ export type ChatMessageProps = Readonly<{
   approachPresets?: boolean
   /** U1: 末轮用户消息("换个方式"对话框预填) */
   lastUserMessage?: string
-  /** U1: 前端功能开关(工具失败内联卡) */
-  uiFeatures?: { failureCard: boolean; modelChatSelector?: boolean }
+  /** U1: 前端功能开关(工具失败内联卡 / 模型徽标 / 反问候选答案) */
+  uiFeatures?: { failureCard: boolean; modelChatSelector?: boolean; askUserOptions?: boolean }
   /** assistant项专用: 提炼为技能回调(用户主动触发, 仅生成草稿) */
   onExtractSkill?: (item: Extract<TimelineItem, { kind: 'assistant' }>) => void
+  /** assistant提问项专用: 提交用户选择的回答(缺省=历史/只读, 卡片不可交互) */
+  onAskAnswer?: (answer: string) => void | Promise<void>
 }>
 
 function ToolRow({
@@ -174,6 +177,7 @@ export function ChatMessage({
   lastUserMessage,
   uiFeatures,
   onExtractSkill,
+  onAskAnswer,
 }: ChatMessageProps) {
   const { enabled: motionEnabled } = useMotion()
   const { t } = useI18n()
@@ -273,6 +277,13 @@ export function ChatMessage({
             </div>
             <div className="whitespace-pre-wrap break-words">{displayText}</div>
           </div>
+        ) : item.data.is_ask === true && uiFeatures?.askUserOptions ? (
+          // 模型反问: 显式问答卡(问题 + 候选答案 + 自定义回答), 避免用户漏看提问
+          <AskUserCard
+            question={messageText}
+            options={item.data.ask_options}
+            onAnswer={onAskAnswer}
+          />
         ) : (
           <div className="max-w-none p-0 m-0 text-foreground">
             <MarkdownContent content={messageText} />

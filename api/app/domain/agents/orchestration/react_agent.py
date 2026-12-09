@@ -23,7 +23,11 @@ from app.domain.files.models.file import File
 from app.domain.sessions.models.message import Message
 from app.domain.sessions.models.plan import Plan, Step, ExecutionStatus
 from app.domain.agents.prompts.zh.react import REACT_SYSTEM_PROMPT
-from app.core.features import is_reply_language_enabled, is_reply_language_guard_enabled
+from app.core.features import (
+    is_ask_user_options_enabled,
+    is_reply_language_enabled,
+    is_reply_language_guard_enabled,
+)
 from app.core.metrics.agent import AGENT_REPLY_LANGUAGE
 from app.domain.agents.language import (
     AUTO_LANGUAGE,
@@ -195,6 +199,61 @@ def _is_likely_question(text: str) -> bool:
     if _EN_QUESTION_PATTERN.search(text):
         return True
     return False
+
+
+_MAX_ASK_OPTIONS = 6
+
+
+def _normalize_ask_options(raw: Any) -> List[str]:
+    """规范化 message_ask_user 的候选答案
+
+    兼容 LLM 传入单个字符串或字符串数组；去空、去重并限制数量，
+    避免脏参数直接进入前端选择列表。
+
+    Args:
+        raw: 工具参数中的 options 原始值
+
+    Returns:
+        规范化后的候选答案列表（无有效项时为空列表）
+    """
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return []
+    options: List[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        text = item.strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        options.append(text)
+        if len(options) >= _MAX_ASK_OPTIONS:
+            break
+    return options
+
+
+def _build_ask_message(ask_text: str, raw_options: Any) -> MessageEvent:
+    """构造反问消息事件
+
+    Args:
+        ask_text: 提问正文
+        raw_options: 工具参数中的候选答案原始值
+
+    Returns:
+        带 ``is_ask`` 标记的助手消息；开关关闭时候选答案恒为空
+    """
+    ask_options = (
+        _normalize_ask_options(raw_options) if is_ask_user_options_enabled() else []
+    )
+    return MessageEvent(
+        role="assistant",
+        message=ask_text,
+        is_ask=True,
+        ask_options=ask_options,
+    )
 
 
 # 跟进询问检测(防御message_ask_user误用导致WAITING卡死)
@@ -526,7 +585,11 @@ class ReActAgent(BaseAgent):
                             if ask_text:
                                 # is_ask=True: 前端豁免"执行期中间正文收纳",提问必须
                                 # 显示在主时间线(收纳进步骤卡小字会致WAITING看不到问题)
-                                yield MessageEvent(role="assistant", message=ask_text, is_ask=True)
+                                # 候选答案仅在开关开启时透传, 关闭态事件与改造前一致
+                                yield _build_ask_message(
+                                    ask_text,
+                                    event.function_args.get("options"),
+                                )
                             else:
                                 # 空文本调用不产出MessageEvent,避免空消息污染事件流
                                 logger.warning(

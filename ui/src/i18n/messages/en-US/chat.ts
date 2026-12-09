@@ -110,6 +110,15 @@ export const chat = {
   'chat.message.toolFailureHint':
     'The tool did not run successfully. This may be caused by network issues, unsuitable parameters, or insufficient permissions. You can retry this turn or describe the task in another way.',
 
+  'chat.ask.title': 'Needs your answer',
+  'chat.ask.hint': 'The model is waiting for your reply',
+  'chat.ask.optionsLabel': 'Choose a reply',
+  'chat.ask.custom': 'Write a custom answer',
+  'chat.ask.customPlaceholder': 'Type your answer…',
+  'chat.ask.send': 'Send',
+  'chat.ask.cancel': 'Cancel',
+  'chat.ask.answered': 'Answered',
+
   'chat.error.action.retryTurn': 'Retry this turn',
   'chat.error.action.resumeFromHere': 'Continue from here',
   'chat.error.action.adjustBudget': 'Adjust budget',

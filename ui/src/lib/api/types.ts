@@ -917,6 +917,8 @@ export type ChatMessage = {
   /** ask_user提问标记: True表示该消息是提问文本,豁免执行期中间正文收纳,
    *  始终显示在主时间线(提问需用户回答) */
   is_ask?: boolean;
+  /** 反问候选答案(只增不改): 空/缺失表示模型未提供, 前端按原正文渲染 */
+  ask_options?: string[];
   /** U4 群聊身份: 产出该消息的 Bot(普通会话为空,前端按现状渲染) */
   bot_id?: string;
   bot_name?: string;

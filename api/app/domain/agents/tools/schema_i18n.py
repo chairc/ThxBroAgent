@@ -510,6 +510,11 @@ TOOL_SCHEMA_EN: Dict[str, Dict[str, Any]] = {
         ),
         "parameters": {
             "text": "Question text shown to the user; must contain an explicit question",
+            "options": (
+                "(Optional) When the question has a limited set of reasonable answers, provide "
+                "2-4 short candidates for one-click selection; users can still reply with a "
+                "custom answer"
+            ),
             "attachments": "(Optional) Files or references related to the question",
             "suggest_user_takeover": "(Optional) Operations suggested for the user to take over (e.g. completing something manually in the browser).",
         },

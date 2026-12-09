@@ -129,6 +129,8 @@ class MessageEventData(BaseEventData):
     is_final: bool = False  # 最终答案标记，True 表示会话最终答案（summarize 输出）
     is_thinking: bool = False  # 思考过程标记，True 表示思考内容增量(前端路由到「思考中」区域)
     is_ask: bool = False  # ask_user提问标记，True 表示提问文本(前端豁免中间正文收纳)
+    # 反问候选答案(只增不改): 空列表表示未提供，前端按原正文渲染
+    ask_options: List[str] = Field(default_factory=list)
     # U4 群聊身份标识(只增不改): 普通会话恒为 None,前端按现状渲染;
     # from_event 显式白名单构造,缺字段会导致前端拿到空身份(失败态退化为普通气泡)
     bot_id: Optional[str] = None
@@ -164,6 +166,7 @@ class MessageSSEEvent(BaseSSEEvent):
                 is_final=getattr(event, "is_final", False),
                 is_thinking=getattr(event, "is_thinking", False),
                 is_ask=getattr(event, "is_ask", False),
+                ask_options=getattr(event, "ask_options", []) or [],
                 bot_id=getattr(event, "bot_id", None),
                 bot_name=getattr(event, "bot_name", None),
                 bot_avatar_url=getattr(event, "bot_avatar_url", None),

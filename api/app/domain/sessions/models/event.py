@@ -110,6 +110,10 @@ class MessageEvent(BaseEvent):
     # 前端据此豁免"执行期中间正文收纳"逻辑,保证提问始终显示在主时间线
     # (提问需用户回答,被收纳进步骤卡小字将导致WAITING会话看不到问题)
     is_ask: bool = False
+    # 反问候选答案(只增不改): 模型随 message_ask_user 提供的短选项,
+    # 前端渲染为一键发送的选择列表; 空列表表示未提供, 按原正文渲染。
+    # 开关 ASK_USER_OPTIONS_ENABLED 关闭时恒为空。
+    ask_options: List[str] = Field(default_factory=list)
     # U4 群聊身份标识(只增不改): 普通会话为空,前端按现状渲染;
     # 群聊轮次按实际产出该消息的 Bot 打标,失败成员消息额外携带失败原因,
     # 前端据此显示名称/头像/失败态(明确视觉区分,不并入普通气泡)。
