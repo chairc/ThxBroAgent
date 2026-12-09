@@ -6,7 +6,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| `settings-dialog.tsx` | 窗口外壳：Dialog 基座、搜索输入框（放大镜图标 + input）、分组导航、右栏面板挂载与关闭按钮 |
+| `settings-dialog.tsx` | 窗口外壳：Dialog 基座、搜索输入框（放大镜图标 + input）、分组导航、右栏面板挂载与关闭按钮；动效开启时导航逐项入场、条目按压反馈、切换面板以淡入上浮过渡（均由 `<html data-motion>` 门控） |
 | `settings-nav.ts` | 左栏分组/条目配置（`SETTINGS_NAV_GROUPS`）、`SettingsSectionId` 类型与搜索过滤 `filterSettingsNav` |
 | `panel-shell.tsx` | 各面板统一的标题/说明/内边距外壳 |
 | `panel-general.tsx` | 功能（常规偏好）：界面动效开关 + 界面语言（i18n 关闭时不渲染语言行） |
@@ -15,7 +15,7 @@
 | `panel-shortcuts.tsx` | 快捷键：点击键位录制新组合（Esc 取消）、垃圾桶清除绑定、底部「恢复默认键位」；绑定来自 `@/lib/ui/shortcut-bindings` 并实时同步左侧面板 |
 | `panel-chat-flow.tsx` | 对话流：显示文件修改过程（右侧操作面板自动展开）、运行中发送方式（排队 / 立即发送）、执行过程展示（简洁 / 详细）；偏好来自 `@/hooks/use-chat-flow-prefs`，切换即生效 |
 | `panel-memory.tsx` | 我的记忆：内嵌 `MemoryManager`（复用 `/memory` 页逻辑） |
-| `panel-custom-model.tsx` | 自定义模型：个人模型卡片列表（默认/停用/健康徽标、启停、编辑、星标收藏、设为默认、删除）+ 右侧编辑抽屉（基本信息、接入、能力、高级参数、测试连接）；顶部给官方模型数量提示，「查看官方模型」就地展开只读列表 |
+| `panel-custom-model.tsx` | 自定义模型：个人模型卡片列表（默认/停用/健康徽标、启停、编辑、星标收藏、设为默认、删除）+ 右侧编辑抽屉（基本信息、接入、能力、高级参数、测试连接）；顶部给官方模型数量提示，「查看官方模型」就地展开只读列表（动效开启时淡入上浮、条目交错入场） |
 | `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接 |
 
 ## 模块入口

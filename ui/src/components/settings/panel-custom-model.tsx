@@ -8,6 +8,7 @@
  * 模型目录功能未开放时(后端 404)展示加载失败态, 不影响其他设置项。
  */
 import { useCallback, useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -43,6 +44,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { SettingsPanelShell } from '@/components/settings/panel-shell'
 import { useI18n } from '@/i18n/provider'
+import { useMotion } from '@/providers/motion-provider'
 import { useModelFavorites } from '@/hooks/use-model-favorites'
 import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
@@ -217,6 +219,7 @@ function validateForm(form: ModelForm, editing: PersonalLLMModel | null): Messag
 
 export function PanelCustomModel() {
   const { t, locale } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const { favoriteSet, toggleFavorite } = useModelFavorites()
   const [models, setModels] = useState<PersonalLLMModel[]>([])
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -451,12 +454,16 @@ export function PanelCustomModel() {
 
         {/* 官方模型只读列表: 点击「查看官方模型」就地展开, 不打断设置流程 */}
         {officialOpen && officialModels.length > 0 && (
-          <div className="overflow-hidden rounded-lg border">
+          <div className={cn('overflow-hidden rounded-lg border', motionEnabled && 'motion-fade-up')}>
             <ul className="divide-y">
-              {officialModels.map((model) => (
+              {officialModels.map((model, index) => (
                 <li
                   key={model.id}
-                  className="flex items-center justify-between gap-3 px-3 py-2"
+                  className={cn(
+                    'flex items-center justify-between gap-3 px-3 py-2',
+                    motionEnabled && 'motion-list-item'
+                  )}
+                  style={motionEnabled ? ({ '--motion-index': index } as CSSProperties) : undefined}
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm">{model.display_name}</p>

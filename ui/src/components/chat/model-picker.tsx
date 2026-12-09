@@ -9,9 +9,11 @@
  * 选择结果由上层按会话写入 localStorage, 发送时携带 `model_id`。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Check, ChevronDown, Cpu, Loader2, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/i18n/provider'
+import { useMotion } from '@/providers/motion-provider'
 import { useModelFavorites } from '@/hooks/use-model-favorites'
 import { modelApi } from '@/lib/api'
 import type { ChatModelCatalog, ChatModelOption } from '@/lib/api/types'
@@ -44,6 +46,7 @@ function isSelectable(option: ChatModelOption): boolean {
 
 export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const { favoriteSet } = useModelFavorites()
   const [catalog, setCatalog] = useState<ChatModelCatalog | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -139,12 +142,16 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
         ? t('chat.modelPicker.loadFailedShort')
         : effectiveOption?.display_name || (noModel ? t('chat.modelPicker.notConfigured') : t('chat.modelPicker.default'))
 
-  const renderOption = (option: ChatModelOption) => {
+  const renderOption = (option: ChatModelOption, index: number) => {
     const selected = effectiveOption?.id === option.id
     const selectable = isSelectable(option)
     const exhausted = isQuotaExhausted(option)
     return (
-      <li key={option.id}>
+      <li
+        key={option.id}
+        className={motionEnabled ? 'motion-list-item' : undefined}
+        style={motionEnabled ? ({ '--motion-index': index } as CSSProperties) : undefined}
+      >
         <button
           type="button"
           role="option"
@@ -152,7 +159,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
           disabled={!selectable}
           onClick={() => handleSelect(option)}
           className={cn(
-            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors outline-none',
+            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors outline-none motion-press',
             selectable
               ? 'cursor-pointer hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50'
               : 'cursor-not-allowed opacity-50',
@@ -206,7 +213,10 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
           <div
             role="listbox"
             aria-label={t('chat.modelPicker.aria')}
-            className="absolute bottom-full right-0 z-50 mb-2 max-h-72 w-72 overflow-y-auto rounded-xl border bg-popover p-2 shadow-lg"
+            className={cn(
+              'absolute bottom-full right-0 z-50 mb-2 max-h-72 w-72 overflow-y-auto rounded-xl border bg-popover p-2 shadow-lg',
+              motionEnabled && 'motion-pop-in origin-bottom-right'
+            )}
             onKeyDown={(event) => {
               if (event.key === 'Escape') setOpen(false)
             }}
@@ -234,7 +244,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
                     <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
                       {t('chat.modelPicker.favoritesGroup')}
                     </p>
-                    <ul>{favoriteOptions.map((option) => renderOption(option))}</ul>
+                    <ul>{favoriteOptions.map((option, index) => renderOption(option, index))}</ul>
                   </div>
                 )}
                 {officialOptions.length > 0 && (
@@ -242,7 +252,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
                     <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
                       {t('chat.modelPicker.officialGroup')}
                     </p>
-                    <ul>{officialOptions.map((option) => renderOption(option))}</ul>
+                    <ul>{officialOptions.map((option, index) => renderOption(option, index))}</ul>
                   </div>
                 )}
                 {personalOptions.length > 0 && (
@@ -250,7 +260,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
                     <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
                       {t('chat.modelPicker.personalGroup')}
                     </p>
-                    <ul>{personalOptions.map((option) => renderOption(option))}</ul>
+                    <ul>{personalOptions.map((option, index) => renderOption(option, index))}</ul>
                   </div>
                 )}
                 {options.length === 0 && (
@@ -271,6 +281,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
         onClick={handleTrigger}
         className={cn(
           'inline-flex h-7 max-w-36 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors outline-none sm:max-w-56',
+          'motion-press',
           'hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
           noModel
             ? 'border-amber-500/40 bg-amber-500/5 text-amber-600 dark:text-amber-400'
@@ -283,7 +294,16 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
           <Cpu className="size-3.5 shrink-0" aria-hidden />
         )}
         <span className="truncate">{label}</span>
-        {!noModel && <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
+        {!noModel && (
+          <ChevronDown
+            className={cn(
+              'size-3.5 shrink-0',
+              motionEnabled && 'transition-transform duration-200',
+              open && 'rotate-180'
+            )}
+            aria-hidden
+          />
+        )}
       </button>
     </div>
   )

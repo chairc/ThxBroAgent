@@ -7,6 +7,7 @@
  * 未实现的条目在左栏置灰并标注「即将上线」, 不参与面板切换。
  */
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import { Search, X } from 'lucide-react'
 import {
   Dialog,
@@ -18,6 +19,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n/provider'
+import { useMotion } from '@/providers/motion-provider'
 import { PanelAbout } from '@/components/settings/panel-about'
 import { PanelAppearance } from '@/components/settings/panel-appearance'
 import { PanelChatFlow } from '@/components/settings/panel-chat-flow'
@@ -41,6 +43,7 @@ export type SettingsDialogProps = Readonly<{
 
 export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsDialogProps) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [query, setQuery] = useState('')
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(
     initialSection ?? DEFAULT_SETTINGS_SECTION
@@ -113,7 +116,14 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
 
             <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3" aria-label={t('settings.title')}>
               {groups.length === 0 ? (
-                <p className="px-2 py-4 text-xs text-muted-foreground">{t('settings.searchEmpty')}</p>
+                <p
+                  className={cn(
+                    'px-2 py-4 text-xs text-muted-foreground',
+                    motionEnabled && 'motion-fade-up'
+                  )}
+                >
+                  {t('settings.searchEmpty')}
+                </p>
               ) : (
                 groups.map((group) => (
                   <div key={group.key} className="mb-3 last:mb-0">
@@ -121,13 +131,21 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                       {t(group.titleKey)}
                     </p>
                     <ul className="flex flex-col gap-0.5">
-                      {group.items.map((item) => {
+                      {group.items.map((item, itemIndex) => {
                         const Icon = item.icon
                         const comingSoon = Boolean(item.comingSoon)
                         const selected = activeSection === item.id
 
                         return (
-                          <li key={item.id}>
+                          <li
+                            key={item.id}
+                            className={motionEnabled ? 'motion-list-item' : undefined}
+                            style={
+                              motionEnabled
+                                ? ({ '--motion-index': itemIndex } as CSSProperties)
+                                : undefined
+                            }
+                          >
                             <button
                               type="button"
                               disabled={comingSoon}
@@ -135,7 +153,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                               aria-current={selected ? 'true' : undefined}
                               onClick={() => setActiveSection(item.id)}
                               className={cn(
-                                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors outline-none cursor-pointer',
+                                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors outline-none cursor-pointer motion-press',
                                 'focus-visible:ring-2 focus-visible:ring-ring/50',
                                 selected
                                   ? 'bg-sidebar-accent text-foreground'
@@ -162,8 +180,16 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
             </nav>
           </aside>
 
-          {/* 右栏: 选中项内容 */}
-          <section className="flex min-w-0 flex-1 flex-col overflow-y-auto">{renderPanel()}</section>
+          {/* 右栏: 选中项内容(切换面板时重新挂载以播放入场动效) */}
+          <section
+            key={activeSection}
+            className={cn(
+              'flex min-w-0 flex-1 flex-col overflow-y-auto',
+              motionEnabled && 'motion-fade-up'
+            )}
+          >
+            {renderPanel()}
+          </section>
         </div>
       </DialogContent>
     </Dialog>
