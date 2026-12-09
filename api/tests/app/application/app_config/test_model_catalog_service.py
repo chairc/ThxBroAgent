@@ -443,3 +443,74 @@ async def test_chat_item_exposes_only_capability_and_quota():
     assert item["supports_tools"] is False
     assert item["quota"]["used_requests"] == 0
     assert "api_key" not in item
+
+
+@pytest.mark.asyncio
+async def test_classification_model_forces_fast_params_and_hides_from_chat_lists():
+    uow = _FakeUow()
+    service = _service(uow)
+    await service.create_official(_official())
+
+    saved = await service.save_classification_model(_official(
+        display_name="分类模型",
+        max_output_tokens=4096,
+        params={"temperature": 0.3},
+    ))
+
+    assert saved.resolved_role == "fast"
+    assert saved.is_default is False
+    assert saved.supports_thinking is True
+    assert saved.params["thinking_mode"] == "disabled"
+    assert saved.params["reasoning_effort"] == "low"
+    assert saved.params["temperature"] == 0.3
+
+    official = await service.list_models("official")
+    everything = await service.list_models("all")
+    chat_catalog = await service.list_available_chat_models("u1")
+
+    assert all(not entry.model.resolved_role for entry in official)
+    assert all(not entry.model.resolved_role for entry in everything)
+    assert all(not entry.model.resolved_role for entry in chat_catalog.official)
+
+
+@pytest.mark.asyncio
+async def test_classification_model_is_singleton_and_can_be_reset():
+    uow = _FakeUow()
+    service = _service(uow)
+
+    first = await service.save_classification_model(_official(display_name="分类模型"))
+    second = await service.save_classification_model(_official(
+        display_name="分类模型", model_name="deepseek-v4-pro",
+    ))
+
+    assert second.id == first.id
+    assert second.model_name == "deepseek-v4-pro"
+    assert len([m for m in uow.llm_model.models.values() if m.resolved_role == "fast"]) == 1
+
+    assert await service.delete_classification_model() is True
+    assert await service.get_classification_model() is None
+    assert await service.delete_classification_model() is False
+
+
+@pytest.mark.asyncio
+async def test_classification_model_does_not_become_default_and_cannot_be_default():
+    uow = _FakeUow()
+    service = _service(uow)
+
+    first = await service.save_classification_model(_official(display_name="分类模型"))
+    assert first.is_default is False
+
+    chat = await service.create_official(_official())
+    assert chat.is_default is True
+
+    with pytest.raises(BadRequestError):
+        await service.set_default(first.id)
+
+
+@pytest.mark.asyncio
+async def test_create_official_rejects_role_payload():
+    uow = _FakeUow()
+    service = _service(uow)
+
+    with pytest.raises(BadRequestError):
+        await service.create_official(_official(params={"derived_role": "fast"}))

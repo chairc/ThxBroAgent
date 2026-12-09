@@ -155,6 +155,15 @@ class LLMModel(BaseModel):
         return self.scope is ModelScope.OFFICIAL
 
     @property
+    def resolved_role(self) -> str:
+        """模型目录角色（fast/planner/vision，空串表示问答模型）
+
+        角色记录只服务特定链路（问题分类/规划/视觉兜底），不进入
+        问答模型列表与聊天选择器。
+        """
+        return str((self.params or {}).get("derived_role") or "").strip()
+
+    @property
     def resolved_supports_vision(self) -> bool:
         """解析最终视觉能力布尔值（auto 按模型名注册表推断）"""
         if self.supports_vision == "auto":

@@ -19,7 +19,7 @@ from app.application.app_config.catalog.base_url_guard import (
 )
 from app.application.errors.exceptions import BadRequestError, ForbiddenError, NotFoundError
 from app.core.i18n import localized
-from app.domain.app_config.models.app_config import LLMConfig
+from app.domain.app_config.models.app_config import LLMConfig, ThinkingMode
 from app.domain.app_config.models.llm_model import (
     MODEL_PARAM_KEYS,
     LLMModel,
@@ -37,6 +37,9 @@ _PROBE_TIMEOUT_SECONDS = 15
 _PROBE_MAX_TOKENS = 16
 _REASONING_EFFORTS = {"low", "medium", "high", "max", "xhigh"}
 _THINKING_MODES = {"enabled", "disabled", "off"}
+
+# 问题分类模型（轻量 fast 档）在 llm_models 中的角色标记
+_CLASSIFICATION_ROLE = "fast"
 
 
 class AdminModelEntry(BaseModel):
@@ -157,12 +160,18 @@ class ModelCatalogService:
         """
         async with self._uow_factory() as uow:
             if scope == "official":
-                models = await uow.llm_model.list_by_scope(ModelScope.OFFICIAL)
+                models = [
+                    model for model in await uow.llm_model.list_by_scope(ModelScope.OFFICIAL)
+                    if not model.resolved_role
+                ]
             elif scope == "personal":
                 models = await uow.llm_model.list_by_scope(ModelScope.PERSONAL)
                 models = [m for m in models if m.owner_user_id]
             else:
-                models = await uow.llm_model.list_all()
+                models = [
+                    model for model in await uow.llm_model.list_all()
+                    if not model.resolved_role
+                ]
             entries: List[AdminModelEntry] = []
             for model in models:
                 owner_username = owner_email = None
@@ -194,9 +203,12 @@ class ModelCatalogService:
             user_id: 用户 ID
         """
         async with self._uow_factory() as uow:
-            official = await uow.llm_model.list_enabled_official()
+            official = [
+                model for model in await uow.llm_model.list_enabled_official()
+                if not model.resolved_role
+            ]
             personal = await uow.llm_model.list_by_scope(ModelScope.PERSONAL, user_id)
-            personal = [m for m in personal if m.enabled]
+            personal = [m for m in personal if m.enabled and not m.resolved_role]
             usage = await uow.llm_usage.list_snapshots(
                 user_id, date.today(), [m.id for m in official],
             )
@@ -242,13 +254,21 @@ class ModelCatalogService:
             payload: 模型配置（scope/owner 由服务强制覆盖）
         """
         await self._prepare_model(payload)
+        if payload.resolved_role:
+            raise BadRequestError(localized(
+                "Role models must be managed through the classification model settings"
+            ))
         async with self._uow_factory() as uow:
             if await uow.llm_model.get_by_display_name(payload.display_name, ModelScope.OFFICIAL):
                 raise BadRequestError(localized("Official model name already exists"))
             payload.scope = ModelScope.OFFICIAL
             payload.owner_user_id = None
             payload.api_key_hint = None
-            first = not (await uow.llm_model.list_by_scope(ModelScope.OFFICIAL))
+            # 角色模型不参与“首个官方模型自动默认”，避免分类模型被当作问答默认
+            first = not any(
+                not model.resolved_role
+                for model in await uow.llm_model.list_by_scope(ModelScope.OFFICIAL)
+            )
             await uow.llm_model.create(payload)
             if payload.is_default or first:
                 await uow.llm_model.set_default(payload.id)
@@ -276,6 +296,16 @@ class ModelCatalogService:
             )
             if duplicate is not None and duplicate.id != model_id:
                 raise BadRequestError(localized("Official model name already exists"))
+            existing_role = existing.resolved_role
+            if payload.resolved_role and not existing_role:
+                raise BadRequestError(localized(
+                    "Role models must be managed through the classification model settings"
+                ))
+            if existing_role:
+                # 角色记录不允许通过问答模型接口改变角色，也不得成为默认
+                payload.params = dict(payload.params or {})
+                payload.params["derived_role"] = existing_role
+                payload.is_default = False
             payload.id = model_id
             payload.scope = ModelScope.OFFICIAL
             payload.owner_user_id = None
@@ -315,9 +345,82 @@ class ModelCatalogService:
             model_id: 模型 ID
         """
         async with self._uow_factory() as uow:
-            if await uow.llm_model.get(model_id) is None:
+            model = await uow.llm_model.get(model_id)
+            if model is None:
                 raise NotFoundError(localized("Model not found"))
+            if model.resolved_role:
+                raise BadRequestError(localized("Role models cannot be set as default"))
             await uow.llm_model.set_default(model_id)
+
+    # ==================== 问题分类模型 ====================
+
+    @staticmethod
+    async def _find_classification(uow: IUnitOfWork) -> Optional[LLMModel]:
+        """在官方模型中查找问题分类（fast）角色记录
+
+        Args:
+            uow: 工作单元
+        """
+        models = await uow.llm_model.list_by_scope(ModelScope.OFFICIAL)
+        return next(
+            (model for model in models if model.resolved_role == _CLASSIFICATION_ROLE),
+            None,
+        )
+
+    async def get_classification_model(self) -> Optional[LLMModel]:
+        """读取问题分类模型（未配置返回 None，由调用方按主模型派生展示）"""
+        async with self._uow_factory() as uow:
+            return await self._find_classification(uow)
+
+    async def save_classification_model(self, payload: LLMModel) -> LLMModel:
+        """新建或更新问题分类模型
+
+        固定为 official + ``derived_role=fast``，并强制关闭思考、压低推理强度；
+        角色记录不参与默认模型，也不能通过问答模型接口管理。
+
+        Args:
+            payload: 模型配置（api_key 留空表示保持原密钥）
+        """
+        await self._prepare_model(payload)
+        payload.scope = ModelScope.OFFICIAL
+        payload.owner_user_id = None
+        payload.is_default = False
+        payload.api_key_hint = None
+        # supports_thinking=True + thinking_mode=disabled：与主模型派生快档语义一致
+        payload.supports_thinking = True
+        payload.params = dict(payload.params or {})
+        payload.params.update({
+            "derived_role": _CLASSIFICATION_ROLE,
+            "thinking_mode": ThinkingMode.DISABLED.value,
+            "reasoning_effort": "low",
+        })
+        async with self._uow_factory() as uow:
+            existing = await self._find_classification(uow)
+            duplicate = await uow.llm_model.get_by_display_name(
+                payload.display_name, ModelScope.OFFICIAL,
+            )
+            if duplicate is not None and (existing is None or duplicate.id != existing.id):
+                raise BadRequestError(localized("Official model name already exists"))
+            if existing is not None:
+                payload.id = existing.id
+                await uow.llm_model.update(payload)
+                model_id = existing.id
+            else:
+                await uow.llm_model.create(payload)
+                model_id = payload.id
+            saved = await uow.llm_model.get(model_id)
+        if saved is None:
+            raise NotFoundError(localized("Model not found"))
+        return saved
+
+    async def delete_classification_model(self) -> bool:
+        """删除问题分类模型（不存在时幂等返回 False，回退主模型派生）"""
+        async with self._uow_factory() as uow:
+            existing = await self._find_classification(uow)
+            if existing is None:
+                return False
+            await uow.llm_model.delete(existing.id)
+            return True
 
     # ==================== 个人模型 ====================
 

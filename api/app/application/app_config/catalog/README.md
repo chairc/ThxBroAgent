@@ -18,7 +18,7 @@ catalog/
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `base_url_guard.py` | `validate_base_url` / `UnsafeBaseURLError` | 默认拒绝私网地址，`MODEL_ALLOW_PRIVATE_BASE_URL=true` 放开。 |
-| `model_catalog_service.py` | `ModelCatalogService` | 官方/个人模型 CRUD、默认互斥、启停、聊天可用模型组装与探活；编辑态探活在密钥留空时复用库中密钥。 |
+| `model_catalog_service.py` | `ModelCatalogService` | 官方/个人模型 CRUD、默认互斥、启停、聊天可用模型组装与探活；`derived_role` 角色记录从问答列表排除，问题分类模型经 `get/save/delete_classification_model` 单独管理（固定 fast + 关闭思考 + low）。 |
 | `model_health_service.py` | `ModelHealthService` | 巡检启用的官方模型并回写健康状态：连续 2 次失败才置 `unhealthy`，成功即恢复；顺带清理过期调用审计。 |
 | `model_resolver.py` | `TurnModelResolver` / `ResolvedTurnModel` | 按消息级 `model_id` 解析 LLM、上下文窗口与视觉能力；显式指定不可用抛 46003，无可用模型抛 46001，不做隐式换模型。 |
 

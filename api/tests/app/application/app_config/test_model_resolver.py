@@ -228,3 +228,42 @@ async def test_no_available_model_raises_not_configured():
         await resolver.resolve("u1", None)
 
     assert exc.value.code == 46001
+
+
+@pytest.mark.asyncio
+async def test_default_resolution_skips_role_models(monkeypatch):
+    monkeypatch.setattr(
+        resolver_module, "create_llm",
+        lambda config: _StubLLM(supports_images=True),
+    )
+    role = _model(
+        id="f1", scope=ModelScope.OFFICIAL, owner_user_id=None,
+        display_name="问题分类模型", params={"derived_role": "fast"},
+    )
+    official = _model(
+        id="o1", scope=ModelScope.OFFICIAL, owner_user_id=None,
+        display_name="官方问答模型",
+    )
+    resolver = _resolver(_FakeModelRepo([role, official]))
+
+    resolved = await resolver.resolve("u1", None)
+
+    assert resolved.model_id == "o1"
+
+
+@pytest.mark.asyncio
+async def test_explicit_role_model_rejected(monkeypatch):
+    monkeypatch.setattr(
+        resolver_module, "create_llm",
+        lambda config: _StubLLM(supports_images=True),
+    )
+    role = _model(
+        id="f1", scope=ModelScope.OFFICIAL, owner_user_id=None,
+        display_name="问题分类模型", params={"derived_role": "fast"},
+    )
+    resolver = _resolver(_FakeModelRepo([role]))
+
+    with pytest.raises(ModelNotAccessibleError) as exc:
+        await resolver.resolve("u1", "f1")
+
+    assert exc.value.code == 46003

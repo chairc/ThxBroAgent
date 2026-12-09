@@ -14,7 +14,7 @@ app_config/
 
 | 文件 | 职责 |
 | --- | --- |
-| `user_model_routes.py` | `/app-config/chat-models`、`/app-config/my-models*`，归属强制当前用户、响应不含密钥。 |
+| `user_model_routes.py` | `/app-config/chat-models`、`/app-config/my-models*`，归属强制当前用户、响应不含密钥；聊天模型目录排除 `derived_role` 角色记录（分类/规划/视觉）。 |
 
 ## 依赖与边界
 

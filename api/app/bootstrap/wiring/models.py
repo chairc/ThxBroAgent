@@ -69,7 +69,7 @@ class DeploymentModels:
         token_counter: 主模型 token 计数器
         context_window: 主模型上下文窗口
         planner_llm: 规划专用模型（未单独配置时为 None，规划回退主模型）
-        fast_llm: 轻量快档模型（未配置时为 None，消费方回退 planner→主模型）
+        fast_llm: 轻量快档模型（未单独配置时由主模型派生：关闭思考、低强度）
         multimodal_llm: 视觉点击兜底模型（无视觉能力时为 None）
     """
 
@@ -101,14 +101,14 @@ async def _load_official_models() -> List[LLMModel]:
 
 
 def _pick_derived_role(models: List[LLMModel], role: str) -> Optional[LLMModel]:
-    """按 legacy 导入写入的 derived_role 标记挑选派生模型
+    """按模型目录中的 derived_role 标记挑选派生模型
 
     Args:
         models: 官方模型列表
         role: 派生角色（planner/fast/vision）
     """
     for model in models:
-        if str((model.params or {}).get("derived_role") or "") == role:
+        if model.resolved_role == role:
             return model
     return None
 
@@ -122,11 +122,30 @@ def _build_llm(model: LLMModel) -> Any:
     return create_llm(model.to_llm_config())
 
 
+def _derive_fast_config(main_config: LLMConfig) -> LLMConfig:
+    """由主模型配置派生轻量快档配置（关闭思考、低推理强度）
+
+    模型目录未配置独立 fast 档时使用，避免意图分类等一 token 级轻量任务
+    回退到开启思考的主模型，额外引入数秒时延并频繁触发分类超时降级。
+
+    Args:
+        main_config: 主模型运行时配置
+
+    Returns:
+        派生后的轻量快档配置
+    """
+    return main_config.model_copy(update={
+        "thinking_mode": ThinkingMode.DISABLED,
+        "reasoning_effort": "low",
+    })
+
+
 async def resolve_deployment_models(force: bool = False) -> Optional[DeploymentModels]:
     """从模型目录解析部署级模型
 
     优先级：默认官方模型 → 首个启用官方模型；规划/轻快/视觉按 legacy 导入的
-    `derived_role` 标记选取，未标记时规划与轻快回退主模型、视觉按主模型能力派生。
+    `derived_role` 标记选取，未标记时规划回退主模型、轻快由主模型派生
+    （关闭思考）、视觉按主模型能力派生。
     目录中没有任何可用官方模型时返回 None（由调用方按"未配置模型"处理）。
 
     Args:
@@ -154,7 +173,11 @@ def _build_deployment(models: List[LLMModel]) -> Optional[DeploymentModels]:
     """
     if not models:
         return None
-    main = next((model for model in models if model.is_default), models[0])
+    # 角色记录（分类/规划/视觉）不参与主问答模型选择
+    chat_models = [model for model in models if not model.resolved_role]
+    if not chat_models:
+        return None
+    main = next((model for model in chat_models if model.is_default), chat_models[0])
     main_config = main.to_llm_config()
     planner = _pick_derived_role(models, "planner")
     fast = _pick_derived_role(models, "fast")
@@ -162,6 +185,14 @@ def _build_deployment(models: List[LLMModel]) -> Optional[DeploymentModels]:
 
     planner_llm = _build_llm(planner) if planner is not None and planner.id != main.id else None
     fast_llm = _build_llm(fast) if fast is not None and fast.id != main.id else None
+    if fast_llm is None:
+        # 无独立 fast 档时由主模型派生轻量实例：意图分类/重排等轻任务只需
+        # 一个短输出，若用开启思考的主模型会平白多出数秒时延
+        fast_llm = create_llm(_derive_fast_config(main_config))
+        logger.info(
+            "No dedicated fast model, deriving lightweight fast tier from main model [%s] (thinking disabled)",
+            main.model_name,
+        )
     if vision is not None:
         multimodal_llm = _build_llm(vision)
     elif main.resolved_supports_vision:
@@ -205,11 +236,16 @@ async def resolve_lightweight_llm_chain(force: bool = False) -> List[Any]:
         return _lightweight_chain_cache[1]
 
     models = await _load_official_models()
+    chat_models = [model for model in models if not model.resolved_role]
+    fallback = next(
+        (m for m in chat_models if m.is_default),
+        chat_models[0] if chat_models else None,
+    )
     ordered: List[LLMModel] = []
     for model in (
         _pick_derived_role(models, "fast"),
         _pick_derived_role(models, "planner"),
-        next((m for m in models if m.is_default), models[0] if models else None),
+        fallback,
     ):
         if model is not None and model.id not in {item.id for item in ordered}:
             ordered.append(model)

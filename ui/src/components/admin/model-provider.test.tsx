@@ -7,6 +7,9 @@ import type { AdminLLMModel } from '@/lib/api/types'
 
 const mocks = vi.hoisted(() => ({
   listAdminModels: vi.fn(),
+  getClassificationModel: vi.fn(),
+  saveClassificationModel: vi.fn(),
+  deleteClassificationModel: vi.fn(),
   getAdminModelUsage: vi.fn(),
   createAdminModel: vi.fn(),
   updateAdminModel: vi.fn(),
@@ -82,6 +85,19 @@ const personalModel: AdminLLMModel = {
   model_name: 'personal-model',
 }
 
+/** 已配置的问题分类模型 */
+const classificationModel: AdminLLMModel = {
+  ...baseModel,
+  id: 'f1',
+  display_name: '分类模型',
+  model_name: 'classifier-model',
+  params: {
+    derived_role: 'fast',
+    thinking_mode: 'disabled',
+    reasoning_effort: 'low',
+  },
+}
+
 /** 今日用量基线(两项官方模型) */
 const usageRows = [
   {
@@ -115,6 +131,9 @@ describe('ModelCatalogAdmin', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => mock.mockReset())
     mocks.listAdminModels.mockResolvedValue({ models: [officialA, officialB, personalModel] })
+    mocks.getClassificationModel.mockResolvedValue({ model: null })
+    mocks.saveClassificationModel.mockResolvedValue(classificationModel)
+    mocks.deleteClassificationModel.mockResolvedValue(undefined)
     mocks.getAdminModelUsage.mockResolvedValue({
       rows: usageRows,
       from_date: '2026-12-09',
@@ -149,7 +168,7 @@ describe('ModelCatalogAdmin', () => {
 
   it('切换到个人模型视图展示只读表格', async () => {
     renderAdmin()
-    fireEvent.click(await screen.findByRole('button', { name: '个人模型' }))
+    fireEvent.click(await screen.findByRole('button', { name: '问答个人模型' }))
 
     expect(await screen.findByText('owner@example.com')).toBeInTheDocument()
     const table = screen.getByRole('table')
@@ -214,7 +233,7 @@ describe('ModelCatalogAdmin', () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
     renderAdmin()
-    fireEvent.click(await screen.findByRole('button', { name: '用量' }))
+    fireEvent.click(await screen.findByRole('button', { name: '用量统计' }))
 
     expect(await screen.findByText('分组')).toBeInTheDocument()
     expect(screen.getAllByText('官方 A').length).toBeGreaterThan(0)
@@ -235,12 +254,58 @@ describe('ModelCatalogAdmin', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
     await waitFor(() => expect(mocks.deleteAdminModel).toHaveBeenCalledWith('o1'))
   })
+
+  it('分类模型未配置时提示回退主模型派生', async () => {
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '问题分类模型' }))
+
+    expect(await screen.findByText('还没有配置问题分类模型')).toBeInTheDocument()
+    expect(screen.getByText(/关闭思考（disabled）/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '配置分类模型' })).toBeInTheDocument()
+  })
+
+  it('保存分类模型走专用接口并固定关闭思考', async () => {
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '问题分类模型' }))
+    fireEvent.click(await screen.findByRole('button', { name: '配置分类模型' }))
+    fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: '分类模型' } })
+    fireEvent.change(screen.getByLabelText('Base URL'), {
+      target: { value: 'https://api.example.com/v1' },
+    })
+    fireEvent.change(screen.getByLabelText('模型名'), {
+      target: { value: 'classifier-model' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(mocks.saveClassificationModel).toHaveBeenCalled())
+    const payload = mocks.saveClassificationModel.mock.calls[0][0]
+    expect(payload.params.thinking_mode).toBe('disabled')
+    expect(payload.params.reasoning_effort).toBe('low')
+    expect(mocks.createAdminModel).not.toHaveBeenCalled()
+  })
+
+  it('已配置分类模型时展示卡片并可重置', async () => {
+    mocks.getClassificationModel.mockResolvedValue({ model: classificationModel })
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '问题分类模型' }))
+    expect(await screen.findByText('分类模型')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '重置分类模型' }))
+    expect(screen.getByText(/删除后将回退为主模型派生/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重置' }))
+
+    await waitFor(() => expect(mocks.deleteClassificationModel).toHaveBeenCalled())
+  })
 })
 
 describe('ModelProvider', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => mock.mockReset())
     mocks.listAdminModels.mockResolvedValue({ models: [] })
+    mocks.getClassificationModel.mockResolvedValue({ model: null })
     mocks.getAdminModelUsage.mockResolvedValue({
       rows: [],
       from_date: '2026-12-09',

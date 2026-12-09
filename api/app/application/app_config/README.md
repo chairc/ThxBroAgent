@@ -18,7 +18,7 @@ usage/  # 模型用量、每日配额与调用审计
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `service.py` | `AppConfigService` | 应用配置应用服务 |
-| `catalog/model_catalog_service.py` | `ModelCatalogService` | 模型目录应用服务（官方/个人模型、默认互斥、探活） |
+| `catalog/model_catalog_service.py` | `ModelCatalogService` | 模型目录应用服务（官方/个人模型、默认互斥、探活、问题分类模型） |
 | `catalog/model_resolver.py` | `TurnModelResolver` | 消息级模型解析与回退 |
 | `catalog/base_url_guard.py` | `validate_base_url` | Base URL 私网/回环校验 |
 | `usage/model_usage_service.py` | `ModelUsageService` | 配额预检、用量累加与聚合审计 |

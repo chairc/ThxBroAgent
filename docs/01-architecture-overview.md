@@ -272,16 +272,21 @@ SSE 连接保活由 `EventSourceResponse(ping=15)` 的 comment 帧处理；长�
 
 ## 九、关键架构决策
 
-### 9.1 LLM 分级
+### 9.1 LLM 档位（数据库模型目录）
 
-| 配置 | 用途 | 特点 |
+模型配置统一存储在数据库 `llm_models` 表，管理入口为「系统管理 → 模型供应商」，左侧栏分为：问题分类模型、问答官方模型、问答个人模型、用量统计。
+
+| 档位 | 解析方式 | 用途与特点 |
 |---|---|---|
-| `llm_config` | ReAct 主执行 | 主模型，thinking 开启，reasoning 中等 |
-| `planner_llm_config` | 规划器 | 为空时回退主 LLM；规划仅需结构化输出 |
-| `fast_llm_config` | 意图/任务分类、检索重排 | 快档模型，thinking 关闭、输出上限低 |
-| `multimodal_llm_config` | 多模态链路 | 为空时回退主 LLM |
+| 问答主模型 | 官方模型中 `is_default=true` 的非角色记录；否则取首个启用的非角色官方模型 | ReAct 主执行；思考模式与推理强度由模型 `params` 配置 |
+| 问答备选模型 | 其他启用的官方模型与用户个人模型 | 聊天选择器可选 |
+| 问题分类模型 | 官方模型 `params.derived_role="fast"` | 意图/任务分类、检索重排；保存时固定 `thinking_mode=disabled`、`reasoning_effort=low` |
+| 规划模型 | 官方模型 `params.derived_role="planner"` | 未配置时规划阶段回退主模型 |
+| 视觉兜底模型 | 官方模型 `params.derived_role="vision"` | 未配置时按主模型视觉能力派生轻量兜底 |
 
-密钥可由 `.env` 的 `LLM_API_KEY` / `PLANNER_LLM_API_KEY` / `FAST_LLM_API_KEY` / `MULTIMODAL_LLM_API_KEY` 注入，优先于 `config.yaml`。
+- 问题分类模型未配置时，后端自动用主模型派生关闭思考 + low 的轻量实例，保证分类低时延。
+- 角色记录（fast/planner/vision）不参与问答默认模型，也不会出现在问答模型列表与聊天选择器。
+- 模型 API Key 只写入 `llm_models`（仓储层加密），不再从 `.env` 或 `config.yaml` 注入。
 
 ### 9.2 提示词分层
 

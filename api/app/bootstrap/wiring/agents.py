@@ -150,13 +150,13 @@ async def _build_agent_service() -> AgentService:
     llm = deployment.main_llm
     planner_llm = deployment.planner_llm  # PlanAgent轻量化: 未单独配置时降级主模型
     multimodal_llm = deployment.multimodal_llm  # 浏览器visual_click视觉兜底,None时降级不可用
-    fast_llm = deployment.fast_llm  # E1快慢分级: 未配置时消费方回退planner→主模型
+    fast_llm = deployment.fast_llm  # E1快慢分级: 未配置独立档时由主模型派生(关闭思考/低强度)
     if planner_llm is not None:
         logger.info("PlannerAgent uses a dedicated deployment model")
     if multimodal_llm is not None:
         logger.info("Browser vision fallback model resolved from the model catalog")
     if fast_llm is not None:
-        logger.info("Light tasks use the fast-tier deployment model")
+        logger.info("Light tasks use the fast tier (dedicated or derived from main model)")
     token_counter = deployment.token_counter
     context_window = deployment.context_window
     # 消息级模型解析器与用量服务: 模型目录为唯一事实源, 常驻注入
@@ -248,7 +248,7 @@ async def _build_agent_service() -> AgentService:
         agent_config=app_config.agent_config,
         mcp_config=mcp_config,
         a2a_config=a2a_config,
-        fast_llm=fast_llm,  # E1快慢分级: 轻量任务快档LLM(可选,意图分类/重排等)
+        fast_llm=fast_llm,  # E1快慢分级: 轻量任务快档LLM(意图分类/重排等;无独立档时派生)
         sandbox_cls=DockerSandbox,
         task_cls=RedisStreamTask,
         json_parser=RepairJSONParser(),

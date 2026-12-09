@@ -4,6 +4,7 @@ import type {
   AdminLLMModelListData,
   AdminLLMModelPayload,
   ChatModelCatalog,
+  ClassificationModelData,
   ModelAuditListData,
   ModelProbeResult,
   ModelScope,
@@ -75,6 +76,21 @@ export const modelApi = {
   /** 模型目录(scope=all 含个人模型所有者信息) */
   listAdminModels: (scope: ModelScope | "all" = "all"): Promise<AdminLLMModelListData> => {
     return get<AdminLLMModelListData>(`/app-config/models?scope=${scope}`);
+  },
+
+  /** 问题分类模型(model=null 表示未配置, 使用主模型派生) */
+  getClassificationModel: (): Promise<ClassificationModelData> => {
+    return get<ClassificationModelData>("/app-config/models/classification");
+  },
+
+  /** 保存问题分类模型(不存在则创建) */
+  saveClassificationModel: (payload: AdminLLMModelPayload): Promise<AdminLLMModel> => {
+    return put<AdminLLMModel>("/app-config/models/classification", payload);
+  },
+
+  /** 重置问题分类模型(回退主模型派生) */
+  deleteClassificationModel: (): Promise<void> => {
+    return del<void>("/app-config/models/classification");
   },
 
   /** 新建官方模型 */

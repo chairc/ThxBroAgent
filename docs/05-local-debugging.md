@@ -406,7 +406,7 @@ docker compose ... logs api 2>&1 | grep -E "token|usage|latency"
 优化方向：
 
 - 简单问答走直答通道，不创建任务；
-- `fast_llm_config` 承担分类/重排；
+- `问题分类模型`（fast 角色）承担分类/重排；未配置时自动派生主模型的关闭思考 + low 轻量档；
 - 会话提示词缓存（L1 内存 + L2 Redis）；
 - `tool_filter_enabled` / `tool_loading` 按需装配工具；
 - 控制 Worker 并发与工具预算。

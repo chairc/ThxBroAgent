@@ -19,7 +19,7 @@
 | **对象存储** | MinIO / 腾讯 COS / 阿里 OSS | 工厂选择，默认 MinIO |
 | **沙箱** | Docker SDK | standalone / swarm |
 | **浏览器** | Playwright | 自动化 / 快照 / 视觉点击 |
-| **LLM** | OpenAI 兼容接口 | 主/规划/快档/多模态四通道 |
+| **LLM** | OpenAI 兼容接口 | 数据库模型目录：问答主模型 + 分类/规划/视觉角色 |
 | **协议** | MCP / A2A / Bot | |
 | **流式** | sse-starlette | SSE + Last-Event-ID |
 | **调度** | APScheduler | 定时任务 |
@@ -248,11 +248,7 @@ REDIS_PASSWORD=
 
 RUN_DB_MIGRATION_ON_STARTUP=false      # Compose 部署由 api-migrate 负责
 
-# LLM 密钥（优先于 config.yaml）
-# LLM_API_KEY=
-# PLANNER_LLM_API_KEY=
-# FAST_LLM_API_KEY=
-# MULTIMODAL_LLM_API_KEY=
+# LLM 密钥不再通过环境变量注入：请在「系统管理 → 模型供应商」中配置（加密落库）
 
 # 对象存储
 OSS_PROVIDER=minio
@@ -275,12 +271,10 @@ OIDC_REDIRECT_URI=
 
 ### 6.3 config.yaml 主要段落
 
+> LLM 配置已迁至数据库 `llm_models` 表，由「系统管理 → 模型供应商」维护；`config.yaml` 不再包含模型段与模型密钥。
+
 | 段落 | 说明 |
 |---|---|
-| `llm_config` | 主 LLM（ReAct 执行） |
-| `planner_llm_config` | 规划 LLM（null 回退主 LLM） |
-| `fast_llm_config` | 快档 LLM（分类/重排） |
-| `multimodal_llm_config` | 多模态 LLM（null 回退主 LLM） |
 | `agent_config` | 迭代、超时、流式、工具过滤、审批、Worker、记忆域、技能脚本白名单 |
 | `mcp_config.mcpServers` | MCP 服务声明 |
 | `a2a_config.a2a_servers` | A2A 服务声明 |

@@ -69,6 +69,8 @@ export type ModelParams = {
   max_retries?: number;
   timeout_seconds?: number;
   max_concurrency?: number;
+  /** 模型目录角色: fast=问题分类; 角色记录不进入问答模型列表 */
+  derived_role?: "fast" | "planner" | "vision";
   [key: string]: unknown;
 };
 
@@ -224,6 +226,11 @@ export type AdminLLMModelPayload = {
 /** 管理端模型列表响应 */
 export type AdminLLMModelListData = {
   models: AdminLLMModel[];
+};
+
+/** 问题分类模型响应(model=null 表示未配置, 使用主模型派生) */
+export type ClassificationModelData = {
+  model: AdminLLMModel | null;
 };
 
 /** 用量报表分组维度 */

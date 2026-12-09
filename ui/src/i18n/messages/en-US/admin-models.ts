@@ -6,11 +6,40 @@
 export const adminModels = {
   'admin.models.title': 'Model Providers',
   'admin.models.description':
-    'Manage official models open to every user, review personal models and inspect usage.',
+    'Manage the classification model, chat models and usage. If no classification model is configured, a lightweight copy is derived from the main model.',
   'admin.models.view.aria': 'Model provider view',
-  'admin.models.view.official': 'Official models',
-  'admin.models.view.personal': 'Personal models',
+  'admin.models.view.classification': 'Classification model',
+  'admin.models.view.classificationHint':
+    'Dedicated to intent classification and other lightweight tasks: thinking off, low effort',
+  'admin.models.view.official': 'Official chat models',
+  'admin.models.view.officialHint': 'Chat models available to every user',
+  'admin.models.view.personal': 'Personal chat models',
+  'admin.models.view.personalHint': 'User-provided models (read-only, can be force-disabled)',
   'admin.models.view.usage': 'Usage',
+  'admin.models.view.usageHint': 'Inspect model usage by date and dimension',
+  'admin.models.classification.empty': 'No classification model configured',
+  'admin.models.classification.fallbackHint':
+    'Until configured, the main model is derived automatically: thinking disabled and reasoning effort low for low-latency classification.',
+  'admin.models.classification.configure': 'Configure classification model',
+  'admin.models.classification.edit': 'Edit classification model',
+  'admin.models.classification.fixedParams': 'Fixed: thinking off + reasoning effort low',
+  'admin.models.classification.note':
+    'The classification model only serves lightweight tasks and never appears in chat models or the chat picker.',
+  'admin.models.classification.capabilityHint':
+    'Classification only needs a single short output; vision, tools and thinking are fixed by the system.',
+  'admin.models.classification.paramsHint':
+    'Thinking mode and reasoning effort are fixed to disabled / low and enforced by the backend on save.',
+  'admin.models.classification.reset': 'Reset classification model',
+  'admin.models.classification.resetTitle': 'Reset classification model',
+  'admin.models.classification.resetDescription':
+    'Delete the configured classification model? It will fall back to the derived main-model profile (thinking off + low).',
+  'admin.models.classification.resetConfirm': 'Reset',
+  'admin.models.classification.resetDone':
+    'Classification model reset; falling back to the derived main-model profile',
+  'admin.models.classification.editor.createTitle': 'Configure classification model',
+  'admin.models.classification.editor.editTitle': 'Edit classification model',
+  'admin.models.classification.editor.description':
+    'Saved as the fast role: thinking disabled, reasoning effort low, excluded from chat model lists.',
   'admin.models.add': 'Add official model',
   'admin.models.loading': 'Loading models...',
   'admin.models.loadFailed': 'The model catalog is unavailable right now.',

@@ -10,12 +10,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
+  Cpu,
   Loader2,
+  MessagesSquare,
   Pencil,
   Plus,
   Star,
   Trash2,
+  Users,
   XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -36,6 +40,7 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { ModelUsagePanel } from '@/components/admin/model-usage'
+import { AdminSectionLayout, type AdminSectionTab } from '@/components/admin/admin-section-layout'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
@@ -50,7 +55,8 @@ import type {
   ModelUsageRow,
 } from '@/lib/api/types'
 
-type AdminView = 'official' | 'personal' | 'usage'
+type AdminView = 'classification' | 'official' | 'personal' | 'usage'
+type EditorKind = 'official' | 'classification'
 
 /** 各协议默认接入地址(切换协议且地址为空/仍为预设时自动填充) */
 const PROVIDER_PRESETS: Record<ModelProviderKind, string> = {
@@ -109,6 +115,15 @@ const EMPTY_FORM: AdminForm = {
   max_retries: '',
   timeout_seconds: '',
   max_concurrency: '',
+}
+
+/** 分类模型默认表单: 固定关闭思考 + low, 输出上限更保守 */
+const CLASSIFICATION_FORM: AdminForm = {
+  ...EMPTY_FORM,
+  max_output_tokens: '4096',
+  temperature: '0.3',
+  thinking_mode: 'disabled',
+  reasoning_effort: 'low',
 }
 
 /**
@@ -210,9 +225,11 @@ export function ModelCatalogAdmin() {
   const { t, locale } = useI18n()
   const [view, setView] = useState<AdminView>('official')
   const [models, setModels] = useState<AdminLLMModel[]>([])
+  const [classification, setClassification] = useState<AdminLLMModel | null>(null)
   const [usageToday, setUsageToday] = useState<Record<string, ModelUsageRow>>({})
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [editorOpen, setEditorOpen] = useState(false)
+  const [editorKind, setEditorKind] = useState<EditorKind>('official')
   const [editing, setEditing] = useState<AdminLLMModel | null>(null)
   const [form, setForm] = useState<AdminForm>(EMPTY_FORM)
   const [formError, setFormError] = useState<MessageKey | null>(null)
@@ -222,6 +239,8 @@ export function ModelCatalogAdmin() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<AdminLLMModel | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetting, setResetting] = useState(false)
 
   const load = useCallback(async () => {
     setState('loading')
@@ -230,11 +249,13 @@ export function ModelCatalogAdmin() {
       const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
         today.getDate(),
       ).padStart(2, '0')}`
-      const [list, usage] = await Promise.all([
+      const [list, usage, classificationData] = await Promise.all([
         modelApi.listAdminModels('all'),
         modelApi.getAdminModelUsage(iso, iso, 'model'),
+        modelApi.getClassificationModel(),
       ])
       setModels(list.models ?? [])
+      setClassification(classificationData.model ?? null)
       const snapshot: Record<string, ModelUsageRow> = {}
       ;(usage.rows ?? []).forEach((row) => {
         snapshot[row.key] = row
@@ -250,8 +271,41 @@ export function ModelCatalogAdmin() {
     void load()
   }, [load])
 
+  const viewTabs = useMemo<AdminSectionTab<AdminView>[]>(
+    () => [
+      {
+        value: 'classification',
+        label: t('admin.models.view.classification'),
+        hint: t('admin.models.view.classificationHint'),
+        icon: Cpu,
+      },
+      {
+        value: 'official',
+        label: t('admin.models.view.official'),
+        hint: t('admin.models.view.officialHint'),
+        icon: MessagesSquare,
+      },
+      {
+        value: 'personal',
+        label: t('admin.models.view.personal'),
+        hint: t('admin.models.view.personalHint'),
+        icon: Users,
+      },
+      {
+        value: 'usage',
+        label: t('admin.models.view.usage'),
+        hint: t('admin.models.view.usageHint'),
+        icon: BarChart3,
+      },
+    ],
+    [t],
+  )
+
   const officialModels = useMemo(
-    () => models.filter((model) => model.scope === 'official'),
+    () =>
+      models.filter(
+        (model) => model.scope === 'official' && !model.params?.derived_role,
+      ),
     [models],
   )
   const personalModels = useMemo(
@@ -304,6 +358,7 @@ export function ModelCatalogAdmin() {
   }
 
   const openCreate = () => {
+    setEditorKind('official')
     setEditing(null)
     setForm(EMPTY_FORM)
     setFormError(null)
@@ -311,7 +366,17 @@ export function ModelCatalogAdmin() {
     setEditorOpen(true)
   }
 
-  const openEdit = (model: AdminLLMModel) => {
+  const openCreateClassification = () => {
+    setEditorKind('classification')
+    setEditing(null)
+    setForm(CLASSIFICATION_FORM)
+    setFormError(null)
+    setProbe(null)
+    setEditorOpen(true)
+  }
+
+  const openEdit = (model: AdminLLMModel, kind: EditorKind = 'official') => {
+    setEditorKind(kind)
     setEditing(model)
     setForm(formFromModel(model))
     setFormError(null)
@@ -329,7 +394,9 @@ export function ModelCatalogAdmin() {
     setSaving(true)
     try {
       const payload = toPayload(form, editing)
-      if (editing) {
+      if (editorKind === 'classification') {
+        await modelApi.saveClassificationModel(payload)
+      } else if (editing) {
         await modelApi.updateAdminModel(editing.id, payload)
       } else {
         await modelApi.createAdminModel(payload)
@@ -449,6 +516,21 @@ export function ModelCatalogAdmin() {
       toast.error(err instanceof Error ? err.message : t('admin.models.actionFailed'))
     } finally {
       setDeleting(false)
+    }
+  }
+
+  const handleResetClassification = async () => {
+    setResetting(true)
+    try {
+      await modelApi.deleteClassificationModel()
+      setResetOpen(false)
+      notifyModelCatalogChanged()
+      await load()
+      toast.success(t('admin.models.classification.resetDone'))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('admin.models.actionFailed'))
+    } finally {
+      setResetting(false)
     }
   }
 
@@ -605,6 +687,129 @@ export function ModelCatalogAdmin() {
     )
   }
 
+  const renderClassification = () => {
+    if (!classification) {
+      return (
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
+          <Cpu className="size-6 text-muted-foreground" aria-hidden />
+          <p className="text-sm font-medium">{t('admin.models.classification.empty')}</p>
+          <p className="max-w-lg text-xs text-muted-foreground">
+            {t('admin.models.classification.fallbackHint')}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            className="cursor-pointer"
+            onClick={openCreateClassification}
+          >
+            <Plus className="size-4" aria-hidden />
+            {t('admin.models.classification.configure')}
+          </Button>
+        </div>
+      )
+    }
+
+    const busy = busyId === classification.id
+    const unhealthy = classification.health_status === 'unhealthy'
+    return (
+      <div className="space-y-3">
+        <div className="rounded-lg border p-3">
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    'size-2 rounded-full',
+                    classification.health_status === 'healthy'
+                      ? 'bg-emerald-500'
+                      : unhealthy
+                        ? 'bg-destructive'
+                        : 'bg-muted-foreground/40',
+                  )}
+                  aria-hidden
+                />
+                <span className="truncate text-sm font-medium">
+                  {classification.display_name}
+                </span>
+                <Badge variant="outline">{classification.provider}</Badge>
+                {!classification.enabled && (
+                  <Badge variant="ghost">{t('admin.models.badge.disabled')}</Badge>
+                )}
+                {unhealthy && (
+                  <Badge variant="destructive">{t('admin.models.badge.unhealthy')}</Badge>
+                )}
+              </div>
+              <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
+                {classification.model_name} · {classification.base_url}
+              </p>
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                <span>{t('admin.models.classification.fixedParams')}</span>
+                {classification.api_key_hint && <span>{classification.api_key_hint}</span>}
+              </p>
+              {unhealthy && classification.health_error && (
+                <p className="mt-1 flex items-start gap-1 text-[11px] text-destructive">
+                  <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
+                  <span className="min-w-0 break-words">{classification.health_error}</span>
+                </p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <Switch
+                checked={classification.enabled}
+                disabled={busy}
+                aria-label={t('admin.models.toggleEnabled', {
+                  name: classification.display_name,
+                })}
+                onCheckedChange={(checked) =>
+                  void handleToggleEnabled(classification, checked)
+                }
+              />
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="cursor-pointer"
+                aria-label={t('admin.models.probe', { name: classification.display_name })}
+                title={t('admin.models.probe', { name: classification.display_name })}
+                disabled={busy}
+                onClick={() => void handleProbe(classification)}
+              >
+                <Activity className="size-4" aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="cursor-pointer"
+                aria-label={t('admin.models.edit', { name: classification.display_name })}
+                title={t('admin.models.edit', { name: classification.display_name })}
+                disabled={busy}
+                onClick={() => openEdit(classification, 'classification')}
+              >
+                <Pencil className="size-4" aria-hidden />
+              </Button>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="cursor-pointer text-destructive"
+                aria-label={t('admin.models.classification.reset')}
+                title={t('admin.models.classification.reset')}
+                disabled={busy}
+                onClick={() => setResetOpen(true)}
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t('admin.models.classification.note')}
+        </p>
+      </div>
+    )
+  }
+
   const renderPersonal = () => {
     if (personalModels.length === 0) {
       return (
@@ -682,66 +887,91 @@ export function ModelCatalogAdmin() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full min-h-0 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-medium">{t('admin.models.title')}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{t('admin.models.description')}</p>
         </div>
-        {view === 'official' && (
-          <Button type="button" size="sm" className="cursor-pointer" onClick={openCreate}>
-            <Plus className="size-4" aria-hidden />
-            {t('admin.models.add')}
-          </Button>
-        )}
       </div>
 
       {renderStats()}
 
-      <SegmentedControl
-        ariaLabel={t('admin.models.view.aria')}
-        value={view}
-        onChange={setView}
-        options={[
-          { value: 'official', label: t('admin.models.view.official') },
-          { value: 'personal', label: t('admin.models.view.personal') },
-          { value: 'usage', label: t('admin.models.view.usage') },
-        ]}
-      />
-
-      {view === 'usage' ? (
-        <ModelUsagePanel />
-      ) : state === 'loading' ? (
-        <div className="flex items-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" aria-hidden />
-          {t('admin.models.loading')}
-        </div>
-      ) : state === 'error' ? (
-        <div className="flex flex-col items-start gap-3 rounded-lg border p-4">
-          <p className="text-sm text-muted-foreground">{t('admin.models.loadFailed')}</p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="cursor-pointer"
-            onClick={() => void load()}
-          >
-            {t('admin.models.retry')}
-          </Button>
-        </div>
-      ) : view === 'official' ? (
-        renderOfficial()
-      ) : (
-        renderPersonal()
-      )}
+      <div className="min-h-0 flex-1">
+        <AdminSectionLayout
+          ariaLabel={t('admin.models.view.aria')}
+          tabs={viewTabs}
+          value={view}
+          onChange={setView}
+          actions={
+            view === 'official' ? (
+              <Button type="button" size="sm" className="cursor-pointer" onClick={openCreate}>
+                <Plus className="size-4" aria-hidden />
+                {t('admin.models.add')}
+              </Button>
+            ) : view === 'classification' && classification ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="cursor-pointer"
+                onClick={() => openEdit(classification, 'classification')}
+              >
+                <Pencil className="size-4" aria-hidden />
+                {t('admin.models.classification.edit')}
+              </Button>
+            ) : undefined
+          }
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {view === 'usage' ? (
+              <ModelUsagePanel />
+            ) : state === 'loading' ? (
+              <div className="flex items-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                {t('admin.models.loading')}
+              </div>
+            ) : state === 'error' ? (
+              <div className="flex flex-col items-start gap-3 rounded-lg border p-4">
+                <p className="text-sm text-muted-foreground">{t('admin.models.loadFailed')}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="cursor-pointer"
+                  onClick={() => void load()}
+                >
+                  {t('admin.models.retry')}
+                </Button>
+              </div>
+            ) : view === 'official' ? (
+              renderOfficial()
+            ) : view === 'classification' ? (
+              renderClassification()
+            ) : (
+              renderPersonal()
+            )}
+          </div>
+        </AdminSectionLayout>
+      </div>
 
       <Sheet open={editorOpen} onOpenChange={setEditorOpen}>
         <SheetContent className="flex w-full flex-col sm:max-w-md">
           <SheetHeader>
             <SheetTitle>
-              {t(editing ? 'admin.models.editor.editTitle' : 'admin.models.editor.createTitle')}
+              {editorKind === 'classification'
+                ? t(
+                    editing
+                      ? 'admin.models.classification.editor.editTitle'
+                      : 'admin.models.classification.editor.createTitle',
+                  )
+                : t(editing ? 'admin.models.editor.editTitle' : 'admin.models.editor.createTitle')}
             </SheetTitle>
-            <SheetDescription>{t('admin.models.editor.description')}</SheetDescription>
+            <SheetDescription>
+              {editorKind === 'classification'
+                ? t('admin.models.classification.editor.description')
+                : t('admin.models.editor.description')}
+            </SheetDescription>
           </SheetHeader>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2">
@@ -831,39 +1061,49 @@ export function ModelCatalogAdmin() {
                 <legend className="px-1 text-xs font-medium">
                   {t('admin.models.section.capability')}
                 </legend>
-                <div className="space-y-1.5">
-                  <p className="text-xs font-medium">{t('admin.models.field.supportsVision')}</p>
-                  <SegmentedControl
-                    ariaLabel={t('admin.models.field.supportsVision')}
-                    value={form.supports_vision}
-                    onChange={(value) => patchForm({ supports_vision: value })}
-                    options={[
-                      { value: 'auto', label: t('admin.models.vision.auto') },
-                      { value: 'true', label: t('admin.models.vision.on') },
-                      { value: 'false', label: t('admin.models.vision.off') },
-                    ]}
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-medium">
-                    {t('admin.models.field.supportsTools')}
-                  </span>
-                  <Switch
-                    checked={form.supports_tools}
-                    aria-label={t('admin.models.field.supportsTools')}
-                    onCheckedChange={(checked) => patchForm({ supports_tools: checked })}
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-medium">
-                    {t('admin.models.field.supportsThinking')}
-                  </span>
-                  <Switch
-                    checked={form.supports_thinking}
-                    aria-label={t('admin.models.field.supportsThinking')}
-                    onCheckedChange={(checked) => patchForm({ supports_thinking: checked })}
-                  />
-                </div>
+                {editorKind === 'classification' ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t('admin.models.classification.capabilityHint')}
+                  </p>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium">
+                        {t('admin.models.field.supportsVision')}
+                      </p>
+                      <SegmentedControl
+                        ariaLabel={t('admin.models.field.supportsVision')}
+                        value={form.supports_vision}
+                        onChange={(value) => patchForm({ supports_vision: value })}
+                        options={[
+                          { value: 'auto', label: t('admin.models.vision.auto') },
+                          { value: 'true', label: t('admin.models.vision.on') },
+                          { value: 'false', label: t('admin.models.vision.off') },
+                        ]}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-medium">
+                        {t('admin.models.field.supportsTools')}
+                      </span>
+                      <Switch
+                        checked={form.supports_tools}
+                        aria-label={t('admin.models.field.supportsTools')}
+                        onCheckedChange={(checked) => patchForm({ supports_tools: checked })}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-medium">
+                        {t('admin.models.field.supportsThinking')}
+                      </span>
+                      <Switch
+                        checked={form.supports_thinking}
+                        aria-label={t('admin.models.field.supportsThinking')}
+                        onCheckedChange={(checked) => patchForm({ supports_thinking: checked })}
+                      />
+                    </div>
+                  </>
+                )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="admin-model-context">
@@ -914,54 +1154,64 @@ export function ModelCatalogAdmin() {
                       disabled={saving}
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-thinking-mode">
-                      {t('admin.models.field.thinkingMode')}
-                    </Label>
-                    <Select
-                      value={form.thinking_mode}
-                      onValueChange={(value) =>
-                        patchForm({ thinking_mode: value as AdminForm['thinking_mode'] })
-                      }
-                    >
-                      <SelectTrigger id="admin-model-thinking-mode" disabled={saving}>
-                        <span className="truncate">{form.thinking_mode}</span>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="enabled">
-                          {t('admin.models.thinkingMode.enabled')}
-                        </SelectItem>
-                        <SelectItem value="disabled">
-                          {t('admin.models.thinkingMode.disabled')}
-                        </SelectItem>
-                        <SelectItem value="off">{t('admin.models.thinkingMode.off')}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-reasoning-effort">
-                      {t('admin.models.field.reasoningEffort')}
-                    </Label>
-                    <Select
-                      value={form.reasoning_effort}
-                      onValueChange={(value) =>
-                        patchForm({ reasoning_effort: value as AdminForm['reasoning_effort'] })
-                      }
-                    >
-                      <SelectTrigger id="admin-model-reasoning-effort" disabled={saving}>
-                        <span className="truncate">
-                          {t(`admin.models.reasoningEffort.${form.reasoning_effort}`)}
-                        </span>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(['low', 'medium', 'high', 'max', 'xhigh'] as const).map((effort) => (
-                          <SelectItem key={effort} value={effort}>
-                            {t(`admin.models.reasoningEffort.${effort}`)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+                  {editorKind !== 'classification' && (
+                    <>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="admin-model-thinking-mode">
+                          {t('admin.models.field.thinkingMode')}
+                        </Label>
+                        <Select
+                          value={form.thinking_mode}
+                          onValueChange={(value) =>
+                            patchForm({ thinking_mode: value as AdminForm['thinking_mode'] })
+                          }
+                        >
+                          <SelectTrigger id="admin-model-thinking-mode" disabled={saving}>
+                            <span className="truncate">{form.thinking_mode}</span>
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="enabled">
+                              {t('admin.models.thinkingMode.enabled')}
+                            </SelectItem>
+                            <SelectItem value="disabled">
+                              {t('admin.models.thinkingMode.disabled')}
+                            </SelectItem>
+                            <SelectItem value="off">
+                              {t('admin.models.thinkingMode.off')}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="admin-model-reasoning-effort">
+                          {t('admin.models.field.reasoningEffort')}
+                        </Label>
+                        <Select
+                          value={form.reasoning_effort}
+                          onValueChange={(value) =>
+                            patchForm({
+                              reasoning_effort: value as AdminForm['reasoning_effort'],
+                            })
+                          }
+                        >
+                          <SelectTrigger id="admin-model-reasoning-effort" disabled={saving}>
+                            <span className="truncate">
+                              {t(`admin.models.reasoningEffort.${form.reasoning_effort}`)}
+                            </span>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(['low', 'medium', 'high', 'max', 'xhigh'] as const).map(
+                              (effort) => (
+                                <SelectItem key={effort} value={effort}>
+                                  {t(`admin.models.reasoningEffort.${effort}`)}
+                                </SelectItem>
+                              ),
+                            )}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </>
+                  )}
                   <div className="space-y-1.5">
                     <Label htmlFor="admin-model-max-retries">
                       {t('admin.models.field.maxRetries')}
@@ -1008,12 +1258,18 @@ export function ModelCatalogAdmin() {
                     />
                   </div>
                 </div>
+                {editorKind === 'classification' && (
+                  <p className="text-xs text-muted-foreground">
+                    {t('admin.models.classification.paramsHint')}
+                  </p>
+                )}
               </fieldset>
 
-              <fieldset className="space-y-3 rounded-lg border p-3">
-                <legend className="px-1 text-xs font-medium">
-                  {t('admin.models.section.quota')}
-                </legend>
+              {editorKind !== 'classification' && (
+                <fieldset className="space-y-3 rounded-lg border p-3">
+                  <legend className="px-1 text-xs font-medium">
+                    {t('admin.models.section.quota')}
+                  </legend>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="admin-model-daily-requests">
@@ -1048,6 +1304,7 @@ export function ModelCatalogAdmin() {
                   {t('admin.models.field.quotaHint')}
                 </p>
               </fieldset>
+              )}
 
               {formError && <p className="text-xs text-destructive">{t(formError)}</p>}
 
@@ -1111,6 +1368,16 @@ export function ModelCatalogAdmin() {
         confirmText={t('admin.models.deleteConfirm')}
         loading={deleting}
         onConfirm={() => void handleDelete()}
+      />
+
+      <ConfirmDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        title={t('admin.models.classification.resetTitle')}
+        description={t('admin.models.classification.resetDescription')}
+        confirmText={t('admin.models.classification.resetConfirm')}
+        loading={resetting}
+        onConfirm={() => void handleResetClassification()}
       />
     </div>
   )

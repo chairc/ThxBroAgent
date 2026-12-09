@@ -81,7 +81,7 @@
 | 开发 | `api/.env.dev.example` | `cp api/.env.dev.example .env` |
 | 生产 | `.env.production.example` | `cp .env.production.example .env` |
 
-> 仓库当前只提供 `api/.env.dev.example`；如 `deploy.sh` 找不到 `.env`，会提示从模板复制。生产 `.env` 必须替换 `SECRET_KEY`、数据库/Redis 密码、SSO 凭据、LLM 密钥与 `CHANGE_ME_*` 占位。
+> 仓库当前只提供 `api/.env.dev.example`；如 `deploy.sh` 找不到 `.env`，会提示从模板复制。生产 `.env` 必须替换 `SECRET_KEY`、数据库/Redis 密码、SSO 凭据与 `CHANGE_ME_*` 占位；模型 API Key 在启动后通过「系统管理 → 模型供应商」配置并加密落库，不再通过 `.env` 注入。
 
 关键配置分组：
 
@@ -406,7 +406,7 @@ git reset --hard <previous-commit>
 docker compose ... logs api --tail 100
 ```
 
-常见原因：数据库迁移失败、Redis 连接失败、`config.yaml` 语法错误、LLM Key 无效、生产密钥校验未通过。
+常见原因：数据库迁移失败、Redis 连接失败、`config.yaml` 语法错误、模型目录中的 LLM Key 无效、生产密钥校验未通过。
 
 ### 11.2 沙箱创建失败
 
@@ -472,7 +472,7 @@ docker compose ... exec postgres psql -U postgres -d tbdatabase \
 | 限流 | Nginx 认证接口限流、上传 500m 限制、指标仅内网 |
 | 沙箱 | 资源限制（内存/CPU/PID）、可选 API Token、网络隔离 |
 | 本机节点 | 目录白名单、命令审批、高危命令拦截、只读模式、审批超时拒绝 |
-| 凭证 | 数据库凭证加密；LLM Key 仅环境变量注入 |
+| 凭证 | 数据库凭证加密；模型 API Key 加密存储在 `llm_models`，仅管理端写入且响应只回末四位提示串 |
 
 生产上线前逐项核对 [部署配置指南](../部署配置指南.md) 的检查清单。
 

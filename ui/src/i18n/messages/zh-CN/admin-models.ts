@@ -3,11 +3,38 @@
  */
 export const adminModels = {
   'admin.models.title': '模型供应商',
-  'admin.models.description': '管理面向所有用户的官方模型，查看用户个人模型与用量。',
+  'admin.models.description': '管理问题分类模型、问答模型与用量统计；分类模型未配置时自动使用主模型派生。',
   'admin.models.view.aria': '模型供应商视图',
-  'admin.models.view.official': '官方模型',
-  'admin.models.view.personal': '个人模型',
-  'admin.models.view.usage': '用量',
+  'admin.models.view.classification': '问题分类模型',
+  'admin.models.view.classificationHint': '意图分类等轻量任务专用：关闭思考、低推理强度',
+  'admin.models.view.official': '问答官方模型',
+  'admin.models.view.officialHint': '面向所有用户开放的问答模型',
+  'admin.models.view.personal': '问答个人模型',
+  'admin.models.view.personalHint': '用户自建模型（只读，可强制停用）',
+  'admin.models.view.usage': '用量统计',
+  'admin.models.view.usageHint': '按日期与维度查看模型调用用量',
+  'admin.models.classification.empty': '还没有配置问题分类模型',
+  'admin.models.classification.fallbackHint':
+    '未配置时自动使用主模型派生：关闭思考（disabled）+ 推理强度 low，保证分类低时延。',
+  'admin.models.classification.configure': '配置分类模型',
+  'admin.models.classification.edit': '修改分类模型',
+  'admin.models.classification.fixedParams': '固定：关闭思考 + 推理强度 low',
+  'admin.models.classification.note':
+    '分类模型只用于意图分类等轻量任务，不会出现在问答模型与聊天选择器中。',
+  'admin.models.classification.capabilityHint':
+    '分类任务只做单次短输出，视觉、工具与思考开关由系统固定，无需配置。',
+  'admin.models.classification.paramsHint':
+    '思考模式与推理强度固定为 disabled / low，保存时由后端强制写入。',
+  'admin.models.classification.reset': '重置分类模型',
+  'admin.models.classification.resetTitle': '重置分类模型',
+  'admin.models.classification.resetDescription':
+    '确认删除已配置的分类模型？删除后将回退为主模型派生（关闭思考 + low）。',
+  'admin.models.classification.resetConfirm': '重置',
+  'admin.models.classification.resetDone': '已重置分类模型，回退主模型派生',
+  'admin.models.classification.editor.createTitle': '配置问题分类模型',
+  'admin.models.classification.editor.editTitle': '修改问题分类模型',
+  'admin.models.classification.editor.description':
+    '保存后固定为 fast 角色：关闭思考、推理强度 low，不进入问答模型列表。',
   'admin.models.add': '新增官方模型',
   'admin.models.loading': '正在加载模型...',
   'admin.models.loadFailed': '模型目录暂时不可用。',

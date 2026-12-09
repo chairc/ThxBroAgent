@@ -328,6 +328,8 @@
     "Official model name already exists": "官方模型名称已存在",
     "Operation not allowed for this model": "该模型不支持此操作",
     "Personal model limit reached ({limit})": "个人模型数量已达上限（{limit}）",
+    "Role models cannot be set as default": "角色模型不能设为默认模型",
+    "Role models must be managed through the classification model settings": "角色模型请通过问题分类模型设置管理",
     "Unsupported model parameters: {keys}": "不支持的模型参数：{keys}",
     "max_concurrency must not be negative": "max_concurrency 不能为负数",
     "max_retries must be between 1 and 10": "max_retries 必须在 1 到 10 之间",

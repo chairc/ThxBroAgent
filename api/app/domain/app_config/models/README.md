@@ -16,7 +16,7 @@ models/
 | 文件 | 职责 |
 | --- | --- |
 | `app_config.py` | 运行时配置领域模型，含登录开关、默认关闭的注册渠道及第三方联系方式策略。 |
-| `llm_model.py` | 模型目录领域模型：`LLMModel`/`ModelScope`/`ModelProvider`/`ModelQuota`，`to_llm_config()` 为运行时唯一转换出口。 |
+| `llm_model.py` | 模型目录领域模型：`LLMModel`/`ModelScope`/`ModelProvider`/`ModelQuota`，`to_llm_config()` 为运行时唯一转换出口；`resolved_role` 标识 fast/planner/vision 角色记录。 |
 
 ## 依赖与边界
 

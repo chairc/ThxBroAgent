@@ -101,6 +101,15 @@ class TurnModelResolver:
                 localized("The selected model is unavailable"),
                 model_id=model_id,
             )
+        if model.resolved_role:
+            logger.warning(
+                "Turn model[%s] is a role model (%s), rejected for chat",
+                model_id, model.resolved_role,
+            )
+            raise ModelNotAccessibleError(
+                localized("The selected model is unavailable"),
+                model_id=model_id,
+            )
         if not self._is_usable(model, user_id):
             logger.warning(
                 "Turn model[%s] unavailable (disabled/unhealthy/not owned), rejected",
@@ -133,9 +142,15 @@ class TurnModelResolver:
         """
         async with self._uow_factory() as uow:
             personal = await uow.llm_model.list_by_scope(ModelScope.PERSONAL, user_id)
-            official = await uow.llm_model.list_enabled_official()
+            official = [
+                model for model in await uow.llm_model.list_enabled_official()
+                if not model.resolved_role
+            ]
 
-        usable_personal = [m for m in personal if self._is_usable(m, user_id)]
+        usable_personal = [
+            m for m in personal
+            if not m.resolved_role and self._is_usable(m, user_id)
+        ]
         candidates = (
             [m for m in usable_personal if m.is_default]
             + [m for m in official if m.is_default]

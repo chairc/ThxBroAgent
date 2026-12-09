@@ -171,6 +171,12 @@ class AdminLLMModelListResponse(BaseModel):
     models: List[AdminLLMModelItem] = Field(default_factory=list)
 
 
+class ClassificationModelResponse(BaseModel):
+    """问题分类模型响应（model 为空表示未配置，使用主模型派生）"""
+
+    model: Optional[AdminLLMModelItem] = None
+
+
 class LLMModelEnabledRequest(BaseModel):
     """模型启停请求"""
 

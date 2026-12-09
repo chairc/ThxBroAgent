@@ -215,7 +215,8 @@ export function SystemManagementPanel() {
           </div>
         )}
         {isMounted('model') && (
-          <div className={view === 'model' ? '' : 'hidden'}>
+          // h-full: 模型供应商为「左侧标签固定 + 右侧内容内滚动」布局
+          <div className={view === 'model' ? 'h-full' : 'hidden'}>
             <ModelProvider />
           </div>
         )}

@@ -75,7 +75,7 @@
 | 对象存储 | MinIO（默认）/ 腾讯 COS / 阿里 OSS |
 | 网关 | Nginx（一致性哈希、SSE、WebSocket、限流、SSL） |
 | 沙箱 | Ubuntu 22.04 + Chromium + LibreOffice + VNC |
-| LLM | OpenAI 兼容协议（主 / 规划 / 快档 / 多模态四通道） |
+| LLM | OpenAI 兼容协议（数据库模型目录：问答主模型 + 分类/规划/视觉角色） |
 | 协议 | MCP（streamable-http）+ A2A |
 | 可观测性 | Prometheus + Grafana + node-exporter |
 

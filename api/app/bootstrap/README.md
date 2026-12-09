@@ -7,7 +7,6 @@
 ```text
 bootstrap/
 ├── __init__.py  # 包入口
-├── legacy_model_import.py  # 旧版四档模型配置一次性导入（幂等，升级路径）
 ├── lifecycle.py  # 进程生命周期编排：启动/关闭钩子的唯一入口。
 └── wiring/  # 按业务域拆分的依赖工厂：把基础设施实现装配到应用服务与端口上，单例语义保持不变。
 ```
@@ -16,7 +15,6 @@ bootstrap/
 
 | 文件 | 职责 |
 | --- | --- |
-| `legacy_model_import.py` | 启动时把 `config.yaml` 四档模型与遗留密钥导入 `llm_models`（表非空即跳过）；阶段二后保留一个版本。 |
 | `lifecycle.py` | 进程生命周期编排：启动/关闭钩子的唯一入口。 |
 
 ## 子包

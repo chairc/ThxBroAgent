@@ -16,6 +16,7 @@ from app.application.app_config.service import AppConfigService
 from app.core.features import (
     CompletionGateMode,
     get_completion_gate_mode,
+    is_ask_user_options_enabled,
     is_background_completion_notify_enabled,
     is_delivery_evidence_enabled,
     is_delivery_evidence_pointer_enabled,
@@ -53,6 +54,7 @@ from app.interfaces.schemas.admin.llm_model import (
     AdminModelAuditListResponse,
     AdminModelUsageResponse,
     AdminModelUsageRow,
+    ClassificationModelResponse,
     LLMModelEnabledRequest,
     LLMModelUpsertRequest,
     ModelTestRequest,
@@ -356,6 +358,8 @@ async def get_ui_features(
     """
     return Response.success(data={
         "failure_card": is_failure_card_enabled(),
+        # 反问候选答案列表: 关闭时前端按原正文渲染, 不展示选择列表
+        "ask_user_options": is_ask_user_options_enabled(),
         # P1-3: 失败后的结构化"换路子"分支
         "failure_approach_presets": is_failure_approach_presets_enabled(),
         "wait_reason": is_wait_reason_enabled(),
@@ -442,6 +446,73 @@ async def create_llm_model(
         msg="Model created",
         data=AdminLLMModelItem.from_model(model),
     )
+
+
+@router.get(
+    path="/models/classification",
+    response_model=Response[ClassificationModelResponse],
+    summary="获取问题分类模型",
+    description="未配置时 model 为空，后端使用主模型派生（关闭思考 + low）",
+)
+async def get_classification_model(
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[ClassificationModelResponse]:
+    """读取问题分类模型
+
+    Args:
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    model = await service.get_classification_model()
+    return Response.success(data=ClassificationModelResponse(
+        model=AdminLLMModelItem.from_model(model) if model is not None else None,
+    ))
+
+
+@router.put(
+    path="/models/classification",
+    response_model=Response[AdminLLMModelItem],
+    summary="保存问题分类模型",
+    description="不存在则创建；固定 fast 角色、关闭思考并压低推理强度",
+)
+async def save_classification_model(
+        request: LLMModelUpsertRequest,
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[AdminLLMModelItem]:
+    """新建或更新问题分类模型
+
+    Args:
+        request: 模型配置（api_key 留空表示保持原密钥）
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    model = await service.save_classification_model(request.to_domain())
+    return Response.success(
+        msg="Classification model saved",
+        data=AdminLLMModelItem.from_model(model),
+    )
+
+
+@router.delete(
+    path="/models/classification",
+    response_model=Response[Optional[Dict]],
+    summary="重置问题分类模型",
+    description="删除分类模型记录，回退主模型派生（关闭思考 + low）；不存在时幂等成功",
+)
+async def delete_classification_model(
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[Optional[Dict]]:
+    """删除问题分类模型
+
+    Args:
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    await service.delete_classification_model()
+    return Response.success(msg="Classification model reset")
 
 
 @router.put(
