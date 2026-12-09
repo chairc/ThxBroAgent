@@ -33,6 +33,7 @@ orchestration/
 - 过程状态文案：`planner_react_flow.py` 的交付门禁/验收修复/降级交付/看门狗终止等用户可见提示经 `status_text()` 按 `plan.language` 渲染；看门狗规则原因与用户说明同样随语言切换。`plan.language` 为空（开关关闭或遗留计划）时固定中文原文，保持改造前逐字一致。
 - 话题切换判定：`planner_react_flow._detect_topic_shift` 的判定提示词按本轮消息语言选择 `_ZH` / `_EN`；开关关闭固定中文。
 - 运行期注入：系统提示注入块（MCP/A2A/知识库清单、长期记忆、技能索引、历史摘要、历史交付物、技能指南）与 ReAct 前序步骤/图片/重试/MCP 引导按工作语言渲染；机器契约标记（`[用户长期记忆]`/`[历史操作摘要]`/`[执行面更新]`/`[附件技能提示: ]`/`[技能指南: ]` 等）保持原样。
+- 会话内历史补种：`_hydrate_memory_from_session_events` 在Agent记忆完全缺少对话消息时，从当前会话事件流补齐最近对话（用户消息 + 最终/提问助手回复），避免直答通道轮次之后紧接的完整Agent轮次误判“上下文没有历史对话”而改用跨会话召回；已有记忆（工具轨迹、压缩摘要、话题切换重置结果）不重复补种。
 - 步骤进度与结果兜底：ReAct 的 `执行中(已完成N次工具调用)`、步骤失败/重试、无工具幻觉拦截、结果解析降级等 `StepEvent`/`step.result` 文案按 `plan.language` 渲染；`verify_batch_completeness(step, language)` 的批量校验提示同步中英；异步工具引导按语言选择 `ASYNC_TOOL_GUIDE_ZH/_EN`。
 - 技能索引：`SkillsPromptCache.get_prompt(session_id, language)` 的“最近使用”块按工作语言渲染；语言包切换重建系统提示词时经 `_skills_prompt` 重新拼接，避免技能索引丢失（`REPLY_LANGUAGE_MODE=off` 时保持构造期中文）。
 - 工具 schema：`BaseTool.get_tools(language)` 按工作语言返回中英 schema；Planner 工具摘要（类别名、条目描述、无工具兜底）与 ReAct 工具绑定均随语言切换（执行期取 `active_language()`，规划期取提示词包语言）。

@@ -140,6 +140,10 @@ User's new message: {message}
 Decision (output only new or followup):"""
 _TOPIC_SHIFT_TIMEOUT = 5.0  # 判定超时(秒),超时降级为followup(保留历史,不误删追问上下文)
 
+# 会话内对话历史补种上限: 直答通道不写入Agent记忆,续接的完整Agent轮次
+# 需从当前会话事件流补齐最近对话,避免模型误判"上下文没有历史对话"
+_MAX_HYDRATE_DIALOG_MESSAGES = 20
+
 # 批次45 沙箱交付物主动扫描配置
 # 设计原则: 沙箱文件系统是交付物的唯一真相源,不依赖LLM声明(attachments)或文本(result)
 # 批次S3.2: 路径与扩展名契约收敛至 sandbox_contract(单一定义点,与 agent_task_runner 共享)
@@ -794,8 +798,9 @@ class PlannerReActFlow(BaseFlow):
 
             await self._strip_historical_images()
             if not topic_shift:
-                # 追问/延续: 重建历史摘要段落与交付物清单注入上下文;
-                # 话题切换时上下文已重置,两者均跳过避免旧任务锚定
+                # 追问/延续: 先补齐缺失的会话内对话历史,再重建历史摘要段落与
+                # 交付物清单注入上下文;话题切换时上下文已重置,均跳过避免旧任务锚定
+                await self._hydrate_memory_from_session_events(session, message)
                 await self._inject_key_facts(message)
                 await self._inject_deliverables_context(session)
 
@@ -1558,6 +1563,99 @@ class PlannerReActFlow(BaseFlow):
             self.planner._system_prompt += _env_block
             self.react._system_prompt += _env_block
         # 零注入(离线+web来源): 不标记, 节点后续上线可再注入(与迁移前行为一致)
+
+    async def _hydrate_memory_from_session_events(self, session, message: Message) -> None:
+        """从当前会话事件流补齐Agent记忆中的最近对话历史
+
+        直答通道(DirectReplyRunner)不维护Agent记忆: 简单问答轮次之后紧接的
+        完整Agent轮次会看到"上下文没有历史对话",从而误用跨会话召回代替当前
+        对话上下文。
+
+        仅在记忆完全缺少对话消息时补种;已有记忆(工具轨迹/压缩摘要/话题切换
+        后的重置结果)保持不动,避免重复或污染。
+
+        Args:
+            session: 当前会话(含已持久化事件流)
+            message: 本轮用户消息(用于定位并排除当前消息事件)
+        """
+        dialog = self._recent_dialog_before_message(session, message.message)
+        if not dialog:
+            return
+        for agent in (self.planner, self.react):
+            await agent._ensure_memory()
+            memory = getattr(agent, "_memory", None)
+            if memory is None:
+                continue
+            if any(
+                    Memory.get_message_role(item) in ("user", "assistant")
+                    for item in memory.messages
+            ):
+                continue
+            if not memory.messages:
+                # 与BaseAgent._add_to_memory首入语义一致: 系统提示必须在首位
+                memory.add_message({
+                    "role": "system", "content": agent._system_prompt,
+                })
+            memory.add_messages(dialog)
+            logger.info(
+                f"Session [{self._session_id}] Agent[{agent.name}] conversation history "
+                f"backfilled from session events ({len(dialog)} messages)"
+            )
+            if not memory.dirty:
+                continue
+            try:
+                async with self._uow_factory() as uow:
+                    await uow.session.save_memory(self._session_id, agent.name, memory)
+                memory.mark_clean()
+            except Exception as e:
+                logger.warning(
+                    f"Session [{self._session_id}] failed to persist backfilled history "
+                    f"for Agent [{agent.name}]: {e}"
+                )
+
+    @staticmethod
+    def _recent_dialog_before_message(session, current_text: str) -> List[dict]:
+        """提取当前消息之前的最近对话消息
+
+        当前消息按"最后一条文本相同的用户消息事件"定位并排除,避免本轮指令被
+        重复注入;思考增量/心跳/非最终助手回复不纳入。
+
+        Args:
+            session: 当前会话(读取 events)
+            current_text: 本轮用户消息文本
+
+        Returns:
+            按时间序排列的对话消息,最多 _MAX_HYDRATE_DIALOG_MESSAGES 条
+        """
+        events = getattr(session, "events", None) or []
+        text = (current_text or "").strip()
+        end = len(events)
+        for index in range(len(events) - 1, -1, -1):
+            event = events[index]
+            if (
+                    isinstance(event, MessageEvent)
+                    and event.role == "user"
+                    and (event.message or "").strip() == text
+            ):
+                end = index
+                break
+        dialog: List[dict] = []
+        for event in events[:end]:
+            if not isinstance(event, MessageEvent) or not event.message:
+                continue
+            if getattr(event, "is_heartbeat", False) or getattr(event, "is_thinking", False):
+                continue
+            if event.role == "assistant" and not (
+                    getattr(event, "is_final", False) or getattr(event, "is_ask", False)
+            ):
+                continue
+            if event.role not in ("user", "assistant"):
+                continue
+            dialog.append({"role": event.role, "content": event.message})
+        # 尾部未获回复的用户消息(失败/重试轮)不构成有效历史,避免重复注入
+        while dialog and dialog[-1]["role"] == "user":
+            dialog.pop()
+        return dialog[-_MAX_HYDRATE_DIALOG_MESSAGES:]
 
     async def _inject_key_facts(self, message: Message) -> None:
         """将关键事实注入Agent系统提示（Hermes Agent策展式记忆核心机制）
