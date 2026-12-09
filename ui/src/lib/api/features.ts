@@ -42,6 +42,8 @@ export type UiFeatures = {
   quick_start: boolean
   /** P1-2: 账本线索来源统一标签 */
   session_origin_labels: boolean;
+  /** 模型目录(数据库化模型配置): 关闭时设置页无「自定义模型」入口 */
+  model_catalog: boolean;
   tool_loading_default: "full" | "grouped";
 };
 
@@ -67,6 +69,7 @@ export const DEFAULT_UI_FEATURES: UiFeatures = {
   background_completion_notify: false,
   quick_start: false,
   session_origin_labels: true,
+  model_catalog: false,
   tool_loading_default: "full",
 };
 

@@ -15,6 +15,7 @@
 | `panel-shortcuts.tsx` | 快捷键：点击键位录制新组合（Esc 取消）、垃圾桶清除绑定、底部「恢复默认键位」；绑定来自 `@/lib/ui/shortcut-bindings` 并实时同步左侧面板 |
 | `panel-chat-flow.tsx` | 对话流：显示文件修改过程（右侧操作面板自动展开）、运行中发送方式（排队 / 立即发送）、执行过程展示（简洁 / 详细）；偏好来自 `@/hooks/use-chat-flow-prefs`，切换即生效 |
 | `panel-memory.tsx` | 我的记忆：内嵌 `MemoryManager`（复用 `/memory` 页逻辑） |
+| `panel-custom-model.tsx` | 自定义模型：个人模型卡片列表（默认/停用/健康徽标、启停、编辑、设为默认、删除）+ 右侧编辑抽屉（基本信息、接入、能力、高级参数、测试连接）；顶部给官方模型数量提示与聊天选择器入口；左栏入口受 `model_catalog` 开关控制 |
 | `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接 |
 
 ## 模块入口
@@ -24,8 +25,9 @@
 
 ## 依赖边界
 
-- 依赖：`components/ui/*`（Dialog / Input / SegmentedControl / Switch / Avatar / Button / Kbd）、`@/i18n`、`@/providers`（auth / app-settings / motion）、`@/lib/ui/shortcuts`、`@/lib/ui/chat-flow-prefs`（经 `@/hooks/use-chat-flow-prefs` 订阅）。
+- 依赖：`components/ui/*`（Dialog / Input / SegmentedControl / Switch / Avatar / Button / Kbd / Sheet / Select / Badge）、`@/i18n`、`@/providers`（auth / app-settings / motion）、`@/lib/ui/shortcuts`、`@/lib/ui/chat-flow-prefs`（经 `@/hooks/use-chat-flow-prefs` 订阅）、`@/hooks/use-ui-features`。
 - 不新增无关后端接口：面板数据优先来自既有 Provider 或既有 API 模块；个人主页额外读取 `/auth/login-methods`、`/auth/third-party/bindings`、解绑接口与 `/auth/account-deletion/impact`，失败时只影响对应区块。
+- 自定义模型走 `modelApi`（`/app-config/my-models*`、`/app-config/chat-models`），密钥只写不读；`model_catalog` 开关关闭时左栏隐藏该入口且不发起请求。
 - 文案全部来自 `@/i18n` 的 `settings.*` 域，不在组件内写中文或英文用户可见文案。
 - 未实现的条目用 `comingSoon: true` 标记（置灰 +「即将上线」徽标），不参与面板切换。
 

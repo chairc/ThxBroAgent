@@ -76,7 +76,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
       { id: 'chatFlow', labelKey: 'settings.nav.chatFlow', icon: MessagesSquare },
       { id: 'personalization', labelKey: 'settings.nav.personalization', icon: Sparkles, comingSoon: true },
       { id: 'memory', labelKey: 'settings.nav.memory', icon: Brain },
-      { id: 'customModel', labelKey: 'settings.nav.customModel', icon: Cpu, comingSoon: true },
+      { id: 'customModel', labelKey: 'settings.nav.customModel', icon: Cpu },
     ],
   },
   {

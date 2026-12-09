@@ -77,6 +77,129 @@ export type DerivedLLMConfigs = {
   fast: LLMConfig | null;
 };
 
+// ==================== 模型目录类型 ====================
+
+/** 模型归属范围: official=平台官方(免费开放), personal=用户自带密钥 */
+export type ModelScope = "official" | "personal";
+
+/** 模型接入协议 */
+export type ModelProviderKind = "openai" | "anthropic" | "gemini";
+
+/** 模型健康状态(unknown=尚未巡检) */
+export type ModelHealthStatus = "unknown" | "healthy" | "unhealthy";
+
+/** 视觉能力三态: auto=按模型名推断 */
+export type ModelVisionSupport = "auto" | boolean;
+
+/** 模型高级参数(与后端 params 白名单一致) */
+export type ModelParams = {
+  temperature?: number;
+  thinking_mode?: "enabled" | "disabled" | "off";
+  reasoning_effort?: "low" | "medium" | "high" | "max" | "xhigh";
+  max_retries?: number;
+  timeout_seconds?: number;
+  max_concurrency?: number;
+  [key: string]: unknown;
+};
+
+/** 个人模型(我的模型) */
+export type PersonalLLMModel = {
+  id: string;
+  display_name: string;
+  provider: ModelProviderKind | string;
+  base_url: string;
+  model_name: string;
+  /** 密钥末四位提示串, 完整密钥不出现在响应中 */
+  api_key_hint: string | null;
+  context_window: number;
+  max_output_tokens: number;
+  supports_vision: ModelVisionSupport;
+  supports_tools: boolean;
+  supports_thinking: boolean;
+  is_default: boolean;
+  enabled: boolean;
+  health_status: ModelHealthStatus | string;
+  health_checked_at: string | null;
+  health_error: string | null;
+  params: ModelParams;
+  created_at: string | null;
+  updated_at: string | null;
+};
+
+/** 个人模型新建/更新请求 */
+export type PersonalLLMModelPayload = {
+  display_name: string;
+  provider: ModelProviderKind;
+  base_url: string;
+  model_name: string;
+  /** 留空表示保持原密钥(仅更新时生效) */
+  api_key?: string;
+  context_window: number;
+  max_output_tokens: number;
+  supports_vision: ModelVisionSupport;
+  supports_tools: boolean;
+  supports_thinking: boolean;
+  enabled: boolean;
+  is_default: boolean;
+  params: ModelParams;
+};
+
+/** 我的模型列表响应 */
+export type PersonalLLMModelListData = {
+  models: PersonalLLMModel[];
+};
+
+/** 官方模型当日配额与用量 */
+export type ChatModelQuota = {
+  daily_request_limit: number;
+  used_requests: number;
+  daily_token_limit: number;
+  used_tokens: number;
+};
+
+/** 聊天选择器模型项 */
+export type ChatModelOption = {
+  id: string;
+  scope: ModelScope | string;
+  display_name: string;
+  provider: ModelProviderKind | string;
+  model_name: string;
+  supports_vision: boolean;
+  supports_tools: boolean;
+  health_status: ModelHealthStatus | string;
+  is_default: boolean;
+  /** 仅官方模型返回 */
+  quota?: ChatModelQuota | null;
+};
+
+/** 聊天可用模型目录 */
+export type ChatModelCatalog = {
+  official: ChatModelOption[];
+  personal: ChatModelOption[];
+  default_model_id: string | null;
+};
+
+/** 模型探活请求(不落库) */
+export type ModelTestPayload = {
+  provider: ModelProviderKind;
+  base_url: string;
+  model_name: string;
+  api_key?: string;
+  context_window?: number;
+  max_output_tokens?: number;
+  supports_vision?: ModelVisionSupport;
+  supports_tools?: boolean;
+  supports_thinking?: boolean;
+  params?: ModelParams;
+};
+
+/** 模型探活结果 */
+export type ModelProbeResult = {
+  success: boolean;
+  message: string;
+  latency_ms: number;
+};
+
 /**
  * Agent 通用配置
  */

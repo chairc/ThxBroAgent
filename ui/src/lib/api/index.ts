@@ -25,6 +25,19 @@ export {
 
 // 类型定义
 export type {
+  ModelScope,
+  ModelProviderKind,
+  ModelHealthStatus,
+  ModelVisionSupport,
+  ModelParams,
+  PersonalLLMModel,
+  PersonalLLMModelPayload,
+  PersonalLLMModelListData,
+  ChatModelQuota,
+  ChatModelOption,
+  ChatModelCatalog,
+  ModelTestPayload,
+  ModelProbeResult,
   ApiResponse,
   SessionStatus,
   ExecutionStatus,
@@ -173,4 +186,5 @@ export type {
   UpdateBotParams,
 } from "./bots";
 export { userServiceApi } from "./user-services";
+export { modelApi } from "./models";
 

@@ -24,6 +24,7 @@ from app.core.features import (
     is_group_collab_visibility_enabled,
     is_ledger_signals_enabled,
     is_ledger_worker_view_enabled,
+    is_model_catalog_enabled,
     is_parallel_dispatch_enabled,
     is_project_memory_enabled,
     is_queued_execution_enabled,
@@ -496,6 +497,8 @@ async def get_ui_features(
         "quick_start": is_quick_start_enabled(),
         # P1-2: 账本线索来源统一标签
         "session_origin_labels": is_session_origin_labels_enabled(),
+        # 模型目录: 关闭时设置页无「自定义模型」入口(与改造前一致)
+        "model_catalog": is_model_catalog_enabled(),
         # U7: 仅暴露默认值枚举, 实际生效值由 Bot 版本配置决定
         "tool_loading_default": "full",
     })

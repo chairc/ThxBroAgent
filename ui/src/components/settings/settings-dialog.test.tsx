@@ -8,6 +8,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }))
 
+/** 功能开关: 由用例按需切换「模型目录」(默认开启, 与新增面板一致) */
+const mockFeatures = vi.hoisted(() => ({ modelCatalog: true }))
+vi.mock('@/hooks/use-ui-features', () => ({
+  useUiFeatures: () => ({ model_catalog: mockFeatures.modelCatalog }),
+}))
+
 /** 渲染设置窗口(i18n 默认关闭 → legacy 中文) */
 function renderDialog({ i18nEnabled = false }: { i18nEnabled?: boolean } = {}) {
   return render(
@@ -91,5 +97,16 @@ describe('SettingsDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '恢复默认键位' }))
     expect(within(row).getByText('Alt+N')).toBeInTheDocument()
+  })
+
+  it('模型目录关闭时左栏不展示自定义模型, 开启后可进入面板', () => {
+    mockFeatures.modelCatalog = false
+    const { unmount } = renderDialog()
+    expect(screen.queryByRole('button', { name: /自定义模型/ })).toBeNull()
+    unmount()
+
+    mockFeatures.modelCatalog = true
+    renderDialog()
+    expect(screen.getByRole('button', { name: '自定义模型' })).toBeInTheDocument()
   })
 })

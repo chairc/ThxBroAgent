@@ -11,7 +11,7 @@ describe('settings-nav', () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe('general')
   })
 
-  it('配置为四组十二项, 其中五项未实现', () => {
+  it('配置为四组十二项, 其中四项未实现', () => {
     expect(SETTINGS_NAV_GROUPS.map((group) => group.key)).toEqual([
       'general',
       'features',
@@ -24,10 +24,17 @@ describe('settings-nav', () => {
     expect(items.filter((item) => item.comingSoon).map((item) => item.id)).toEqual([
       'plan',
       'personalization',
-      'customModel',
       'dataManagement',
       'securityCenter',
     ])
+  })
+
+  it('自定义模型已开放, 不再是未实现条目', () => {
+    const item = SETTINGS_NAV_GROUPS.flatMap((group) => group.items).find(
+      (entry) => entry.id === 'customModel',
+    )
+
+    expect(item?.comingSoon).toBeFalsy()
   })
 
   it('空查询返回全部分组, 且不改动原配置', () => {
