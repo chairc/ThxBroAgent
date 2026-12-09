@@ -10,6 +10,7 @@ from typing import Literal, Optional, Dict
 from fastapi import APIRouter, Depends, Body
 
 from app.application.app_config.catalog.model_catalog_service import ModelCatalogService
+from app.application.app_config.catalog.model_health_service import ModelHealthService
 from app.application.app_config.service import AppConfigService
 from app.core.features import (
     CompletionGateMode,
@@ -56,7 +57,7 @@ from app.domain.app_config.models.llm_model import ModelProbeResult
 from app.interfaces.http.app_config.guards import require_model_catalog_enabled
 from app.interfaces.schemas.base import Response
 from app.bootstrap.wiring.config import get_app_config_service, get_email_configuration_service
-from app.bootstrap.wiring.models import get_model_catalog_service
+from app.bootstrap.wiring.models import get_model_catalog_service, get_model_health_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/app-config", tags=["设置模块"])
@@ -673,4 +674,27 @@ async def test_llm_model(
         _admin: 当前管理员用户（依赖注入）
     """
     result = await service.probe(request.to_domain())
+    return Response.success(data=result)
+
+
+@router.post(
+    path="/models/{model_id}/probe",
+    response_model=Response[ModelProbeResult],
+    summary="立即巡检模型",
+    description="对已保存模型发起最小探活并回写健康状态（连续两次失败才置异常）",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def probe_llm_model(
+        model_id: str,
+        health_service: ModelHealthService = Depends(get_model_health_service),
+        _admin: User = Depends(require_admin),
+) -> Response[ModelProbeResult]:
+    """立即巡检并回写健康状态
+
+    Args:
+        model_id: 模型 ID
+        health_service: 健康巡检服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    result = await health_service.probe_model(model_id)
     return Response.success(data=result)

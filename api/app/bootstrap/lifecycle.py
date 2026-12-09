@@ -33,6 +33,7 @@ from app.bootstrap.wiring.identity import (
     stop_account_cleanup_worker,
 )
 from app.bootstrap.wiring.queue import shutdown_queued_execution, start_queued_execution
+from app.bootstrap.wiring.models import start_model_health_probe, stop_model_health_probe
 from app.bootstrap.wiring.skills import get_skill_service
 from app.core.config import get_settings
 from app.domain.skills.cache.prompt_cache import SkillsPromptCache
@@ -257,6 +258,12 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Account cleanup worker start failed (non-blocking): {str(e)}")
 
+    # 模型健康巡检: 15 分钟一轮, Redis SET NX 多副本去重, 开关关闭时零副作用
+    try:
+        await start_model_health_probe()
+    except Exception as e:
+        logger.warning(f"Model health probe start failed (non-blocking): {str(e)}")
+
     # U5 A2A 入站恢复: 超龄活跃任务置失败 + 过期终态任务清理
     # 开关关闭时也安全(仅做数据清理,不暴露任何入站接口)
     try:
@@ -274,6 +281,12 @@ async def lifespan(app: FastAPI):
             await stop_account_cleanup_worker()
         except Exception as e:
             logger.warning(f"Account cleanup worker shutdown failed (non-blocking): {str(e)}")
+
+        # 停止模型健康巡检循环(未完成的巡检由下次启动继续)
+        try:
+            await stop_model_health_probe()
+        except Exception as e:
+            logger.warning(f"Model health probe shutdown failed (non-blocking): {str(e)}")
 
         # 停止排队派发循环(未完成的排队行保留 running, 交由其他副本回收)
         try:
