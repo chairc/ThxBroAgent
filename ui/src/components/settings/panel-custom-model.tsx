@@ -755,6 +755,38 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
                     />
                   </div>
                 </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="custom-model-reasoning-effort">
+                    {t('settings.customModel.field.reasoningEffort')}
+                  </Label>
+                  <Select
+                    value={form.reasoning_effort}
+                    onValueChange={(value) =>
+                      patchForm({
+                        reasoning_effort: value as ModelForm['reasoning_effort'],
+                      })
+                    }
+                  >
+                    <SelectTrigger
+                      id="custom-model-reasoning-effort"
+                      disabled={saving || !form.supports_thinking}
+                    >
+                      <span className="truncate">
+                        {t(`settings.customModel.reasoningEffort.${form.reasoning_effort}`)}
+                      </span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(['low', 'medium', 'high', 'max', 'xhigh'] as const).map((effort) => (
+                        <SelectItem key={effort} value={effort}>
+                          {t(`settings.customModel.reasoningEffort.${effort}`)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    {t('settings.customModel.field.reasoningEffortHint')}
+                  </p>
+                </div>
               </fieldset>
 
               <details className="rounded-lg border">
@@ -799,30 +831,6 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
                           <SelectItem value="off">
                             {t('settings.customModel.thinkingMode.off')}
                           </SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="custom-model-reasoning-effort">
-                        {t('settings.customModel.field.reasoningEffort')}
-                      </Label>
-                      <Select
-                        value={form.reasoning_effort}
-                        onValueChange={(value) =>
-                          patchForm({
-                            reasoning_effort: value as ModelForm['reasoning_effort'],
-                          })
-                        }
-                      >
-                        <SelectTrigger id="custom-model-reasoning-effort" disabled={saving}>
-                          <span className="truncate">{form.reasoning_effort}</span>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {(['low', 'medium', 'high', 'max', 'xhigh'] as const).map((effort) => (
-                            <SelectItem key={effort} value={effort}>
-                              {t(`settings.customModel.reasoningEffort.${effort}`)}
-                            </SelectItem>
-                          ))}
                         </SelectContent>
                       </Select>
                     </div>

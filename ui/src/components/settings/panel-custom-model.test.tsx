@@ -173,6 +173,16 @@ describe('PanelCustomModel', () => {
     expect(mocks.testMyModel.mock.calls[0][0]).not.toHaveProperty('api_key')
   })
 
+  it('能力区直接展示思考强度', async () => {
+    mocks.listMyModels.mockResolvedValue({ models: [existingModel] })
+    renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑「我的模型」' }))
+
+    // 无需展开「高级」即可看到并回填当前强度
+    expect(screen.getByLabelText('思考强度')).toHaveTextContent('高')
+  })
+
   it('删除需二次确认后调用删除接口', async () => {
     mocks.listMyModels.mockResolvedValue({ models: [existingModel] })
     renderPanel()

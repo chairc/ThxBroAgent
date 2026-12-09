@@ -194,6 +194,7 @@ export const settings = {
   'settings.customModel.thinkingMode.disabled': '关闭',
   'settings.customModel.thinkingMode.off': '不注入',
   'settings.customModel.field.reasoningEffort': '思考强度',
+  'settings.customModel.field.reasoningEffortHint': '仅在开启思考模式时生效。',
   'settings.customModel.reasoningEffort.low': '低',
   'settings.customModel.reasoningEffort.medium': '中',
   'settings.customModel.reasoningEffort.high': '高',

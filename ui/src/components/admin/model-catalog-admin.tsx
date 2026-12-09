@@ -943,7 +943,9 @@ export function ModelCatalogAdmin() {
                       }
                     >
                       <SelectTrigger id="admin-model-reasoning-effort" disabled={saving}>
-                        <span className="truncate">{form.reasoning_effort}</span>
+                        <span className="truncate">
+                          {t(`admin.models.reasoningEffort.${form.reasoning_effort}`)}
+                        </span>
                       </SelectTrigger>
                       <SelectContent>
                         {(['low', 'medium', 'high', 'max', 'xhigh'] as const).map((effort) => (

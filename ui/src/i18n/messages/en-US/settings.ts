@@ -213,6 +213,7 @@ export const settings = {
   'settings.customModel.thinkingMode.disabled': 'Disabled',
   'settings.customModel.thinkingMode.off': 'Not injected',
   'settings.customModel.field.reasoningEffort': 'Reasoning effort',
+  'settings.customModel.field.reasoningEffortHint': 'Only applies when model thinking is enabled.',
   'settings.customModel.reasoningEffort.low': 'Low',
   'settings.customModel.reasoningEffort.medium': 'Medium',
   'settings.customModel.reasoningEffort.high': 'High',
