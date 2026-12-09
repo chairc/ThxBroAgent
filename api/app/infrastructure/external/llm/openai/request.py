@@ -1,14 +1,10 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""基于OpenAI SDK的LLM调用实现，适配DeepSeek V4思考模式
+"""基于 OpenAI SDK 的 OpenAI 兼容协议请求构建（DeepSeek/GLM/Qwen/Kimi 等通用）。
 
-DeepSeek V4思考模式参数说明：
-- extra_body.thinking.type: "enabled"开启思考 / "disabled"关闭思考
-- reasoning_effort: 思考强度，仅thinking=enabled时生效，取值low/medium/high/max/xhigh
-- 思考模式下assistant响应携带reasoning_content字段，工具调用场景必须回传该字段
-
-tenacity 包装网络层重试（429/5xx），语义错误仍由 BaseAgent 处理。
-批次50增强: max_retries可配置 + 503/502专属退避策略(更长等待给服务端恢复时间)。
+按配置注入厂商思考参数（extra_body.thinking / reasoning_effort），处理思考
+模式与 tool_choice 的兼容性，并在请求出口完成图片降级、reasoning_content
+回填等兜底，避免兼容网关因未知参数或缺失字段返回 400 中断会话。
 """
 import logging
 from typing import List, Dict, Any, Optional
@@ -19,11 +15,13 @@ from app.domain.ports.llm.llm import REASONING_BACKFILL_PLACEHOLDER
 logger = logging.getLogger(__name__)
 
 # 可重试的 HTTP 状态码：限流与服务端瞬时错误
-from app.infrastructure.external.llm.openai_llm_support import (
-    _IMAGE_CAPABILITY_REJECT_MARKERS,
-    _IMAGE_DOWNSCALE_MAX_BYTES,
-    _IMAGE_DOWNSCALE_MAX_WIDTH,
-    _IMAGE_SIZE_REJECT_MARKERS,
+from app.infrastructure.external.llm.http_message_codec import (
+    classify_image_rejection,
+    contains_image_url,
+    downscale_image_url_blocks,
+    strip_image_url_blocks,
+)
+from app.infrastructure.external.llm.openai.support import (
     _REASONING_EFFORT_REJECT_MARKERS,
     _TOOL_CHOICE_REJECT_MARKERS,
 )
@@ -33,14 +31,14 @@ class OpenaiLlmRequestMixin:
     """OpenAI LLM 适配器的request职责。"""
 
     def _build_extra_body(self) -> Optional[Dict[str, Any]]:
-        """构建DeepSeek V4思考模式extra_body参数
+        """构建思考模式 extra_body 参数（DeepSeek/GLM 等）
 
         thinking_mode=off时返回None(完全不注入),适配拒绝未知body参数的
         第三方/视觉模型网关(qwen-vl-max/gpt-4o等)。
 
         始终思考模型(GLM-5.3-Flash系)enabled时附clear_thinking=false
         (官方建议,保留思考内容防reasoning_content被服务端清空导致
-        思考流式/记忆回放退化);仅该系发送,DeepSeek等其他网关收到
+        思考流式/记忆回放退化);仅该系发送,其他厂商网关收到
         未知参数可能400。
         """
         if not self._send_thinking_param:
@@ -65,131 +63,35 @@ class OpenaiLlmRequestMixin:
 
     @classmethod
     def _classify_image_rejection(cls, error_message: str) -> Optional[str]:
-        """判定image_url被拒的语义档位(对齐hermes-agent两档处置)
+        """判定 image_url 被拒的语义档位
 
         Returns:
-            "size" — 体积/解码类(临时): 先降档重压缩重试, 保多模态能力
-            "capability" — 能力类(持久): 模型不吃图片, 本会话剥离降级
+            "size" — 体积/解码类（临时）：先降档重压缩重试
+            "capability" — 能力类（持久）：模型不吃图片，本会话剥离降级
             None — 非图片侧错误
-        体积类优先判定: "invalid base64"多为传输/体积问题, 不应据此废掉会话级看图能力
         """
-        message = (error_message or "").lower()
-        if any(marker in message for marker in _IMAGE_SIZE_REJECT_MARKERS):
-            return "size"
-        if any(marker in message for marker in _IMAGE_CAPABILITY_REJECT_MARKERS):
-            return "capability"
-        return None
+        return classify_image_rejection(error_message)
 
     @staticmethod
     def _contains_image_url(messages: List[Dict[str, Any]]) -> bool:
-        """请求中是否存在image_url块(自愈防死循环门: 没图可剥/可缩则不触发自愈,
-        防纯文本请求在同一错误上重放——hermes '没剥到东西就不重试'原则)"""
-        for msg in messages:
-            content = msg.get("content")
-            if not isinstance(content, list):
-                continue
-            if any(isinstance(i, dict) and i.get("type") == "image_url" for i in content):
-                return True
-        return False
+        """请求中是否存在 image_url 块（无图可剥/可缩时不触发自愈）"""
+        return contains_image_url(messages)
 
     @staticmethod
-    def _try_downscale_data_url(url: str, max_bytes: int, max_width: int) -> Optional[str]:
-        """单张data URL图片降档重压缩; 无法处理(非图/无PIL/解码失败)返回None"""
-        import base64
-        import io as _io
-        try:
-            from PIL import Image
-
-            from app.infrastructure.external.image.image_compressor import (
-                jpeg_bytes_within_budget,
-            )
-            _, _, b64 = url.partition(",")
-            img = Image.open(_io.BytesIO(base64.b64decode(b64)))
-            compressed = jpeg_bytes_within_budget(img, max_bytes=max_bytes, max_width=max_width)
-            return "data:image/jpeg;base64," + base64.b64encode(compressed).decode("ascii")
-        except Exception:
-            return None
-
-    @classmethod
-    def _downscale_image_url_blocks(
-            cls, messages: List[Dict[str, Any]],
-            max_bytes: int = _IMAGE_DOWNSCALE_MAX_BYTES,
-            max_width: int = _IMAGE_DOWNSCALE_MAX_WIDTH,
-    ) -> List[Dict[str, Any]]:
-        """请求副本内图片降档重压缩(体积类拒图的中间档, 保多模态能力)
-
-        可压缩图→半预算/半宽JPEG重编码; 无法降档图→剥离为文本标记
-        (降档失败仍保会话推进)。浅拷贝修改, 不污染调用方记忆本体。
-        """
-        downscaled: Optional[List[Dict[str, Any]]] = None
-        for idx, msg in enumerate(messages):
-            content = msg.get("content")
-            if not isinstance(content, list):
-                continue
-            new_content = []
-            modified = False
-            for item in content:
-                if isinstance(item, dict) and item.get("type") == "image_url":
-                    url = item.get("image_url", {}).get("url", "")
-                    rebuilt = cls._try_downscale_data_url(url, max_bytes, max_width) \
-                        if url.startswith("data:image/") else None
-                    if rebuilt:
-                        new_content.append({
-                            "type": "image_url",
-                            "image_url": {"url": rebuilt},
-                        })
-                    else:
-                        new_content.append({
-                            "type": "text",
-                            "text": "[image removed: size rejected by gateway, downscale unavailable]",
-                        })
-                    modified = True
-                    continue
-                new_content.append(item)
-            if modified:
-                if downscaled is None:
-                    downscaled = list(messages)
-                patched = dict(msg)
-                patched["content"] = new_content
-                downscaled[idx] = patched
-        return downscaled if downscaled is not None else messages
+    def _downscale_image_url_blocks(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """请求副本内图片降档重压缩（体积类拒图的中间档，保多模态能力）"""
+        return downscale_image_url_blocks(messages)
 
     @staticmethod
     def _strip_image_url_blocks(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        """剥离消息中全部image_url块(替换为文本标记),供图片被拒后的降级重发
-
-        与Memory.strip_image_data同语义,但属请求出口兜底(infra层不反向依赖
-        domain模型);浅拷贝修改,不污染调用方记忆本体;纯字符串content原样保留。
-        """
-        stripped: Optional[List[Dict[str, Any]]] = None
-        for idx, msg in enumerate(messages):
-            content = msg.get("content")
-            if not isinstance(content, list):
-                continue
-            new_content = []
-            modified = False
-            for item in content:
-                if isinstance(item, dict) and item.get("type") == "image_url":
-                    modified = True
-                    new_content.append({
-                        "type": "text",
-                        "text": "[image removed: rejected by gateway, retrying without images]",
-                    })
-                    continue
-                new_content.append(item)
-            if modified:
-                if stripped is None:
-                    stripped = list(messages)
-                patched = dict(msg)
-                patched["content"] = new_content
-                stripped[idx] = patched
-        return stripped if stripped is not None else messages
+        """剥离消息中全部 image_url 块（替换为文本标记），供图片被拒后降级重发"""
+        return strip_image_url_blocks(messages)
 
     @staticmethod
     def _backfill_missing_reasoning(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """请求侧兜底: 为缺失/空串reasoning_content的assistant(tool_calls)消息补非空占位
 
-        背景(会话5d1d1967): DeepSeek V4网关要求thinking模式下assistant消息回传非空
+        背景(会话5d1d1967): 思考类网关(DeepSeek V4等)要求thinking模式下assistant消息回传非空
         reasoning_content,否则400("must be passed back to the API")。强制轮(thinking
         按请求关闭)等场景产生的无rc消息一旦进入记忆,后续思考请求回放即3连败,且
         domain层既有repair仅补缺失不补空串,无法自愈。
@@ -301,7 +203,7 @@ class OpenaiLlmRequestMixin:
         else:
             logger.info(f"Calling OpenAI client to send LLM request: {self._model_name}")
 
-        # 强制轮次关闭思考以启用tool_choice='required'(DeepSeek语义);
+        # 强制轮次关闭思考以启用tool_choice='required'(DeepSeek等兼容网关语义);
         # 始终思考模型(GLM-5.3-Flash系)不支持disabled,保持enabled提交required,
         # 网关拒绝required时走既有_tool_choice_rejected自愈降级(丢弃tool_choice保留思考)
         if forced_tool_call and not getattr(self, "_thinking_always_on", False):

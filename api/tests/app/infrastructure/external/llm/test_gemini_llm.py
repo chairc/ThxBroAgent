@@ -12,7 +12,7 @@ import pytest
 
 from app.domain.app_config.models.app_config import LLMConfig, LLMProvider
 from app.domain.ports.llm.usage import LLMUsageStats, llm_usage_scope
-from app.infrastructure.external.llm.gemini_llm import GeminiLLM
+from app.infrastructure.external.llm.gemini import GeminiLLM
 
 
 def _config(**overrides: Any) -> LLMConfig:
@@ -44,6 +44,23 @@ class _Recorder:
     @property
     def payload(self) -> Dict[str, Any]:
         return json.loads(self.requests[-1].content.decode("utf-8"))
+
+
+class _SequenceRecorder:
+    """按顺序返回预设响应，用于验证参数降级后的重发"""
+
+    def __init__(self, responses: List[httpx.Response]) -> None:
+        self.responses = responses
+        self.requests: List[httpx.Request] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        index = min(len(self.requests) - 1, len(self.responses) - 1)
+        return self.responses[index]
+
+    @property
+    def payloads(self) -> List[Dict[str, Any]]:
+        return [json.loads(request.content.decode("utf-8")) for request in self.requests]
 
 
 _OPENAI_MESSAGES = [
@@ -156,6 +173,142 @@ async def test_astream_emits_text_tool_calls_and_usage():
     assert chunks[-1].finish_reason == "stop"
     assert stats[0].prompt_tokens == 8
     assert stats[0].completion_tokens == 4
+
+
+@pytest.mark.asyncio
+async def test_invoke_maps_thought_parts_to_reasoning_content():
+    recorder = _Recorder(httpx.Response(
+        200,
+        json={
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        {"text": "先想", "thought": True},
+                        {"text": "答案"},
+                    ],
+                },
+                "finishReason": "STOP",
+            }],
+            "usageMetadata": {"promptTokenCount": 3, "candidatesTokenCount": 2},
+        },
+    ))
+    llm = GeminiLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+
+    message = await llm.invoke([{"role": "user", "content": "hi"}])
+
+    assert message["content"] == "答案"
+    assert message["reasoning_content"] == "先想"
+
+
+@pytest.mark.asyncio
+async def test_astream_separates_thought_parts_into_reasoning():
+    sse = "".join([
+        'data: {"candidates":[{"content":{"parts":[{"text":"思考","thought":true}]}}]}\n\n',
+        'data: {"candidates":[{"content":{"parts":[{"text":"回答"}]}}]}\n\n',
+        'data: {"candidates":[{"content":{"parts":[]},"finishReason":"STOP"}]}\n\n',
+    ])
+    recorder = _Recorder(httpx.Response(200, content=sse.encode("utf-8")))
+    llm = GeminiLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+
+    chunks = [chunk async for chunk in llm.astream([{"role": "user", "content": "hi"}])]
+
+    assert "".join(chunk.delta_content for chunk in chunks) == "回答"
+    assert "".join(chunk.delta_reasoning for chunk in chunks) == "思考"
+    assert chunks[-1].finish_reason == "stop"
+
+
+@pytest.mark.asyncio
+async def test_invoke_injects_thinking_config():
+    recorder = _Recorder(httpx.Response(
+        200,
+        json={"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]},
+    ))
+    llm = GeminiLLM(_config(max_tokens=8192), transport=httpx.MockTransport(recorder.handler))
+
+    await llm.invoke([{"role": "user", "content": "hi"}])
+
+    assert recorder.payload["generationConfig"]["thinkingConfig"] == {
+        "thinkingBudget": 7168,
+        "includeThoughts": True,
+    }
+
+
+@pytest.mark.asyncio
+async def test_invoke_degrades_thinking_config_on_400(monkeypatch):
+    monkeypatch.setattr(
+        "app.infrastructure.external.llm.http_llm_base._select_wait_strategy", lambda _: 0,
+    )
+    recorder = _SequenceRecorder([
+        httpx.Response(400, json={"error": {"message": "ThinkingBudget is not supported"}}),
+        httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]},
+        ),
+    ])
+    llm = GeminiLLM(
+        _config(max_tokens=8192, max_retries=2),
+        transport=httpx.MockTransport(recorder.handler),
+    )
+
+    message = await llm.invoke([{"role": "user", "content": "hi"}])
+
+    assert message["content"] == "ok"
+    assert "thinkingConfig" in recorder.payloads[0]["generationConfig"]
+    assert "thinkingConfig" not in recorder.payloads[1]["generationConfig"]
+
+
+@pytest.mark.asyncio
+async def test_invoke_degrades_tool_config_on_400(monkeypatch):
+    monkeypatch.setattr(
+        "app.infrastructure.external.llm.http_llm_base._select_wait_strategy", lambda _: 0,
+    )
+    recorder = _SequenceRecorder([
+        httpx.Response(400, json={"error": {"message": "toolConfig is not supported"}}),
+        httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]},
+        ),
+    ])
+    llm = GeminiLLM(
+        _config(max_tokens=8192, max_retries=2),
+        transport=httpx.MockTransport(recorder.handler),
+    )
+
+    await llm.invoke([{"role": "user", "content": "hi"}], tools=_TOOLS, tool_choice="required")
+
+    assert recorder.payloads[0]["toolConfig"] == {"functionCallingConfig": {"mode": "ANY"}}
+    assert "toolConfig" not in recorder.payloads[1]
+
+
+@pytest.mark.asyncio
+async def test_invoke_strips_images_when_gateway_rejects_them(monkeypatch):
+    monkeypatch.setattr(
+        "app.infrastructure.external.llm.http_llm_base._select_wait_strategy", lambda _: 0,
+    )
+    recorder = _SequenceRecorder([
+        httpx.Response(400, json={"error": {"message": "images are not supported"}}),
+        httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]},
+        ),
+    ])
+    llm = GeminiLLM(
+        _config(max_tokens=8192, max_retries=2),
+        transport=httpx.MockTransport(recorder.handler),
+    )
+    messages = [{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "看图"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,aGVsbG8="}},
+        ],
+    }]
+
+    await llm.invoke(messages)
+
+    parts = recorder.payloads[1]["contents"][0]["parts"]
+    assert all("inlineData" not in part and "fileData" not in part for part in parts)
+    assert any("image removed" in part.get("text", "") for part in parts)
 
 
 @pytest.mark.asyncio

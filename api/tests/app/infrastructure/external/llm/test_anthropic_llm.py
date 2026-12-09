@@ -12,7 +12,7 @@ import pytest
 
 from app.domain.app_config.models.app_config import LLMConfig, LLMProvider
 from app.domain.ports.llm.usage import LLMUsageStats, llm_usage_scope
-from app.infrastructure.external.llm.anthropic_llm import AnthropicLLM
+from app.infrastructure.external.llm.anthropic import AnthropicLLM
 
 
 def _config(**overrides: Any) -> LLMConfig:
@@ -44,6 +44,23 @@ class _Recorder:
     @property
     def payload(self) -> Dict[str, Any]:
         return json.loads(self.requests[-1].content.decode("utf-8"))
+
+
+class _SequenceRecorder:
+    """按顺序返回预设响应，用于验证参数降级后的重发"""
+
+    def __init__(self, responses: List[httpx.Response]) -> None:
+        self.responses = responses
+        self.requests: List[httpx.Request] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        index = min(len(self.requests) - 1, len(self.responses) - 1)
+        return self.responses[index]
+
+    @property
+    def payloads(self) -> List[Dict[str, Any]]:
+        return [json.loads(request.content.decode("utf-8")) for request in self.requests]
 
 
 _OPENAI_MESSAGES = [
@@ -158,6 +175,128 @@ async def test_astream_emits_text_tool_deltas_and_usage():
 
     assert stats[0].prompt_tokens == 10
     assert stats[0].completion_tokens == 7
+
+
+@pytest.mark.asyncio
+async def test_invoke_merges_consecutive_same_role_and_keeps_tool_results_first():
+    recorder = _Recorder(httpx.Response(
+        200, json={"content": [{"type": "text", "text": "ok"}], "usage": {}},
+    ))
+    llm = AnthropicLLM(_config(), transport=httpx.MockTransport(recorder.handler))
+
+    await llm.invoke([
+        {"role": "user", "content": "第一段"},
+        {"role": "user", "content": "第二段"},
+        {"role": "assistant", "content": "答一"},
+        {"role": "assistant", "content": "答二"},
+        {"role": "tool", "tool_call_id": "call_1", "content": "结果"},
+        {"role": "user", "content": "继续"},
+    ])
+
+    messages = recorder.payload["messages"]
+    assert [message["role"] for message in messages] == ["user", "assistant", "user"]
+    assert [block["text"] for block in messages[0]["content"]] == ["第一段", "第二段"]
+    assert [block["text"] for block in messages[1]["content"]] == ["答一", "答二"]
+    # tool_result 必须位于 user 消息内容开头
+    assert messages[2]["content"][0]["type"] == "tool_result"
+    assert messages[2]["content"][1] == {"type": "text", "text": "继续"}
+
+
+@pytest.mark.asyncio
+async def test_invoke_injects_thinking_budget_and_forces_temperature():
+    recorder = _Recorder(httpx.Response(
+        200, json={"content": [{"type": "text", "text": "ok"}], "usage": {}},
+    ))
+    llm = AnthropicLLM(_config(max_tokens=8192), transport=httpx.MockTransport(recorder.handler))
+
+    await llm.invoke([{"role": "user", "content": "hi"}])
+
+    payload = recorder.payload
+    assert payload["thinking"] == {"type": "enabled", "budget_tokens": 7168}
+    assert payload["temperature"] == 1
+
+
+@pytest.mark.asyncio
+async def test_invoke_skips_thinking_when_tool_choice_required():
+    recorder = _Recorder(httpx.Response(
+        200, json={"content": [{"type": "text", "text": "ok"}], "usage": {}},
+    ))
+    llm = AnthropicLLM(_config(max_tokens=8192), transport=httpx.MockTransport(recorder.handler))
+
+    await llm.invoke([{"role": "user", "content": "hi"}], tools=_TOOLS, tool_choice="required")
+
+    assert "thinking" not in recorder.payload
+
+
+@pytest.mark.asyncio
+async def test_invoke_degrades_thinking_on_400(monkeypatch):
+    monkeypatch.setattr(
+        "app.infrastructure.external.llm.http_llm_base._select_wait_strategy", lambda _: 0,
+    )
+    recorder = _SequenceRecorder([
+        httpx.Response(400, json={"error": {"message": "thinking.budget_tokens is invalid"}}),
+        httpx.Response(200, json={"content": [{"type": "text", "text": "ok"}], "usage": {}}),
+    ])
+    llm = AnthropicLLM(
+        _config(max_tokens=8192, max_retries=2),
+        transport=httpx.MockTransport(recorder.handler),
+    )
+
+    message = await llm.invoke([{"role": "user", "content": "hi"}])
+
+    assert message["content"] == "ok"
+    assert "thinking" in recorder.payloads[0]
+    assert "thinking" not in recorder.payloads[1]
+
+
+@pytest.mark.asyncio
+async def test_invoke_degrades_tool_choice_on_400(monkeypatch):
+    monkeypatch.setattr(
+        "app.infrastructure.external.llm.http_llm_base._select_wait_strategy", lambda _: 0,
+    )
+    recorder = _SequenceRecorder([
+        httpx.Response(400, json={"error": {"message": "tool_choice: unsupported value"}}),
+        httpx.Response(200, json={"content": [{"type": "text", "text": "ok"}], "usage": {}}),
+    ])
+    llm = AnthropicLLM(
+        _config(max_tokens=8192, max_retries=2),
+        transport=httpx.MockTransport(recorder.handler),
+    )
+
+    await llm.invoke([{"role": "user", "content": "hi"}], tools=_TOOLS, tool_choice="required")
+
+    assert recorder.payloads[0]["tool_choice"] == {
+        "type": "any", "disable_parallel_tool_use": True,
+    }
+    assert "tool_choice" not in recorder.payloads[1]
+
+
+@pytest.mark.asyncio
+async def test_invoke_strips_images_when_gateway_rejects_them(monkeypatch):
+    monkeypatch.setattr(
+        "app.infrastructure.external.llm.http_llm_base._select_wait_strategy", lambda _: 0,
+    )
+    recorder = _SequenceRecorder([
+        httpx.Response(400, json={"error": {"message": "image data is not supported"}}),
+        httpx.Response(200, json={"content": [{"type": "text", "text": "ok"}], "usage": {}}),
+    ])
+    llm = AnthropicLLM(
+        _config(max_tokens=8192, max_retries=2),
+        transport=httpx.MockTransport(recorder.handler),
+    )
+    messages = [{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "看图"},
+            {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
+        ],
+    }]
+
+    await llm.invoke(messages)
+
+    blocks = recorder.payloads[1]["messages"][0]["content"]
+    assert all(block["type"] != "image" for block in blocks)
+    assert any("image removed" in block.get("text", "") for block in blocks)
 
 
 @pytest.mark.asyncio

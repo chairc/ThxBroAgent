@@ -4,6 +4,7 @@
 
 把 OpenAI 格式消息/工具转换为 Gemini contents/functionDeclarations，
 并把响应还原为 OpenAI assistant 消息；支持 SSE 流式增量与用量上报。
+思考模型的 thought 分片单独归入 reasoning_content，不混入正文。
 """
 import base64
 import json
@@ -40,6 +41,23 @@ class GeminiLLM(BaseHttpLLM):
         """Gemini 密钥头"""
         return {"x-goog-api-key": self._config.api_key}
 
+    @staticmethod
+    def _classify_param_rejection(body: str) -> Optional[str]:
+        """识别 400 响应中被拒绝的参数类别
+
+        Args:
+            body: 错误响应体
+        """
+        message = (body or "").lower()
+        if any(marker in message for marker in (
+                "thinkingconfig", "thinkingbudget", "include_thoughts",
+                "thinking is not supported")):
+            return "thinking"
+        if any(marker in message for marker in (
+                "toolconfig", "tool_config", "functioncallingconfig")):
+            return "tool_choice"
+        return None
+
     def _endpoint(self, stream: bool) -> str:
         """构造 generateContent 接口地址
 
@@ -72,13 +90,20 @@ class GeminiLLM(BaseHttpLLM):
             tool_choice: 工具选择策略
             stream: 是否流式
         """
-        system_text, contents = self._convert_messages(messages)
+        system_text, contents = self._convert_messages(self._prepare_outgoing_messages(messages))
         generation_config: Dict[str, Any] = {
             "temperature": self._temperature,
             "maxOutputTokens": max(self._max_tokens, 1),
         }
         if response_format and response_format.get("type") in ("json_object", "json_schema"):
             generation_config["responseMimeType"] = "application/json"
+        if not self._thinking_param_rejected:
+            budget = self._resolved_thinking_budget()
+            if budget is not None:
+                generation_config["thinkingConfig"] = {
+                    "thinkingBudget": budget,
+                    "includeThoughts": True,
+                }
         payload: Dict[str, Any] = {
             "contents": contents,
             "generationConfig": generation_config,
@@ -97,9 +122,10 @@ class GeminiLLM(BaseHttpLLM):
                     for tool in tools
                 ],
             }]
-            config = self._tool_config(tool_choice)
-            if config:
-                payload["toolConfig"] = config
+            if not self._tool_choice_rejected:
+                config = self._tool_config(tool_choice)
+                if config:
+                    payload["toolConfig"] = config
         payload.update(self._extra_body)
         return self._endpoint(stream), payload
 
@@ -203,8 +229,13 @@ class GeminiLLM(BaseHttpLLM):
         candidates = data.get("candidates") or []
         parts = ((candidates[0] or {}).get("content") or {}).get("parts") if candidates else []
         texts: List[str] = []
+        thoughts: List[str] = []
         tool_calls: List[Dict[str, Any]] = []
         for part in parts or []:
+            # 思考模型的 thought 分片只作为推理内容, 不混入正文
+            if part.get("thought") and "text" in part:
+                thoughts.append(str(part.get("text") or ""))
+                continue
             if "text" in part:
                 texts.append(str(part.get("text") or ""))
             if "functionCall" in part:
@@ -221,6 +252,8 @@ class GeminiLLM(BaseHttpLLM):
             "role": "assistant",
             "content": "".join(texts) or None,
         }
+        if thoughts:
+            message["reasoning_content"] = "".join(thoughts)
         if tool_calls:
             message["tool_calls"] = tool_calls
         return message, self._usage_from_metadata(data.get("usageMetadata"))
@@ -256,9 +289,17 @@ class GeminiLLM(BaseHttpLLM):
             return None
         candidate = candidates[0] or {}
         parts = (candidate.get("content") or {}).get("parts") or []
-        text = "".join(str(part.get("text") or "") for part in parts if "text" in part)
+        texts: List[str] = []
+        thoughts: List[str] = []
         tool_calls: List[Dict[str, Any]] = []
         for part in parts:
+            # 思考分片单独走 reasoning 通道, 避免被当成正文推给用户
+            if part.get("thought"):
+                if "text" in part:
+                    thoughts.append(str(part.get("text") or ""))
+                continue
+            if "text" in part:
+                texts.append(str(part.get("text") or ""))
             if "functionCall" not in part:
                 continue
             index = int(state.get("tool_index") or 0)
@@ -273,10 +314,12 @@ class GeminiLLM(BaseHttpLLM):
                     "arguments": json.dumps(function_call.get("args") or {}, ensure_ascii=False),
                 },
             })
+        text = "".join(texts)
+        reasoning = "".join(thoughts)
         finish_reason = None
         raw_finish = candidate.get("finishReason")
         if raw_finish:
             finish_reason = _FINISH_REASON_MAP.get(str(raw_finish), "stop")
-        if not text and not tool_calls and not finish_reason:
+        if not text and not reasoning and not tool_calls and not finish_reason:
             return None
-        return text, "", tool_calls or None, finish_reason
+        return text, reasoning, tool_calls or None, finish_reason

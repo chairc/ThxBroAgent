@@ -1,14 +1,15 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""基于OpenAI SDK的LLM调用实现，适配DeepSeek V4思考模式
+"""基于 OpenAI SDK 的 OpenAI 兼容协议实现（DeepSeek/GLM/Qwen/Kimi 等通用）。
 
-DeepSeek V4思考模式参数说明：
-- extra_body.thinking.type: "enabled"开启思考 / "disabled"关闭思考
-- reasoning_effort: 思考强度，仅thinking=enabled时生效，取值low/medium/high/max/xhigh
-- 思考模式下assistant响应携带reasoning_content字段，工具调用场景必须回传该字段
+思考类参数说明（按 LLMConfig 透传，仅部分厂商支持）：
+- extra_body.thinking.type: "enabled" 开启思考 / "disabled" 关闭思考
+- reasoning_effort: 思考强度，仅思考开启时生效，取值 low/medium/high/max/xhigh
+- 思考模式下 assistant 响应可能携带 reasoning_content，工具调用场景需按厂商要求回传
 
-tenacity 包装网络层重试（429/5xx），语义错误仍由 BaseAgent 处理。
-批次50增强: max_retries可配置 + 503/502专属退避策略(更长等待给服务端恢复时间)。
+具体调用、请求构建与流式解析由对应 mixin 实现；
+tenacity 仅重试网络层错误（429/5xx/超时），语义错误仍由 BaseAgent 处理。
+批次50增强：max_retries 可配置 + 503/502 专属退避策略（更长等待给服务端恢复时间）。
 """
 import asyncio
 import logging
@@ -21,12 +22,10 @@ from app.domain.ports.llm.llm import LLM
 from app.domain.app_config.models.app_config import LLMConfig, ThinkingMode, infer_image_support
 from app.core.metrics import observe_llm_semaphore_wait
 from app.core.config import get_settings
-from app.infrastructure.external.llm.openai_llm_request import OpenaiLlmRequestMixin
-from app.infrastructure.external.llm.openai_llm_invocation import OpenaiLlmInvocationMixin
-from app.infrastructure.external.llm.openai_llm_stream import OpenaiLlmStreamMixin
-from app.infrastructure.external.llm.openai_llm_support import (
-    _WATCHDOG_TIMEOUT_MARGIN_SECONDS,
-)
+from app.infrastructure.external.llm.http_retry import _WATCHDOG_TIMEOUT_MARGIN_SECONDS
+from app.infrastructure.external.llm.openai.invocation import OpenaiLlmInvocationMixin
+from app.infrastructure.external.llm.openai.request import OpenaiLlmRequestMixin
+from app.infrastructure.external.llm.openai.stream import OpenaiLlmStreamMixin
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +45,7 @@ logger = logging.getLogger(__name__)
 # 覆盖"512KB预算仍被网关截断"的场景
 
 # 思考模式assistant消息reasoning_content缺失/空串时的回填占位(会话5d1d1967):
-# DeepSeek V4网关要求thinking模式下assistant消息必须回传非空reasoning_content,
+# 思考类网关(DeepSeek V4等)要求thinking模式下assistant消息必须回传非空reasoning_content,
 # 强制轮(thinking按请求关闭)等场景产生的无rc消息回放时触发400
 # "The reasoning_content in the thinking mode must be passed back to the API"。
 # 契约文本定义在domain层(app.domain.external.llm),此处沿用导入名以兼容既有引用。
@@ -61,11 +60,11 @@ logger = logging.getLogger(__name__)
 
 
 class OpenAILLM(OpenaiLlmRequestMixin, OpenaiLlmInvocationMixin, OpenaiLlmStreamMixin, LLM):
-    """基于OpenAI SDK的LLM调用实现
+    """基于 OpenAI SDK 的 OpenAI 兼容协议实现
 
-    支持DeepSeek V4系列模型(deepseek-v4-pro/deepseek-v4-flash)与GLM-5.2等OpenAI兼容服务，
-    通过LLMConfig.thinking_mode控制思考模式开关，
-    思考开启时自动传递reasoning_effort参数。
+    适用于 DeepSeek/GLM/Qwen/Kimi 等 OpenAI 兼容服务，通过
+    LLMConfig.thinking_mode 控制思考模式开关，开启时按配置传递
+    reasoning_effort；调用、请求构建与流式解析分别由 mixin 承担。
     """
 
     def __init__(self, llm_config: LLMConfig, **kwargs) -> None:

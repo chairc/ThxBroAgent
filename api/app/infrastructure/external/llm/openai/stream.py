@@ -1,14 +1,10 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""基于OpenAI SDK的LLM调用实现，适配DeepSeek V4思考模式
+"""基于 OpenAI SDK 的 OpenAI 兼容协议流式调用实现。
 
-DeepSeek V4思考模式参数说明：
-- extra_body.thinking.type: "enabled"开启思考 / "disabled"关闭思考
-- reasoning_effort: 思考强度，仅thinking=enabled时生效，取值low/medium/high/max/xhigh
-- 思考模式下assistant响应携带reasoning_content字段，工具调用场景必须回传该字段
-
-tenacity 包装网络层重试（429/5xx），语义错误仍由 BaseAgent 处理。
-批次50增强: max_retries可配置 + 503/502专属退避策略(更长等待给服务端恢复时间)。
+逐块解析 chat.completions 流式增量（正文、思考内容、tool_calls 分片），
+采集 TTFT 与 usage，并把 SDK 异常转换为统一的可重试/不可重试错误；
+适用于 DeepSeek/GLM/Qwen/Kimi 等 OpenAI 兼容服务。
 """
 import logging
 import time
@@ -29,7 +25,7 @@ from app.core.metrics import observe_llm_rate_limited
 logger = logging.getLogger(__name__)
 
 # 可重试的 HTTP 状态码：限流与服务端瞬时错误
-from app.infrastructure.external.llm.openai_llm_support import (
+from app.infrastructure.external.llm.http_retry import (
     _RETRYABLE_STATUS_CODES,
 )
 
@@ -165,7 +161,7 @@ class OpenaiLlmStreamMixin:
                 if delta:
                     if hasattr(delta, "content") and delta.content:
                         delta_content = delta.content
-                    # DeepSeek V4思考模式的推理内容增量（SDK扩展字段，用hasattr安全检查）
+                    # 思考类模型（DeepSeek/GLM 等）的推理内容增量（SDK 扩展字段，用 hasattr 安全检查）
                     if hasattr(delta, "reasoning_content") and delta.reasoning_content:
                         delta_reasoning = delta.reasoning_content
                     # 流式tool_calls增量(OpenAI SDK: delta.tool_calls按index分片返回)

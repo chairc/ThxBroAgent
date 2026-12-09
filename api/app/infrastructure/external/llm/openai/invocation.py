@@ -1,14 +1,14 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""基于OpenAI SDK的LLM调用实现，适配DeepSeek V4思考模式
+"""基于 OpenAI SDK 的 OpenAI 兼容协议调用实现（DeepSeek/GLM/Qwen/Kimi 等通用）。
 
-DeepSeek V4思考模式参数说明：
-- extra_body.thinking.type: "enabled"开启思考 / "disabled"关闭思考
-- reasoning_effort: 思考强度，仅thinking=enabled时生效，取值low/medium/high/max/xhigh
-- 思考模式下assistant响应携带reasoning_content字段，工具调用场景必须回传该字段
+思考类参数说明（按模型配置透传，仅部分厂商支持）：
+- extra_body.thinking.type: "enabled" 开启思考 / "disabled" 关闭思考
+- reasoning_effort: 思考强度，仅思考开启时生效，取值 low/medium/high/max/xhigh
+- 思考模式下 assistant 响应可能携带 reasoning_content，工具调用场景需按厂商要求回传
 
-tenacity 包装网络层重试（429/5xx），语义错误仍由 BaseAgent 处理。
-批次50增强: max_retries可配置 + 503/502专属退避策略(更长等待给服务端恢复时间)。
+tenacity 仅重试网络层错误（429/5xx/超时），语义错误仍由 BaseAgent 处理。
+批次50增强：max_retries 可配置 + 503/502 专属退避策略（更长等待给服务端恢复时间）。
 """
 import logging
 from typing import List, Dict, Any, Optional
@@ -32,7 +32,7 @@ from app.core.metrics import observe_llm_rate_limited
 logger = logging.getLogger(__name__)
 
 # 可重试的 HTTP 状态码：限流与服务端瞬时错误
-from app.infrastructure.external.llm.openai_llm_support import (
+from app.infrastructure.external.llm.http_retry import (
     _RETRYABLE_STATUS_CODES,
     _select_wait_strategy,
 )
@@ -209,7 +209,7 @@ class OpenaiLlmInvocationMixin:
     def _normalize_dsml_response(
             message: Dict[str, Any], tools: List[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """检测并转换DeepSeek DSML标记为标准tool_calls,并清理残余DSML标记
+        """检测并转换 DeepSeek DSML 标记为标准 tool_calls,并清理残余标记（其他厂商不会产生）
 
         两层处理确保DSML标记不会泄漏到用户输出:
         1. 工具调用场景(tools非空且无标准tool_calls): 解析DSML为标准tool_calls

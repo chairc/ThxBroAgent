@@ -4,7 +4,8 @@
 
 把 OpenAI 格式消息/工具转换为 Anthropic Messages 请求，并把响应还原为
 OpenAI assistant 消息；支持流式增量与用量上报，`response_format` 无对应
-能力时降级为普通文本输出。
+能力时降级为普通文本输出。转换出口会合并相邻同角色消息，满足 Messages
+接口要求 user/assistant 交替、tool_result 位于 user 内容开头的约束。
 """
 import base64
 import json
@@ -42,6 +43,30 @@ class AnthropicLLM(BaseHttpLLM):
             "anthropic-version": _ANTHROPIC_VERSION,
         }
 
+    @staticmethod
+    def _classify_param_rejection(body: str) -> Optional[str]:
+        """识别 400 响应中被拒绝的参数类别
+
+        Args:
+            body: 错误响应体
+        """
+        message = (body or "").lower()
+        if "thinking" in message or "budget_tokens" in message:
+            return "thinking"
+        if "tool_choice" in message:
+            return "tool_choice"
+        return None
+
+    def _thinking_injected(self, tool_choice: Optional[str]) -> bool:
+        """强制工具轮与思考不兼容，required 时不下发 thinking
+
+        Args:
+            tool_choice: 工具选择策略
+        """
+        if tool_choice == "required":
+            return False
+        return super()._thinking_injected(tool_choice)
+
     def _endpoint(self) -> str:
         """构造 Messages 接口地址"""
         base = str(self._config.base_url).rstrip("/")
@@ -68,7 +93,7 @@ class AnthropicLLM(BaseHttpLLM):
         """
         if response_format:
             logger.debug("Anthropic does not support response_format, degraded to plain text output")
-        system_text, converted = self._convert_messages(messages)
+        system_text, converted = self._convert_messages(self._prepare_outgoing_messages(messages))
         payload: Dict[str, Any] = {
             "model": self._model_name,
             "max_tokens": max(self._max_tokens, 1),
@@ -77,6 +102,13 @@ class AnthropicLLM(BaseHttpLLM):
         }
         if system_text:
             payload["system"] = system_text
+        # 强制工具轮与思考不兼容（tool_choice=any/tool 时 Anthropic 要求关闭思考）
+        if not self._thinking_param_rejected and self._thinking_injected(tool_choice):
+            budget = self._resolved_thinking_budget()
+            if budget is not None:
+                payload["thinking"] = {"type": "enabled", "budget_tokens": budget}
+                # 开启思考时 Anthropic 要求 temperature 固定为 1
+                payload["temperature"] = 1
         if tools:
             payload["tools"] = [
                 {
@@ -87,9 +119,10 @@ class AnthropicLLM(BaseHttpLLM):
                 }
                 for tool in tools
             ]
-            choice = self._tool_choice(tool_choice)
-            if choice:
-                payload["tool_choice"] = choice
+            if not self._tool_choice_rejected:
+                choice = self._tool_choice(tool_choice)
+                if choice:
+                    payload["tool_choice"] = choice
         if stream:
             payload["stream"] = True
         payload.update(self._extra_body)
@@ -178,7 +211,35 @@ class AnthropicLLM(BaseHttpLLM):
                 "role": "user",
                 "content": blocks or [{"type": "text", "text": " "}],
             })
-        return "\n\n".join(text for text in system_texts if text), converted
+        return "\n\n".join(text for text in system_texts if text), self._merge_same_role(converted)
+
+    @staticmethod
+    def _merge_same_role(messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """合并相邻同角色消息并前置工具结果块
+
+        Anthropic Messages 要求 user/assistant 交替，且 tool_result 块需位于
+        user 消息内容开头。OpenAI 历史中可能出现连续同角色消息（多段用户输入、
+        连续 assistant 输出，或工具结果后紧跟用户文本），在此统一归一化。
+
+        Args:
+            messages: 已转换为 Anthropic 结构（role + content blocks）的消息列表
+
+        Returns:
+            合并后的消息列表
+        """
+        merged: List[Dict[str, Any]] = []
+        for message in messages:
+            if merged and merged[-1]["role"] == message["role"]:
+                merged[-1]["content"].extend(message["content"])
+                continue
+            merged.append({"role": message["role"], "content": list(message["content"])})
+        for message in merged:
+            if message["role"] == "user":
+                # 稳定排序：tool_result 保持在其它内容块之前
+                message["content"].sort(
+                    key=lambda block: 0 if block.get("type") == "tool_result" else 1,
+                )
+        return merged
 
     def _parse_message(self, data: Dict[str, Any]) -> Tuple[Dict[str, Any], LLMUsageStats]:
         """解析 Messages 响应

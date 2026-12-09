@@ -143,7 +143,7 @@ infrastructure ───────────────▶ domain ports / d
 |---|---|---|
 | `external/browser/playwright_browser.py` | 页面生命周期与导航、页面内容/无障碍快照、元素定位与交互；复用既有 `accessibility_snapshot.py`、`dialog_supervisor.py`、`visual_click.py` | `PlaywrightBrowser` 实现 `Browser` |
 | `external/sandbox/docker_sandbox.py` | 容器生命周期/健康检查、文件传输、命令与进程操作 | `DockerSandbox` 实现 `Sandbox` |
-| `external/llm/openai_llm.py` | 请求构建、流式/非流式响应归一化、图片降级与重试策略 | `OpenAILLM` 实现 `LLM` |
+| `external/llm/openai/` | 请求构建、流式/非流式响应归一化、思考/图片降级与重试策略 | `OpenAILLM` 实现 `LLM` |
 | `persistence/sessions/repositories/db_session_repository.py` | 会话读写、事件查询/持久化、附件与记忆查询 | 仓储实现继续满足 `SessionRepository` |
 | `persistence/skills/repositories/db_skill_catalog_repository.py` | 技能目录、版本/资源、安装状态与统计查询 | 仓储实现继续满足技能目录端口 |
 
@@ -173,7 +173,7 @@ infrastructure ───────────────▶ domain ports / d
 | 对象 | 规则 | 示例 |
 |---|---|---|
 | 外部能力目录 | 按能力名，`snake_case` | `browser/`、`file_storage/`、`message_queue/` |
-| 供应商实现 | 明确供应商 + 能力或协议 | `minio_file_storage.py`、`openai_llm.py` |
+| 供应商实现 | 明确供应商 + 能力或协议 | `minio_file_storage.py`、`llm/openai/`、`llm/anthropic/` |
 | Repository 实现 | `db_<aggregate>_repository.py` / 能清楚表达实现的名称 | `db_session_repository.py` |
 | 技术协作者 | 按机制/职责命名 | `dialog_supervisor.py`、`sandbox_cleanup.py` |
 | 包入口 | `__init__.py` 只说明包用途，不做隐式依赖装配或大规模 re-export | — |

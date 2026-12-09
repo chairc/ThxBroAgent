@@ -9,9 +9,9 @@ import logging
 
 from app.domain.ports.llm.llm import LLM
 from app.domain.app_config.models.app_config import LLMConfig, LLMProvider
-from app.infrastructure.external.llm.anthropic_llm import AnthropicLLM
-from app.infrastructure.external.llm.gemini_llm import GeminiLLM
-from app.infrastructure.external.llm.openai_llm import OpenAILLM
+from app.infrastructure.external.llm.anthropic import AnthropicLLM
+from app.infrastructure.external.llm.gemini import GeminiLLM
+from app.infrastructure.external.llm.openai import OpenAILLM
 
 logger = logging.getLogger(__name__)
 
