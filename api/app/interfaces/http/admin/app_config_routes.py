@@ -5,10 +5,11 @@
 提供 LLM/Agent/Auth/MCP/A2A 配置的查询、更新与连通性测试接口。
 """
 import logging
-from typing import Optional, Dict
+from typing import Literal, Optional, Dict
 
 from fastapi import APIRouter, Depends, Body
 
+from app.application.app_config.catalog.model_catalog_service import ModelCatalogService
 from app.application.app_config.service import AppConfigService
 from app.core.features import (
     CompletionGateMode,
@@ -44,8 +45,18 @@ from app.interfaces.schemas.admin.app_config import (
     DerivedLLMConfigsResponse,
     DerivedLLMConfigUpdateRequest,
 )
+from app.interfaces.schemas.admin.llm_model import (
+    AdminLLMModelItem,
+    AdminLLMModelListResponse,
+    LLMModelEnabledRequest,
+    LLMModelUpsertRequest,
+    ModelTestRequest,
+)
+from app.domain.app_config.models.llm_model import ModelProbeResult
+from app.interfaces.http.app_config.guards import require_model_catalog_enabled
 from app.interfaces.schemas.base import Response
 from app.bootstrap.wiring.config import get_app_config_service, get_email_configuration_service
+from app.bootstrap.wiring.models import get_model_catalog_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/app-config", tags=["设置模块"])
@@ -487,3 +498,179 @@ async def get_ui_features(
         # U7: 仅暴露默认值枚举, 实际生效值由 Bot 版本配置决定
         "tool_loading_default": "full",
     })
+
+
+# ==================== 模型目录(MODEL_CATALOG_ENABLED=off 时全部404) ====================
+
+
+@router.get(
+    path="/models",
+    response_model=Response[AdminLLMModelListResponse],
+    summary="获取模型目录(官方/个人)",
+    description="官方模型与用户个人模型同表；响应不含密钥明文，仅回末4位提示串",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def list_llm_models(
+        scope: Literal["all", "official", "personal"] = "all",
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[AdminLLMModelListResponse]:
+    """读取模型目录
+
+    Args:
+        scope: 过滤范围
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    entries = await service.list_models(scope)
+    return Response.success(data=AdminLLMModelListResponse(
+        models=[AdminLLMModelItem.from_entry(entry) for entry in entries],
+    ))
+
+
+@router.post(
+    path="/models",
+    response_model=Response[AdminLLMModelItem],
+    summary="新增官方模型",
+    description="官方模型向所有用户免费开放（受每日配额约束）",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def create_llm_model(
+        request: LLMModelUpsertRequest,
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[AdminLLMModelItem]:
+    """新增官方模型
+
+    Args:
+        request: 模型配置
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    model = await service.create_official(request.to_domain())
+    return Response.success(
+        msg="Model created",
+        data=AdminLLMModelItem.from_model(model),
+    )
+
+
+@router.put(
+    path="/models/{model_id}",
+    response_model=Response[AdminLLMModelItem],
+    summary="更新官方模型",
+    description="api_key 留空表示保持原密钥",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def update_llm_model(
+        model_id: str,
+        request: LLMModelUpsertRequest,
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[AdminLLMModelItem]:
+    """更新官方模型
+
+    Args:
+        model_id: 模型 ID
+        request: 模型配置
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    model = await service.update_official(model_id, request.to_domain())
+    return Response.success(
+        msg="Model updated",
+        data=AdminLLMModelItem.from_model(model),
+    )
+
+
+@router.delete(
+    path="/models/{model_id}",
+    response_model=Response[Optional[Dict]],
+    summary="删除模型",
+    description="删除官方模型；删除个人模型属于合规处置",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def delete_llm_model(
+        model_id: str,
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[Optional[Dict]]:
+    """删除模型
+
+    Args:
+        model_id: 模型 ID
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    await service.delete_model(model_id)
+    return Response.success(msg="Model deleted")
+
+
+@router.post(
+    path="/models/{model_id}/enabled",
+    response_model=Response[Optional[Dict]],
+    summary="启停模型",
+    description="停用后不出现在聊天选择器",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def set_llm_model_enabled(
+        model_id: str,
+        request: LLMModelEnabledRequest,
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[Optional[Dict]]:
+    """启停模型
+
+    Args:
+        model_id: 模型 ID
+        request: 启停请求
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    await service.set_enabled(model_id, request.enabled)
+    return Response.success(msg="Model updated")
+
+
+@router.post(
+    path="/models/{model_id}/default",
+    response_model=Response[Optional[Dict]],
+    summary="设为默认模型",
+    description="同一范围（官方/同一用户个人）内默认互斥",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def set_llm_model_default(
+        model_id: str,
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[Optional[Dict]]:
+    """设为默认模型
+
+    Args:
+        model_id: 模型 ID
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    await service.set_default(model_id)
+    return Response.success(msg="Default model updated")
+
+
+@router.post(
+    path="/models/test",
+    response_model=Response[ModelProbeResult],
+    summary="测试模型连通性",
+    description="使用传入配置发起最小探活调用，不写库",
+    dependencies=[Depends(require_model_catalog_enabled)],
+)
+async def test_llm_model(
+        request: ModelTestRequest,
+        service: ModelCatalogService = Depends(get_model_catalog_service),
+        _admin: User = Depends(require_admin),
+) -> Response[ModelProbeResult]:
+    """探活模型配置
+
+    Args:
+        request: 探活配置
+        service: 模型目录服务
+        _admin: 当前管理员用户（依赖注入）
+    """
+    result = await service.probe(request.to_domain())
+    return Response.success(data=result)

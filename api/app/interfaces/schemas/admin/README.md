@@ -10,6 +10,7 @@ admin/
 ├── admin.py  # 管理端 HTTP DTO（含超管创建用户请求；响应多由 application/admin/models.py 定义）。
 ├── app_config.py  # 管理端配置 DTO。
 ├── identity_provider.py  # 第三方登录平台配置 DTO
+├── llm_model.py  # 管理端模型目录 DTO（官方/个人模型、探活请求）
 ├── email_config.py  # SMTP 配置请求与安全响应 DTO
 └── system_settings.py  # 系统设置接口模型
 ```
@@ -21,6 +22,7 @@ admin/
 | `admin.py` | 管理端 HTTP DTO，含超管创建用户请求。 |
 | `app_config.py` | 管理端配置 DTO。 |
 | `identity_provider.py` | 第三方登录平台配置 DTO（secret 只写不读） |
+| `llm_model.py` | 管理端模型目录 DTO（列表项、创建更新请求、探活请求，密钥仅回提示串）。 |
 | `email_config.py` | SMTP 配置请求与不含密码的安全响应模型 |
 | `system_settings.py` | 系统设置接口模型 |
 

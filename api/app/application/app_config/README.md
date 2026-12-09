@@ -9,6 +9,7 @@
 ```text
 __init__.py
 service.py
+catalog/  # 模型目录：官方/个人模型 CRUD、可用列表与探活
 ```
 
 ## 模块与入口
@@ -16,6 +17,8 @@ service.py
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `service.py` | `AppConfigService` | 应用配置应用服务 |
+| `catalog/model_catalog_service.py` | `ModelCatalogService` | 模型目录应用服务（官方/个人模型、默认互斥、探活） |
+| `catalog/base_url_guard.py` | `validate_base_url` | Base URL 私网/回环校验 |
 
 ## 依赖
 

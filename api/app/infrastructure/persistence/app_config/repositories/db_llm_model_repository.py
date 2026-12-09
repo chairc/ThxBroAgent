@@ -92,10 +92,10 @@ class DBLLMModelRepository:
 
         Args:
             scope: 归属范围
-            owner_user_id: 个人模型所有者
+            owner_user_id: 个人模型所有者（None=全部个人模型）
         """
         stmt = select(LLMModelModel).where(LLMModelModel.scope == scope.value)
-        if scope is ModelScope.PERSONAL:
+        if scope is ModelScope.PERSONAL and owner_user_id is not None:
             stmt = stmt.where(LLMModelModel.owner_user_id == owner_user_id)
         stmt = stmt.order_by(*self._order_clause())
         rows = (await self._session.execute(stmt)).scalars().all()

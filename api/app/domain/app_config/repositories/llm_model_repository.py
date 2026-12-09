@@ -32,7 +32,7 @@ class LLMModelRepository(Protocol):
 
         Args:
             scope: 归属范围
-            owner_user_id: 个人模型所有者
+            owner_user_id: 个人模型所有者（None=全部个人模型）
         """
         ...
 

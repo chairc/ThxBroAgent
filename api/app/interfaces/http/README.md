@@ -1,6 +1,6 @@
 # interfaces/http
 
-HTTP 路由根：16 个业务域路由，由 router.py 聚合到 /api。
+HTTP 路由根：17 个业务域路由，由 router.py 聚合到 /api。
 
 ## 目录结构
 
@@ -11,6 +11,7 @@ http/
 ├── router.py  # HTTP 路由聚合（按业务域注册）。
 ├── a2a/  # A2A 入站协议路由。
 ├── admin/  # 管理端路由：用户/权限/内容治理/系统设置/应用配置/SMTP 邮件/技能。
+├── app_config/  # 用户端模型配置路由：聊天可用模型与我的模型。
 ├── automation/  # 自动化路由：定时/模板任务、执行历史、Webhook 与例程。
 ├── bots/  # Bot 注册表与运行时路由。
 ├── connectors/  # 桌面连接器 WSS 接入路由。
@@ -40,6 +41,7 @@ http/
 | --- | --- |
 | [`a2a/`](./a2a/README.md) | A2A 入站协议路由。 |
 | [`admin/`](./admin/README.md) | 管理端路由：用户/权限/内容治理/系统设置/应用配置/SMTP 邮件/技能。 |
+| [`app_config/`](./app_config/README.md) | 用户端模型配置路由：聊天可用模型与我的模型。 |
 | [`automation/`](./automation/README.md) | 自动化路由：定时/模板任务、执行历史、Webhook 与例程。 |
 | [`bots/`](./bots/README.md) | Bot 注册表与运行时路由。 |
 | [`connectors/`](./connectors/README.md) | 桌面连接器 WSS 接入路由。 |

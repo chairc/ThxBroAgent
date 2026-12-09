@@ -9,6 +9,7 @@ schemas/
 ├── __init__.py  # 包入口
 ├── base.py  # 统一响应与时间序列化。
 ├── admin/  # 管理端请求/响应 DTO。
+├── app_config/  # 用户端模型配置 DTO（个人模型/聊天选择器）。
 ├── automation/  # 自动化任务与例程 Schema。
 ├── bots/  # Bot 注册表 Schema。
 ├── identity/  # 认证请求/响应 Schema。
@@ -31,6 +32,7 @@ schemas/
 | 子包 | 职责 |
 | --- | --- |
 | [`admin/`](./admin/README.md) | 管理端请求/响应 DTO。 |
+| [`app_config/`](./app_config/README.md) | 用户端模型配置 DTO（个人模型/聊天选择器）。 |
 | [`automation/`](./automation/README.md) | 自动化任务与例程 Schema。 |
 | [`bots/`](./bots/README.md) | Bot 注册表 Schema。 |
 | [`identity/`](./identity/README.md) | 认证请求/响应 Schema。 |

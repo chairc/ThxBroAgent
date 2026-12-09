@@ -101,6 +101,12 @@ class Settings(BaseSettings):
     # 密钥丢失将导致已加密凭证不可恢复, 备份要求见治理文档 §11.7
     credential_encryption_key: str = ""
 
+    # 模型目录(数据库化模型配置)
+    # Base URL 默认禁止私网/回环/链路本地地址，防止借模型配置探测内网
+    model_allow_private_base_url: bool = False
+    # 个人模型数量上限(0=不限制)
+    model_personal_max_count: int = 20
+
     # CORS跨域配置(生产环境必须通过.env的CORS_ALLOWED_ORIGINS显式指定允许的前端域名)
     # 默认*仅用于本地开发;生产留默认值会被_assert_production_secrets()拒绝启动
     cors_allowed_origins: str = "*"
