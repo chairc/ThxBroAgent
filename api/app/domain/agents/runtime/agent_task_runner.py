@@ -7,6 +7,7 @@
 import asyncio
 import logging
 import sys
+import time
 from typing import Any, Dict, List, AsyncGenerator, Callable, BinaryIO, Optional, TYPE_CHECKING
 
 from pydantic import TypeAdapter
