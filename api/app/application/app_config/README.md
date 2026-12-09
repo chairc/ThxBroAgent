@@ -33,7 +33,7 @@ usage/  # 模型用量、每日配额与调用审计
 
 ## 使用方
 
-`app/bootstrap/wiring/config.py`、`app/interfaces/http/admin/app_config_routes.py`、`app/interfaces/http/bots/bot_routes.py`、`app/interfaces/http/identity/auth_routes.py`
+`app/bootstrap/wiring/models.py`、`app/bootstrap/wiring/config.py`、`app/bootstrap/wiring/agents.py`、`app/bootstrap/wiring/skills.py`、`app/bootstrap/wiring/automation.py`、`app/interfaces/http/admin/app_config_routes.py`、`app/interfaces/http/app_config/user_model_routes.py`、`app/application/agents/service.py`、`app/interfaces/http/bots/bot_routes.py`、`app/interfaces/http/identity/auth_routes.py`
 
 ## 扩展指引
 

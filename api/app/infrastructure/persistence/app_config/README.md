@@ -1,14 +1,14 @@
 # infrastructure/persistence/app_config
 
-应用配置与 MCP 服务持久化适配：ORM 模型与仓储实现。
+应用配置、模型目录与 MCP 服务持久化适配：ORM 模型与仓储实现。
 
 ## 目录结构
 
 ```text
 app_config/
 ├── __init__.py  # 包入口
-├── models/  # 应用配置与 MCP 服务 ORM 模型。
-└── repositories/  # 应用配置与 MCP 服务仓储实现（实现 domain 端口）。
+├── models/  # 应用配置、模型目录与 MCP 服务 ORM 模型。
+└── repositories/  # 应用配置、模型目录与 MCP 服务仓储实现（实现 domain 端口）。
 ```
 
 ## 模块与入口
