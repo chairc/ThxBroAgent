@@ -17,20 +17,7 @@ const mocks = vi.hoisted(() => ({
   probeAdminModel: vi.fn(),
 }))
 
-/** 旧四页签保存/读取走 configApi(仅开关关闭态用例使用) */
-const configMocks = vi.hoisted(() => ({
-  getLLMConfig: vi.fn(),
-  getDerivedLLMConfigs: vi.fn(),
-}))
-
-/** 功能开关: 由用例按需切换「模型目录」 */
-const featureState = vi.hoisted(() => ({ modelCatalog: true }))
-
-vi.mock('@/lib/api', () => ({ modelApi: mocks, configApi: configMocks }))
-
-vi.mock('@/hooks/use-ui-features', () => ({
-  useUiFeatures: () => ({ model_catalog: featureState.modelCatalog }),
-}))
+vi.mock('@/lib/api', () => ({ modelApi: mocks }))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -223,15 +210,9 @@ describe('ModelCatalogAdmin', () => {
   })
 })
 
-describe('ModelProvider 开关切换', () => {
+describe('ModelProvider', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => mock.mockReset())
-    configMocks.getLLMConfig.mockResolvedValue({})
-    configMocks.getDerivedLLMConfigs.mockResolvedValue({
-      planner: null,
-      multimodal: null,
-      fast: null,
-    })
     mocks.listAdminModels.mockResolvedValue({ models: [] })
     mocks.getAdminModelUsage.mockResolvedValue({
       rows: [],
@@ -241,20 +222,7 @@ describe('ModelProvider 开关切换', () => {
     })
   })
 
-  it('模型目录关闭时保持旧四页签配置界面', async () => {
-    featureState.modelCatalog = false
-    render(
-      <I18nProvider initialLocale="zh-CN">
-        <ModelProvider />
-      </I18nProvider>,
-    )
-
-    expect(await screen.findByText('模型供应商配置')).toBeInTheDocument()
-    expect(mocks.listAdminModels).not.toHaveBeenCalled()
-  })
-
-  it('模型目录开启时使用新列表视图', async () => {
-    featureState.modelCatalog = true
+  it('入口直接渲染模型目录列表视图', async () => {
     render(
       <I18nProvider initialLocale="zh-CN">
         <ModelProvider />

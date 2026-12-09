@@ -66,10 +66,6 @@ if [ "$IS_PROD" = true ]; then
     if grep -qE '^SECRET_KEY=web-app-secret-key-change-in-production' .env; then
         echo "[ERROR] SECRET_KEY is still the built-in default, replace it first"; exit 1
     fi
-    # LLM API密钥外置预检: 空则LLM沿用config.yaml内置key(开发默认值,不建议生产)
-    if ! grep -qE '^LLM_API_KEY=.+' .env; then
-        echo "[WARN] .env LLM_API_KEY is empty, LLM will fall back to the key baked in config.yaml (dev default, NOT recommended for production)"
-    fi
     echo "[OK] .env validated for production"
 else
     echo "[OK] .env exists"

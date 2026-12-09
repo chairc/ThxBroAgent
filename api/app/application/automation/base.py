@@ -32,4 +32,5 @@ class AutomationBaseMixin:
 
     async def _get_owned_routine(self, user_id: str, routine_id: str):
         """加载属主例程(经RoutineService统一归属校验,非属主/不存在404)"""
-        return await self._routine_service_provider().get_routine(user_id, routine_id)
+        service = await self._routine_service_provider()
+        return await service.get_routine(user_id, routine_id)

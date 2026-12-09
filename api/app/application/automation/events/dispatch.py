@@ -96,7 +96,8 @@ class EventDispatchMixin:
                 for k, v in (payload or {}).items()
                 if isinstance(v, (str, int, float, bool))
             }
-            return await self._routine_service_provider().render_for_trigger(routine_id, context)
+            service = await self._routine_service_provider()
+            return await service.render_for_trigger(routine_id, context)
         except Exception as e:
             logger.warning(f"routine[{routine_id}] webhook rendering error (falling back to static instruction): {e}")
             return None

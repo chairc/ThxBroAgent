@@ -12,10 +12,8 @@ from app.application.automation.service import AutomationService
 from app.application.automation.scheduling.executor import TaskExecutor
 from app.application.automation.scheduling.scheduler import TaskScheduler
 from app.bootstrap.wiring.agents import _load_mcp_config_from_db, get_agent_service
-from app.bootstrap.wiring.config import (
-    _resolve_lightweight_llm_chain,
-    get_file_app_config_repository,
-)
+from app.bootstrap.wiring.config import get_file_app_config_repository
+from app.bootstrap.wiring.models import resolve_lightweight_llm_chain
 from app.bootstrap.wiring.sessions import get_session_service, get_session_wake_service
 from app.infrastructure.storage.postgres import get_uow
 from app.infrastructure.storage.redis import get_redis
@@ -95,7 +93,7 @@ async def get_automation_service() -> AutomationService:
         scheduler=await get_task_scheduler(),
         executor=await get_task_executor(),
         config=config,
-        semantic_filter=get_webhook_semantic_filter(config),
+        semantic_filter=await get_webhook_semantic_filter(config),
         routine_service_provider=get_routine_service,
         session_wake_service_provider=get_session_wake_service,
     )
@@ -140,10 +138,10 @@ _semantic_filter_singleton: Optional[object] = _SEMANTIC_FILTER_UNINITIALIZED  #
 _semantic_filter_signature: Optional[str] = None
 
 
-def get_webhook_semantic_filter(config: "AutomationConfig"):
+async def get_webhook_semantic_filter(config: "AutomationConfig"):
     """获取webhook语义过滤器(配置开启时构建fast档LLM判定器,否则None零开销)
 
-    LLM档位: fast→planner→main逐级回退(对齐E1档位链);全部未配置返回None
+    LLM档位从模型目录解析(fast→planner→main),目录无可用模型返回None
     (开关虽开但无可用LLM,过滤器恒放行)。
 
     Args:
@@ -154,22 +152,15 @@ def get_webhook_semantic_filter(config: "AutomationConfig"):
 
     if not getattr(config, "webhook_semantic_filter_enabled", False):
         return None
-    signature = f"{get_file_app_config_repository().signature()}|filter"
+    chain = await resolve_lightweight_llm_chain()
+    signature = f"{get_file_app_config_repository().signature()}|{id(chain)}|filter"
     if (
         _semantic_filter_singleton is not _SEMANTIC_FILTER_UNINITIALIZED
         and signature == _semantic_filter_signature
     ):
         return _semantic_filter_singleton  # type: ignore[return-value]
 
-    from app.infrastructure.external.llm.factory import create_llm
-    from app.domain.agents.core.llm_tier_router import resolve_fast_llm
-
-    app_config = get_file_app_config_repository().load()
-    llm = resolve_fast_llm(
-        create_llm(app_config.fast_llm_config) if app_config.fast_llm_config else None,
-        create_llm(app_config.planner_llm_config) if app_config.planner_llm_config else None,
-        create_llm(app_config.llm_config),
-    )
+    llm = chain[0] if chain else None
     _semantic_filter_singleton = WebhookSemanticFilter(llm=llm)
     _semantic_filter_signature = signature
     if llm is not None:
@@ -185,22 +176,23 @@ _routine_service_singleton: Optional[object] = _ROUTINE_SERVICE_UNINITIALIZED  #
 _routine_service_signature: Optional[str] = None
 
 
-def get_routine_service():
-    """获取例程应用服务单例(蒸馏LLM档位链随配置签名重建,解析失败降级原文模板)"""
+async def get_routine_service():
+    """获取例程应用服务单例(蒸馏LLM档位链随模型目录重建,解析失败降级原文模板)"""
     global _routine_service_singleton, _routine_service_signature
     from app.application.automation.routines.service import RoutineService
 
-    signature = f"{get_file_app_config_repository().signature()}|routine"
+    try:
+        llm_chain = await resolve_lightweight_llm_chain()
+    except Exception as e:
+        logger.warning(f"Routine distillation LLM resolution failed (falling back to original template): {e}")
+        llm_chain = []
+    # 档位链缓存 30s, 链接构变化(模型目录更新)时同步重建服务
+    signature = f"{get_file_app_config_repository().signature()}|{id(llm_chain)}|routine"
     if (
         _routine_service_singleton is not _ROUTINE_SERVICE_UNINITIALIZED
         and signature == _routine_service_signature
     ):
         return _routine_service_singleton  # type: ignore[return-value]
-    try:
-        llm_chain = _resolve_lightweight_llm_chain()
-    except Exception as e:
-        logger.warning(f"Routine distillation LLM resolution failed (falling back to original template): {e}")
-        llm_chain = []
     _routine_service_singleton = RoutineService(
         uow_factory=get_uow,
         llm=llm_chain[0] if llm_chain else None,

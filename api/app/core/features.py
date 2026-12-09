@@ -249,15 +249,6 @@ def is_third_party_login_enabled() -> bool:
     return _is_on("THIRD_PARTY_LOGIN_ENABLED")
 
 
-def is_model_catalog_enabled() -> bool:
-    """模型目录(数据库化模型配置)：默认关闭
-
-    关闭时完全走 `config.yaml` 四档模型旧路径，管理端仍为旧页签，
-    用户侧无自定义模型入口，聊天不接受 `model_id`（行为与改造前一致）。
-    """
-    return _is_on("MODEL_CATALOG_ENABLED")
-
-
 def is_model_chat_selector_enabled() -> bool:
     """聊天模型选择器：默认关闭
 

@@ -51,7 +51,6 @@ export type {
   ExecutionStatus,
   ToolEventStatus,
   MCPTransport,
-  LLMConfig,
   AgentConfig,
   AuthConfig,
   ThirdPartyProvider,

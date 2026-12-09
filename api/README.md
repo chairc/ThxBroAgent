@@ -10,7 +10,7 @@
 - PostgreSQL（业务数据）+ Redis（缓存、分布式锁/信号量、Stream 任务队列、Pub/Sub）
 - Docker SDK（沙箱容器，standalone / swarm）
 - Playwright（浏览器自动化）、WebSocket（VNC 代理转发）
-- OpenAI 兼容 LLM 接口（`config.yaml` 快慢分级 `fast_llm_config`）、MCP / A2A / Bot 协议
+- OpenAI 兼容 / Anthropic / Gemini 模型接入（数据库模型目录，支持快慢档与视觉兜底）、MCP / A2A / Bot 协议
 - APScheduler（定时任务）、Prometheus Client（指标）
 - SSE（`sse-starlette`）流式对话与事件推送
 
@@ -122,9 +122,9 @@ POST /api/sessions/{id}/chat (SSE)
 | 来源 | 内容 |
 | --- | --- |
 | 环境变量 / `.env` | 进程级配置：数据库、Redis、OSS、SSO、JWT、沙箱、端口、品牌名称等 |
-| `config.yaml` | 运行时配置：LLM（含 `fast_llm_config` 快慢分级）、Agent、搜索、文件展示、工具缓存、记忆策略等，可由管理端热更新 |
+| `config.yaml` | 运行时配置：Agent、搜索、文件展示、工具缓存、记忆策略等，可由管理端热更新 |
+| 模型目录（DB） | 语言模型的唯一事实源：管理端录入官方/个人模型，密钥加密落库；按每轮消息选择与用量配额生效 |
 | 系统设置覆盖层 | 管理端写入 DB 的覆盖值优先级最高（DB > `config.yaml` > 代码默认值），启动时加载 |
-| 环境变量覆盖 | `LLM_API_KEY` / `PLANNER_LLM_API_KEY` / `FAST_LLM_API_KEY` / `MULTIMODAL_LLM_API_KEY` 等敏感项优先于 `config.yaml` |
 
 常用环境变量（完整清单见 `.env.example`）：
 
@@ -144,11 +144,7 @@ REDIS_PORT=6379
 # 本地直接运行 API 时开启启动迁移（Compose 部署由 api-migrate 负责，保持 false）
 RUN_DB_MIGRATION_ON_STARTUP=false
 
-# LLM 密钥（优先级高于 config.yaml）
-# OPENAI_API_KEY=
-# PLANNER_LLM_API_KEY=
-# FAST_LLM_API_KEY=        # fast_llm_config 慢/快分级通道
-# MULTIMODAL_LLM_API_KEY=
+# 模型配置：启动后在管理端「模型供应商」录入（密钥加密落库，不写 .env / config.yaml）
 
 # 对象存储（默认 MinIO，私有桶+预签名）
 OSS_PROVIDER=minio

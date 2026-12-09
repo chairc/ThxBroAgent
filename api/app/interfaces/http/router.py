@@ -66,7 +66,7 @@ def create_api_routes() -> APIRouter:
     api_router.include_router(admin_deletion_routes.router)
     api_router.include_router(status_routes.router)
     api_router.include_router(app_config_routes.router)
-    # 用户端模型配置: 聊天可用模型目录 + 我的模型(MODEL_CATALOG_ENABLED=off 时全部404)
+    # 用户端模型配置: 聊天可用模型目录 + 我的模型
     api_router.include_router(user_model_routes.router)
     # 系统设置模块: 公开品牌/导航 + 超级管理员读写(DB > config.yaml > 代码默认值)
     api_router.include_router(system_settings_routes.router)

@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """运行时配置领域模型。
 
-定义 LLM/Agent/MCP/A2A/文件展示等配置结构、枚举与派生规则。
+定义 LLM 运行时 DTO（模型目录经 `to_llm_config()` 转换而来）与
+Agent/MCP/A2A/文件展示等配置结构、枚举与派生规则。
 """
 import uuid
 from enum import Enum
@@ -19,7 +20,7 @@ class ThinkingMode(str, Enum):
     DISABLED: 关闭思考模式，模型直接回答，无推理过程
     OFF: 完全不注入extra_body.thinking参数(第三方/视觉模型网关兼容)。
          qwen-vl-max/gpt-4o等非DeepSeek系网关可能拒绝未知body参数返回400,
-         指向此类网关时(如multimodal_llm_config)应配置off而非disabled
+         指向此类网关时(视觉兜底模型)应配置off而非disabled
     """
     ENABLED = "enabled"
     DISABLED = "disabled"
@@ -181,7 +182,7 @@ class LLMConfig(BaseModel):
 
 
 def derive_vision_fallback_config(main_config: LLMConfig) -> LLMConfig:
-    """主LLM具备图像能力时,自动派生轻量化视觉兜底配置(multimodal_llm_config未配置场景)
+    """主LLM具备图像能力时,自动派生轻量化视觉兜底配置(模型目录未单独配置视觉模型时)
 
     视觉点击(visual_click)的截图理解需要低温度/短输出的专注参数,故复用主配置的
     模型与凭据,仅特化生成参数,消除"主LLM多模态但视觉配置缺失→视觉点击降级不可用"。
@@ -612,13 +613,6 @@ class ListA2AServerItem(BaseModel):
     enabled: bool = True  # 启用状态
 
 
-class LLMConnectionTestResult(BaseModel):
-    """LLM连通性测试结果(应用层读模型)"""
-    success: bool = False  # 探活调用是否成功
-    message: str = ""  # 结果说明(成功提示或可定位的失败原因)
-    latency_ms: int = Field(default=0, ge=0)  # 调用耗时(毫秒)
-
-
 class DeepResearchConfig(BaseModel):
     """深度研究配置"""
     max_depth: int = Field(default=2, ge=1, le=5)  # 最大递归深度
@@ -811,17 +805,10 @@ class AuthConfig(BaseModel):
 
 
 class AppConfig(BaseModel):
-    """应用配置信息，包含Agent配置、LLM提供商配置、MCP配置、A2A配置、搜索配置"""
-    llm_config: LLMConfig  # 语言模型配置
-    # PlanAgent轻量化: 规划Agent专用LLM配置(可选,未配置时复用llm_config)
-    # 用于将PlanAgent降级到轻量化模型(thinking=disabled/low effort),降低规划阶段token成本与时延
-    planner_llm_config: Optional[LLMConfig] = None
-    # 多模态LLM配置(可选,未配置时为None): 浏览器visual_click视觉点击兜底专用。
-    # 需指向支持图像输入的视觉模型(如qwen-vl-max/gpt-4o);不配置则visual_click自动降级为不可用。
-    multimodal_llm_config: Optional[LLMConfig] = None
-    # 轻量任务快档LLM配置(E1快慢分级,可选,未配置时消费方回退planner/主LLM):
-    # 承接意图分类/任务类型分类/检索重排等小输出高频调用,建议指向低reasoning快响应模型
-    fast_llm_config: Optional[LLMConfig] = None
+    """应用配置信息，包含Agent配置、MCP配置、A2A配置、搜索配置
+
+    语言模型配置已迁到数据库模型目录（`llm_models` 表），本类不再承载模型字段。
+    """
     agent_config: AgentConfig  # Agent通用配置
     # MCP/A2A配置已迁移至DB,此处仅保留默认值供FileAppConfigRepository向后兼容
     mcp_config: MCPConfig = Field(default_factory=MCPConfig)

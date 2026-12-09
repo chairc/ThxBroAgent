@@ -7,7 +7,6 @@
 ```text
 app_config/
 ├── __init__.py  # 包入口
-├── guards.py  # 模型目录开关守卫（关闭时 404）
 └── user_model_routes.py  # 用户端模型配置路由
 ```
 
@@ -15,7 +14,6 @@ app_config/
 
 | 文件 | 职责 |
 | --- | --- |
-| `guards.py` | `require_model_catalog_enabled`：`MODEL_CATALOG_ENABLED=off` 时按接口不存在处理。 |
 | `user_model_routes.py` | `/app-config/chat-models`、`/app-config/my-models*`，归属强制当前用户、响应不含密钥。 |
 
 ## 依赖与边界

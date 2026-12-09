@@ -83,10 +83,6 @@ if (-Not (Test-Path ".env")) {
             exit 1
         }
         Write-Host "[OK] .env validated for production (ENV=production, no placeholders)" -ForegroundColor Green
-        # LLM API密钥外置预检: 空则LLM沿用config.yaml内置key(开发默认值,不建议生产)
-        if (-not ($envActiveLines -match '^LLM_API_KEY=.+')) {
-            Write-Host "[WARN] .env LLM_API_KEY is empty, LLM will fall back to the key baked in config.yaml (dev default, NOT recommended for production)" -ForegroundColor Yellow
-        }
     }
 }
 

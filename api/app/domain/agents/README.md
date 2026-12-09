@@ -41,7 +41,7 @@ agents/
 | --- | --- |
 | `agent_base.py` | `BaseAgent`：LLM 流式调用、工具调用解析与执行、上下文压缩、预算提示、消息修复 |
 | `token_counter.py` | 基于 tiktoken 的 Token 计数，供记忆压缩阈值判定 |
-| `llm_tier_router.py` | 快慢模型档位解析，轻量任务路由到 `fast_llm_config` |
+| `llm_tier_router.py` | 快慢模型档位解析，轻量任务路由到轻快档模型 |
 | `mcp_event_bus.py` | MCP 服务端推送事件总线，后台分发并隔离单个订阅者异常 |
 
 ### runtime

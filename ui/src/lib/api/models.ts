@@ -19,8 +19,7 @@ import type {
  * 模型目录 API(用户端)
  *
  * 仅读取聊天可用模型与操作当前登录用户自带的模型; 密钥只写不读,
- * 响应只回 `api_key_hint`. `MODEL_CATALOG_ENABLED=off` 时后端全部 404,
- * 调用方按「功能未开放」降级展示。
+ * 响应只回 `api_key_hint`. 模型目录为唯一事实源, 管理端接口同样在此封装。
  */
 export const modelApi = {
   /** 聊天可用模型(官方含当日配额 + 本人模型 + 默认模型) */

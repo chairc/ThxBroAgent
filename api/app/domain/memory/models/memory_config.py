@@ -44,7 +44,7 @@ class MemoryConfig:
     自动缩放():
     - 百分比阈值(proactive/reactive/critical)天然适配任意context_window,无需缩放
     - 绝对值(消息容量/截断/保留/摘要)由create_memory_config()按比例缩放
-    - 切换模型只需修改config.yaml的context_window,DEFAULT_MEMORY_CONFIG自动适配
+    - 切换模型时按本轮模型窗口创建配置,DEFAULT_MEMORY_CONFIG仅作未注入时的基准
     """
 
     # === 消息容量阈值 ===
@@ -245,38 +245,13 @@ def create_memory_config(
     )
 
 
-def _load_context_window_from_config() -> int:
-    """从config.yaml读取context_window(模块加载时调用)
+def _resolve_reference_context_window() -> int:
+    """返回记忆阈值的基准上下文窗口
 
-    尝试读取config.yaml中的llm_config.context_window,
-    失败时返回默认值128000(优化基准值),确保模块在任何环境下都能正常加载。
-
-    读取顺序:
-    1. 环境变量APP_CONFIG_FILEPATH指定的路径
-    2. 当前目录下的config.yaml
-    3. 默认值128000
+    模型配置已迁到数据库模型目录，运行时按本轮模型窗口注入
+    （`turn_model.context_window`）；模块级默认仅作为未注入时的基准值。
     """
-    config_path = os.environ.get("APP_CONFIG_FILEPATH", "config.yaml")
-    try:
-        with open(config_path, 'r', encoding='utf-8') as f:
-            config = yaml.safe_load(f)
-        cw = config.get('llm_config', {}).get('context_window', _REFERENCE_CONTEXT_WINDOW)
-        if isinstance(cw, int) and cw > 0:
-            return cw
-        logger.warning(
-            f"Invalid context_window value in config.yaml ({cw}), using default {_REFERENCE_CONTEXT_WINDOW}"
-        )
-        return _REFERENCE_CONTEXT_WINDOW
-    except FileNotFoundError:
-        logger.debug(
-            f"Config file not found [{config_path}], using default context_window={_REFERENCE_CONTEXT_WINDOW}"
-        )
-        return _REFERENCE_CONTEXT_WINDOW
-    except Exception as e:
-        logger.warning(
-            f"Failed to read context_window from config.yaml ({e}), using default {_REFERENCE_CONTEXT_WINDOW}"
-        )
-        return _REFERENCE_CONTEXT_WINDOW
+    return _REFERENCE_CONTEXT_WINDOW
 
 
 def _load_memory_profile_from_config() -> str:
@@ -356,12 +331,12 @@ def _load_spill_policy_from_config() -> dict:
         return {}
 
 
-# 模块级单例 - //根据 config.yaml 自动配置
-# 切换模型时只需修改 config.yaml 的 context_window,所有阈值自动适配:
+# 模块级单例 - 默认阈值基准
+# 运行期按本轮模型窗口注入(create_memory_config),所有阈值自动适配:
 #   - 百分比阈值由 profile 决定(balanced/lightweight/heavy)
 #   - 绝对值按 context_window/128K 比例缩放,保底值兜底
 #   - 压缩策略 auto 下: 多步骤任务主动压缩,简单对话被动压缩(省计算)
-_CONTEXT_WINDOW = _load_context_window_from_config()
+_CONTEXT_WINDOW = _resolve_reference_context_window()
 _PROFILE = _load_memory_profile_from_config()
 _COMPRESSION_STRATEGY = _load_compression_strategy_from_config()
 DEFAULT_MEMORY_CONFIG = create_memory_config(

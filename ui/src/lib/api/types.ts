@@ -47,36 +47,6 @@ export type ToolEventStatus = "calling" | "called";
  */
 export type MCPTransport = "stdio" | "sse" | "streamable_http";
 
-// ==================== 配置模块类型 ====================
-
-/**
- * LLM 配置
- */
-export type LLMConfig = {
-  base_url?: string;
-  api_key?: string;
-  model_name?: string;
-  temperature?: number;
-  max_tokens?: number;
-  /** 思考模式: enabled开启思考/disabled关闭思考/off不注入思考参数(第三方网关兼容) */
-  thinking_mode?: "enabled" | "disabled" | "off";
-  /** 思考强度,仅thinking_mode=enabled时生效 */
-  reasoning_effort?: "low" | "medium" | "high" | "max" | "xhigh";
-  /** 多模态能力三态: auto按注册表按模型名推断(默认)/true显式视觉模型/false显式纯文本 */
-  supports_image_input?: "auto" | boolean;
-  [key: string]: unknown;
-};
-
-/** 派生LLM配置类型: planner规划专用/multimodal视觉点击兜底专用/fast轻量任务快档 */
-export type DerivedLLMKind = "planner" | "multimodal" | "fast";
-
-/** 派生LLM配置集合,null表示未配置(规划回退主LLM,视觉按主LLM能力自动派生,快档回退planner→主LLM) */
-export type DerivedLLMConfigs = {
-  planner: LLMConfig | null;
-  multimodal: LLMConfig | null;
-  fast: LLMConfig | null;
-};
-
 // ==================== 模型目录类型 ====================
 
 /** 模型归属范围: official=平台官方(免费开放), personal=用户自带密钥 */
@@ -452,15 +422,6 @@ export type AdminIdentityProviderTestResult = {
   reachable: boolean;
   latency_ms?: number | null;
   message: string;
-};
-
-/**
- * LLM 连通性测试结果
- */
-export type LLMConnectionTestResult = {
-  success: boolean;
-  message: string;
-  latency_ms: number;
 };
 
 /**

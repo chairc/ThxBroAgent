@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """应用配置管理路由。
 
-提供 LLM/Agent/Auth/MCP/A2A 配置的查询、更新与连通性测试接口。
+提供 Agent/Auth/MCP/A2A 配置与模型目录（官方模型/用量/审计）的管理接口。
 """
 import logging
 from datetime import date, datetime
@@ -25,7 +25,6 @@ from app.core.features import (
     is_group_collab_visibility_enabled,
     is_ledger_signals_enabled,
     is_ledger_worker_view_enabled,
-    is_model_catalog_enabled,
     is_model_chat_selector_enabled,
     is_parallel_dispatch_enabled,
     is_project_memory_enabled,
@@ -38,7 +37,7 @@ from app.core.features import (
     is_task_notes_enabled,
     is_wait_reason_enabled,
 )
-from app.domain.app_config.models.app_config import LLMConfig, AgentConfig, MCPConfig, AuthConfig, LLMConnectionTestResult
+from app.domain.app_config.models.app_config import AgentConfig, MCPConfig, AuthConfig
 from app.domain.identity.models.user import User
 from app.application.errors.exceptions import BadRequestError
 from app.application.admin.settings.email_service import EmailConfigurationService
@@ -46,8 +45,6 @@ from app.interfaces.http.dependencies import get_current_user, require_admin, re
 from app.interfaces.schemas.admin.app_config import (
     ListMCPServerResponse,
     ListA2AServerResponse,
-    DerivedLLMConfigsResponse,
-    DerivedLLMConfigUpdateRequest,
 )
 from app.interfaces.schemas.admin.llm_model import (
     AdminLLMModelItem,
@@ -61,7 +58,6 @@ from app.interfaces.schemas.admin.llm_model import (
     ModelTestRequest,
 )
 from app.domain.app_config.models.llm_model import ModelProbeResult
-from app.interfaces.http.app_config.guards import require_model_catalog_enabled
 from app.interfaces.schemas.base import Response
 from app.bootstrap.wiring.config import get_app_config_service, get_email_configuration_service
 from app.bootstrap.wiring.models import (
@@ -73,125 +69,6 @@ from app.application.app_config.usage.model_usage_service import ModelUsageServi
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/app-config", tags=["设置模块"])
-
-
-@router.get(
-    path="/llm",
-    response_model=Response[LLMConfig],
-    summary="获取LLM配置信息",
-    description="包含LLM提供商的base_url、temperature、model_name、max_tokens"
-)
-async def get_llm_config(
-        app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
-) -> Response[LLMConfig]:
-    """读取主 LLM 配置
-
-    Args:
-        app_config_service: 接口参数
-        _admin: 当前管理员用户（依赖注入）
-    """
-    llm_config = await app_config_service.get_llm_config()
-    return Response.success(data=llm_config.model_dump(exclude={"api_key"}))
-
-
-@router.post(
-    path="/llm",
-    response_model=Response[LLMConfig],
-    summary="更新LLM配置信息",
-    description="更新LLM配置信息，当api_key为空的时候表示不更新该字段"
-)
-async def update_llm_config(
-        new_llm_config: LLMConfig,
-        app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
-) -> Response[LLMConfig]:
-    """更新主 LLM 配置
-
-    Args:
-        new_llm_config: LLM 配置更新请求
-    """
-    updated_llm_config = await app_config_service.update_llm_config(new_llm_config)
-    return Response.success(
-        msg="更新LLM信息配置成功",
-        data=updated_llm_config.model_dump(exclude={"api_key"})
-    )
-
-
-@router.get(
-    path="/llm/derived",
-    response_model=Response[DerivedLLMConfigsResponse],
-    summary="获取派生LLM配置(规划/视觉兜底/轻量快档)",
-    description=(
-        "planner/multimodal/fast为None时表示未配置: 规划回退主LLM,视觉兜底按主LLM能力自动派生,"
-        "轻量快档回退planner→主LLM(分级路由退化,启动期有告警)"
-    )
-)
-async def get_derived_llm_configs(
-        app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
-) -> Response[DerivedLLMConfigsResponse]:
-    """读取派生 LLM 档位配置
-
-    Args:
-        app_config_service: 接口参数
-        _admin: 当前管理员用户（依赖注入）
-    """
-    derived = await app_config_service.get_derived_llm_configs()
-
-    def _dump(cfg: Optional[LLMConfig]) -> Optional[Dict]:
-        return cfg.model_dump(exclude={"api_key"}) if cfg else None
-
-    return Response.success(data={
-        "planner": _dump(derived["planner"]),
-        "multimodal": _dump(derived["multimodal"]),
-        "fast": _dump(derived["fast"]),
-    })
-
-
-@router.post(
-    path="/llm/derived",
-    response_model=Response[Optional[LLMConfig]],
-    summary="更新派生LLM配置(规划/视觉兜底)",
-    description="config传null表示清除该派生配置回退主LLM;api_key为空时沿用既有密钥或继承主LLM密钥"
-)
-async def update_derived_llm_config(
-        request: DerivedLLMConfigUpdateRequest,
-        app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
-) -> Response[Optional[LLMConfig]]:
-    """更新派生 LLM 档位配置
-
-    Args:
-        request: 请求体
-        app_config_service: 接口参数
-        _admin: 当前管理员用户（依赖注入）
-    """
-    updated = await app_config_service.update_derived_llm_config(request.kind, request.config)
-    return Response.success(
-        msg="更新派生LLM配置成功",
-        data=updated.model_dump(exclude={"api_key"}) if updated else None,
-    )
-
-
-@router.post(
-    path="/llm/test",
-    response_model=Response[LLMConnectionTestResult],
-    summary="测试LLM配置连通性",
-    description="使用传入配置发起最小探活调用,验证API Key/Base URL/模型可用性;api_key为空时自动使用已保存密钥,不写库"
-)
-async def test_llm_connection(
-        llm_config: LLMConfig,
-        app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
-) -> Response[LLMConnectionTestResult]:
-    """测试 LLM 连接可用性
-
-    Args:
-        llm_config: 待测试的 LLM 配置
-    """
-    result = await app_config_service.test_llm_connection(llm_config)
-    return Response.success(data=result)
 
 
 @router.get(
@@ -508,8 +385,6 @@ async def get_ui_features(
         "quick_start": is_quick_start_enabled(),
         # P1-2: 账本线索来源统一标签
         "session_origin_labels": is_session_origin_labels_enabled(),
-        # 模型目录: 关闭时设置页无「自定义模型」入口(与改造前一致)
-        "model_catalog": is_model_catalog_enabled(),
         # 聊天模型选择器: 关闭时不渲染选择器, 发送请求不带 model_id
         "model_chat_selector": is_model_chat_selector_enabled(),
         # U7: 仅暴露默认值枚举, 实际生效值由 Bot 版本配置决定
@@ -517,7 +392,7 @@ async def get_ui_features(
     })
 
 
-# ==================== 模型目录(MODEL_CATALOG_ENABLED=off 时全部404) ====================
+# ==================== 模型目录 ====================
 
 
 @router.get(
@@ -525,7 +400,6 @@ async def get_ui_features(
     response_model=Response[AdminLLMModelListResponse],
     summary="获取模型目录(官方/个人)",
     description="官方模型与用户个人模型同表；响应不含密钥明文，仅回末4位提示串",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def list_llm_models(
         scope: Literal["all", "official", "personal"] = "all",
@@ -550,7 +424,6 @@ async def list_llm_models(
     response_model=Response[AdminLLMModelItem],
     summary="新增官方模型",
     description="官方模型向所有用户免费开放（受每日配额约束）",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def create_llm_model(
         request: LLMModelUpsertRequest,
@@ -576,7 +449,6 @@ async def create_llm_model(
     response_model=Response[AdminLLMModelItem],
     summary="更新官方模型",
     description="api_key 留空表示保持原密钥",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def update_llm_model(
         model_id: str,
@@ -604,7 +476,6 @@ async def update_llm_model(
     response_model=Response[Optional[Dict]],
     summary="删除模型",
     description="删除官方模型；删除个人模型属于合规处置",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def delete_llm_model(
         model_id: str,
@@ -627,7 +498,6 @@ async def delete_llm_model(
     response_model=Response[Optional[Dict]],
     summary="启停模型",
     description="停用后不出现在聊天选择器",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def set_llm_model_enabled(
         model_id: str,
@@ -652,7 +522,6 @@ async def set_llm_model_enabled(
     response_model=Response[Optional[Dict]],
     summary="设为默认模型",
     description="同一范围（官方/同一用户个人）内默认互斥",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def set_llm_model_default(
         model_id: str,
@@ -675,7 +544,6 @@ async def set_llm_model_default(
     response_model=Response[ModelProbeResult],
     summary="测试模型连通性",
     description="使用传入配置发起最小探活调用，不写库",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def test_llm_model(
         request: ModelTestRequest,
@@ -698,7 +566,6 @@ async def test_llm_model(
     response_model=Response[ModelProbeResult],
     summary="立即巡检模型",
     description="对已保存模型发起最小探活并回写健康状态（连续两次失败才置异常）",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def probe_llm_model(
         model_id: str,
@@ -721,7 +588,6 @@ async def probe_llm_model(
     response_model=Response[AdminModelUsageResponse],
     summary="模型用量聚合",
     description="按模型/用户/天聚合每日用量；日期为 Asia/Shanghai 自然日（含首尾）",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def get_model_usage(
         from_date: date = Query(alias="from"),
@@ -755,7 +621,6 @@ async def get_model_usage(
     response_model=Response[AdminModelAuditListResponse],
     summary="模型调用审计",
     description="按时间倒序分页返回逐轮调用审计（保留 30 天）",
-    dependencies=[Depends(require_model_catalog_enabled)],
 )
 async def list_model_audit(
         from_dt: Optional[datetime] = Query(default=None, alias="from"),

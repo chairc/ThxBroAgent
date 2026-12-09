@@ -14,8 +14,6 @@ from app.application.admin.settings.email_service import EmailConfigurationServi
 from app.infrastructure.external.email.smtp_sender import SMTPEmailSender
 from app.infrastructure.security.credential_cipher import get_credential_cipher
 from app.core.config import get_settings
-from app.domain.app_config.models.app_config import ThinkingMode
-from app.infrastructure.external.llm.factory import create_llm
 from app.infrastructure.external.search.content_fetcher import WebContentFetcher
 from app.infrastructure.external.search.deepseek_search import (
     DeepSeekContentFetcher,
@@ -35,14 +33,18 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 
-def _build_search_stack(app_config, settings) -> tuple:
+def _build_search_stack(app_config, main_llm_config) -> tuple:
     """构建搜索引擎链与正文抓取链(CB轮, 2026-11-06: DeepSeek官方Search/Fetch驱动)
 
     引擎链: DeepSeek Search → SearXNG 二级降级(Bing已移除)
     抓取链: DeepSeek Fetch(服务端渲染Markdown) → WebContentFetcher(bs4去噪)
-    生效条件: search_config.deepseek_search_enabled 且 LLM_API_KEY非空 且
-    LLM端点为DeepSeek(api.deepseek.com);任一不满足时回落SearXNG自建实例,
+    生效条件: search_config.deepseek_search_enabled 且主模型密钥非空 且
+    主模型端点为DeepSeek(api.deepseek.com);任一不满足时回落SearXNG自建实例,
     保证本地开发(无DeepSeek密钥)与生产环境行为均可预期。
+
+    Args:
+        app_config: 应用配置
+        main_llm_config: 模型目录解析出的主模型运行时配置
 
     Returns:
         (search_engine, content_fetcher) 二元组
@@ -59,10 +61,10 @@ def _build_search_stack(app_config, settings) -> tuple:
     )
     searxng = SearXNGSearchEngine()
     # base_url 可能是 pydantic HttpUrl 类型(非str),统一 str() 后再小写比较
-    llm_base_url = str(app_config.llm_config.base_url or "").lower()
+    llm_base_url = str(main_llm_config.base_url or "").lower()
     deepseek_ready = (
         app_config.search_config.deepseek_search_enabled
-        and settings.llm_api_key
+        and main_llm_config.api_key
         and "deepseek.com" in llm_base_url
     )
     if not deepseek_ready:
@@ -70,12 +72,12 @@ def _build_search_stack(app_config, settings) -> tuple:
 
     logger.info("Search stack using DeepSeek official Search/Fetch (fallback chain: SearXNG)")
     engine = FallbackSearchEngine(
-        primary=DeepSeekSearchEngine(api_key=settings.llm_api_key),
+        primary=DeepSeekSearchEngine(api_key=main_llm_config.api_key),
         fallback=searxng,
     )
     fetcher = FallbackContentFetcher(
         primary=DeepSeekContentFetcher(
-            api_key=settings.llm_api_key,
+            api_key=main_llm_config.api_key,
             max_chars=app_config.search_config.fetch_max_chars,
         ),
         fallback=web_fetcher,
@@ -84,22 +86,12 @@ def _build_search_stack(app_config, settings) -> tuple:
 
 
 def get_file_app_config_repository() -> FileAppConfigRepository:
-    """构建文件应用配置仓库(统一入口,注入环境变量敏感字段覆盖)
+    """构建文件应用配置仓库(统一入口)
 
-    LLM API密钥等环境差异敏感配置通过.env注入(LLM_API_KEY/PLANNER_LLM_API_KEY/
-    MULTIMODAL_LLM_API_KEY,非空时优先于config.yaml,save时写保护还原文件原值),
-    所有消费方必须经此工厂构建,避免散落的直接构造遗漏覆盖参数导致行为不一致。
+    模型配置已迁到数据库模型目录，文件仅承载 Agent/搜索等非模型配置；
+    所有消费方必须经此工厂构建，避免散落的直接构造导致行为不一致。
     """
-    return FileAppConfigRepository(
-        config_path=settings.app_config_filepath,
-        secret_overrides={
-            "llm_config.api_key": settings.llm_api_key,
-            "planner_llm_config.api_key": settings.planner_llm_api_key,
-            "multimodal_llm_config.api_key": settings.multimodal_llm_api_key,
-            # E1快慢分级: fast档密钥env注入(未配置时沿用yaml,零行为变化)
-            "fast_llm_config.api_key": settings.fast_llm_api_key,
-        },
-    )
+    return FileAppConfigRepository(config_path=settings.app_config_filepath)
 
 
 # 模块级单例: 会话级提示词缓存(进程内共享,L1内存+L2 Redis)
@@ -176,26 +168,4 @@ def get_email_configuration_service() -> EmailConfigurationService:
     )
 
 
-def _resolve_lightweight_llm_chain():
-    """解析轻量LLM档位链(fast→planner→main,同配置去重保序,思考统一关闭)
 
-    蒸馏逐档升级用(二十一轮): 档位API故障(如422)时依次升级重试;
-    - 同端点+模型视为重复档(fast与planner常配同模型,重试无意义)
-    - 各档以thinking=DISABLED副本构建: 蒸馏是轻量提取任务且路由为同步请求,
-      实测thinking ENABLED短轨迹11.9s/真实轨迹超20s超时,DISABLED 2.7s且
-      输出标准双括号JSON——关闭思考在质量无损下约束同步时延
-    """
-    app_config = get_file_app_config_repository().load()
-    chain, seen = [], set()
-    for config in (app_config.fast_llm_config, app_config.planner_llm_config, app_config.llm_config):
-        if config is None:
-            continue
-        no_think = config.model_copy(update={"thinking_mode": ThinkingMode.DISABLED})
-        tier_signature = (
-            no_think.provider, str(no_think.base_url), no_think.model_name, no_think.api_key,
-        )
-        if tier_signature in seen:
-            continue
-        seen.add(tier_signature)
-        chain.append(create_llm(no_think))
-    return chain

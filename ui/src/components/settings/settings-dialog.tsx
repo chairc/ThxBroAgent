@@ -18,7 +18,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n/provider'
-import { useUiFeatures } from '@/hooks/use-ui-features'
 import { PanelAbout } from '@/components/settings/panel-about'
 import { PanelAppearance } from '@/components/settings/panel-appearance'
 import { PanelChatFlow } from '@/components/settings/panel-chat-flow'
@@ -42,7 +41,6 @@ export type SettingsDialogProps = Readonly<{
 
 export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsDialogProps) {
   const { t } = useI18n()
-  const features = useUiFeatures()
   const [query, setQuery] = useState('')
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(
     initialSection ?? DEFAULT_SETTINGS_SECTION
@@ -54,12 +52,6 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     if (initialSection) setActiveSection(initialSection)
   }
   const groups = filterSettingsNav(query, t)
-    .map((group) =>
-      features.model_catalog
-        ? group
-        : { ...group, items: group.items.filter((item) => item.id !== 'customModel') },
-    )
-    .filter((group) => group.items.length > 0)
 
   /** 右栏内容: 仅挂载当前面板(记忆面板因此只在被选中时请求数据) */
   const renderPanel = () => {

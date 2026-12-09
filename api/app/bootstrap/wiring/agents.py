@@ -10,6 +10,7 @@ import logging
 from typing import Optional
 
 from app.application.agents.service import AgentService
+from app.application.errors.exceptions import ModelNotConfiguredError
 from app.application.identity.token.service import get_mcp_service_token_service
 from app.bootstrap.wiring.config import (
     _build_search_stack,
@@ -18,18 +19,14 @@ from app.bootstrap.wiring.config import (
 )
 from app.bootstrap.wiring.files import get_file_sync_worker
 from app.bootstrap.wiring.knowledge import get_knowledge_service
+from app.bootstrap.wiring.models import get_model_usage_service, resolve_deployment_models
 from app.bootstrap.wiring.skills import get_skill_service
 from app.core.config import get_settings
-from app.core.features import is_model_catalog_enabled, is_session_lock_hardened
-from app.domain.app_config.models.app_config import (
-    A2AConfig,
-    MCPConfig,
-    derive_vision_fallback_config,
-)
-from app.domain.agents.core.token_counter import TokenCounter
+from app.core.features import is_session_lock_hardened
+from app.core.i18n import localized
+from app.domain.app_config.models.app_config import A2AConfig, MCPConfig
 from app.infrastructure.external.file_storage.factory import get_file_storage
 from app.infrastructure.external.json_parser.repair_json_parser import RepairJSONParser
-from app.infrastructure.external.llm.factory import create_llm
 from app.infrastructure.external.sandbox.docker_sandbox import DockerSandbox
 from app.infrastructure.external.sandbox.sandbox_pool import SandboxPool
 from app.infrastructure.external.task.redis_stream_task import RedisStreamTask
@@ -116,7 +113,9 @@ _agent_service_rebuild_lock = asyncio.Lock()  # 防止并发请求触发重复�
 async def _current_config_signature() -> str:
     """组合配置签名: config.yaml内容签名 + MCP版本号 + 系统设置版本号
 
-    - YAML签名: 管理端保存LLM配置/手动编辑文件后变化;
+    - YAML签名: 管理端保存 Agent/搜索等非模型配置或手动编辑文件后变化;
+      模型目录变更不进入签名(部署级模型由 resolve_deployment_models 的 30s 缓存刷新,
+      主对话按每轮解析实时生效);
     - MCP版本号: 管理端变更MCP服务(含cacheable/idempotent白名单)后INCR,
       弥补DB白名单不经过config.yaml、签名无法感知的盲区(会话2e836493根因);
     - 系统设置版本号: 超管修改DB覆盖项(品牌名/侧边栏/agent_config等)后INCR,
@@ -133,8 +132,8 @@ async def _current_config_signature() -> str:
 
 
 async def _build_agent_service() -> AgentService:
-    """从配置文件与DB加载配置,构建全新的AgentService实例(不含单例缓存逻辑)"""
-    # 1.获取应用配置信息(LLM/Agent/Search等非MCP配置仍从YAML读取)
+    """从配置仓库与模型目录加载配置,构建全新的AgentService实例(不含单例缓存逻辑)"""
+    # 1.获取应用配置信息(Agent/Search等非模型配置仍从YAML读取)
     app_config_repository = get_file_app_config_repository()
     app_config = app_config_repository.load()
 
@@ -142,54 +141,32 @@ async def _build_agent_service() -> AgentService:
     mcp_config = await _load_mcp_config_from_db()
     a2a_config = await _load_a2a_config_from_db()
 
-    # 2.构建依赖实例
-    llm = create_llm(app_config.llm_config)
-    # PlanAgent轻量化: 规划Agent专用轻量化LLM(可选),未配置时为None,PlannerReActFlow会降级到llm
-    planner_llm = create_llm(app_config.planner_llm_config) if app_config.planner_llm_config else None
+    # 2.部署级模型从模型目录解析(主/规划/轻快/视觉兜底);无可用模型时明确报错
+    deployment = await resolve_deployment_models()
+    if deployment is None:
+        raise ModelNotConfiguredError(localized(
+            "No model is configured. Ask an administrator to add one in Settings - Model Providers."
+        ))
+    llm = deployment.main_llm
+    planner_llm = deployment.planner_llm  # PlanAgent轻量化: 未单独配置时降级主模型
+    multimodal_llm = deployment.multimodal_llm  # 浏览器visual_click视觉兜底,None时降级不可用
+    fast_llm = deployment.fast_llm  # E1快慢分级: 未配置时消费方回退planner→主模型
     if planner_llm is not None:
-        logger.info(
-            f"PlannerAgent uses dedicated LLM: model={app_config.planner_llm_config.model_name}, "
-            f"thinking={app_config.planner_llm_config.thinking_mode.value}"
-        )
-    # 多模态LLM(可选): 浏览器visual_click视觉点击兜底专用,需支持图像输入的视觉模型。
-    # 未配置但主LLM具备图像能力时,自动派生轻量化视觉兜底(复用主模型凭据+专注参数);
-    # 两者皆无时为None,visual_click降级为不可用(五级DOM容错仍完整)。
-    multimodal_config = app_config.multimodal_llm_config
-    if multimodal_config is None and app_config.llm_config.resolved_image_support:
-        multimodal_config = derive_vision_fallback_config(app_config.llm_config)
-        logger.info(
-            f"multimodal_llm_config not configured, main LLM [{multimodal_config.model_name}]"
-            f"supports image input, derived lightweight vision fallback config automatically"
-        )
-    multimodal_llm = create_llm(multimodal_config) if multimodal_config else None
+        logger.info("PlannerAgent uses a dedicated deployment model")
     if multimodal_llm is not None:
-        logger.info(f"Browser vision fallback uses multimodal LLM: model={multimodal_config.model_name}")
-    # E1快慢分级: 轻量任务快档LLM,未配置时明确告警而非静默退化(见fast_tier_warning)
-    from app.domain.agents.core.llm_tier_router import fast_tier_warning
-
-    fast_llm = create_llm(app_config.fast_llm_config) if app_config.fast_llm_config else None
+        logger.info("Browser vision fallback model resolved from the model catalog")
     if fast_llm is not None:
-        logger.info(
-            f"Light tasks use fast-tier LLM: model={app_config.fast_llm_config.model_name}, "
-            f"thinking={app_config.fast_llm_config.thinking_mode.value}"
-        )
-    tier_warning = fast_tier_warning(app_config.llm_config, app_config.fast_llm_config)
-    if tier_warning:
-        logger.warning(tier_warning)
-    token_counter = TokenCounter(app_config.llm_config.model_name)
-    context_window = app_config.llm_config.context_window
-    # 消息级模型解析器: 模型目录开关开启时才注入, 关闭时 AgentService 全链路零行为变化
-    turn_model_resolver = None
-    model_usage_service = None
-    if is_model_catalog_enabled():
-        from app.application.app_config.catalog.model_resolver import TurnModelResolver
-        from app.bootstrap.wiring.models import get_model_usage_service
+        logger.info("Light tasks use the fast-tier deployment model")
+    token_counter = deployment.token_counter
+    context_window = deployment.context_window
+    # 消息级模型解析器与用量服务: 模型目录为唯一事实源, 常驻注入
+    from app.application.app_config.catalog.model_resolver import TurnModelResolver
 
-        turn_model_resolver = TurnModelResolver(uow_factory=get_uow)
-        model_usage_service = get_model_usage_service()
+    turn_model_resolver = TurnModelResolver(uow_factory=get_uow)
+    model_usage_service = get_model_usage_service()
     file_storage = get_file_storage()
     search_config = app_config.search_config
-    search_engine, content_fetcher = _build_search_stack(app_config, settings)
+    search_engine, content_fetcher = _build_search_stack(app_config, deployment.main_config)
     search_cache = SearchCache(
         redis_client=get_redis(),
         ttl=search_config.cache_ttl_seconds,
@@ -295,7 +272,7 @@ async def _build_agent_service() -> AgentService:
         service_token_provider=get_mcp_service_token_service().get_valid_token,  # 服务级令牌: service_account策略MCP凭证(按凭证缓存/临期刷新)
         file_sync_worker=get_file_sync_worker(),  # P1文件异步同步: 后台Worker单例
         knowledge_service=get_knowledge_service(),  # 知识库服务(用户无启用库时会话零注入)
-        llm_config=app_config.llm_config,  # U2: Bot 版本模型覆盖的派生基底
+        llm_config=deployment.main_config,  # U2: Bot 版本模型覆盖的派生基底
         worker_session_service_provider=get_worker_session_service,
         session_wake_service_provider=get_session_wake_service,
         turn_model_resolver=turn_model_resolver,  # 消息级模型选择(开关关闭时为None)

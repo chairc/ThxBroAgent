@@ -1,59 +1,13 @@
 import { get, post, put } from "./fetch";
-import type {
-  LLMConfig,
-  LLMConnectionTestResult,
-  AgentConfig,
-  AuthConfig,
-  EmailConfig,
-  DerivedLLMConfigs,
-  DerivedLLMKind,
-} from "./types";
+import type { AgentConfig, AuthConfig, EmailConfig } from "./types";
 
 /**
  * 配置模块 API
  *
  * 注: MCP/A2A 服务管理相关接口已迁移至 adminApi(管理后台模块),
- * 本模块只保留 LLM/Agent/登录方式等基础配置接口。
+ * 模型配置走 modelApi(模型目录), 本模块只保留 Agent/登录方式等基础配置接口。
  */
 export const configApi = {
-  /**
-   * 获取 LLM 配置
-   */
-  getLLMConfig: (): Promise<LLMConfig> => {
-    return get<LLMConfig>("/app-config/llm");
-  },
-
-  /**
-   * 更新 LLM 配置
-   */
-  updateLLMConfig: (config: LLMConfig): Promise<LLMConfig> => {
-    return post<LLMConfig>("/app-config/llm", config);
-  },
-
-  /**
-   * 测试 LLM 配置连通性(不写库, api_key为空时后端回退已保存密钥)
-   */
-  testLLMConnection: (config: LLMConfig): Promise<LLMConnectionTestResult> => {
-    return post<LLMConnectionTestResult>("/app-config/llm/test", config);
-  },
-
-  /**
-   * 获取派生LLM配置(规划/视觉兜底),null表示未配置
-   */
-  getDerivedLLMConfigs: (): Promise<DerivedLLMConfigs> => {
-    return get<DerivedLLMConfigs>("/app-config/llm/derived");
-  },
-
-  /**
-   * 更新派生LLM配置;config传null清除该配置回退主LLM
-   */
-  updateDerivedLLMConfig: (
-    kind: DerivedLLMKind,
-    config: LLMConfig | null
-  ): Promise<LLMConfig | null> => {
-    return post<LLMConfig | null>("/app-config/llm/derived", { kind, config });
-  },
-
   /**
    * 获取 Agent 通用配置
    */

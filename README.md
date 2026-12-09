@@ -113,7 +113,7 @@ git clone <your-repo-url> && cd ThxBro
 
 # 2. 准备开发环境变量（仓库只提供模板，.env 不入库）
 cp .env.development.example .env
-#    按需修改 LLM_API_KEY、OIDC 测试 IdP、端口等
+#    按需修改 OIDC 测试 IdP、端口等（模型在管理端「模型供应商」录入）
 
 # 3. 启动后端（Linux / macOS）
 chmod +x deploy.sh
@@ -149,7 +149,7 @@ git clone <your-repo-url> /opt/app && cd /opt/app
 cp .env.production.example .env
 vi .env
 #   至少确认：ENV=production、POSTGRES_PASSWORD、REDIS_PASSWORD、SECRET_KEY、
-#   CORS_ALLOWED_ORIGINS、OIDC_*、LLM_API_KEY、OSS_*、SEARXNG_SECRET
+#   CORS_ALLOWED_ORIGINS、OIDC_*、OSS_*、SEARXNG_SECRET
 
 # 3. 一键部署（默认 production）
 sed -i 's/\r$//' deploy.sh && chmod +x deploy.sh
@@ -199,7 +199,7 @@ curl http://localhost/api/status/live        # 返回 200
 | Nginx 配置 | `nginx -s reload`；文件被替换为新 inode 时需 `--force-recreate nginx` |
 | 后端/前端代码 | 重新执行 `./deploy.sh` |
 
-- LLM 密钥推荐放在 `.env` 的 `LLM_API_KEY` / `FAST_LLM_API_KEY`，非空时优先于 `config.yaml`，保存配置不落盘。
+- 模型配置在管理端「系统管理 → 模型供应商」录入，密钥加密落库，不再写入 `.env` 或 `config.yaml`。
 - 完整变量清单、默认值与校验规则见 [部署配置指南 第 6 章](部署配置指南.md#6-环境变量参考)。
 - `config.yaml` 各段落说明见 [部署配置指南 第 7 章](部署配置指南.md#7-应用配置apiconfigyaml)。
 
@@ -298,7 +298,7 @@ ThxBro/
 
 1. **替换所有默认密钥**：`SECRET_KEY`、`POSTGRES_PASSWORD`、`REDIS_PASSWORD`、`SEARXNG_SECRET`、`MINIO_ROOT_*`、`OSS_ACCESS_KEY/SECRET_KEY`、`GRAFANA_ADMIN_PASSWORD`。
 2. **保护 `.env`**：`.env` 已被 `.gitignore` 排除，禁止提交真实值；只提交 `*.example` 模板。
-3. **LLM 密钥外置**：生产使用 `.env` 的 `LLM_API_KEY`，不要写入 `config.yaml`。
+3. **模型密钥加密落库**：模型密钥只在管理端录入并由 `CREDENTIAL_ENCRYPTION_KEY` 加密存储，接口不回传明文。
 4. **CORS 不可为 `*`**：生产必须显式列出前端域名，否则启动校验会拒绝。
 5. **凭证加密密钥独立备份**：`CREDENTIAL_ENCRYPTION_KEY` 丢失将导致已加密凭证不可恢复。
 6. **最小化端口暴露**：仅开放 `22`、`80`、`443`；数据库、Redis、MinIO 只绑定 `127.0.0.1`。

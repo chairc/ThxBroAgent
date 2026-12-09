@@ -521,7 +521,7 @@ class TaskExecutor:
         调用方回落静态message。惰性构建避免未启用例程时的无谓开销。
         """
         try:
-            routine_service = self._routine_service_provider()
+            routine_service = await self._routine_service_provider()
             return await routine_service.render_for_trigger(routine_id)
         except Exception as e:
             logger.warning(f"routine[{routine_id}] render service resolution failed (falling back to static instruction): {e}")

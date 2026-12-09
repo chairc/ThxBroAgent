@@ -201,14 +201,17 @@ async def test_probe_lock_degrades_when_redis_unavailable(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_probe_loop_disabled_without_feature_flag(monkeypatch):
-    """模型目录关闭时不启动巡检任务（零行为变化）"""
+async def test_probe_loop_start_is_idempotent(monkeypatch):
+    """重复启动健康巡检只保留一个任务（多入口启停不叠加循环）"""
     from app.bootstrap.wiring import models as wiring_models
 
-    monkeypatch.setattr(wiring_models, "is_model_catalog_enabled", lambda: False)
     monkeypatch.setattr(wiring_models, "_health_task", None)
 
     await wiring_models.start_model_health_probe()
+    first = wiring_models._health_task
+    await wiring_models.start_model_health_probe()
 
-    assert wiring_models._health_task is None
+    assert first is not None
+    assert wiring_models._health_task is first
     await wiring_models.stop_model_health_probe()
+    assert wiring_models._health_task is None

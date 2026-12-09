@@ -70,8 +70,8 @@ HEADER_MODE_DEFAULT = "icon"
 
 # 允许经 DB 覆盖的 config.yaml 顶层配置段
 # 仅收录"运行期读取/可热重建"的段:
-# - agent_config / search_config / tool_* / idempotent_* / file_presentation_config /
-#   llm_config(含planner/multimodal): 由AgentService构建期读取, 版本号变化即热重建;
+# - agent_config / search_config / tool_* / idempotent_* / file_presentation_config:
+#   由AgentService构建期读取, 版本号变化即热重建;
 # - auth_config: 每次请求实时读取;
 # - automation_config: TaskScheduler按需读取;
 # 进程启动期固化项(SECRET_KEY/DB/SSO/沙箱资源/session_prompt_cache单例等)不在此列,
@@ -84,9 +84,6 @@ CONFIG_OVERRIDE_ROOTS = frozenset({
     "idempotent_tool_dedup_config",
     "tool_execution_config",
     "automation_config",
-    "llm_config",
-    "planner_llm_config",
-    "multimodal_llm_config",
     "auth_config",
 })
 

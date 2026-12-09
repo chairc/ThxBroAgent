@@ -3,7 +3,7 @@
 """用户端模型配置路由。
 
 提供聊天可用模型目录与「我的模型」自助管理；所有接口强制当前用户归属，
-响应不含密钥明文。`MODEL_CATALOG_ENABLED=off` 时全部 404。
+响应不含密钥明文。
 """
 from fastapi import APIRouter, Depends
 
@@ -11,7 +11,6 @@ from app.application.app_config.catalog.model_catalog_service import ModelCatalo
 from app.bootstrap.wiring.models import get_model_catalog_service
 from app.domain.app_config.models.llm_model import ModelProbeResult
 from app.domain.identity.models.user import User
-from app.interfaces.http.app_config.guards import require_model_catalog_enabled
 from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas.app_config.llm_model import (
     ChatModelItem,
@@ -23,11 +22,7 @@ from app.interfaces.schemas.app_config.llm_model import (
 from app.interfaces.schemas.admin.llm_model import LLMModelEnabledRequest, ModelTestRequest
 from app.interfaces.schemas.base import Response
 
-router = APIRouter(
-    prefix="/app-config",
-    tags=["模型设置"],
-    dependencies=[Depends(require_model_catalog_enabled)],
-)
+router = APIRouter(prefix="/app-config", tags=["模型设置"])
 
 
 @router.get(

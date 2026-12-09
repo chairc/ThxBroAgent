@@ -6,13 +6,9 @@
 迁移自 app/interfaces/service_dependencies.py（202611-api-business-layout T2）。
 """
 import logging
-from typing import Optional
 
-from app.bootstrap.wiring.config import (
-    _resolve_lightweight_llm_chain,
-    get_file_app_config_repository,
-    get_prompt_cache,
-)
+from app.bootstrap.wiring.config import get_prompt_cache
+from app.bootstrap.wiring.models import resolve_lightweight_llm_chain
 from app.domain.skills.repositories.skill_repository import ISkillRepository
 from app.domain.skills.services.skill_service import SkillService
 from app.infrastructure.persistence.skills.repositories.db_skill_repository import (
@@ -43,38 +39,18 @@ def get_skill_service() -> SkillService:
     )
 
 
-_skill_extract_llm_chain: Optional[list] = None
-_skill_extract_llm_signature: Optional[str] = None
+async def get_skill_catalog_service():
+    """技能中心服务(统一技能存储: 列表/版本/安装/收藏/上传/对话提炼)
 
-
-def _resolve_skill_extraction_llm_chain():
-    """对话提炼LLM档位链(fast→planner→main,同配置去重; 按配置签名缓存)
-
-    技能中心服务按请求构造, 每次重建LLM客户端成本高, 故链级缓存;
-    解析失败降级空链(服务内回退原文模板草稿, 提炼功能不中断)。
+    对话提炼档位链从模型目录解析, 解析失败降级空链(服务内回退原文模板草稿)。
     """
-    global _skill_extract_llm_chain, _skill_extract_llm_signature
-    try:
-        signature = get_file_app_config_repository().signature()
-    except Exception as e:
-        logger.warning(f"Skill extraction config signature read failed (falling back to original template): {e}")
-        return []
-    if _skill_extract_llm_chain is not None and signature == _skill_extract_llm_signature:
-        return _skill_extract_llm_chain
-    try:
-        chain = _resolve_lightweight_llm_chain()
-    except Exception as e:
-        logger.warning(f"Skill extraction LLM resolution failed (falling back to original template): {e}")
-        chain = []
-    _skill_extract_llm_chain, _skill_extract_llm_signature = chain, signature
-    return chain
-
-
-def get_skill_catalog_service():
-    """技能中心服务(统一技能存储: 列表/版本/安装/收藏/上传/对话提炼)"""
     from app.application.skills.service import SkillCatalogService
 
-    llm_chain = _resolve_skill_extraction_llm_chain()
+    try:
+        llm_chain = await resolve_lightweight_llm_chain()
+    except Exception as e:
+        logger.warning(f"Skill extraction LLM resolution failed (falling back to original template): {e}")
+        llm_chain = []
     return SkillCatalogService(
         uow_factory=get_uow,
         skill_service=get_skill_service(),

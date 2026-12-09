@@ -34,19 +34,6 @@ class Settings(BaseSettings):
     # 多副本API进程无需重复执行;仅本地直接运行API时按需通过.env开启
     run_db_migration_on_startup: bool = False
 
-    # LLM API密钥环境变量外置(可选,非空时优先于config.yaml):
-    # 密钥属环境差异敏感配置,生产/开发各自通过.env注入(LLM_API_KEY等),
-    # git跟踪的config.yaml不再承载真实密钥,消除环境差异脏文件导致的git pull阻塞。
-    # 优先级: env非空覆盖yaml;env空沿用yaml(零配置向后兼容)。
-    # 注意: MULTIMODAL_LLM_API_KEY是中控multimodal_llm_config.api_key的注入项,
-    # 与mcp-multimodal独立容器的MULTIMODAL_API_KEY(视觉模型key)形似不同义,勿混写。
-    # FileAppConfigRepository消费本组配置构建secret_overrides(load覆盖/save写保护)
-    llm_api_key: str = ""
-    planner_llm_api_key: str = ""
-    multimodal_llm_api_key: str = ""
-    # E1快慢分级: 轻量任务快档LLM(fast_llm_config)密钥注入项,非空优先于config.yaml
-    fast_llm_api_key: str = ""
-
     # 数据库相关配置
     sqlalchemy_database_uri: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/tbdatabase"
 

@@ -100,7 +100,7 @@ class AgentService(
             llm_config: Optional["LLMConfig"] = None,  # U2: 部署LLM配置基底(Bot 版本覆盖模型时派生)
             worker_session_service_provider: Optional[Callable[[], Any]] = None,  # 组合根注入:Worker会话服务提供者
             session_wake_service_provider: Optional[Callable[[], Any]] = None,  # 组合根注入:会话唤醒服务提供者
-            turn_model_resolver: Optional[Any] = None,  # 消息级模型解析器(MODEL_CATALOG_ENABLED=off 时为None)
+            turn_model_resolver: Optional[Any] = None,  # 消息级模型解析器(模型目录为唯一事实源)
             model_usage_service: Optional[Any] = None,  # 模型用量/配额服务(与解析器同开关)
     ) -> None:
         """构造函数，完成Agent服务初始化"""
