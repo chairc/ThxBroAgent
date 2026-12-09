@@ -150,6 +150,13 @@ async def lifespan(app: FastAPI):
     # MCP/A2A配置种子化(从内嵌常量播种到DB,仅首次启动执行)
     await _seed_mcp_a2a_config()
 
+    # 旧版四档模型配置导入(表非空即跳过,失败仅降级)
+    try:
+        from app.bootstrap.legacy_model_import import import_legacy_models
+        await import_legacy_models(settings.app_config_filepath, get_uow)
+    except Exception as e:
+        logger.warning(f"Legacy model import failed (non-blocking): {str(e)}")
+
     # 加载系统设置覆盖层(DB > config.yaml > 代码默认值), 失败不阻断主流程
     try:
         from app.core.system_settings import refresh_system_settings_overlay
