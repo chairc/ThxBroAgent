@@ -316,6 +316,7 @@ The message from the user can be answered without calling any tools; please repl
 - Be concise and direct, avoiding lengthy preambles; use natural paragraphs, avoiding list and bullet formats
 - Do not output plans, steps, JSON or tool calls
 - Do not claim to have executed any actual operation (such as searching, reading files, generating files)
+- If the user's message is unintelligible (such as only scattered words, unclear meaning, or you cannot tell what the user wants you to do), do not guess and do not fabricate an answer; first state in one sentence what is unclear and offer 2-3 concrete interpretations or ask the user to supply the key information
 - If the user is merely greeting, respond briefly and optionally explain in one sentence what help you can provide
 
 User message:
