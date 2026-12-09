@@ -94,6 +94,7 @@ async def chat(
                 local_approval_mode=request.local_approval_mode,
                 local_workspace_dirs=request.local_workspace_dirs,
                 skill_ids=request.skill_ids,
+                model_id=request.model_id,
                 client_origin=client_origin,
                 # P1-3: 仅用户路由允许"忙碌入队"; 开关关闭时该参数不产生任何行为
                 enqueue_on_busy=True,

@@ -45,6 +45,7 @@ class TaskFactoryMixin:
 
     async def _create_direct_reply_task(
             self, session: Session, message_event: Optional[MessageEvent], bot_profile,
+            turn_model: Optional[Any] = None,
     ) -> Optional[Task]:
         """按意图分流创建直答任务(无沙箱/工具)
 
@@ -55,6 +56,7 @@ class TaskFactoryMixin:
             session: 会话对象
             message_event: 本轮用户消息事件
             bot_profile: 本轮 Bot 画像(None=普通会话)
+            turn_model: 本轮模型解析结果(None=部署主模型)
 
         Returns:
             直答任务实例; 未命中直答分流时返回 None
@@ -79,7 +81,7 @@ class TaskFactoryMixin:
         )
         task_runner = DirectReplyRunner(
             uow_factory=self._uow_factory,
-            llm=self._planner_llm or self._llm,
+            llm=turn_model.llm if turn_model is not None else (self._planner_llm or self._llm),
             session_id=session.id,
         )
         task = self._task_cls.create(task_runner=task_runner)
@@ -87,6 +89,28 @@ class TaskFactoryMixin:
         async with self._uow_factory() as uow:
             await uow.session.save(session)
         return task
+
+    async def _consume_turn_model(self, session: Session, bot_profile) -> Optional[Any]:
+        """弹出并解析本轮消息级模型选择
+
+        Bot 会话按 G8 忽略 `model_id`（始终弹出清理登记，避免串轮）；
+        模型目录开关关闭时 `_turn_model_resolver` 为 None，零行为变化。
+
+        Args:
+            session: 会话对象
+            bot_profile: 本轮 Bot 画像（非空表示 Bot/群聊会话）
+
+        Returns:
+            解析结果；未选择/不可用/Bot 会话时为 None
+        """
+        pending = getattr(self, "_session_turn_model", None)
+        if pending is None:
+            return None
+        model_id = pending.pop(session.id, None)
+        resolver = getattr(self, "_turn_model_resolver", None)
+        if bot_profile is not None or not model_id or resolver is None:
+            return None
+        return await resolver.resolve(session.user_id, model_id)
 
     async def _acquire_session_sandbox(self, session: Session) -> Sandbox:
         """获取会话可用沙箱并完成健康校验
@@ -183,9 +207,11 @@ class TaskFactoryMixin:
         """
         # U2 Bot 运行时画像: 只按会话固定版本解析(None=普通会话,以下逻辑零变化)
         bot_profile = await self._resolve_bot_profile(session)
+        # 消息级模型选择: 普通会话按 model_id 解析; Bot 会话按 G8 忽略(始终弹出防串轮)
+        turn_model = await self._consume_turn_model(session, bot_profile)
         # 0.意图分流: 闲聊/简单问答走无沙箱直答, 其余进入完整 Agent 流程
         direct_task = await self._create_direct_reply_task(
-            session, message_event, bot_profile,
+            session, message_event, bot_profile, turn_model,
         )
         if direct_task is not None:
             return direct_task
@@ -443,8 +469,8 @@ class TaskFactoryMixin:
             image_compressor = None
         task_runner = AgentTaskRunner(
             uow_factory=runtime_uow_factory,
-            llm=bot_llm or self._llm,
-            planner_llm=bot_llm or self._planner_llm,  # PlanAgent轻量化: 规划Agent专用LLM(可选)
+            llm=turn_model.llm if turn_model is not None else (bot_llm or self._llm),
+            planner_llm=bot_llm or self._planner_llm,  # PlanAgent轻量化: 规划Agent专用LLM(可选,G6 恒为部署级)
             fast_llm=self._fast_llm,  # E1快慢分级: 轻量任务快档LLM(可选,任务分类优先)
             agent_config=session_agent_config,  # S1子预算: 派生会话按登记覆盖工具预算
             mcp_config=user_mcp_config,
@@ -459,8 +485,8 @@ class TaskFactoryMixin:
             deep_research_config=self._deep_research_config,
             sandbox=sandbox,
             skill_service=self._skill_service,
-            token_counter=self._token_counter,
-            context_window=self._context_window,
+            token_counter=turn_model.token_counter if turn_model is not None else self._token_counter,
+            context_window=turn_model.context_window if turn_model is not None else self._context_window,
             tool_cache=self._tool_cache,  # 工具结果缓存(可选)
             tool_execution_config=self._tool_execution_config,  # 工具并行执行配置(可选)
             idempotent_registry=self._idempotent_registry,  # 幂等工具调用去重注册表(可选)

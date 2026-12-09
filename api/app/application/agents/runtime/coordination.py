@@ -69,6 +69,7 @@ class SessionCoordinationMixin:
                 local_approval_mode=payload.local_approval_mode,
                 local_workspace_dirs=payload.local_workspace_dirs,
                 skill_ids=payload.skill_ids,
+                model_id=payload.model_id,
                 client_origin=payload.client_origin,
                 internal_queue_item_id=item.id,
         ):
@@ -155,8 +156,9 @@ class SessionCoordinationMixin:
             local_workspace_dirs: Optional[List[str]],
             client_origin: Optional[str],
             skill_ids: Optional[List[str]],
+            model_id: Optional[str] = None,
     ) -> None:
-        """登记本轮会话级作用域(本地节点/客户端来源/显式技能)
+        """登记本轮会话级作用域(本地节点/客户端来源/显式技能/模型选择)
 
         排队路径推迟到本轮获准执行时调用, 避免排队消息提前覆盖运行中的轮次。
         """
@@ -172,6 +174,10 @@ class SessionCoordinationMixin:
         self._session_selected_skill_ids[session_id] = [
             str(s).strip() for s in (skill_ids or []) if str(s).strip()
         ][:5]
+        # 消息级模型选择: 随轮次覆盖(重连恢复不调用本方法, 不会清空)
+        turn_models = getattr(self, "_session_turn_model", None)
+        if turn_models is not None:
+            turn_models[session_id] = (str(model_id).strip() or None) if model_id else None
 
     async def _session_has_pending(self, session_id: str) -> bool:
         """该会话是否仍有未开始执行的排队消息(严格 FIFO 判据)"""
@@ -192,6 +198,7 @@ class SessionCoordinationMixin:
             local_workspace_dirs: Optional[List[str]],
             client_origin: Optional[str],
             skill_ids: Optional[List[str]],
+            model_id: Optional[str] = None,
     ) -> Optional[BaseEvent]:
         """把本轮消息写入排队队列并返回待下发事件
 
@@ -214,6 +221,7 @@ class SessionCoordinationMixin:
                 str(d).strip() for d in (local_workspace_dirs or []) if str(d).strip()
             ][:10],
             client_origin="desktop" if client_origin == "desktop" else "web",
+            model_id=(str(model_id).strip() or None) if model_id else None,
         )
         try:
             result = await self._queued_execution.enqueue(session_id, session.user_id, payload)

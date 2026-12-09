@@ -20,7 +20,7 @@ from app.bootstrap.wiring.files import get_file_sync_worker
 from app.bootstrap.wiring.knowledge import get_knowledge_service
 from app.bootstrap.wiring.skills import get_skill_service
 from app.core.config import get_settings
-from app.core.features import is_session_lock_hardened
+from app.core.features import is_model_catalog_enabled, is_session_lock_hardened
 from app.domain.app_config.models.app_config import (
     A2AConfig,
     MCPConfig,
@@ -178,6 +178,12 @@ async def _build_agent_service() -> AgentService:
         logger.warning(tier_warning)
     token_counter = TokenCounter(app_config.llm_config.model_name)
     context_window = app_config.llm_config.context_window
+    # 消息级模型解析器: 模型目录开关开启时才注入, 关闭时 AgentService 全链路零行为变化
+    turn_model_resolver = None
+    if is_model_catalog_enabled():
+        from app.application.app_config.catalog.model_resolver import TurnModelResolver
+
+        turn_model_resolver = TurnModelResolver(uow_factory=get_uow)
     file_storage = get_file_storage()
     search_config = app_config.search_config
     search_engine, content_fetcher = _build_search_stack(app_config, settings)
@@ -289,6 +295,7 @@ async def _build_agent_service() -> AgentService:
         llm_config=app_config.llm_config,  # U2: Bot 版本模型覆盖的派生基底
         worker_session_service_provider=get_worker_session_service,
         session_wake_service_provider=get_session_wake_service,
+        turn_model_resolver=turn_model_resolver,  # 消息级模型选择(开关关闭时为None)
     )
     return agent_service
 

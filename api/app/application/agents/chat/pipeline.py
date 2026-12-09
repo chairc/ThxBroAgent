@@ -37,6 +37,7 @@ class ChatPipelineMixin:
             local_workspace_dirs: Optional[List[str]] = None,
             client_origin: Optional[str] = None,
             skill_ids: Optional[List[str]] = None,
+            model_id: Optional[str] = None,
             enqueue_on_busy: bool = False,
             internal_queue_item_id: Optional[str] = None,
     ) -> AsyncGenerator[BaseEvent, None]:
@@ -63,6 +64,7 @@ class ChatPipelineMixin:
             local_workspace_dirs: 本地工作区目录
             client_origin: 客户端来源
             skill_ids: 技能 ID 列表
+            model_id: 消息级模型选择（官方/个人模型 ID，None=部署主模型）
             enqueue_on_busy: 忙碌时是否入队
             internal_queue_item_id: 内部队列条目 ID
         """
@@ -84,6 +86,7 @@ class ChatPipelineMixin:
         if message and not queueing_enabled and not internal_turn:
             await self._apply_round_scope(
                 session_id, local_approval_mode, local_workspace_dirs, client_origin, skill_ids,
+                model_id=model_id,
             )
             scope_applied = True
         # 会话锁(Redis分布式优先, asyncio.Lock兜底)
@@ -97,6 +100,7 @@ class ChatPipelineMixin:
                     queued_event = await self._enqueue_queued_message(
                         session_id, message, attachments, local_approval_mode,
                         local_workspace_dirs, client_origin, skill_ids,
+                        model_id=model_id,
                     )
                     if queued_event is not None:
                         yield queued_event
@@ -124,6 +128,7 @@ class ChatPipelineMixin:
                 queued_event = await self._enqueue_queued_message(
                     session_id, message, attachments, local_approval_mode,
                     local_workspace_dirs, client_origin, skill_ids,
+                    model_id=model_id,
                 )
                 if queued_event is not None:
                     yield queued_event
@@ -197,6 +202,7 @@ class ChatPipelineMixin:
                             await self._apply_round_scope(
                                 session_id, local_approval_mode,
                                 local_workspace_dirs, client_origin, skill_ids,
+                                model_id=model_id,
                             )
                             scope_applied = True
                         # 统一 naive UTC 基准(见 core.timeutil): 进程时区非UTC时

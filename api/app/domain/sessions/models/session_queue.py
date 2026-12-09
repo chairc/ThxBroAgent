@@ -142,6 +142,8 @@ class QueuedMessagePayload(BaseModel):
     local_approval_mode: Optional[str] = None
     local_workspace_dirs: List[str] = Field(default_factory=list)
     client_origin: Optional[str] = None
+    # 消息级模型选择: 排队快照并派发时原样回放(None=部署主模型)
+    model_id: Optional[str] = None
 
 
 class QueuedMessage(BaseModel):

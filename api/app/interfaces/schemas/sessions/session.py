@@ -89,6 +89,9 @@ class ChatRequest(BaseModel):
     # 本轮显式选择的技能(对话输入框 / 选择): 服务端二次校验权限/状态后
     # 仅加载到本轮上下文, 不自动安装、不执行技能脚本
     skill_ids: Optional[List[str]] = Field(default_factory=list)
+    # 消息级模型选择: 官方模型或本人模型 ID(None=部署主模型);
+    # 模型目录开关关闭时服务端忽略该字段, 行为与改造前一致
+    model_id: Optional[str] = None
 
 
 class GetSessionResponse(BaseModel):
