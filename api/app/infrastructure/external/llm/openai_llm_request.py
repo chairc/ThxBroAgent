@@ -308,7 +308,9 @@ class OpenaiLlmRequestMixin:
             extra_body = {"thinking": {"type": "disabled"}}
         else:
             extra_body = self._build_extra_body()
-        if extra_body is not None:
+        # 厂商差异参数放底层,思考模式参数优先覆盖同名键
+        extra_body = {**getattr(self, "_extra_body", {}), **(extra_body or {})}
+        if extra_body:
             create_kwargs["extra_body"] = extra_body
         return create_kwargs
 

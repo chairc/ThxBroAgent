@@ -7,6 +7,7 @@
 ```text
 models/
 ├── __init__.py  # 包入口
+├── llm_model.py  # 模型目录 ORM（模型清单 / 按天用量 / 逐轮审计）
 └── mcp_server.py  # MCP服务配置ORM模型(配置落库)
 ```
 
@@ -14,6 +15,7 @@ models/
 
 | 文件 | 职责 |
 | --- | --- |
+| `llm_model.py` | `llm_models`（官方/个人同表，含部分唯一索引）、`llm_usage_daily`、`llm_call_audit` 三张表。 |
 | `mcp_server.py` | MCP服务配置ORM模型(配置落库) |
 
 ## 依赖与边界

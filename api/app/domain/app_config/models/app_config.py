@@ -30,8 +30,12 @@ class LLMProvider(str, Enum):
     """LLM服务提供商枚举
 
     OPENAI: OpenAI兼容协议，涵盖 DeepSeek/GLM/Qwen/Kimi 等主流国产模型
+    ANTHROPIC: Anthropic Messages协议
+    GEMINI: Google Gemini协议
     """
     OPENAI = "openai"
+    ANTHROPIC = "anthropic"
+    GEMINI = "gemini"
 
 
 # 多模态模型名注册表(supports_image_input=auto时按模型名推断):
@@ -125,6 +129,10 @@ class LLMConfig(BaseModel):
     # 8 worker × 100 = 800 并发,接近500RPM上限时tenacity自动退避重试。
     # 每个LLM实例独立信号量(planner/react各自限流),同模型实例间不共享。
     max_concurrency: int = Field(default=0, ge=0)
+    # 厂商差异请求头(如第三方网关的鉴权/路由头),空时不注入
+    extra_headers: Dict[str, str] = Field(default_factory=dict)
+    # 厂商差异请求体参数(作为extra_body合并),空时不注入
+    extra_body: Dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("api_key", mode="before")
     @classmethod

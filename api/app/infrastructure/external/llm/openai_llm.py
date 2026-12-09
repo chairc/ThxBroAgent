@@ -72,11 +72,14 @@ class OpenAILLM(OpenaiLlmRequestMixin, OpenaiLlmInvocationMixin, OpenaiLlmStream
         self._client = AsyncOpenAI(
             base_url=str(llm_config.base_url),
             api_key=llm_config.api_key,
+            default_headers=dict(llm_config.extra_headers) or None,
             **kwargs,
         )
         self._model_name = llm_config.model_name
         self._temperature = llm_config.temperature
         self._max_tokens = llm_config.max_tokens
+        # 厂商差异请求体参数: 与思考模式参数合并后随请求发送
+        self._extra_body = dict(llm_config.extra_body or {})
         # 读超时(批次da330dae): 从LLMConfig读取,默认300s。
         # 流式期间delta持续到达不会触发,仅拦截挂死连接(原3600s硬编码导致
         # 挂死任务需等300s看门狗强制取消,现在超时即抛错走tenacity重试自愈)。

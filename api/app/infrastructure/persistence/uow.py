@@ -23,6 +23,10 @@ from app.infrastructure.persistence.automation.repositories.db_template_task_rep
 from app.infrastructure.persistence.automation.repositories.db_task_execution_repository import DBTaskExecutionRepository
 from app.infrastructure.persistence.automation.repositories.db_routine_repository import DBRoutineRepository
 from app.infrastructure.persistence.app_config.repositories.db_mcp_server_repository import DBMCPServerRepository
+from app.infrastructure.persistence.app_config.repositories.db_llm_model_repository import (
+    DBLLMModelRepository,
+    DBLLMUsageRepository,
+)
 from app.infrastructure.persistence.a2a.repositories.db_a2a_server_repository import DBA2AServerRepository
 from app.infrastructure.persistence.admin.repositories.db_permission_repository import DBPermissionRepository
 from app.infrastructure.persistence.projects.repositories.db_project_repository import DBProjectRepository
@@ -74,6 +78,8 @@ class DBUnitOfWork(IUnitOfWork):
         self.task_execution = DBTaskExecutionRepository(db_session=self.db_session)
         self.routine = DBRoutineRepository(db_session=self.db_session)
         self.mcp_server = DBMCPServerRepository(db_session=self.db_session)
+        self.llm_model = DBLLMModelRepository(db_session=self.db_session)
+        self.llm_usage = DBLLMUsageRepository(db_session=self.db_session)
         self.a2a_server = DBA2AServerRepository(db_session=self.db_session)
         self.permission = DBPermissionRepository(db_session=self.db_session)
         self.project = DBProjectRepository(db_session=self.db_session)

@@ -21,6 +21,10 @@ from app.domain.automation.repositories.automation_repository import (
     RoutineRepository,
 )
 from app.domain.app_config.repositories.mcp_server_repository import MCPServerRepository
+from app.domain.app_config.repositories.llm_model_repository import (
+    LLMModelRepository,
+    LLMUsageRepository,
+)
 from app.domain.a2a.repositories.a2a_server_repository import A2AServerRepository
 from app.domain.admin.repositories.permission_repository import PermissionRepository
 from app.domain.projects.repositories.project_repository import ProjectRepository
@@ -52,6 +56,8 @@ class IUnitOfWork(ABC):
     task_execution: TaskExecutionRepository
     routine: RoutineRepository
     mcp_server: MCPServerRepository
+    llm_model: LLMModelRepository
+    llm_usage: LLMUsageRepository
     a2a_server: A2AServerRepository
     permission: PermissionRepository
     project: ProjectRepository

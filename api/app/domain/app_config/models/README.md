@@ -7,7 +7,8 @@
 ```text
 models/
 ├── __init__.py  # 包入口
-└── app_config.py  # 运行时配置领域模型，含登录与默认关闭的注册策略。
+├── app_config.py  # 运行时配置领域模型，含登录与默认关闭的注册策略。
+└── llm_model.py  # 模型目录领域模型（官方/个人模型、配额、健康状态），并提供 LLMConfig 转换。
 ```
 
 ## 模块与入口
@@ -15,6 +16,7 @@ models/
 | 文件 | 职责 |
 | --- | --- |
 | `app_config.py` | 运行时配置领域模型，含登录开关、默认关闭的注册渠道及第三方联系方式策略。 |
+| `llm_model.py` | 模型目录领域模型：`LLMModel`/`ModelScope`/`ModelProvider`/`ModelQuota`，`to_llm_config()` 为运行时唯一转换出口。 |
 
 ## 依赖与边界
 

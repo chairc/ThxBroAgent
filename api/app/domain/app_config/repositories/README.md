@@ -8,6 +8,7 @@
 repositories/
 ├── __init__.py  # 包入口
 ├── app_config_repository.py  # 配置仓储端口。
+├── llm_model_repository.py  # 模型目录与用量/审计仓储端口。
 └── mcp_server_repository.py  # MCP 服务配置仓储端口。
 ```
 
@@ -16,6 +17,7 @@ repositories/
 | 文件 | 职责 |
 | --- | --- |
 | `app_config_repository.py` | 配置仓储端口。 |
+| `llm_model_repository.py` | `LLMModelRepository`（模型清单）与 `LLMUsageRepository`（用量/审计）端口。 |
 | `mcp_server_repository.py` | MCP 服务配置仓储端口。 |
 
 ## 依赖与边界

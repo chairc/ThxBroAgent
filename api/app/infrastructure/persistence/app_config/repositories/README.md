@@ -7,6 +7,7 @@
 ```text
 repositories/
 ├── __init__.py  # 包入口
+├── db_llm_model_repository.py  # 模型目录与用量/审计 PostgreSQL 仓库实现
 ├── db_mcp_server_repository.py  # MCP服务配置PostgreSQL仓库实现(配置落库)
 └── file_app_config_repository.py  # 文件配置仓储实现。
 ```
@@ -15,6 +16,7 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
+| `db_llm_model_repository.py` | 模型清单 CRUD/默认互斥/健康回写，密钥加密边界；用量原子累加与审计读写。 |
 | `db_mcp_server_repository.py` | MCP服务配置PostgreSQL仓库实现(配置落库) |
 | `file_app_config_repository.py` | 文件配置仓储实现。 |
 
