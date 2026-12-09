@@ -263,7 +263,7 @@ export function ErrorCard({
               className={cn(
                 'inline-flex h-8 items-center rounded-md px-3 text-xs transition-colors cursor-pointer',
                 item.action === visibleActions[0]?.action
-                  ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                  ? 'bg-destructive text-white hover:bg-destructive/90'
                   : 'border border-destructive/40 text-destructive hover:bg-destructive/10',
               )}
             >
