@@ -1417,19 +1417,19 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                     onEdit={handleEditQueuedSend}
                     onMove={moveQueuedSend}
                   />
-                  {/* U11: 模型选择器(开关关闭时整块不渲染, 发送不带 model_id) */}
-                  {uiFeatures.model_chat_selector && (
-                    <div className="mb-2">
-                      <ModelPicker
-                        value={modelId}
-                        onChange={setModelId}
-                        onConfigure={handleConfigureModels}
-                      />
-                    </div>
-                  )}
                   <ChatInput
                     ref={chatInputRef}
                     onSend={handleSend}
+                    // 模型选择器固定在发送按钮左侧(开关关闭时不渲染, 发送不带 model_id)
+                    modelPicker={
+                      uiFeatures.model_chat_selector ? (
+                        <ModelPicker
+                          value={modelId}
+                          onChange={setModelId}
+                          onConfigure={handleConfigureModels}
+                        />
+                      ) : undefined
+                    }
                     sessionId={sessionId}
                     // 会话知识库挂载: 详情接口/全局SSE列表任一可用即回填(空=全部启用库)
                     kbIds={session?.kb_ids ?? globalSession?.kb_ids ?? []}

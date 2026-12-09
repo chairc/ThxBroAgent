@@ -178,7 +178,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
           <div
             role="listbox"
             aria-label={t('chat.modelPicker.aria')}
-            className="absolute bottom-full left-0 z-50 mb-2 max-h-72 w-72 overflow-y-auto rounded-xl border bg-popover p-2 shadow-lg"
+            className="absolute bottom-full right-0 z-50 mb-2 max-h-72 w-72 overflow-y-auto rounded-xl border bg-popover p-2 shadow-lg"
             onKeyDown={(event) => {
               if (event.key === 'Escape') setOpen(false)
             }}
@@ -238,7 +238,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
         aria-expanded={open}
         onClick={handleTrigger}
         className={cn(
-          'inline-flex h-7 max-w-56 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors outline-none',
+          'inline-flex h-7 max-w-36 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors outline-none sm:max-w-56',
           'hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
           noModel
             ? 'border-amber-500/40 bg-amber-500/5 text-amber-600 dark:text-amber-400'

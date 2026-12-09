@@ -69,7 +69,7 @@ export const DEFAULT_UI_FEATURES: UiFeatures = {
   background_completion_notify: false,
   quick_start: false,
   session_origin_labels: true,
-  model_chat_selector: false,
+  model_chat_selector: true,
   tool_loading_default: "full",
 };
 

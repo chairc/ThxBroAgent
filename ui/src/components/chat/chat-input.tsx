@@ -93,6 +93,12 @@ type ChatInputProps = Readonly<{
    * 缺省 `queue` = 改动前行为; `immediate` 时运行中仍可直接发送(由会话页负责打断编排)。
    */
   sendMode?: ChatSendMode
+  /**
+   * 发送按钮左侧的附加控件槽位
+   *
+   * 会话详情页在此注入模型选择器；不传时布局与原来一致。
+   */
+  modelPicker?: React.ReactNode
 }>
 
 export interface ChatInputRef {
@@ -102,7 +108,7 @@ export interface ChatInputRef {
 }
 
 export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
-  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, onKbIdsChange, busyHintEnabled = false, onBusyHint, sendMode = 'queue' }, ref) => {
+  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, onKbIdsChange, busyHintEnabled = false, onBusyHint, sendMode = 'queue', modelPicker }, ref) => {
     const [files, setFiles] = useState<FileInfo[]>([])
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
@@ -1261,6 +1267,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         </div>
         {/* 发送/暂停按钮 */}
         <div className="flex gap-2">
+          {/* 发送按钮左侧附加控件(会话页注入模型选择器) */}
+          {modelPicker && <div className="flex items-center">{modelPicker}</div>}
           {isRunning && (uiFeatures.queued_execution || sendMode === 'immediate') && (
             // 运行中允许继续发送: 排队模式进会话队列(严格 FIFO),
             // 立即发送模式由会话页先停止当前轮再发送本条

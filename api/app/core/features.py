@@ -96,15 +96,15 @@ def is_a2a_inbound_enabled() -> bool:
 _ON_VALUES = {"on", "true", "1", "yes"}
 
 
-def _is_on(env_key: str) -> bool:
-    """读取布尔开关：仅 on/true/1/yes 视为开启，缺省与非法值均为关闭"""
+def _is_on(env_key: str, default: bool = False) -> bool:
+    """读取布尔开关：仅 on/true/1/yes 视为开启，缺省与非法值回落到 default"""
     raw = os.getenv(env_key, "").strip().lower()
     if not raw:
-        return False
+        return default
     if raw in _ON_VALUES:
         return True
     if raw not in {"off", "false", "0", "no"}:
-        logger.warning("invalid %s=%s, fallback to off", env_key, raw)
+        logger.warning("invalid %s=%s, fallback to %s", env_key, raw, default)
     return False
 
 
@@ -250,12 +250,12 @@ def is_third_party_login_enabled() -> bool:
 
 
 def is_model_chat_selector_enabled() -> bool:
-    """聊天模型选择器：默认关闭
+    """聊天模型选择器：默认开启，可经 `MODEL_CHAT_SELECTOR_ENABLED=off` 关闭
 
     关闭时输入区不渲染选择器、不读取本地记忆，发送请求不带 `model_id`，
     由后端按"个人默认→官方默认"解析（行为与改造前一致）。
     """
-    return _is_on("MODEL_CHAT_SELECTOR_ENABLED")
+    return _is_on("MODEL_CHAT_SELECTOR_ENABLED", default=True)
 
 
 def is_background_completion_notify_enabled() -> bool:
