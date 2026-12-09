@@ -200,14 +200,16 @@ async def set_my_model_enabled(
 async def test_my_model(
         request: ModelTestRequest,
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _current_user: User = Depends(get_current_user),
+        current_user: User = Depends(get_current_user),
 ) -> Response[ModelProbeResult]:
     """探活个人模型配置
 
     Args:
         request: 探活配置
         service: 模型目录服务
-        _current_user: 当前用户（依赖注入）
+        current_user: 当前用户
     """
-    result = await service.probe(request.to_domain())
+    result = await service.probe_with_saved_key(
+        request.to_domain(), request.model_id, current_user.id,
+    )
     return Response.success(data=result)

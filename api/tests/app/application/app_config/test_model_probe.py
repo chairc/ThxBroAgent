@@ -121,6 +121,7 @@ async def test_run_once_probes_enabled_official_and_cleans_audit():
     assert catalog.probed == [enabled.id]
     assert enabled.health_status is ModelHealthStatus.HEALTHY
     assert uow.llm_usage.cleanup_cutoffs, "巡检应顺带清理过期审计"
+    assert all(cutoff.tzinfo is None for cutoff in uow.llm_usage.cleanup_cutoffs)
 
 
 @pytest.mark.asyncio
@@ -185,6 +186,19 @@ async def test_manual_probe_writes_health_and_truncates_error():
 
     assert model.health_status is ModelHealthStatus.UNKNOWN
     assert len(model.health_error) == 512
+
+
+@pytest.mark.asyncio
+async def test_manual_probe_writes_naive_utc_timestamp():
+    """health_checked_at 列为 TIMESTAMP WITHOUT TIME ZONE，写入值必须为 naive UTC"""
+    model = _official()
+    uow = _FakeUow([model])
+    catalog = _FakeCatalog([_ok()])
+
+    await _service(uow, catalog).probe_model(model.id)
+
+    _, _, checked_at, _ = uow.llm_model.health_writes[0]
+    assert checked_at.tzinfo is None
 
 
 @pytest.mark.asyncio

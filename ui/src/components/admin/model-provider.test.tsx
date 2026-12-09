@@ -126,6 +126,7 @@ describe('ModelCatalogAdmin', () => {
     mocks.setAdminModelEnabled.mockResolvedValue(undefined)
     mocks.setAdminModelDefault.mockResolvedValue(undefined)
     mocks.probeAdminModel.mockResolvedValue({ success: true, message: 'ok', latency_ms: 12 })
+    mocks.testAdminModel.mockResolvedValue({ success: true, message: 'ok', latency_ms: 42 })
   })
 
   it('展示统计条、配额与健康状态', async () => {
@@ -177,6 +178,19 @@ describe('ModelCatalogAdmin', () => {
 
     expect(screen.getByLabelText('模型名')).toHaveValue('a-model')
     expect(screen.getByLabelText('每日请求上限')).toHaveValue('100')
+  })
+
+  it('编辑已有模型时密钥留空可复用已保存密钥测试连接', async () => {
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑「官方 A」' }))
+    fireEvent.click(screen.getByRole('button', { name: '测试连接' }))
+
+    expect((await screen.findAllByText('连接成功，耗时 42 毫秒')).length).toBeGreaterThan(0)
+    expect(mocks.testAdminModel).toHaveBeenCalledWith(
+      expect.objectContaining({ model_id: 'o1', base_url: 'https://api.example.com/v1' }),
+    )
+    expect(mocks.testAdminModel.mock.calls[0][0]).not.toHaveProperty('api_key')
   })
 
   it('用量视图按模型聚合并可导出 CSV', async () => {

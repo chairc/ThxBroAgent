@@ -352,7 +352,7 @@ export function ModelCatalogAdmin() {
       setFormError('admin.models.error.modelNameRequired')
       return
     }
-    if (!form.api_key.trim()) {
+    if (!form.api_key.trim() && !editing) {
       toast.error(t('admin.models.test.apiKeyRequired'))
       return
     }
@@ -360,11 +360,13 @@ export function ModelCatalogAdmin() {
     setTesting(true)
     setProbe(null)
     try {
+      const apiKey = form.api_key.trim()
       const result = await modelApi.testAdminModel({
         provider: form.provider,
         base_url: form.base_url.trim(),
         model_name: form.model_name.trim(),
-        api_key: form.api_key.trim(),
+        ...(apiKey ? { api_key: apiKey } : {}),
+        ...(editing ? { model_id: editing.id } : {}),
         context_window: Number(form.context_window) || DEFAULT_CONTEXT_WINDOW,
         max_output_tokens: Number(form.max_output_tokens) || 0,
         supports_vision: form.supports_vision === 'auto' ? 'auto' : form.supports_vision === 'true',
@@ -373,12 +375,15 @@ export function ModelCatalogAdmin() {
         params: toPayload(form, editing).params,
       })
       setProbe(result)
+      if (result.success) {
+        toast.success(t('admin.models.test.success', { latency: result.latency_ms }))
+      } else {
+        toast.error(result.message || t('admin.models.test.failed'))
+      }
     } catch (err) {
-      setProbe({
-        success: false,
-        message: err instanceof Error ? err.message : t('admin.models.test.failed'),
-        latency_ms: 0,
-      })
+      const message = err instanceof Error ? err.message : t('admin.models.test.failed')
+      setProbe({ success: false, message, latency_ms: 0 })
+      toast.error(message)
     } finally {
       setTesting(false)
     }

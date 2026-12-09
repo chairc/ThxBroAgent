@@ -61,6 +61,7 @@ class LLMModelUpsertRequest(BaseModel):
 class ModelTestRequest(BaseModel):
     """未落库的模型探活请求"""
 
+    model_id: Optional[str] = None  # 编辑已保存模型时传入，密钥留空则复用库中密钥
     provider: ModelProvider = ModelProvider.OPENAI
     base_url: str
     model_name: str

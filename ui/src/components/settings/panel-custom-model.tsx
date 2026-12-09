@@ -307,7 +307,7 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
     }
   }
 
-  /** 探活使用当前表单值(不落库); 更新已有模型时必须重新输入密钥才能测试 */
+  /** 探活使用当前表单值(不落库); 编辑已有模型时可复用库中密钥 */
   const handleTest = async () => {
     if (!form.base_url.trim()) {
       setFormError('settings.customModel.error.baseUrlRequired')
@@ -317,7 +317,7 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
       setFormError('settings.customModel.error.modelNameRequired')
       return
     }
-    if (!form.api_key.trim()) {
+    if (!form.api_key.trim() && !editing) {
       toast.error(t('settings.customModel.test.apiKeyRequired'))
       return
     }
@@ -325,11 +325,13 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
     setTesting(true)
     setProbe(null)
     try {
+      const apiKey = form.api_key.trim()
       const result = await modelApi.testMyModel({
         provider: form.provider,
         base_url: form.base_url.trim(),
         model_name: form.model_name.trim(),
-        api_key: form.api_key.trim(),
+        ...(apiKey ? { api_key: apiKey } : {}),
+        ...(editing ? { model_id: editing.id } : {}),
         context_window: Number(form.context_window) || DEFAULT_CONTEXT_WINDOW,
         max_output_tokens: Number(form.max_output_tokens) || 0,
         supports_vision: form.supports_vision === 'auto' ? 'auto' : form.supports_vision === 'true',
@@ -338,12 +340,15 @@ export function PanelCustomModel({ onNavigate }: { onNavigate: () => void }) {
         params: toPayload(form, editing).params,
       })
       setProbe(result)
+      if (result.success) {
+        toast.success(t('settings.customModel.test.success', { latency: result.latency_ms }))
+      } else {
+        toast.error(result.message || t('settings.customModel.test.failed'))
+      }
     } catch (err) {
-      setProbe({
-        success: false,
-        message: err instanceof Error ? err.message : t('settings.customModel.test.failed'),
-        latency_ms: 0,
-      })
+      const message = err instanceof Error ? err.message : t('settings.customModel.test.failed')
+      setProbe({ success: false, message, latency_ms: 0 })
+      toast.error(message)
     } finally {
       setTesting(false)
     }

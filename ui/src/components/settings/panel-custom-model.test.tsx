@@ -159,6 +159,20 @@ describe('PanelCustomModel', () => {
     )
   })
 
+  it('编辑已有模型时密钥留空可复用已保存密钥测试连接', async () => {
+    mocks.listMyModels.mockResolvedValue({ models: [existingModel] })
+    renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑「我的模型」' }))
+    fireEvent.click(screen.getByRole('button', { name: '测试连接' }))
+
+    expect((await screen.findAllByText('连接成功，耗时 42 毫秒')).length).toBeGreaterThan(0)
+    expect(mocks.testMyModel).toHaveBeenCalledWith(
+      expect.objectContaining({ model_id: 'm1', base_url: 'https://api.example.com/v1' }),
+    )
+    expect(mocks.testMyModel.mock.calls[0][0]).not.toHaveProperty('api_key')
+  })
+
   it('删除需二次确认后调用删除接口', async () => {
     mocks.listMyModels.mockResolvedValue({ models: [existingModel] })
     renderPanel()

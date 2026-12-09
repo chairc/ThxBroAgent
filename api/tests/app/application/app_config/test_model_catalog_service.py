@@ -367,6 +367,49 @@ async def test_probe_failure_returns_message(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_probe_with_saved_key_reuses_stored_key(monkeypatch):
+    """编辑已有模型时密钥留空，探活应复用库中密钥"""
+    captured: Dict[str, str] = {}
+
+    class _StubLLM:
+        async def invoke(self, messages):
+            return {"content": "pong"}
+
+    def _create(config):
+        captured["api_key"] = config.api_key
+        return _StubLLM()
+
+    monkeypatch.setattr(catalog_module, "create_llm", _create)
+    uow = _FakeUow()
+    service = _service(uow)
+    stored = await service.create_personal("u1", _personal())
+
+    result = await service.probe_with_saved_key(_personal(api_key=""), stored.id, "u1")
+
+    assert result.success is True
+    assert captured["api_key"] == "sk-personal-1234"
+
+
+@pytest.mark.asyncio
+async def test_probe_with_saved_key_rejects_other_owner():
+    uow = _FakeUow()
+    service = _service(uow)
+    stored = await service.create_personal("u1", _personal())
+
+    with pytest.raises(ForbiddenError):
+        await service.probe_with_saved_key(_personal(api_key=""), stored.id, "u2")
+
+
+@pytest.mark.asyncio
+async def test_probe_with_saved_key_unknown_model_raises_not_found():
+    uow = _FakeUow()
+    service = _service(uow)
+
+    with pytest.raises(NotFoundError):
+        await service.probe_with_saved_key(_personal(api_key=""), "missing", "u1")
+
+
+@pytest.mark.asyncio
 async def test_admin_list_contains_owner_and_never_leaks_key():
     uow = _FakeUow()
     service = _service(uow)

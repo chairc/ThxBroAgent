@@ -6,12 +6,13 @@
 `unhealthy`（单次抖动不摘除可用性），成功后立即恢复 `healthy`。
 """
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Callable, Dict, Optional
 
 from app.application.app_config.catalog.model_catalog_service import ModelCatalogService
 from app.application.errors.exceptions import NotFoundError
 from app.core.i18n import localized
+from app.core.timeutil import utc_now
 from app.domain.app_config.models.llm_model import (
     LLMModel,
     ModelHealthStatus,
@@ -113,7 +114,7 @@ class ModelHealthService:
             model: 待巡检模型
             result: 探活结果
         """
-        now = datetime.now(timezone.utc)
+        now = utc_now()
         if result.success:
             self._failures.pop(model.id, None)
             status = ModelHealthStatus.HEALTHY
@@ -137,7 +138,7 @@ class ModelHealthService:
 
     async def _cleanup_audit(self) -> None:
         """删除超过保留期的调用审计（失败仅告警）"""
-        cutoff = datetime.now(timezone.utc) - timedelta(days=self._audit_retention_days)
+        cutoff = utc_now() - timedelta(days=self._audit_retention_days)
         try:
             async with self._uow_factory() as uow:
                 removed = await uow.llm_usage.cleanup_audit(cutoff)

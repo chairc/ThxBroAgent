@@ -463,6 +463,42 @@ class ModelCatalogService:
             logger.warning("Model probe failed: model=%s err=%s", model.model_name, e)
             return ModelProbeResult(success=False, message=str(e))
 
+    async def probe_with_saved_key(
+            self,
+            model: LLMModel,
+            model_id: Optional[str] = None,
+            owner_user_id: Optional[str] = None,
+    ) -> ModelProbeResult:
+        """探活模型配置；未填写密钥时复用已保存模型的密钥
+
+        编辑已有模型时前端不回显明文密钥，表单中的 ``api_key`` 为空；
+        此时按 ``model_id`` 读取库中密钥后探活，避免要求用户重复输入。
+
+        Args:
+            model: 表单中的模型配置
+            model_id: 已保存模型 ID（可选）
+            owner_user_id: 个人模型归属校验用户（可选；管理端不传）
+
+        Returns:
+            探活结果
+
+        Raises:
+            NotFoundError: 指定的已保存模型不存在
+            ForbiddenError: 个人模型不属于当前用户
+        """
+        if not model.api_key.strip() and model_id:
+            async with self._uow_factory() as uow:
+                stored = await uow.llm_model.get(model_id)
+            if stored is None:
+                raise NotFoundError(localized("Model not found"))
+            if owner_user_id is not None and (
+                stored.scope is not ModelScope.PERSONAL
+                or stored.owner_user_id != owner_user_id
+            ):
+                raise ForbiddenError(localized("No permission to access this model"))
+            model.api_key = stored.api_key
+        return await self.probe(model)
+
     # ==================== 内部辅助 ====================
 
     async def _prepare_model(self, payload: LLMModel) -> None:

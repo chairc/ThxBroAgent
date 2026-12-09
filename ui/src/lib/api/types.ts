@@ -151,6 +151,8 @@ export type ChatModelCatalog = {
 
 /** 模型探活请求(不落库) */
 export type ModelTestPayload = {
+  /** 编辑已保存模型时传入；密钥留空则复用库中密钥 */
+  model_id?: string;
   provider: ModelProviderKind;
   base_url: string;
   model_name: string;

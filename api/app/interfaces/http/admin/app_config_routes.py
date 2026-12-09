@@ -557,7 +557,7 @@ async def test_llm_model(
         service: 模型目录服务
         _admin: 当前管理员用户（依赖注入）
     """
-    result = await service.probe(request.to_domain())
+    result = await service.probe_with_saved_key(request.to_domain(), request.model_id)
     return Response.success(data=result)
 
 
