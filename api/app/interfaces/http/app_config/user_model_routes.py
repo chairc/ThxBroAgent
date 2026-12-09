@@ -142,7 +142,7 @@ async def delete_my_model(
         current_user: 当前用户
     """
     await service.delete_personal(current_user.id, model_id)
-    return Response.success(msg="Model deleted")
+    return Response(code=200, msg="Model deleted", data=None)
 
 
 @router.post(
@@ -164,7 +164,7 @@ async def set_my_default_model(
         current_user: 当前用户
     """
     await service.set_personal_default(current_user.id, model_id)
-    return Response.success(msg="Default model updated")
+    return Response(code=200, msg="Default model updated", data=None)
 
 
 @router.post(
@@ -188,7 +188,7 @@ async def set_my_model_enabled(
         current_user: 当前用户
     """
     await service.set_personal_enabled(current_user.id, model_id, request.enabled)
-    return Response.success(msg="Model updated")
+    return Response(code=200, msg="Model updated", data=None)
 
 
 @router.post(
