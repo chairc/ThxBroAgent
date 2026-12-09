@@ -43,6 +43,7 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { SettingsPanelShell } from '@/components/settings/panel-shell'
 import { useI18n } from '@/i18n/provider'
+import { useModelFavorites } from '@/hooks/use-model-favorites'
 import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
 import { modelApi } from '@/lib/api'
@@ -216,6 +217,7 @@ function validateForm(form: ModelForm, editing: PersonalLLMModel | null): Messag
 
 export function PanelCustomModel() {
   const { t, locale } = useI18n()
+  const { favoriteSet, toggleFavorite } = useModelFavorites()
   const [models, setModels] = useState<PersonalLLMModel[]>([])
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [officialModels, setOfficialModels] = useState<ChatModelOption[]>([])
@@ -535,6 +537,16 @@ export function PanelCustomModel() {
                             {t('settings.customModel.unhealthyBadge')}
                           </Badge>
                         )}
+                        {!model.is_default && (
+                          <button
+                            type="button"
+                            className="cursor-pointer text-[11px] font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                            disabled={busy}
+                            onClick={() => void handleSetDefault(model)}
+                          >
+                            {t('settings.customModel.setDefaultAction')}
+                          </button>
+                        )}
                       </div>
                       <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
                         {model.model_name} · {model.base_url}
@@ -592,16 +604,23 @@ export function PanelCustomModel() {
                         type="button"
                         size="icon-sm"
                         variant="ghost"
-                        className={cn('cursor-pointer', model.is_default && 'text-primary')}
-                        aria-label={t('settings.customModel.setDefault', {
-                          name: model.display_name,
-                        })}
-                        title={t('settings.customModel.setDefault', { name: model.display_name })}
-                        disabled={busy || model.is_default}
-                        onClick={() => void handleSetDefault(model)}
+                        className={cn('cursor-pointer', favoriteSet.has(model.id) && 'text-amber-500')}
+                        aria-label={t(
+                          favoriteSet.has(model.id)
+                            ? 'settings.customModel.unfavorite'
+                            : 'settings.customModel.favorite',
+                          { name: model.display_name },
+                        )}
+                        title={t(
+                          favoriteSet.has(model.id)
+                            ? 'settings.customModel.unfavorite'
+                            : 'settings.customModel.favorite',
+                          { name: model.display_name },
+                        )}
+                        onClick={() => toggleFavorite(model.id)}
                       >
                         <Star
-                          className={cn('size-4', model.is_default && 'fill-current')}
+                          className={cn('size-4', favoriteSet.has(model.id) && 'fill-current')}
                           aria-hidden
                         />
                       </Button>

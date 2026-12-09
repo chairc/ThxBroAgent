@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { PanelCustomModel } from './panel-custom-model'
 import { I18nProvider } from '@/i18n/provider'
+import { readFavoriteModelIds } from '@/lib/chat/model-selection'
 import type { ChatModelCatalog, PersonalLLMModel } from '@/lib/api/types'
 
 const mocks = vi.hoisted(() => ({
@@ -81,6 +82,7 @@ function fillField(label: string, value: string) {
 describe('PanelCustomModel', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => mock.mockReset())
+    window.localStorage.clear()
     mocks.listMyModels.mockResolvedValue({ models: [] })
     mocks.listChatModels.mockResolvedValue(catalogWithOfficial(2))
     mocks.createMyModel.mockResolvedValue(existingModel)
@@ -191,6 +193,16 @@ describe('PanelCustomModel', () => {
 
     // 无需展开「高级」即可看到并回填当前强度
     expect(screen.getByLabelText('思考强度')).toHaveTextContent('高')
+  })
+
+  it('星标切换收藏并写入本机', async () => {
+    mocks.listMyModels.mockResolvedValue({ models: [existingModel] })
+    renderPanel()
+
+    fireEvent.click(await screen.findByRole('button', { name: '收藏「我的模型」' }))
+
+    expect(screen.getByRole('button', { name: '取消收藏「我的模型」' })).toBeInTheDocument()
+    expect(readFavoriteModelIds()).toEqual(['m1'])
   })
 
   it('删除需二次确认后调用删除接口', async () => {

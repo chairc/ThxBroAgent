@@ -39,6 +39,7 @@ export const chat = {
   'chat.modelPicker.quotaExhausted': '配额已用尽',
   'chat.modelPicker.notConfigured': '未配置模型',
   'chat.modelPicker.officialGroup': '官方模型',
+  'chat.modelPicker.favoritesGroup': '收藏',
   'chat.modelPicker.personalGroup': '我的模型',
   'chat.modelPicker.empty': '暂无可用模型，请先在设置中添加',
   'chat.input.skillLoading': '加载技能…',

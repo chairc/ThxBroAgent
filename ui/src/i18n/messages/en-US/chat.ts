@@ -40,6 +40,7 @@ export const chat = {
   'chat.modelPicker.quotaExhausted': 'Quota used up',
   'chat.modelPicker.notConfigured': 'No model configured',
   'chat.modelPicker.officialGroup': 'Official models',
+  'chat.modelPicker.favoritesGroup': 'Favorites',
   'chat.modelPicker.personalGroup': 'My models',
   'chat.modelPicker.empty': 'No models available. Add one in settings first.',
   'chat.input.skillLoading': 'Loading skills...',

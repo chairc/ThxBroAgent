@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, Cpu, Loader2, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useI18n } from '@/i18n/provider'
+import { useModelFavorites } from '@/hooks/use-model-favorites'
 import { modelApi } from '@/lib/api'
 import type { ChatModelCatalog, ChatModelOption } from '@/lib/api/types'
 import { MODEL_CATALOG_CHANGED_EVENT } from '@/lib/chat/model-selection'
@@ -43,6 +44,7 @@ function isSelectable(option: ChatModelOption): boolean {
 
 export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) {
   const { t } = useI18n()
+  const { favoriteSet } = useModelFavorites()
   const [catalog, setCatalog] = useState<ChatModelCatalog | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [open, setOpen] = useState(false)
@@ -82,6 +84,19 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
   const options = useMemo(
     () => [...(catalog?.official ?? []), ...(catalog?.personal ?? [])],
     [catalog],
+  )
+  // 收藏分组置顶; 已收藏模型不再在官方/个人分组重复出现
+  const favoriteOptions = useMemo(
+    () => options.filter((option) => favoriteSet.has(option.id)),
+    [options, favoriteSet],
+  )
+  const officialOptions = useMemo(
+    () => (catalog?.official ?? []).filter((option) => !favoriteSet.has(option.id)),
+    [catalog, favoriteSet],
+  )
+  const personalOptions = useMemo(
+    () => (catalog?.personal ?? []).filter((option) => !favoriteSet.has(option.id)),
+    [catalog, favoriteSet],
   )
   const defaultOption = useMemo(
     () => options.find((option) => option.id === catalog?.default_model_id) ?? null,
@@ -124,7 +139,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
         ? t('chat.modelPicker.loadFailedShort')
         : effectiveOption?.display_name || (noModel ? t('chat.modelPicker.notConfigured') : t('chat.modelPicker.default'))
 
-  const renderOption = (option: ChatModelOption, scope: 'official' | 'personal') => {
+  const renderOption = (option: ChatModelOption) => {
     const selected = effectiveOption?.id === option.id
     const selectable = isSelectable(option)
     const exhausted = isQuotaExhausted(option)
@@ -153,7 +168,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
               {option.model_name}
             </span>
           </span>
-          {scope === 'official' && (
+          {option.scope === 'official' && (
             <Badge variant="secondary" className="shrink-0">
               {t('chat.modelPicker.free')}
             </Badge>
@@ -208,29 +223,34 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
                   type="button"
                   onClick={() => void load()}
                   className="cursor-pointer text-xs font-medium text-primary hover:underline"
-                >                  {t('chat.modelPicker.retry')}
+                >
+                  {t('chat.modelPicker.retry')}
                 </button>
               </div>
             ) : (
               <>
-                {(catalog?.official.length ?? 0) > 0 && (
+                {favoriteOptions.length > 0 && (
+                  <div className="mb-1">
+                    <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                      {t('chat.modelPicker.favoritesGroup')}
+                    </p>
+                    <ul>{favoriteOptions.map((option) => renderOption(option))}</ul>
+                  </div>
+                )}
+                {officialOptions.length > 0 && (
                   <div className="mb-1">
                     <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
                       {t('chat.modelPicker.officialGroup')}
                     </p>
-                    <ul>
-                      {catalog?.official.map((option) => renderOption(option, 'official'))}
-                    </ul>
+                    <ul>{officialOptions.map((option) => renderOption(option))}</ul>
                   </div>
                 )}
-                {(catalog?.personal.length ?? 0) > 0 && (
+                {personalOptions.length > 0 && (
                   <div>
                     <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
                       {t('chat.modelPicker.personalGroup')}
                     </p>
-                    <ul>
-                      {catalog?.personal.map((option) => renderOption(option, 'personal'))}
-                    </ul>
+                    <ul>{personalOptions.map((option) => renderOption(option))}</ul>
                   </div>
                 )}
                 {options.length === 0 && (

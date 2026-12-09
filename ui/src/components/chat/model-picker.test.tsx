@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ModelPicker } from './model-picker'
 import { I18nProvider } from '@/i18n/provider'
-import { MODEL_CATALOG_CHANGED_EVENT } from '@/lib/chat/model-selection'
+import {
+  MODEL_CATALOG_CHANGED_EVENT,
+  writeFavoriteModelIds,
+} from '@/lib/chat/model-selection'
 import type { ChatModelCatalog } from '@/lib/api/types'
 
 const mocks = vi.hoisted(() => ({
@@ -99,6 +102,7 @@ describe('ModelPicker', () => {
   beforeEach(() => {
     mocks.listChatModels.mockReset()
     mocks.listChatModels.mockResolvedValue(catalog)
+    window.localStorage.clear()
   })
 
   it('未选择时展示默认模型, 面板按官方/我的模型分组并标注免费', async () => {
@@ -164,6 +168,17 @@ describe('ModelPicker', () => {
 
     expect(await screen.findByText('官方模型')).toBeInTheDocument()
     expect(mocks.listChatModels).toHaveBeenCalledTimes(2)
+  })
+
+  it('收藏的模型置顶展示在收藏分组且不重复', async () => {
+    writeFavoriteModelIds(['p1'])
+    renderPicker()
+
+    fireEvent.click(await screen.findByRole('button', { name: '选择模型' }))
+
+    expect(screen.getByText('收藏')).toBeInTheDocument()
+    expect(screen.getAllByText('个人模型')).toHaveLength(1)
+    expect(screen.queryByText('我的模型')).not.toBeInTheDocument()
   })
 
   it('模型目录变更事件触发静默刷新, 停用模型立即消失', async () => {

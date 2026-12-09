@@ -6,14 +6,52 @@
  */
 
 const STORAGE_PREFIX = 'thxbro:chat-model:'
+const FAVORITES_STORAGE_KEY = 'thxbro:model-favorites'
 
 /** 模型目录变更事件: 增删改/启停/设默认后通知聊天选择器立即刷新 */
 export const MODEL_CATALOG_CHANGED_EVENT = 'app:model-catalog-changed'
+
+/** 收藏变更事件: 设置页星标切换后通知聊天选择器重新分组 */
+export const MODEL_FAVORITES_CHANGED_EVENT = 'app:model-favorites-changed'
 
 /** 广播模型目录变更(无 window 环境静默跳过) */
 export function notifyModelCatalogChanged(): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new Event(MODEL_CATALOG_CHANGED_EVENT))
+}
+
+/**
+ * 读取本机收藏的模型ID
+ *
+ * Returns:
+ *   收藏的模型ID列表; 未收藏或读取失败返回空数组
+ */
+export function readFavoriteModelIds(): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((item): item is string => typeof item === 'string')
+  } catch {
+    return []
+  }
+}
+
+/**
+ * 写入本机收藏的模型ID
+ *
+ * Args:
+ *   modelIds: 收藏的模型ID列表(自动去重)
+ */
+export function writeFavoriteModelIds(modelIds: string[]): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify([...new Set(modelIds)]))
+  } catch {
+    // 存储不可用: 仅失去收藏记忆
+  }
 }
 
 /** 会话对应的存储键 */
