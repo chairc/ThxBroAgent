@@ -15,6 +15,7 @@ from app.application.app_config.service import AppConfigService
 from app.application.identity.deletion.cleanup import AccountCleanupService
 from app.application.identity.deletion.service import AccountDeletionService
 from app.application.identity.oidc.service import OidcLoginService
+from app.application.identity.preferences.service import AssistantStyleService
 from app.application.identity.registration.service import RegistrationService
 from app.application.identity.third_party.service import ThirdPartyLoginService
 from app.application.identity.user.service import UserService
@@ -44,6 +45,11 @@ def get_user_service(
         uow_factory=get_uow,
         token_blacklist=token_blacklist,
     )
+
+
+def get_assistant_style_service() -> AssistantStyleService:
+    """获取助理风格设置服务（设置-个性化：回复语气与人设）"""
+    return AssistantStyleService(uow_factory=get_uow)
 
 
 def get_registration_service(

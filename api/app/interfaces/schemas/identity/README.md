@@ -7,6 +7,7 @@
 ```text
 identity/
 ├── __init__.py  # 包入口
+├── assistant_style.py  # 助理风格设置请求/响应Schema
 ├── auth.py  # 认证请求/响应Schema
 └── third_party.py  # 第三方登录/绑定 Schema
 ```
@@ -15,6 +16,7 @@ identity/
 
 | 文件 | 职责 |
 | --- | --- |
+| `assistant_style.py` | `AssistantStyleResponse` / `AssistantStyleUpdateRequest`（语气、人设预设、自定义人设文本） |
 | `auth.py` | 认证、邮箱注册 challenge、邮箱密码登录与公开注册渠道 DTO |
 | `third_party.py` | `LoginMethodsResponse`、授权/回调/绑定列表/解绑 DTO |
 

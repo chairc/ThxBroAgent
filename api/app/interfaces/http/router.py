@@ -51,6 +51,7 @@ from app.interfaces.http.sessions import (
 from app.interfaces.http.skills import skill_catalog_routes
 from app.interfaces.http.status import status_routes
 from app.interfaces.http.user_services import user_service_config_routes
+from app.interfaces.http.user_settings import assistant_style_routes
 
 
 def create_api_routes() -> APIRouter:
@@ -76,6 +77,8 @@ def create_api_routes() -> APIRouter:
     api_router.include_router(identity_provider_routes.admin_router)
     # 用户自建MCP/A2A服务(普通用户自助域,按owner隔离;管理员配置仍在/admin)
     api_router.include_router(user_service_config_routes.router)
+    # 用户设置(设置-个性化): ThxBro 回复语气与人设, 只读写本人
+    api_router.include_router(assistant_style_routes.router)
     # Bot 注册表只读目录(U1): 默认 BOT_REGISTRY_MODE=off 时全部404,零影响
     api_router.include_router(bot_routes.router)
     # A2A 入站协议(U5): 独立凭证鉴权, AuthMiddleware白名单放行; 默认 off 时全部404

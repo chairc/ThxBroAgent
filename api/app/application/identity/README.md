@@ -27,6 +27,9 @@ token/
 user/
     __init__.py
     service.py
+preferences/
+    __init__.py
+    service.py
 ```
 
 ## 模块与入口
@@ -37,6 +40,7 @@ user/
 - `deletion/`：自助注销（影响预览、再验证、冻结、恢复）与到期物理清理 worker
 - `token/`：MCP 服务级令牌
 - `user/`：用户账号与认证
+- `preferences/`：用户个性化偏好（ThxBro 回复语气与人设的读写用例）
 
 ## 依赖
 
@@ -47,7 +51,7 @@ user/
 
 ## 使用方
 
-`app/application/admin/services/mcp_admin_service.py`、`app/application/automation/events/mcp_subscriber.py`、`app/bootstrap/wiring/agents.py`、`app/bootstrap/wiring/identity.py`、`app/interfaces/http/identity/auth_routes.py`、`app/interfaces/http/identity/account_deletion_routes.py`、`app/interfaces/http/admin/admin_deletion_routes.py`、`app/interfaces/http/identity/third_party_routes.py`、`tests/app/application/identity/test_mcp_service_token_service.py`、`tests/app/application/identity/test_oidc_login_service.py`、`tests/app/application/identity/test_third_party_login_service.py`、`tests/app/application/identity/test_account_deletion_service.py`、`tests/app/application/identity/test_account_cleanup_service.py`、`tests/app/application/identity/test_user_sso_mapping.py`
+`app/application/admin/services/mcp_admin_service.py`、`app/application/automation/events/mcp_subscriber.py`、`app/bootstrap/wiring/agents.py`、`app/bootstrap/wiring/identity.py`、`app/interfaces/http/identity/auth_routes.py`、`app/interfaces/http/identity/account_deletion_routes.py`、`app/interfaces/http/admin/admin_deletion_routes.py`、`app/interfaces/http/identity/third_party_routes.py`、`app/interfaces/http/user_settings/assistant_style_routes.py`、`tests/app/application/identity/test_mcp_service_token_service.py`、`tests/app/application/identity/test_oidc_login_service.py`、`tests/app/application/identity/test_third_party_login_service.py`、`tests/app/application/identity/test_account_deletion_service.py`、`tests/app/application/identity/test_account_cleanup_service.py`、`tests/app/application/identity/test_user_sso_mapping.py`、`tests/app/application/identity/test_assistant_style_service.py`
 
 ## 扩展指引
 

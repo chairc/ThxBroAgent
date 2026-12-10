@@ -1,6 +1,6 @@
 # interfaces/http
 
-HTTP 路由根：17 个业务域路由，由 router.py 聚合到 /api。
+HTTP 路由根：18 个业务域路由，由 router.py 聚合到 /api。
 
 ## 目录结构
 
@@ -25,7 +25,8 @@ http/
 ├── sessions/  # 会话路由：CRUD/聊天 SSE/文件/Shell/VNC/排队/任务账本。
 ├── skills/  # 技能中心路由：列表/详情/版本/安装/收藏/上传/提炼。
 ├── status/  # 状态查询与存活探针路由。
-└── user_services/  # 用户自建 MCP/A2A 服务配置路由。
+├── user_services/  # 用户自建 MCP/A2A 服务配置路由。
+└── user_settings/  # 用户设置路由：助理回复语气与人设。
 ```
 
 ## 模块与入口
@@ -56,6 +57,7 @@ http/
 | [`skills/`](./skills/README.md) | 技能中心路由：列表/详情/版本/安装/收藏/上传/提炼。 |
 | [`status/`](./status/README.md) | 状态查询与存活探针路由。 |
 | [`user_services/`](./user_services/README.md) | 用户自建 MCP/A2A 服务配置路由。 |
+| [`user_settings/`](./user_settings/README.md) | 用户设置路由：助理回复语气与人设。 |
 
 ## 依赖与边界
 
