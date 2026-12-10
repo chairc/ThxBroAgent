@@ -33,6 +33,7 @@ from app.domain.agents.language import (
     status_text,
     with_language_block,
 )
+from app.domain.agents.personality import with_style_block
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,9 @@ _FALLBACK_REPLY_EN = "Sorry, I couldn't generate a reply just now. Please try ag
 class DirectReplyRunner(TaskRunner):
     """简单问题直答运行器(无执行环境)"""
 
+    # 用户回复风格块默认空串: 未注入时请求体与改动前逐字一致
+    _style_block: str = ""
+
     def __init__(
             self,
             uow_factory: Callable[[], IUnitOfWork],
@@ -67,6 +71,7 @@ class DirectReplyRunner(TaskRunner):
             session_id: str,
             turn_usage_accumulator: Optional[Any] = None,
             turn_model_meta: Optional[Any] = None,
+            style_block: Optional[str] = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._llm = llm
@@ -75,6 +80,8 @@ class DirectReplyRunner(TaskRunner):
         self._turn_usage_accumulator = turn_usage_accumulator
         # 本轮模型解析结果(None=部署主模型; 仅用于消息标识)
         self._turn_model_meta = turn_model_meta
+        # 用户回复风格块(空=None=无风格, 请求体与改造前逐字一致)
+        self._style_block = style_block or ""
 
     async def invoke(self, task: Task) -> None:
         """读取并回复任务输入流中的消息,结束后将会话置为 COMPLETED
@@ -211,7 +218,11 @@ class DirectReplyRunner(TaskRunner):
             logger.warning(f"session[{self._session_id}] direct reply title generation failed (non-blocking): {e}")
 
     async def _generate_reply(self, user_text: str) -> str:
-        """单次轻量 LLM 调用生成直答内容(失败返回兜底文案)"""
+        """单次轻量 LLM 调用生成直答内容(失败返回兜底文案)
+
+        用户风格块（设置-个性化）按「风格块 → 语言块 → 原文」顺序前置，未配置风格时
+        请求体与改动前逐字一致。
+        """
         enabled = is_reply_language_enabled()
         language = resolve_working_language(user_text) if enabled else None
         pack = get_prompt_pack(language) if enabled else get_prompt_pack("zh")
@@ -221,7 +232,9 @@ class DirectReplyRunner(TaskRunner):
                 messages=[{
                     "role": "user",
                     "content": pack.direct_reply.format(
-                        message=with_language_block(user_text, language),
+                        message=with_style_block(
+                            with_language_block(user_text, language), self._style_block,
+                        ),
                         app_name=get_app_name(),
                         creator_name=get_app_creator(),
                     ),

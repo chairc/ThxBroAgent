@@ -10,10 +10,13 @@ from app.core.config import get_settings
 from app.core.features import is_bot_runtime_enabled, is_project_memory_enabled
 from app.domain.agents.classification.query_intent_classifier import DIRECT_REPLY_QUERY_TYPES, classify_query_with_llm
 from app.domain.agents.core.llm_tier_router import resolve_fast_llm
+from app.domain.agents.language import resolve_session_working_language
+from app.domain.agents.personality import build_style_block
 from app.domain.agents.runtime.agent_task_runner import AgentTaskRunner
 from app.domain.agents.tools.session_recall import SessionRecallTool
 from app.domain.agents.tools.skill_authoring import SkillAuthoringTool
 from app.domain.agents.tools.user_memory import UserMemoryTool
+from app.domain.identity.models.assistant_style import normalize_assistant_style
 from app.domain.ports.sandbox.sandbox import Sandbox
 from app.domain.ports.task.task import Task
 from app.domain.sessions.models.event import MessageEvent
@@ -47,6 +50,7 @@ class TaskFactoryMixin:
             self, session: Session, message_event: Optional[MessageEvent], bot_profile,
             turn_model: Optional[Any] = None,
             turn_usage: Optional[Any] = None,
+            style_block: Optional[str] = None,
     ) -> Optional[Task]:
         """按意图分流创建直答任务(无沙箱/工具)
 
@@ -59,6 +63,7 @@ class TaskFactoryMixin:
             bot_profile: 本轮 Bot 画像(None=普通会话)
             turn_model: 本轮模型解析结果(None=部署主模型)
             turn_usage: 本轮用量累加器(None=不计量)
+            style_block: 用户回复风格块(空串=无风格, 直答行为与改动前一致)
 
         Returns:
             直答任务实例; 未命中直答分流时返回 None
@@ -87,6 +92,7 @@ class TaskFactoryMixin:
             session_id=session.id,
             turn_usage_accumulator=turn_usage,
             turn_model_meta=turn_model,
+            style_block=style_block,
         )
         task = self._task_cls.create(task_runner=task_runner)
         session.task_id = task.id
@@ -232,6 +238,40 @@ class TaskFactoryMixin:
             logger.debug(f"session[{session.id}] sandbox[{sandbox.id}] passed pre-pool health check, skipping ensure_sandbox")
         return sandbox
 
+    async def _load_user_style_block(
+            self, session: Session, message_event: Optional[MessageEvent],
+    ) -> str:
+        """读取本用户的回复风格块（设置-个性化）
+
+        默认设置（默认语气 + 无人设）返回空串，使提示词与改动前逐字一致；
+        读取失败仅告警并跳过注入，不阻断任务创建。
+
+        Args:
+            session: 会话对象
+            message_event: 本轮用户消息事件
+
+        Returns:
+            ``<thxbro_style>`` 块；无风格或读取失败时为空串
+        """
+        if not session.user_id:
+            return ""
+        try:
+            async with self._uow_factory() as uow:
+                user = await uow.user.get_by_id(session.user_id)
+            if user is None:
+                return ""
+            style = normalize_assistant_style(user.assistant_style)
+            language = await resolve_session_working_language(
+                self._uow_factory, session.id,
+                message_event.message if message_event is not None else None,
+            )
+            return build_style_block(style, language)
+        except Exception as e:
+            logger.warning(
+                f"session[{session.id}] assistant style loading failed (skipped): {e}"
+            )
+            return ""
+
     async def _create_task(self, session: Session, message_event: Optional[MessageEvent] = None) -> Task:
         """根据传递的会话创建一个新任务
 
@@ -246,12 +286,15 @@ class TaskFactoryMixin:
         """
         # U2 Bot 运行时画像: 只按会话固定版本解析(None=普通会话,以下逻辑零变化)
         bot_profile = await self._resolve_bot_profile(session)
+        # 设置-个性化: 本用户回复风格块(默认设置返回空串, 注入顺序在 Bot 人设之后)
+        style_block = await self._load_user_style_block(session, message_event)
         # 消息级模型选择: 普通会话按 model_id 解析; Bot 会话按 G8 忽略(始终弹出防串轮)
         turn_model = await self._consume_turn_model(session, bot_profile)
         turn_usage = self._build_turn_usage_accumulator(session, turn_model)
         # 0.意图分流: 闲聊/简单问答走无沙箱直答, 其余进入完整 Agent 流程
         direct_task = await self._create_direct_reply_task(
             session, message_event, bot_profile, turn_model, turn_usage,
+            style_block=style_block,
         )
         if direct_task is not None:
             return direct_task
@@ -556,12 +599,16 @@ class TaskFactoryMixin:
             worker_delegate_tool=worker_delegate_tool,  # S1 Worker委派工具(None时关闭零行为变化)
             # U2 Bot 运行时: 固定人设块 + 工具策略(None时提示词/工具列表零变化)
             # U4 群聊: 追加协调者成员清单与分派约束(仅群会话)
+            # 设置-个性化: 用户风格块最后合并(优先级低于 Bot 人设, 空串时零变化)
             bot_persona=_merge_persona_blocks(
                 _merge_persona_blocks(
-                    bot_profile.persona_block() if bot_profile is not None else None,
-                    group_persona_block,
+                    _merge_persona_blocks(
+                        bot_profile.persona_block() if bot_profile is not None else None,
+                        group_persona_block,
+                    ),
+                    shared_context_block,
                 ),
-                shared_context_block,
+                style_block,
             ),
             bot_tool_policy=bot_profile.tool_policy if bot_profile is not None else None,
             bot_budget=bot_budget,  # U7 Bot token/成本预算(None时零行为变化)
