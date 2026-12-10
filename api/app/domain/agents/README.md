@@ -17,6 +17,7 @@ agents/
 ├── repositories/    # 仓储协议：工具审计留痕
 ├── retrieval/       # 检索增强：查询扩展、LLM 重排、共用检索管道
 ├── language.py      # 工作语言判定：语言登记表、脚本识别、语言块、过程状态文案与回复校验
+├── personality.py   # 用户回复风格：语气/人设预设与 <thxbro_style> 运行期注入块
 ├── errors.py        # 领域异常：工具/服务失败的统一异常类型
 └── tools/           # 工具实现：搜索、文件、Shell、浏览器、MCP、A2A 等
 ```
@@ -28,6 +29,7 @@ agents/
 | 模块 | 职责 |
 | --- | --- |
 | `language.py` | 工作语言判定：登记表 `LANGUAGE_PROFILES`、`detect_message_language`、`resolve_working_language`、`resolve_session_working_language`（按会话历史补判）、`build_language_block`、`status_text`（用户可见过程状态文案中英表）、`pick_localized`（中英二选一）、`active_language`/`set_active_language`（工具层当前步骤语言）、`check_reply_language` |
+| `personality.py` | 用户回复风格（设置-个性化）：5 档语气与 4 套预设人设的中英指令、`build_style_block`（默认设置返回空串，中英按工作语言选择）、`with_style_block`（直答链路前置） |
 
 ### errors
 
