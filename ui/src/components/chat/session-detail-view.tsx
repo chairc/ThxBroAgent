@@ -1504,7 +1504,10 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
             <ToolPreviewPanel
               tool={resolvedPreviewTool}
               onClose={handleClosePreview}
-              onJumpToLatest={handleJumpToLatest}
+              // 「跳转实时」只在回看历史工具(user模式)时才有意义:
+              // auto模式下面板本来就跟随最新工具(浏览器工具即实时VNC),
+              // 再展示该按钮会变成点了没反应的死按钮
+              onJumpToLatest={previewSource === 'user' ? handleJumpToLatest : undefined}
               onOpenVNC={(isSessionActive || hasSandbox) ? handleOpenVNC : undefined}
               sessionId={sessionId}
               isLive={isSessionActive && !vncOpen}
