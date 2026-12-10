@@ -13,7 +13,7 @@
 
 ## 模块入口
 
-- 作用域：`loadScope` / `saveScope` / `toScopePrefs` / `fromScopePrefs` / `persistScopePrefs` / `backfillScope`。
+- 作用域：`loadScope` / `readStoredScope` / `saveScope` / `toScopePrefs` / `fromScopePrefs` / `persistScopePrefs` / `backfillScope`。
 - 授权观测：`resolveDirAuthWatch`（窗口 `DIR_AUTH_WATCH_TIMEOUT_MS`）。
 - 展示与连接：`sanitizeSandboxPathDisplay`、`buildVNCUrl`。
 

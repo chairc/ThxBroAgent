@@ -498,6 +498,18 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     })
   }, [session, sessionId])
 
+  // 作用域下拉回填: 会话已生效值优先, 首次发消息前回退首条消息预选值
+  const scopePrefs = useMemo<LocalScopePrefs | undefined>(() => {
+    const hasSessionScope = Boolean(
+      session?.local_approval_mode || session?.local_workspace_dirs?.length
+    )
+    if (!hasSessionScope) return initialLocalPrefs
+    return {
+      local_approval_mode: session?.local_approval_mode ?? undefined,
+      local_workspace_dirs: session?.local_workspace_dirs ?? undefined,
+    }
+  }, [session?.local_approval_mode, session?.local_workspace_dirs, initialLocalPrefs])
+
   // 运行中/等待中会话: 找到最后一个 thought 项索引,标记为活跃(展开显示当前思考)。
   // 用户切换到运行中会话时,直接看到"正在思考中"上面的当前思考内容;
   // 已完成会话返回 -1,所有 thought 项折叠(用户可手动展开)。
@@ -1463,6 +1475,8 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                       ) : undefined
                     }
                     sessionId={sessionId}
+                    // 本机作用域回填(会话已生效值/首条消息预选值)
+                    scopePrefs={scopePrefs}
                     // 会话知识库挂载: 详情接口/全局SSE列表任一可用即回填(空=全部启用库)
                     kbIds={session?.kb_ids ?? globalSession?.kb_ids ?? []}
                     // running(执行中)与pending(准备中,沙箱初始化/任务创建阶段)均允许停止,

@@ -6,7 +6,8 @@
  * - 新建任务恒默认"全部授权目录": 工作空间选择仅在当前任务页React态存续,
  *   不跨任务持久化——只有发起时显式选择文件夹(授权目录/"选择本地文件夹"),
  *   该会话才绑定所选目录; 会话键保留"会话内修改+?init回填"语义
- *   (选择器仅新建任务页渲染, 详情页不可见不可改)
+ *   (选择器在新建任务页与桌面端会话详情页均渲染, 详情页修改随下一轮消息
+ *   提交并覆盖会话作用域)
  */
 
 import { resolveClientLocale } from '@/i18n/client'
@@ -55,16 +56,21 @@ export const isModeSelectable = (
   return (MODE_STRICTNESS[option] ?? MODE_STRICTNESS.confirm) >= floor
 }
 
-/** 读取已存选择: 新建任务(无会话上下文)恒默认值; 会话上下文读会话键 */
-export function loadScope(sessionId?: string | null): LocalScopeState {
-  if (!sessionId) return DEFAULT_SCOPE
+/** 读取本地已存选择(无记录返回null, 用于区分"未设置"与默认值) */
+export function readStoredScope(sessionId: string): LocalScopeState | null {
   try {
     const saved = JSON.parse(localStorage.getItem(scopeStorageKey(sessionId)) || 'null')
     if (saved && typeof saved === 'object') {
       return { workspace: saved.workspace || 'all', mode: saved.mode || '' }
     }
   } catch { /* 损坏数据忽略 */ }
-  return DEFAULT_SCOPE
+  return null
+}
+
+/** 读取已存选择: 新建任务(无会话上下文)恒默认值; 会话上下文读会话键 */
+export function loadScope(sessionId?: string | null): LocalScopeState {
+  if (!sessionId) return DEFAULT_SCOPE
+  return readStoredScope(sessionId) ?? DEFAULT_SCOPE
 }
 
 /** 写入选择: 仅会话上下文持久化(新建任务态不落盘, 选择随提交一次性生效) */

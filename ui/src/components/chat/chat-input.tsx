@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {Select, SelectContent, SelectItem, SelectTrigger} from '@/components/ui/select'
 import {fileApi} from '@/lib/api/file'
 import {knowledgeApi} from '@/lib/api/knowledge'
 import {sessionApi} from '@/lib/api/session'
@@ -24,9 +25,11 @@ import {collectFilesFromEntries, DEFAULT_MAX_FILES, type EntryLike} from '@/lib/
 import {
   approvalModeLabel,
   DEFAULT_SCOPE,
+  fromScopePrefs,
   isDesktopClient,
   isModeSelectable,
   loadScope,
+  readStoredScope,
   saveScope,
   toScopePrefs,
   type LocalScopePrefs,
@@ -77,6 +80,13 @@ type ChatInputProps = Readonly<{
    */
   kbIds?: string[]
   /**
+   * 会话已生效/发起前预选的本机作用域
+   *
+   * 详情页用于回填工作空间与默认权限下拉(服务端持久化或首条消息预选值);
+   * 新建任务页不传。
+   */
+  scopePrefs?: LocalScopePrefs
+  /**
    * 知识库挂载变更回调(新建任务页使用)
    *
    * 未建会话时挂载结果无处保存, 由父级暂存并在建会话后应用;
@@ -108,7 +118,7 @@ export interface ChatInputRef {
 }
 
 export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
-  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, onKbIdsChange, busyHintEnabled = false, onBusyHint, sendMode = 'queue', modelPicker }, ref) => {
+  ({ className, style, onInputValueChange, onSend, disabled = false, sessionId, isRunning = false, onStop, kbIds, scopePrefs, onKbIdsChange, busyHintEnabled = false, onBusyHint, sendMode = 'queue', modelPicker }, ref) => {
     const [files, setFiles] = useState<FileInfo[]>([])
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
@@ -227,20 +237,23 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       }
     }
 
-    // W2/Y2/Z/AB会话级本地节点作用域: 仅桌面客户端+新建任务页(无sessionId)
-    // 渲染——发起会话前确认, 详情页不可见不可改(作用域发起时确定全程延续);
-    // 浏览器会话无法响应桌面审批弹窗, 本机作用域对其无意义
+    // W2/Y2/Z/AB会话级本地节点作用域: 仅桌面客户端渲染——浏览器会话无法
+    // 响应桌面审批弹窗, 本机作用域对其无意义; 新建任务页与详情页均可调整,
+    // 详情页修改随下一轮消息提交并覆盖会话作用域
     const desktop = isDesktopClient()
     const [nodeDirs, setNodeDirs] = useState<string[]>([])
     const [nodeMode, setNodeMode] = useState('')
     const [scope, setScope] = useState<LocalScopeState>(DEFAULT_SCOPE)
     // P1-4: 首页"一动手就开始"——作用域默认折叠, 展开后才出现双下拉
     const [advancedOpen, setAdvancedOpen] = useState(false)
+    // 用户是否在本挂载内手动调整过作用域: 调整后不被服务端回填值覆盖
+    const scopeTouchedRef = useRef(false)
 
     // 会话切换/首页挂载时恢复已存选择并探测本地节点(仅客户端);
     // AG事件驱动+轮询兜底: 冷启动时主窗先于连接器注册——壳侧node-online
     // 事件即时触发探测(秒级显示, 免15s等待), 15s轮询仅为离线兜底
     useEffect(() => {
+      scopeTouchedRef.current = false
       setScope(loadScope(sessionId))
       if (!desktop) { setNodeDirs([]); setNodeMode(''); return }
       let cancelled = false
@@ -263,7 +276,17 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       }
     }, [sessionId, desktop])
 
+    // 详情页作用域回填: 服务端持久化/首条消息预选值可能晚于挂载到达,
+    // 同步到下拉展示(本地已存选择优先); 用户手动调整后不再覆盖
+    useEffect(() => {
+      if (!sessionId || !scopePrefs || scopeTouchedRef.current) return
+      const next = readStoredScope(sessionId) ?? fromScopePrefs(scopePrefs)
+      setScope(next)
+      saveScope(sessionId, next)
+    }, [sessionId, scopePrefs])
+
     const updateScope = (patch: Partial<LocalScopeState>) => {
+      scopeTouchedRef.current = true
       setScope((prev) => {
         const next = { ...prev, ...patch }
         saveScope(sessionId, next)
@@ -945,9 +968,10 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         )}
       </div>
       {/* 底部上传&发送按钮 */}
-      <footer className="flex flex-row justify-between w-full px-3">
+      {/* 窄屏时允许换行, 避免左侧控件过宽把按钮挤出输入框 */}
+      <footer className="flex w-full flex-wrap items-center gap-2 px-3">
         {/* 上传按钮 */}
-        <div className="flex gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <input
             ref={fileInputRef}
             type="file"
@@ -1204,8 +1228,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          {/* W2/AB会话级本地节点作用域(WorkBuddy式): 仅桌面客户端+新建任务页
-              (无sessionId)+节点在线才显示; 详情页作用域发起时已确定不可改 */}
+          {/* W2/AB会话级本地节点作用域(WorkBuddy式): 仅桌面客户端展示;
+              新建任务页可折叠为「高级」, 详情页直接展示并允许中途调整 */}
           {desktop && !sessionId && nodeDirs.length > 0 && uiFeatures.quick_start && (
             <Button
               variant="ghost"
@@ -1224,49 +1248,81 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
               )}
             </Button>
           )}
-          {desktop && !sessionId && nodeDirs.length > 0
-            && (!uiFeatures.quick_start || advancedOpen) && (
+          {/* 新建任务页: quick_start开启时随「高级」展开; 详情页始终展示 */}
+          {desktop && nodeDirs.length > 0
+            && (sessionId || !uiFeatures.quick_start || advancedOpen) && (
             <>
-              <select
-                value={scope.workspace}
-                onChange={(e) => {
-                  // AE: "选择本地文件夹"入口不作为取值, 触发系统对话框流程
-                  if (e.target.value === PICK_FOLDER_VALUE) {
-                    void pickLocalFolder()
-                    return
-                  }
-                  updateScope({ workspace: e.target.value })
-                }}
-                disabled={uploading}
+              {/* 工作空间: 统一使用 ui/select(圆角弹层), 保持与项目表单下拉一致 */}
+              <span
+                className="shrink-0"
                 title={t('chat.input.workspaceTitle', { workspace: scope.workspace === 'all' ? t('chat.input.allAuthorizedDirs') : scope.workspace })}
-                className="h-8 rounded-full border border-input bg-background px-2.5 text-xs text-muted-foreground cursor-pointer max-w-[130px] truncate"
               >
-                <option value="all">{t('chat.input.allAuthorizedDirs')}</option>
-                {nodeDirs.map((d) => (
-                  <option key={d} value={d}>{dirLabel(d)}</option>
-                ))}
-                <option value={PICK_FOLDER_VALUE}>{t('chat.input.selectLocalFolder')}</option>
-              </select>
-              <select
-                value={scope.mode}
-                onChange={(e) => updateScope({ mode: e.target.value })}
-                disabled={uploading}
+                <Select
+                  value={scope.workspace}
+                  onValueChange={(value) => {
+                    // AE: "选择本地文件夹"入口不作为取值, 触发系统对话框流程
+                    if (value === PICK_FOLDER_VALUE) {
+                      void pickLocalFolder()
+                      return
+                    }
+                    updateScope({ workspace: value })
+                  }}
+                >
+                  <SelectTrigger
+                    className="h-8 w-auto max-w-[130px] gap-1 rounded-full px-2.5 py-0 text-xs font-normal text-muted-foreground"
+                    disabled={uploading}
+                    ariaLabel={t('chat.input.workspaceTitle', { workspace: scope.workspace === 'all' ? t('chat.input.allAuthorizedDirs') : scope.workspace })}
+                  >
+                    <span className="truncate">
+                      {scope.workspace === 'all' ? t('chat.input.allAuthorizedDirs') : dirLabel(scope.workspace)}
+                    </span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t('chat.input.allAuthorizedDirs')}</SelectItem>
+                    {nodeDirs.map((d) => (
+                      <SelectItem key={d} value={d}>{dirLabel(d)}</SelectItem>
+                    ))}
+                    <SelectItem value={PICK_FOLDER_VALUE}>{t('chat.input.selectLocalFolder')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </span>
+              {/* 默认权限: 默认项解析面板实际模式, 消除与托盘提示的口径不一致 */}
+              <span
+                className="shrink-0"
                 title={t('chat.input.defaultModeTitle', { mode: nodeMode ? approvalModeLabel(nodeMode) : t('chat.input.unknown') })}
-                className="h-8 rounded-full border border-input bg-background px-2.5 text-xs text-muted-foreground cursor-pointer"
               >
-                {/* 默认项解析面板实际模式, 消除与托盘提示的口径不一致 */}
-                <option value="">
-                  {nodeMode ? t('chat.input.defaultPermissionWithMode', { mode: approvalModeLabel(nodeMode) }) : t('chat.input.defaultPermission')}
-                </option>
-                <option value="auto" disabled={!isModeSelectable('auto', nodeMode)}>{t('common.approval.auto')}</option>
-                <option value="confirm" disabled={!isModeSelectable('confirm', nodeMode)}>{t('common.approval.confirm')}</option>
-                <option value="readonly" disabled={!isModeSelectable('readonly', nodeMode)}>{t('common.approval.readonly')}</option>
-              </select>
+                <Select
+                  value={scope.mode}
+                  onValueChange={(value) => updateScope({ mode: value })}
+                >
+                  <SelectTrigger
+                    className="h-8 w-auto gap-1 rounded-full px-2.5 py-0 text-xs font-normal text-muted-foreground"
+                    disabled={uploading}
+                    ariaLabel={t('chat.input.defaultModeTitle', { mode: nodeMode ? approvalModeLabel(nodeMode) : t('chat.input.unknown') })}
+                  >
+                    <span className="truncate">
+                      {scope.mode
+                        ? approvalModeLabel(scope.mode)
+                        : nodeMode
+                          ? t('chat.input.defaultPermissionWithMode', { mode: approvalModeLabel(nodeMode) })
+                          : t('chat.input.defaultPermission')}
+                    </span>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="">
+                      {nodeMode ? t('chat.input.defaultPermissionWithMode', { mode: approvalModeLabel(nodeMode) }) : t('chat.input.defaultPermission')}
+                    </SelectItem>
+                    <SelectItem value="auto" disabled={!isModeSelectable('auto', nodeMode)}>{t('common.approval.auto')}</SelectItem>
+                    <SelectItem value="confirm" disabled={!isModeSelectable('confirm', nodeMode)}>{t('common.approval.confirm')}</SelectItem>
+                    <SelectItem value="readonly" disabled={!isModeSelectable('readonly', nodeMode)}>{t('common.approval.readonly')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </span>
             </>
           )}
         </div>
         {/* 发送/暂停按钮 */}
-        <div className="flex gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {/* 发送按钮左侧附加控件(会话页注入模型选择器) */}
           {modelPicker && <div className="flex items-center">{modelPicker}</div>}
           {isRunning && (uiFeatures.queued_execution || sendMode === 'immediate') && (
