@@ -160,6 +160,10 @@ export type {
   TaskLedgerCounts,
   TaskLedgerData,
   TaskLedgerParams,
+  AssistantTone,
+  AssistantPersonaPreset,
+  AssistantStyleSettings,
+  AssistantStyleUpdateParams,
 } from "./types";
 
 export { configApi } from "./config";
@@ -193,5 +197,6 @@ export type {
   UpdateBotParams,
 } from "./bots";
 export { userServiceApi } from "./user-services";
+export { userSettingsApi } from "./user-settings";
 export { modelApi } from "./models";
 

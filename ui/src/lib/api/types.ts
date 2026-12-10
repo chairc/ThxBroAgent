@@ -2416,3 +2416,34 @@ export type AdminOrphanAssets = {
   a2a_servers: AdminOrphanAssetGroup;
   session_bot_bindings: AdminOrphanAssetGroup;
 };
+
+/** ThxBro 回复语气档位(设置-个性化) */
+export type AssistantTone =
+  | "default"
+  | "concise"
+  | "professional"
+  | "warm"
+  | "humorous";
+
+/** ThxBro 人设预设(设置-个性化) */
+export type AssistantPersonaPreset =
+  | "none"
+  | "general"
+  | "engineer"
+  | "teacher"
+  | "buddy"
+  | "custom";
+
+/** 助理风格与人设设置(后端按用户持久化) */
+export type AssistantStyleSettings = {
+  tone: AssistantTone;
+  persona_preset: AssistantPersonaPreset;
+  /** 仅 persona_preset=custom 时生效 */
+  persona_text: string;
+  updated_at?: string | null;
+};
+
+/** 助理风格设置更新入参(缺省字段保持原值) */
+export type AssistantStyleUpdateParams = Partial<
+  Pick<AssistantStyleSettings, "tone" | "persona_preset" | "persona_text">
+>;
