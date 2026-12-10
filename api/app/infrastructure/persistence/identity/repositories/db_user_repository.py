@@ -51,6 +51,7 @@ class DBUserRepository:
             existing.display_name = user.display_name
             existing.avatar = user.avatar
             existing.email = user.email
+            existing.assistant_style = user.assistant_style or {}
             existing.updated_at = user.updated_at
         else:
             self._session.add(UserModel.from_domain(user))

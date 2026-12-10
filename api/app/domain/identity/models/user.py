@@ -4,7 +4,7 @@
 import uuid
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from pydantic import BaseModel, Field
 
@@ -45,6 +45,10 @@ class User(BaseModel):
     display_name: Optional[str] = Field(default=None, description="用户显示名称(OIDC name)")
     avatar: Optional[str] = Field(default=None, description="用户头像URL(OIDC picture)")
     email: Optional[str] = Field(default=None, description="用户邮箱(OIDC email)")
+    # 助理风格与人设设置(JSON): 见 domain/identity/models/assistant_style.py
+    assistant_style: Dict[str, Any] = Field(
+        default_factory=dict, description="助理风格与人设设置(JSON)",
+    )
     updated_at: Optional[datetime] = Field(default=None)
     created_at: Optional[datetime] = Field(default_factory=datetime.now)
 

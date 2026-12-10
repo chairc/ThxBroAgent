@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import String, Boolean, DateTime, Integer, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.persistence.base import Base
@@ -70,6 +71,10 @@ class UserModel(Base):
     email: Mapped[str | None] = mapped_column(
         String(255), nullable=True,
     )
+    # 助理风格与人设设置(JSONB覆盖项, 缺键按默认值回落)
+    assistant_style: Mapped[Any] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb"), default=dict,
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False,
         onupdate=datetime.now,
@@ -105,6 +110,7 @@ class UserModel(Base):
             display_name=user.display_name,
             avatar=user.avatar,
             email=user.email,
+            assistant_style=user.assistant_style or {},
             updated_at=user.updated_at,
             created_at=user.created_at,
         )
@@ -131,6 +137,7 @@ class UserModel(Base):
             display_name=self.display_name,
             avatar=self.avatar,
             email=self.email,
+            assistant_style=self.assistant_style or {},
             updated_at=self.updated_at,
             created_at=self.created_at,
         )

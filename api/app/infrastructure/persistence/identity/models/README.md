@@ -20,7 +20,7 @@ models/
 | `identity_provider.py` | `identity_providers` 表映射，secret 密文列 |
 | `user_identity.py` | `user_identities` 表映射与领域转换 |
 | `user_contact.py` | `user_contacts` 表映射、唯一所有权约束与领域转换 |
-| `user.py` | 用户ORM模型，含认证版本、注销生命周期与清理租约字段 |
+| `user.py` | 用户ORM模型，含认证版本、注销生命周期、清理租约与 `assistant_style` JSONB 偏好列 |
 
 ## 依赖与边界
 
