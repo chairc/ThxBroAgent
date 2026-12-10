@@ -26,6 +26,7 @@ import { PanelChatFlow } from '@/components/settings/panel-chat-flow'
 import { PanelCustomModel } from '@/components/settings/panel-custom-model'
 import { PanelGeneral } from '@/components/settings/panel-general'
 import { PanelMemory } from '@/components/settings/panel-memory'
+import { PanelPersonalization } from '@/components/settings/panel-personalization'
 import { PanelProfile } from '@/components/settings/panel-profile'
 import { PanelShortcuts } from '@/components/settings/panel-shortcuts'
 import {
@@ -69,6 +70,8 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
         return <PanelShortcuts />
       case 'chatFlow':
         return <PanelChatFlow />
+      case 'personalization':
+        return <PanelPersonalization onNavigate={() => onOpenChange(false)} />
       case 'memory':
         return <PanelMemory />
       case 'customModel':

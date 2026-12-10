@@ -235,6 +235,48 @@ export const settings = {
   'settings.customModel.test.success': 'Connection succeeded in {latency} ms',
   'settings.customModel.test.failed': 'Connection failed',
   'settings.customModel.test.apiKeyRequired': 'Enter the API key to test the connection',
+  'settings.personalization.title': 'Personalization',
+  'settings.personalization.description':
+    'Choose how ThxBro replies. Changes apply from your next message on.',
+  'settings.personalization.tone': 'Reply tone',
+  'settings.personalization.tone.default': 'Default',
+  'settings.personalization.tone.defaultHint':
+    'Current behavior: no extra tone instructions are added.',
+  'settings.personalization.tone.concise': 'Concise',
+  'settings.personalization.tone.conciseHint':
+    'Leads with the conclusion and steps, without pleasantries or restating the question.',
+  'settings.personalization.tone.professional': 'Professional',
+  'settings.personalization.tone.professionalHint':
+    'Precise wording, states assumptions and risks first, and never overstates.',
+  'settings.personalization.tone.warm': 'Warm',
+  'settings.personalization.tone.warmHint':
+    'Acknowledges your situation first, then gives a practical plan.',
+  'settings.personalization.tone.humorous': 'Humorous',
+  'settings.personalization.tone.humorousHint':
+    'Light and playful, without joking about mistakes or serious topics.',
+  'settings.personalization.persona': 'Persona',
+  'settings.personalization.persona.none': 'None',
+  'settings.personalization.persona.general': 'General assistant',
+  'settings.personalization.persona.engineer': 'Senior engineer',
+  'settings.personalization.persona.teacher': 'Patient teacher',
+  'settings.personalization.persona.buddy': 'Creative partner',
+  'settings.personalization.persona.custom': 'Custom',
+  'settings.personalization.personaHint':
+    "Safety policies, tool approval rules and a Bot's own persona always take precedence.",
+  'settings.personalization.customText': 'Persona description',
+  'settings.personalization.customTextPlaceholder':
+    'Describe how ThxBro should sound, for example: "You are a calm editor who values clarity."',
+  'settings.personalization.customTextCounter': '{count}/{max} characters',
+  'settings.personalization.note':
+    'Saved to your account and applied from your next message on; ThxBro follows it as a best effort.',
+  'settings.personalization.save': 'Save',
+  'settings.personalization.saving': 'Saving...',
+  'settings.personalization.saved': 'Personalization saved',
+  'settings.personalization.saveFailed': 'Failed to save personalization',
+  'settings.personalization.reset': 'Reset to default',
+  'settings.personalization.loading': 'Loading personalization...',
+  'settings.personalization.loadFailed': 'Failed to load personalization',
+  'settings.personalization.retry': 'Retry',
   'settings.about.title': 'About & Help',
   'settings.about.name': 'Application',
   'settings.about.creator': 'Developer',

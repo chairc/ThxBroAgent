@@ -11,7 +11,7 @@ describe('settings-nav', () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe('general')
   })
 
-  it('配置为四组十二项, 其中四项未实现', () => {
+  it('配置为四组十二项, 其中三项未实现', () => {
     expect(SETTINGS_NAV_GROUPS.map((group) => group.key)).toEqual([
       'general',
       'features',
@@ -23,9 +23,20 @@ describe('settings-nav', () => {
     expect(items).toHaveLength(12)
     expect(items.filter((item) => item.comingSoon).map((item) => item.id)).toEqual([
       'plan',
-      'personalization',
       'dataManagement',
       'securityCenter',
+    ])
+  })
+
+  it('个性化已开放, 不再是未实现条目且可被搜索命中', () => {
+    const item = SETTINGS_NAV_GROUPS.flatMap((group) => group.items).find(
+      (entry) => entry.id === 'personalization',
+    )
+
+    expect(item?.comingSoon).toBeFalsy()
+    const groups = filterSettingsNav('personalization', translate)
+    expect(groups.map((group) => group.items.map((entry) => entry.id))).toEqual([
+      ['personalization'],
     ])
   })
 
