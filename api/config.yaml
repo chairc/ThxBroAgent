@@ -251,7 +251,7 @@ automation_config:
   mcp_event_subscriber_enabled: true
   mcp_event_reconcile_seconds: 60
 auth_config:
-  sso_enabled: true
+  sso_enabled: false
   phone_login_enabled: true
   email_login_enabled: true
   registration_enabled: true
