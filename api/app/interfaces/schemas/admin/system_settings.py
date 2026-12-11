@@ -19,7 +19,7 @@ class NavVisibility(BaseModel):
     skills: bool = True  # 技能
     plugins: bool = True  # 插件
     more: bool = True  # 更多(入口)
-    more_items: Dict[str, bool] = Field(default_factory=lambda: {"memory": True})
+    more_items: Dict[str, bool] = Field(default_factory=dict)
 
 
 class UiSettingsResponse(BaseModel):

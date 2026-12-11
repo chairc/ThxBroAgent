@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
-  Brain,
   CalendarClock,
   ChevronRight,
   ChevronUp,
@@ -313,9 +312,6 @@ export function LeftPanel() {
           onClick: () => router.push('/services'),
           hint: t('nav.services.hint'),
         },
-        ...(nav.more_items.memory
-          ? [{ key: 'memory', label: t('nav.memory'), icon: Brain, onClick: () => router.push('/memory') }]
-          : []),
       ],
     },
   ]
@@ -531,16 +527,9 @@ export function LeftPanel() {
                 onMouseLeave={closeMoreMenuSoon}
               >
                 {!discoveryEnabled && (
-                  <>
-                    {nav.more_items.memory && (
-                      <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/memory')}>
-                        {t('nav.more.memory')}
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/services')}>
-                      {t('nav.more.services')}
-                    </DropdownMenuItem>
-                  </>
+                  <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/services')}>
+                    {t('nav.more.services')}
+                  </DropdownMenuItem>
                 )}
                 {discoveryEnabled && nav.plugins && (
                   <DropdownMenuItem disabled>{t('nav.more.pluginUnavailable')}</DropdownMenuItem>

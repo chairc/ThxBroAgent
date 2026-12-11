@@ -15,7 +15,7 @@
 | `panel-shortcuts.tsx` | 快捷键：点击键位录制新组合（Esc 取消）、垃圾桶清除绑定、底部「恢复默认键位」；绑定来自 `@/lib/ui/shortcut-bindings` 并实时同步左侧面板 |
 | `panel-chat-flow.tsx` | 对话流：显示文件修改过程（右侧操作面板自动展开）、运行中发送方式（排队 / 立即发送）、执行过程展示（简洁 / 详细）；偏好来自 `@/hooks/use-chat-flow-prefs`，切换即生效 |
 | `panel-personalization.tsx` | 个性化：ThxBro 回复语气（默认/简洁/专业/温暖/幽默）+ 人设（不使用/通用助手/严谨工程师/耐心老师/灵感搭子/自定义 ≤500 字），显式保存与恢复默认；读写 `/user-settings/assistant-style`，取值归一化在 `@/lib/ui/assistant-style` |
-| `panel-memory.tsx` | 我的记忆：内嵌 `MemoryManager`（复用 `/memory` 页逻辑） |
+| `panel-memory.tsx` | 我的记忆：复用 `MemoryManager` 的增删与项目筛选逻辑，标题/说明由 `panel-shell.tsx` 统一渲染 |
 | `panel-custom-model.tsx` | 自定义模型：个人模型卡片列表（默认/停用/健康徽标、启停、编辑、星标收藏、设为默认、删除）+ 右侧编辑抽屉（基本信息、接入、能力、高级参数、测试连接）；顶部给官方模型数量提示，「查看官方模型」就地展开只读列表（动效开启时淡入上浮、条目交错入场） |
 | `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接 |
 

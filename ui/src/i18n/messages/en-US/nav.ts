@@ -3,7 +3,6 @@
  */
 export const nav = {
   'nav.more': 'More',
-  'nav.more.memory': 'My Memory',
   'nav.more.services': 'My Services (MCP/A2A)',
   'nav.more.pluginUnavailable': 'Plugins (coming soon)',
   'nav.more.comingSoon': 'More capabilities coming soon',
@@ -21,7 +20,6 @@ export const nav = {
   'nav.plugins': 'Plugins',
   'nav.services': 'My Services',
   'nav.services.hint': 'My services (MCP/A2A integrations)',
-  'nav.memory': 'My Memory',
   'nav.unavailable': '{label}(coming soon)',
   'nav.theme.followSystem': 'Follow system',
   'nav.theme.light': 'Light',

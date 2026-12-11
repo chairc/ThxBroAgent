@@ -86,8 +86,6 @@ export const adminSystem = {
   'admin.system.nav.botGroupsDesc': 'Bot group chats and inbound protocols',
   'admin.system.nav.myServices': 'My services',
   'admin.system.nav.myServicesDesc': 'My services (MCP/A2A integrations)',
-  'admin.system.nav.memory': 'My memory',
-  'admin.system.nav.memoryDesc': 'Memory entry (under the More menu in the legacy layout)',
   'admin.system.nav.moreEntry': 'More entry',
   'admin.system.nav.moreEntryDesc': 'Controls the visibility of the whole More menu',
   'admin.system.nav.plugins': 'Plugins',

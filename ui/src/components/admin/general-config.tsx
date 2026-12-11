@@ -85,13 +85,10 @@ const SKILL_EXTRACTION_HINTS: Record<SkillExtractionMode, MessageKey> = {
 /**
  * 侧边栏显隐开关
  *
- * 分组与左侧面板(工作区 / 协作 / 更多)保持一致:
- * - nav:     顶层入口开关(NavVisibility 的一级字段)
- * - more:    「更多」菜单内的子项开关(NavVisibility.more_items)
+ * 分组与左侧面板(工作区 / 协作 / 更多)保持一致, 仅顶层入口可开关;
+ * 无 toggle 的条目为常驻入口。
  */
-type NavToggle =
-  | { scope: 'nav'; key: keyof Omit<NavVisibility, 'more_items'> }
-  | { scope: 'more'; key: string }
+type NavToggle = keyof Omit<NavVisibility, 'more_items'>
 
 /** 侧边栏显示分组(与 left-panel 的新结构一一对应; 无 toggle 的条目为常驻入口) */
 const NAV_GROUPS: {
@@ -112,12 +109,12 @@ const NAV_GROUPS: {
       {
         labelKey: 'admin.system.nav.knowledge',
         descKey: 'admin.system.nav.knowledgeDesc',
-        toggle: { scope: 'nav', key: 'knowledge' },
+        toggle: 'knowledge',
       },
       {
         labelKey: 'admin.system.nav.skills',
         descKey: 'admin.system.nav.skillsDesc',
-        toggle: { scope: 'nav', key: 'skills' },
+        toggle: 'skills',
       },
     ],
   },
@@ -132,11 +129,6 @@ const NAV_GROUPS: {
         labelKey: 'admin.system.nav.myServices',
         descKey: 'admin.system.nav.myServicesDesc',
       },
-      {
-        labelKey: 'admin.system.nav.memory',
-        descKey: 'admin.system.nav.memoryDesc',
-        toggle: { scope: 'more', key: 'memory' },
-      },
     ],
   },
   {
@@ -145,12 +137,12 @@ const NAV_GROUPS: {
       {
         labelKey: 'admin.system.nav.moreEntry',
         descKey: 'admin.system.nav.moreEntryDesc',
-        toggle: { scope: 'nav', key: 'more' },
+        toggle: 'more',
       },
       {
         labelKey: 'admin.system.nav.plugins',
         descKey: 'admin.system.nav.pluginsDesc',
-        toggle: { scope: 'nav', key: 'plugins' },
+        toggle: 'plugins',
       },
     ],
   },
@@ -345,12 +337,6 @@ export function GeneralConfig() {
 
   const updateNavField = (key: keyof Omit<NavVisibility, 'more_items'>, value: boolean) => {
     setBrand((prev) => (prev ? { ...prev, nav: { ...prev.nav, [key]: value } } : prev))
-  }
-
-  const updateMoreItem = (key: string, value: boolean) => {
-    setBrand((prev) =>
-      prev ? { ...prev, nav: { ...prev.nav, more_items: { ...prev.nav.more_items, [key]: value } } } : prev
-    )
   }
 
   /** 登录页标语行: 新增/修改/删除(最多 LOGIN_BRAND_LINES_MAX 行) */
@@ -711,16 +697,8 @@ export function GeneralConfig() {
                       </div>
                       {toggle ? (
                         <Switch
-                          checked={
-                            toggle.scope === 'nav'
-                              ? brand.nav[toggle.key]
-                              : brand.nav.more_items[toggle.key] ?? true
-                          }
-                          onCheckedChange={(checked) =>
-                            toggle.scope === 'nav'
-                              ? updateNavField(toggle.key, checked)
-                              : updateMoreItem(toggle.key, checked)
-                          }
+                          checked={brand.nav[toggle]}
+                          onCheckedChange={(checked) => updateNavField(toggle, checked)}
                         />
                       ) : (
                         <span className="shrink-0 pt-1 text-xs text-muted-foreground">

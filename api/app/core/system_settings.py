@@ -93,7 +93,7 @@ NAV_DEFAULTS: Dict[str, Any] = {
     "skills": True,
     "plugins": True,
     "more": True,
-    "more_items": {"memory": True},
+    "more_items": {},
 }
 
 # 系统设置版本号(多副本共享, 任一副本 INCR 全局可见)

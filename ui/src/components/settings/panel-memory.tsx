@@ -3,15 +3,16 @@
 /**
  * 设置面板: 我的记忆
  *
- * 直接复用页面级 `MemoryManager`(同一套增删与项目筛选逻辑), 仅隐藏其标题区
- * 内置的侧栏开关按钮 —— 弹窗内没有侧栏可展开。
+ * 复用 `MemoryManager` 的数据与交互逻辑, 标题/说明由统一外壳
+ * `SettingsPanelShell` 渲染, 与其余设置面板保持一致。
  */
 import { MemoryManager } from '@/components/memory/memory-manager'
+import { SettingsPanelShell } from '@/components/settings/panel-shell'
 
 export function PanelMemory() {
   return (
-    <div className="h-full [&_[data-sidebar=trigger]]:hidden">
+    <SettingsPanelShell titleKey="memory.title" descriptionKey="memory.description">
       <MemoryManager />
-    </div>
+    </SettingsPanelShell>
   )
 }

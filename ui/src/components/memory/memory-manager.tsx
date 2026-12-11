@@ -6,7 +6,6 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { PageHeader } from '@/components/ui/page-header'
 import { Textarea } from '@/components/ui/textarea'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -144,53 +143,46 @@ export function MemoryManager() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <PageHeader
-        title={t('memory.title')}
-        description={t('memory.description')}
-      />
-
+    <div className="flex flex-col gap-3">
       {/* 新增表单 */}
-      <section className="shrink-0 px-6 pt-4 pb-4">
-        <div className="rounded-lg border bg-card p-4 flex flex-col gap-3">
-          <Textarea
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder={t('memory.contentPlaceholder')}
-            rows={2}
-            maxLength={500}
-          />
-          <div className="flex items-center gap-2 flex-wrap">
-            {(Object.keys(CATEGORY_MESSAGE_KEYS) as UserMemoryItem['category'][]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                title={t(CATEGORY_MESSAGE_KEYS[key].description)}
-                onClick={() => setCategory(key)}
-                className={`rounded-full border px-3 py-1 text-xs transition-colors cursor-pointer ${
-                  category === key
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'bg-background text-muted-foreground hover:bg-muted'
-                }`}
-              >
-                {t(CATEGORY_MESSAGE_KEYS[key].label)}
-              </button>
-            ))}
-            <Button
-              size="sm"
-              className="ml-auto"
-              disabled={saving || !content.trim()}
-              onClick={handleCreate}
+      <div className="rounded-lg border bg-card p-4 flex flex-col gap-3">
+        <Textarea
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          placeholder={t('memory.contentPlaceholder')}
+          rows={2}
+          maxLength={500}
+        />
+        <div className="flex items-center gap-2 flex-wrap">
+          {(Object.keys(CATEGORY_MESSAGE_KEYS) as UserMemoryItem['category'][]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              title={t(CATEGORY_MESSAGE_KEYS[key].description)}
+              onClick={() => setCategory(key)}
+              className={`rounded-full border px-3 py-1 text-xs transition-colors cursor-pointer ${
+                category === key
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'bg-background text-muted-foreground hover:bg-muted'
+              }`}
             >
-              {saving ? t('memory.saving') : t('memory.submit')}
-            </Button>
-          </div>
+              {t(CATEGORY_MESSAGE_KEYS[key].label)}
+            </button>
+          ))}
+          <Button
+            size="sm"
+            className="ml-auto"
+            disabled={saving || !content.trim()}
+            onClick={handleCreate}
+          >
+            {saving ? t('memory.saving') : t('memory.submit')}
+          </Button>
         </div>
-      </section>
+      </div>
 
       {/* 项目筛选(P1-1: 仅开关开启且存在项目域记忆时展示) */}
       {features.project_memory && memories.length > 0 && (
-        <section className="shrink-0 px-6 pb-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">{t('memory.projectFilter.label')}</span>
           {[
             { key: 'all', label: t('memory.projectFilter.all') },
@@ -212,11 +204,11 @@ export function MemoryManager() {
               {option.label}
             </button>
           ))}
-        </section>
+        </div>
       )}
 
       {/* 记忆列表 */}
-      <section className="flex-1 min-h-0 overflow-y-auto px-6 pb-6">
+      <div>
         {loading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">{t('memory.loading')}</p>
         ) : memories.length === 0 ? (
@@ -266,7 +258,7 @@ export function MemoryManager() {
             ))}
           </ul>
         )}
-      </section>
+      </div>
 
       <ConfirmDialog
         open={pendingDelete !== null}

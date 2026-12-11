@@ -81,8 +81,6 @@ export const adminSystem = {
   'admin.system.nav.botGroupsDesc': 'Bot 群聊与入站协议',
   'admin.system.nav.myServices': '我的服务',
   'admin.system.nav.myServicesDesc': '我的服务（MCP/A2A 接入）',
-  'admin.system.nav.memory': '我的记忆',
-  'admin.system.nav.memoryDesc': '记忆入口（旧版布局下位于「更多」菜单）',
   'admin.system.nav.moreEntry': '更多入口',
   'admin.system.nav.moreEntryDesc': '控制「更多」菜单整体显隐',
   'admin.system.nav.plugins': '插件',

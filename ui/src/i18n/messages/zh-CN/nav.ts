@@ -5,7 +5,6 @@
  */
 export const nav = {
   'nav.more': '更多',
-  'nav.more.memory': '我的记忆',
   'nav.more.services': '我的服务(MCP/A2A)',
   'nav.more.pluginUnavailable': '插件（暂未开放）',
   'nav.more.comingSoon': '更多能力敬请期待',
@@ -23,7 +22,6 @@ export const nav = {
   'nav.plugins': '插件',
   'nav.services': '我的服务',
   'nav.services.hint': '我的服务（MCP/A2A 接入）',
-  'nav.memory': '我的记忆',
   'nav.unavailable': '{label}(暂未开放)',
   'nav.theme.followSystem': '跟随系统',
   'nav.theme.light': '浅色',

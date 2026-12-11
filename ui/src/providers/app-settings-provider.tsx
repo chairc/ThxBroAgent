@@ -24,7 +24,7 @@ const DEFAULT_NAV: NavVisibility = {
   skills: true,
   plugins: true,
   more: true,
-  more_items: { memory: true },
+  more_items: {},
 }
 
 /** 后端不可用时的兜底设置(构建期品牌名 + 默认导航) */
