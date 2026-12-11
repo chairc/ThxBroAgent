@@ -199,8 +199,7 @@ $RequiredAsarFiles = @(
     "\main.js", "\app-info.js", "\auth_flow.js", "\menus.js", "\mode_state.js", "\frame_codec.js", "\version_cache.js", "\preload.js", "\web-preload.js", "\package.json",
     "\build-config.json",
     "\renderer\index.html", "\renderer\renderer.js", "\renderer\style.css",
-    "\renderer\titlebar.html", "\renderer\titlebar-preload.js",
-    "\assets\tray.png"
+    "\renderer\titlebar.html", "\renderer\titlebar-preload.js"
 )
 Push-Location $AppDir
 # 优先用本地@electron/asar(electron-builder的传递依赖, pnpm布局下按目录探测),

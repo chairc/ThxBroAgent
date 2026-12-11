@@ -185,7 +185,6 @@ REQUIRED_ASAR_FILES=(
     "/main.js" "/app-info.js" "/auth_flow.js" "/menus.js" "/mode_state.js" "/frame_codec.js"
     "/version_cache.js" "/preload.js" "/web-preload.js" "/package.json" "/build-config.json"
     "/renderer/index.html" "/renderer/renderer.js" "/renderer/style.css"
-    "/assets/tray.png"
 )
 ASAR_LIST_BIN="$APP_DIR/node_modules/.bin/asar"
 if [ ! -x "$ASAR_LIST_BIN" ]; then
