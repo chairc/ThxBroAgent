@@ -32,3 +32,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[domain/knowledge/README.md](../README.md)
+
+`knowledge_repository.py` 提供父块快照同步端口。

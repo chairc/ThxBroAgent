@@ -123,6 +123,10 @@ class KnowledgeRepository(Protocol):
         """
         ...
 
+    async def update_parent_snapshot(self, document_id: str, previous: str, current: str) -> None:
+        """同步同一文档内仍引用旧父块的子块"""
+        ...
+
     async def get_chunk_by_id(self, chunk_id: str) -> Optional[KnowledgeChunk]:
         """按 ID 查询文档分块
 
