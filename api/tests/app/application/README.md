@@ -5,3 +5,5 @@
 `test_project_assignment.py` 用 pytest 核对移动、重命名和删除只开启一个工作单元。
 
 `test_schedule_reconcile.py` 覆盖双副本、重启、跨日、旧回调、漏跑与手动触发。
+
+`test_schedule_reconcile.py` 覆盖清空和回读、无效输入保护旧值及正确 Cron 启用。
