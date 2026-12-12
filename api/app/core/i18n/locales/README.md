@@ -36,3 +36,5 @@
 ## 相关
 
 - 上级结构：[core/i18n/README.md](../README.md)
+
+`zh-CN.json` 补齐任务输入校验的中文翻译。

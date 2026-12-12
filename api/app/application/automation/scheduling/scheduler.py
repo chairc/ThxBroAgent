@@ -25,11 +25,12 @@ from typing import Callable, Optional
 import pytz
 from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 
 from app.application.automation.constants import _EVENT_SCHEDULE_TYPES
 from app.application.automation.scheduling.executor import TaskExecutor
+from app.application.automation.scheduling.triggers import build_time_trigger
+from app.application.errors.exceptions import ValidationError
 from app.domain.ports.task.change_bus import TaskChangeBus, TaskChangeEvent
 from app.domain.app_config.models.app_config import AutomationConfig
 from app.domain.automation.models.automation import ScheduledTask, ScheduleType
@@ -77,64 +78,6 @@ class TaskScheduler:
         except pytz.UnknownTimeZoneError:
             logger.warning(f"task[{task.id}] timezone[{task.timezone}] invalid, falling back to default timezone")
             return pytz.timezone(self._config.timezone)
-
-    def _build_trigger(self, task: ScheduledTask):
-        """根据调度策略构建APScheduler Trigger
-
-        Returns:
-            APScheduler Trigger对象, 构建失败返回None(调用方跳过该任务)
-        """
-        tz = self._get_timezone(task)
-        try:
-            if task.schedule_type == ScheduleType.ONCE:
-                if not task.run_at:
-                    logger.warning(f"task[{task.id}] once type missing run_at, skipped")
-                    return None
-                # run_at为naive, 需localize为aware
-                run_date = tz.localize(task.run_at)
-                return DateTrigger(run_date=run_date, timezone=tz)
-
-            # 解析HH:MM
-            hour, minute = self._parse_time_of_day(task.time_of_day)
-
-            if task.schedule_type == ScheduleType.DAILY:
-                return CronTrigger(hour=hour, minute=minute, timezone=tz)
-
-            if task.schedule_type == ScheduleType.WEEKLY:
-                if not task.weekdays:
-                    logger.warning(f"task[{task.id}] weekly type missing weekdays, skipped")
-                    return None
-                # weekdays: 0=周一…6=周日, APScheduler day_of_week 0-6 周一-周日
-                dow = ",".join(str(w) for w in task.weekdays)
-                return CronTrigger(day_of_week=dow, hour=hour, minute=minute, timezone=tz)
-
-            if task.schedule_type == ScheduleType.MONTHLY:
-                if not task.day_of_month:
-                    logger.warning(f"task[{task.id}] monthly type missing day_of_month, skipped")
-                    return None
-                return CronTrigger(day=task.day_of_month, hour=hour, minute=minute, timezone=tz)
-
-            if task.schedule_type == ScheduleType.CRON:
-                if not task.cron_expression:
-                    logger.warning(f"task[{task.id}] cron type missing cron_expression, skipped")
-                    return None
-                return CronTrigger.from_crontab(task.cron_expression, timezone=tz)
-
-            logger.warning(f"task[{task.id}] unknown schedule type[{task.schedule_type}], skipped")
-            return None
-        except Exception as e:
-            logger.error(f"task[{task.id}] Trigger build failed: {e}")
-            return None
-
-    @staticmethod
-    def _parse_time_of_day(time_of_day: str) -> tuple:
-        """解析HH:MM格式时间, 返回(hour, minute)"""
-        try:
-            parts = (time_of_day or "09:00").split(":")
-            return int(parts[0]), int(parts[1])
-        except (ValueError, IndexError):
-            logger.warning(f"time format[{time_of_day}] invalid, falling back to 09:00")
-            return 9, 0
 
     def _to_naive_local(self, aware_dt: Optional[datetime], task: ScheduledTask) -> Optional[datetime]:
         """aware datetime转naive(任务时区的本地时间, §2.6-1落库红线)
@@ -315,8 +258,10 @@ class TaskScheduler:
         job = self._scheduler.get_job(job_id)
         key = self._schedule_key(task)
         if job is None or job.args[1] != key:
-            trigger = self._build_trigger(task)
-            if trigger is None:
+            try:
+                trigger = build_time_trigger(task, self._get_timezone(task))
+            except ValidationError as exc:
+                logger.error("task[%s] invalid trigger: %s", task.id, exc)
                 await self.remove_job_for_task(task.id)
                 await self._sync_next_run_at(task, None)
                 return

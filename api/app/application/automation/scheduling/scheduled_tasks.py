@@ -6,8 +6,15 @@ from app.domain.automation.models.automation import ScheduleType, ScheduledTask,
 from datetime import datetime
 from typing import List, Optional, Tuple
 from app.application.automation.base import logger
+from app.application.automation.scheduling.triggers import build_time_trigger
 from app.application.automation.constants import _EVENT_SCHEDULE_TYPES
 from app.core.i18n import localized
+
+
+_NULLABLE_TASK_FIELDS = {
+    "day_of_month", "run_at", "cron_expression", "webhook_direct_session_id",
+    "quiet_hours_start", "quiet_hours_end", "routine_id", "mcp_server_name", "mcp_event_keyword",
+}
 
 
 def _validate_event_fields(
@@ -60,37 +67,6 @@ def _normalize_event_methods(methods: List[str]) -> List[str]:
             seen.add(text)
             normalized.append(text)
     return normalized
-
-def _validate_schedule_fields(
-        schedule_type: ScheduleType,
-        time_of_day: str,
-        weekdays: List[int],
-        day_of_month: Optional[int],
-        run_at: Optional[datetime],
-        cron_expression: Optional[str],
-) -> None:
-    """校验调度策略必填字段(缺失→422 ValidationError)"""
-    # Q4: 事件类型由外部事件触发,无时间排程字段,直接放行
-    if schedule_type in _EVENT_SCHEDULE_TYPES:
-        return
-    if schedule_type == ScheduleType.ONCE and not run_at:
-        raise ValidationError("One-off tasks must set the execution time (run_at)")
-    if schedule_type == ScheduleType.WEEKLY and not weekdays:
-        raise ValidationError("Weekly tasks must set the weekdays")
-    if schedule_type == ScheduleType.MONTHLY and not day_of_month:
-        raise ValidationError("Monthly tasks must set the day of month (day_of_month)")
-    if schedule_type == ScheduleType.CRON and not cron_expression:
-        raise ValidationError("Cron tasks must set a cron expression (cron_expression)")
-    # 校验weekdays范围
-    if weekdays:
-        for w in weekdays:
-            if w < 0 or w > 6:
-                raise ValidationError("The weekday value must be between 0 and 6 (0 = Monday, 6 = Sunday)")
-    # 校验day_of_month范围
-    if day_of_month is not None:
-        if day_of_month < 1 or day_of_month > 31:
-            raise ValidationError("The day value must be between 1 and 31")
-
 
 class ScheduledTaskMixin:
     """定时任务子域：CRUD、启停、手动触发与调度字段校验。"""
@@ -146,7 +122,6 @@ class ScheduledTaskMixin:
             mcp_event_keyword: MCP 事件关键词
             routine_id: 例行任务 ID
         """
-        _validate_schedule_fields(schedule_type, time_of_day, weekdays, day_of_month, run_at, cron_expression)
         _validate_event_fields(schedule_type, mcp_server_name)
         task = ScheduledTask(
             user_id=user_id,
@@ -163,6 +138,7 @@ class ScheduledTaskMixin:
             execution_env=execution_env,
             enabled=enabled,
         )
+        build_time_trigger(task)
         # Q5例程绑定: 归属校验通过才落绑定(非属主/不存在直接拒绝,防误绑)
         if routine_id:
             routine = await self._get_owned_routine(user_id, routine_id)
@@ -224,6 +200,10 @@ class ScheduledTaskMixin:
             user_id: 用户 ID
             task_id: 任务 ID
         """
+        # 只有允许为空的存储字段可显式清除，缺省字段保留原值。
+        for field, value in updates.items():
+            if value is None and field not in _NULLABLE_TASK_FIELDS:
+                raise ValidationError(localized("Task field {field} cannot be null", field=field))
         # 例程校验需要独立服务，避免在持有行锁时再申请连接。
         if "routine_id" in updates:
             routine_id = (updates["routine_id"] or "").strip()
@@ -311,10 +291,7 @@ class ScheduledTaskMixin:
         )
         _validate_event_fields(task.schedule_type, task.mcp_server_name)
 
-        _validate_schedule_fields(
-            task.schedule_type, task.time_of_day, task.weekdays,
-            task.day_of_month, task.run_at, task.cron_expression,
-        )
+        build_time_trigger(task)
 
     async def delete_scheduled_task(self, user_id: str, task_id: str) -> None:
         """删除定时任务(级联删历史, 移除job)
@@ -341,6 +318,7 @@ class ScheduledTaskMixin:
         """
         async with self._uow_factory() as uow:
             task = await self._get_owned_scheduled_task(user_id, task_id, locked_repo=uow.scheduled_task)
+            build_time_trigger(task)
             task.enabled = True
             task.updated_at = datetime.now()
             await uow.scheduled_task.save(task)
