@@ -73,3 +73,5 @@ uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
 - `9222` - Chrome DevTools Protocol
 - `5900` - VNC RFB
 - `5901` - WebSocket VNC（API 服务通过此端口代理 VNC 到前端）
+
+`test_supervisor_timeout.py` 隔离 RPC 和定时线程，验证激活、续时及重复取消。

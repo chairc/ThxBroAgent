@@ -1,10 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""
-@Time    : 2025/05/12 14:32
-
-@File    : file.py
-"""
+"""管理沙箱进程的 Supervisor RPC 连接与超时销毁计时器"""
 import asyncio
 import http.client
 import logging
@@ -206,10 +202,12 @@ class SupervisorService:
         )
 
     async def extend_timeout(self, minutes: Optional[int] = 3) -> SupervisorTimeout:
-        """传递指定的时长，延长超时销毁的时间，单默认延长3分钟"""
+        """延长已激活的销毁倒计时，取消后须显式重新激活"""
         # 1.获取超时分钟数
         if minutes is None:
             raise BadRequestException("超时时间未配置, 请核实后重试")
+        if not self.timeout_active or self.shutdown_time is None:
+            return SupervisorTimeout(status="no_timeout_active", active=False)
         remaining = self.shutdown_time - datetime.now()
         timeout_minutes = round(max(0, remaining.total_seconds()) / 60) + minutes
 
@@ -232,7 +230,7 @@ class SupervisorService:
         """取消超时销毁设置"""
         # 1.判断是否设置了超时销毁
         if not self.timeout_active:
-            return SupervisorTimeout(status="no_timeout_active", activate=False)
+            return SupervisorTimeout(status="no_timeout_active", active=False)
 
         # 2.取消销毁任务
         if self.shutdown_task:
