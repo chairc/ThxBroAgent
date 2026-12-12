@@ -271,9 +271,11 @@ export function messageDedupKey(
  */
 export function appendServerEvent(prev: SSEEventData[], ev: SSEEventData): SSEEventData[] {
   if (ev.type === "message" && (ev.data as ChatMessage).role === "user") {
-    const deduped = prev.filter((item) => !isEchoOfLocalEvent(item, ev));
-    if (deduped.length !== prev.length) {
-      return appendEventWithStreaming(deduped, ev);
+    const index = prev.findIndex(item => isEchoOfLocalEvent(item, ev));
+    if (index >= 0) {
+      const next = prev.slice();
+      next[index] = ev;
+      return next;
     }
   }
   return appendEventWithStreaming(prev, ev);
@@ -286,10 +288,35 @@ export function appendServerEvent(prev: SSEEventData[], ev: SSEEventData): SSEEv
  * 防止refresh期间乐观回显被清空导致用户消息短暂消失。
  */
 export function mergeServerEvents(prev: SSEEventData[], serverEvents: SSEEventData[]): SSEEventData[] {
-  const unmatchedLocals = prev.filter(
-    (item) => isLocalUserEvent(item) && !serverEvents.some((server) => isEchoOfLocalEvent(item, server))
-  );
-  return unmatchedLocals.length > 0 ? [...serverEvents, ...unmatchedLocals] : serverEvents;
+  const pending = prev.filter(isLocalUserEvent);
+  if (!pending.length) return serverEvents;
+
+  // 全量快照中已见过的用户事件不参与确认。旧载荷无 ID 时按同文出现次数抵扣。
+  const seen = new Set<string>();
+  const legacyCounts = new Map<string, number>();
+  for (const event of prev) {
+    if (event.type !== "message" || isLocalUserEvent(event)) continue;
+    const data = event.data as ChatMessage;
+    if (data.role !== "user") continue;
+    const key = messageDedupKey(event.type, data);
+    if (key) seen.add(key);
+    else legacyCounts.set(data.message, (legacyCounts.get(data.message) ?? 0) + 1);
+  }
+  for (const event of serverEvents) {
+    if (event.type !== "message" || !pending.length) continue;
+    const data = event.data as ChatMessage;
+    if (data.role !== "user") continue;
+    const key = messageDedupKey(event.type, data);
+    if (key && seen.has(key)) continue;
+    const count = legacyCounts.get(data.message) ?? 0;
+    if (count) {
+      legacyCounts.set(data.message, count - 1);
+      continue;
+    }
+    const index = pending.findIndex(item => isEchoOfLocalEvent(item, event));
+    if (index >= 0) pending.splice(index, 1);
+  }
+  return pending.length ? [...serverEvents, ...pending] : serverEvents;
 }
 
 /**
@@ -330,6 +357,7 @@ export type TimelineItem =
   | { kind: "uploaded_files"; id: string; files: UploadedFileRef[] }
   | {
       kind: "error";
+      resumeAnchor?: string;
       id: string;
       error: string;
       /** 用户可读文案(优先展示; C1结构化错误, 缺省回落error) */
@@ -488,19 +516,37 @@ export function chatAttachmentToDisplay(
   };
 }
 
-/**
- * 按filepath从会话files真相源解析附件最新同步状态
- *
- * 动机(P1异步交付的晚到语义): 消息事件中的附件快照可能是SYNCING元数据,
- * file事件不落库导致历史回放时快照永远是"同步中";会话files(files API+
- * file事件维护)是同步状态的唯一真相源,渲染时按filepath覆盖快照状态。
- */
+/** 同路径允许多个已同步版本。只有临时记录可由后续真实编号替换。 */
+function isTemporary(file: AttachmentFile): boolean {
+  return !file.id || file.sync_status === "SYNCING" || file.sync_status === "PENDING";
+}
+
+export function upsertSessionFile(files: SessionFile[], next: SessionFile): SessionFile[] {
+  const index = files.findIndex(file => file.id === next.id && !!next.id);
+  if (index >= 0) {
+    const updated = files.slice();
+    updated[index] = { ...updated[index], ...next };
+    return updated;
+  }
+  const retained = files.filter(file => file.filepath !== next.filepath || !isTemporary(file));
+  return [...retained, next];
+}
+
+/** 已绑定的附件只按 ID 取状态，临时附件允许回退到同路径的最新记录。 */
 export function resolveAttachmentStatus(
   file: AttachmentFile,
   sessionFiles?: SessionFile[],
 ): AttachmentFile {
   if (!file.filepath || !Array.isArray(sessionFiles)) return file;
-  const latest = sessionFiles.find((f) => f.filepath === file.filepath);
+  let latest = sessionFiles.find(f => f.id === file.id && !!file.id);
+  if (!latest && isTemporary(file)) {
+    for (let i = sessionFiles.length - 1; i >= 0; i--) {
+      if (sessionFiles[i].filepath === file.filepath) {
+        latest = sessionFiles[i];
+        break;
+      }
+    }
+  }
   if (!latest) return file;
   return {
     ...file,
@@ -1066,6 +1112,7 @@ export function eventsToTimeline(events: SSEEventData[]): TimelineItem[] {
           list.push({
             kind: "error",
             id: stableId("error", errorIndex++, String(list.length)),
+            resumeAnchor: errorData.event_id,
             error: errorData.error,
             userMessage: errorData.user_message || undefined,
             errorCode: errorData.error_code || undefined,

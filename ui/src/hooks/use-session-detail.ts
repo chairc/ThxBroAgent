@@ -12,6 +12,7 @@ import {
   mergeServerEvents,
   messageDedupKey,
   describeQueuedEvent,
+  upsertSessionFile,
 } from '@/lib/session/session-events'
 import type { FileEventPayload, QueuedEventPayload, SessionDetail, SSEEventData, SessionFile, ChatParams } from '@/lib/api/types'
 import { notifySessionEnd, requestNotificationPermission } from '@/lib/ui/web-notify'
@@ -162,19 +163,13 @@ export function useSessionDetail(
       emptyStreamRetryCountRef.current = 0
     }
 
-    // P2文件状态事件: 按filepath实时upsert文件列表(同步中→已就绪→已丢失)。
+    // P2文件状态事件: 按文件版本更新实时列表(同步中→已就绪→已丢失)。
     // 状态型事件不进入对话时间线(历史回放由files接口提供终态)。
     if (evToAppend.type === 'file') {
       const payload = evToAppend.data as FileEventPayload
       const nextFile = payload?.file
       if (nextFile?.filepath) {
-        setFiles((prev) => {
-          const idx = prev.findIndex((f) => f.filepath === nextFile.filepath)
-          if (idx < 0) return [...prev, nextFile]
-          const copy = [...prev]
-          copy[idx] = { ...copy[idx], ...nextFile }
-          return copy
-        })
+        setFiles(prev => upsertSessionFile(prev, nextFile))
       }
       return
     }

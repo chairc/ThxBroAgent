@@ -34,3 +34,5 @@
 pnpm test src/lib/session
 pnpm exec tsc --noEmit
 ```
+
+`session-events.ts` 按事件身份和同文顺序一次确认一条本地消息。历史附件绑定文件 ID，未同步版本才按路径补全。`session-events.test.ts` 覆盖恢复锚点和刷新顺序。

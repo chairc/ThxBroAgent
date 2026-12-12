@@ -1147,10 +1147,10 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
    * 语义锚点由服务端解析;成功后跳转新任务(resume_message 非空则立即后台续跑)。
    * 返回是否成功: 弹窗据此决定「关闭」还是「保持打开让用户重试」。
    */
-  const handleFork = useCallback(async (resumeMessage: string): Promise<boolean> => {
+  const handleFork = useCallback(async (resumeMessage: string, anchor = '@last_user_message'): Promise<boolean> => {
     try {
       const result = await sessionApi.forkSession(sessionId, {
-        before_event_id: '@last_user_message',
+        before_event_id: anchor,
         resume_message: resumeMessage || undefined,
       })
       toast.success(t('chat.detail.forkCreated'))
@@ -1268,7 +1268,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
           ? () => handleRetry(item.id)
           : undefined}
         onResume={item.kind === 'error' && !readOnly && canFork
-          ? () => void handleFork(t('chat.detail.resumePrompt'))
+          ? () => void handleFork(t('chat.detail.resumePrompt'), item.resumeAnchor)
           : undefined}
         onChangeApproach={item.kind === 'error' && !readOnly
           ? handleChangeApproach
