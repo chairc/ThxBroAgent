@@ -1,6 +1,7 @@
 """Tests for self-service account deletion, freeze, recovery and admin review."""
 from datetime import datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -10,6 +11,7 @@ from app.application.errors.exceptions import (
     ForbiddenError,
 )
 from app.application.identity.deletion.service import AccountDeletionService
+from app.application.identity.registration.service import RegistrationService
 from app.core.security import hash_password
 from app.application.admin.models import AdminAssetImpactResponse
 from app.domain.identity.models.user import User, UserRole
@@ -353,3 +355,61 @@ async def test_second_request_is_rejected():
 
     with pytest.raises(ConflictError):
         await service.request_deletion(user.id, "password", password="correct horse battery")
+
+
+@pytest.mark.asyncio
+async def test_mail_delivery_respects_purpose_and_contact_state() -> None:
+    user = _user()
+    contact = _email_contact(user)
+    email = contact.normalized_value
+    uow = FakeUow(users=[user], contacts=[contact])
+    mail = AsyncMock()
+    mail.get_config.return_value = {"has_password": True}
+    store = AsyncMock()
+    store.create.return_value = True
+    registration = RegistrationService(Mock(return_value=uow), None, mail, store, b"test")
+    service = _service(uow, registration=registration)
+    sender = mail.get_sender.return_value
+    await registration.send_verification_code(email, "registration")
+    await service.request_recovery_challenge(email)
+    sender.send.assert_not_called()
+    await service.request_challenge(user.id)
+    assert sender.send.await_count == 1
+    user.deletion_due_at = datetime.now() + timedelta(days=1)
+    await service.request_recovery_challenge(email)
+    assert sender.send.await_count == 2
+    contact.verified_at = None
+    await service.request_recovery_challenge(email)
+    assert sender.send.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_email_challenge_is_consumed_once_and_bound_to_locked_contact() -> None:
+    user = _user()
+    contact = _email_contact(user)
+    admin = _user(username="admin", role=UserRole.SUPER_ADMIN)
+    uow = FakeUow(users=[user, admin], contacts=[contact])
+    registration = AsyncMock()
+    registration.verify_verification_code.side_effect = [contact.normalized_value, None]
+    service = _service(uow, registration=registration)
+    result = await service.request_deletion(user.id, "email", challenge_id="c", verification_code="123456")
+    assert result["accepted"]
+    registration.verify_verification_code.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_email_change_during_pause_aborts_deletion() -> None:
+    user = _user()
+    contact = _email_contact(user)
+    uow = FakeUow(users=[user], contacts=[contact])
+
+    async def replace_contact(user_id: str) -> list[str]:
+        contact.normalized_value = "changed@example.com"
+        return ["task"]
+
+    resume = AsyncMock()
+    service = _service(uow, pauser=replace_contact, resumer=resume)
+    with pytest.raises(BadRequestError):
+        await service.request_deletion(user.id, "email", challenge_id="challenge-1", verification_code="123456")
+    resume.assert_awaited_once_with(user.id, ["task"])
+    assert user.is_active
