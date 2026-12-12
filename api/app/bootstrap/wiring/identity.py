@@ -26,7 +26,7 @@ from app.infrastructure.external.file_storage.factory import get_file_storage
 from app.infrastructure.external.sso.oidc_client import get_oidc_client
 from app.infrastructure.external.sso.providers.registry import get_third_party_provider
 from app.infrastructure.storage.postgres import get_uow
-from app.infrastructure.storage.redis import RedisClient, get_redis
+from app.infrastructure.storage.redis import RedisClient, RedisDeletedSessionAssets, get_redis
 from app.infrastructure.storage.redis_challenge_store import RedisChallengeStore
 
 logger = logging.getLogger(__name__)
@@ -151,6 +151,7 @@ def get_account_cleanup_service() -> AccountCleanupService:
     return AccountCleanupService(
         uow_factory=get_uow,
         storage_factory=_optional_file_storage,
+        deleted_assets=RedisDeletedSessionAssets(),
     )
 
 

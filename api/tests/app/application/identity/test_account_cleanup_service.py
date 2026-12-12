@@ -1,4 +1,6 @@
 """Tests for the due-account cleanup worker."""
+from unittest.mock import AsyncMock, Mock
+
 import pytest
 
 from app.application.identity.deletion.cleanup import AccountCleanupService
@@ -14,7 +16,7 @@ class FakeCleanupRepository:
     async def claim_due_user(self, now, lease_seconds, max_attempts):
         return self.due_ids.pop(0) if self.due_ids else None
 
-    async def collect_file_assets(self, user_id):
+    async def collect_file_assets(self, user_id, archived_ids=None):
         return self.files.get(user_id, [])
 
     async def purge_user(self, user_id, file_ids):
@@ -91,3 +93,21 @@ async def test_no_due_accounts_is_a_noop():
     result = await service.run_once()
 
     assert result == {"cleaned": 0, "failed": 0}
+
+
+@pytest.mark.asyncio
+async def test_archived_assets_survive_failure_until_purge_commits() -> None:
+    repo = FakeCleanupRepository(["user-1"])
+    uow = FakeUow(repo)
+    uow.user = AsyncMock()
+    uow.user.get_by_id.return_value = None
+    storage = FakeStorage(fail=True)
+    index = AsyncMock()
+    index.load.return_value = {"file-1"}
+    service = AccountCleanupService(Mock(return_value=uow), Mock(return_value=storage), index)
+    assert await service.run_once() == {"cleaned": 0, "failed": 1}
+    index.forget.assert_not_called()
+    storage.fail = False
+    repo.due_ids.append("user-1")
+    assert await service.run_once() == {"cleaned": 1, "failed": 0}
+    index.forget.assert_awaited_once_with("user-1")

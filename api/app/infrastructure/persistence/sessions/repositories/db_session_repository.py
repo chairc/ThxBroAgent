@@ -8,7 +8,10 @@ import logging
 from datetime import datetime
 from typing import List, Optional, Tuple
 
-from sqlalchemy import select, delete, update, func, or_, and_
+from sqlalchemy import Delete, select, delete, update, func, or_, and_
+
+from app.domain.identity.repositories.account_cleanup_repository import DeletedSessionAssets
+from app.infrastructure.persistence.sessions.models.session_event import SessionEventModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.sessions.models.session import Session, SessionStatus
@@ -34,9 +37,12 @@ class DBSessionRepository(
 ):
     """基于Postgres数据库的会话仓库"""
 
-    def __init__(self, db_session: AsyncSession) -> None:
+    def __init__(
+        self, db_session: AsyncSession, deleted_assets: Optional[DeletedSessionAssets] = None,
+    ) -> None:
         """构造函数，完成数据仓库的初始化"""
         self.db_session = db_session
+        self._deleted_assets = deleted_assets
 
     async def save(self, session: Session) -> None:
         """保存会话
@@ -327,17 +333,33 @@ class DBSessionRepository(
         result = await self.db_session.execute(stmt)
         return int(result.scalar() or 0)
 
+    async def _delete_sessions(self, stmt: Delete) -> int:
+        """用实际删除的行清理事件，避免查询与删除之间的并发偏差"""
+        result = await self.db_session.execute(stmt.returning(
+            SessionModel.id, SessionModel.user_id, SessionModel.files,
+        ))
+        rows = result.all()
+        if not rows:
+            return 0
+        session_ids = []
+        by_owner: dict[str, set[str]] = {}
+        for session_id, user_id, files in rows:
+            session_ids.append(session_id)
+            if user_id and files:
+                by_owner.setdefault(user_id, set()).update(
+                    str(item["id"]) for item in files if isinstance(item, dict) and item.get("id")
+                )
+        if self._deleted_assets is not None:
+            for owner, file_ids in by_owner.items():
+                await self._deleted_assets.remember(owner, file_ids)
+        await self.db_session.execute(
+            delete(SessionEventModel).where(SessionEventModel.session_id.in_(session_ids))
+        )
+        return len(rows)
+
     async def delete_by_id(self, session_id: str) -> None:
-        """按 ID 删除会话
-
-        Args:
-            session_id: 会话 ID
-        """
-        # 1.构建删除语句
-        stmt = delete(SessionModel).where(SessionModel.id == session_id)
-
-        # 2.执行sql无需检查是否删除
-        await self.db_session.execute(stmt)
+        """删除指定会话及其事件"""
+        await self._delete_sessions(delete(SessionModel).where(SessionModel.id == session_id))
 
     async def delete_empty_sessions(self, user_id: str, older_than_seconds: int = 120) -> int:
         """删除空会话
@@ -356,8 +378,7 @@ class DBSessionRepository(
             ),
             SessionModel.created_at < threshold,
         )
-        result = await self.db_session.execute(stmt)
-        return result.rowcount
+        return await self._delete_sessions(stmt)
 
     async def get_by_automation_task_id(self, automation_task_id: str) -> List[Session]:
         """按自动化任务 ID 查询会话
@@ -422,8 +443,7 @@ class DBSessionRepository(
         stmt = delete(SessionModel).where(
             SessionModel.automation_task_id == automation_task_id
         )
-        result = await self.db_session.execute(stmt)
-        return result.rowcount
+        return await self._delete_sessions(stmt)
 
     async def update_title(self, session_id: str, title: str) -> None:
         """更新会话标题

@@ -40,3 +40,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[domain/identity/README.md](../README.md)
+
+`account_cleanup_repository.py` 定义 DeletedSessionAssets 和到期清理端口。候选编号需经仓储复核。

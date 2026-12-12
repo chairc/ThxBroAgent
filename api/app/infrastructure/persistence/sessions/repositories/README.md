@@ -48,3 +48,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../../README.md)
 - 上层包：[infrastructure/persistence/sessions/README.md](../README.md)
+
+`db_session_repository.py` 以 DELETE RETURNING 结果清除关联事件并登记文件编号，覆盖单条、空会话和任务批量删除。
