@@ -105,12 +105,12 @@ describe('eventsToTimeline 轮次文件隔离', () => {
 })
 
 
-describe('会话恢复和回显', () => {
+describe('会话恢复和回显', function sessionEvents() {
   function user(id: string): SSEEventData {
     return { type: 'message', data: { role: 'user', message: 'continue', event_id: id } } as SSEEventData
   }
 
-  it('每次回显仅确认一次，旧记录不能确认新的同文消息', () => {
+  it('每次回显仅确认一次，旧记录不能确认新的同文消息', function confirmOnce() {
     const first = buildLocalUserMessageEvent('continue')
     const second = buildLocalUserMessageEvent('continue')
     const pending = [user('old'), first, second]
@@ -121,13 +121,15 @@ describe('会话恢复和回显', () => {
     expect(mergeServerEvents(one, [user('old'), user('new'), user('last')])).toHaveLength(3)
   })
 
-  it('继续锚点对应所点的错误，首轮指令也保留在锚点之前', () => {
+  it('继续锚点对应所点的错误，首轮指令也保留在锚点之前', function resumeAtError() {
     const events = [user('first'), { type: 'error', data: { event_id: 'failed', error: 'oops' } }, user('second')]
-    const card = eventsToTimeline(events as SSEEventData[]).find(item => item.kind === 'error')
+    const card = eventsToTimeline(events as SSEEventData[]).find(function isError(item) {
+      return item.kind === 'error'
+    })
     expect(card).toMatchObject({ resumeAnchor: 'failed' })
   })
 
-  it('同路径的两个文件按编号更新，实时与重载引用保持一致', () => {
+  it('同路径的两个文件按编号更新，实时与重载引用保持一致', function matchFileVersion() {
     const old: SessionFile = {
       id: 'old', filename: 'report.pdf', filepath: '/report.pdf', size: 100,
       extension: 'pdf', key: 'old', content_type: 'application/pdf', sync_status: 'SYNCED',
@@ -139,6 +141,8 @@ describe('会话恢复和回显', () => {
       expect(resolveAttachmentStatus(current, files)).toMatchObject({ id: 'new', size: 200 })
       expect(resolveAttachmentStatus(old, files)).toMatchObject({ id: 'old', size: 100 })
     }
+    const withoutPath = { ...current, filepath: undefined, sync_status: 'SYNCING' }
+    expect(resolveAttachmentStatus(withoutPath, live).sync_status).toBe('SYNCED')
     const pending = { ...current, id: 'temp', sync_status: 'SYNCING' }
     expect(resolveAttachmentStatus(pending, live)).toMatchObject({ id: 'new', sync_status: 'SYNCED' })
     expect(upsertSessionFile([old, pending], current)).toEqual(live)

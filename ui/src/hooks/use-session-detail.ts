@@ -168,8 +168,10 @@ export function useSessionDetail(
     if (evToAppend.type === 'file') {
       const payload = evToAppend.data as FileEventPayload
       const nextFile = payload?.file
-      if (nextFile?.filepath) {
-        setFiles(prev => upsertSessionFile(prev, nextFile))
+      if (nextFile?.id || nextFile?.filepath) {
+        setFiles(function updateVersion(files) {
+          return upsertSessionFile(files, nextFile)
+        })
       }
       return
     }
