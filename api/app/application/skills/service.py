@@ -593,13 +593,16 @@ class SkillCatalogService:
                 change_note=f"回滚到版本 v{old.version_no}",
                 author_user_id=user_id,
             )
-            # 回滚同时恢复版本元数据中的描述/分类(仍不覆盖历史版本)
+            # 同步目录投影，空列表表示该版本明确没有关键词或文件类型。
             old_meta = old.metadata or {}
             fields = {}
             if old_meta.get("description"):
                 fields["description"] = str(old_meta["description"])
             if old_meta.get("category"):
                 fields["category"] = str(old_meta["category"])[:64]
+            for key in ("keywords", "file_extensions"):
+                if isinstance(old_meta.get(key), list):
+                    fields[key] = old_meta[key]
             if fields:
                 await uow.skill_catalog.update_skill_fields(skill_id, **fields)
         await self._refresh_runtime()
