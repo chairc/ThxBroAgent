@@ -38,3 +38,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../../README.md)
 - 上层包：[infrastructure/persistence/automation/README.md](../README.md)
+
+`db_task_execution_repository.py` 自动筛选涵盖所有非手动执行，列表和总数共用条件。
