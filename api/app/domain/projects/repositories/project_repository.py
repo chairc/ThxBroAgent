@@ -20,11 +20,12 @@ class ProjectRepository(Protocol):
         """
         ...
 
-    async def get_by_id(self, project_id: str) -> Optional[Project]:
+    async def get_by_id(self, project_id: str, *, for_update: bool = False) -> Optional[Project]:
         """按 ID 查询项目
 
         Args:
             project_id: 项目 ID
+            for_update: 是否持有项目行锁直到事务结束
         """
         ...
 

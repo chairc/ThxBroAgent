@@ -32,3 +32,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[domain/projects/README.md](../README.md)
+
+`project_repository.py` get_by_id 默认普通读取，for_update 用于写事务。

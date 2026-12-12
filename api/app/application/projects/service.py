@@ -70,9 +70,9 @@ class ProjectService:
             project_id: 项目 ID
             name: 名称
         """
-        project = await self._get_owned_project(user_id, project_id)
-        project.name = name
         async with self._uow_factory() as uow:
+            project = await self._get_owned_project(uow, user_id, project_id)
+            project.name = name
             await uow.project.save(project)
         return project
 
@@ -86,8 +86,8 @@ class ProjectService:
             user_id: 用户 ID
             project_id: 项目 ID
         """
-        await self._get_owned_project(user_id, project_id)
         async with self._uow_factory() as uow:
+            await self._get_owned_project(uow, user_id, project_id)
             detached = await uow.session.remove_project_from_sessions(project_id)
             await uow.project.delete_by_id(project_id)
         logger.info(f"user[{user_id}] deleted project[{project_id}], detached sessions={detached}")
@@ -108,29 +108,23 @@ class ProjectService:
             NotFoundError: 会话或项目不存在
             BadRequestError: 会话/项目不属于当前用户
         """
-        # 1.会话存在性与归属校验
         async with self._uow_factory() as uow:
             session = await uow.session.get_by_id(session_id)
-        if not session:
-            raise NotFoundError(localized("Session [{session_id}] not found, please verify and try again", session_id=session_id))
-        if session.user_id and session.user_id != user_id:
-            raise BadRequestError("You cannot operate on this session")
-
-        # 2.目标项目存在性与归属校验(移出项目时跳过)
-        if project_id:
-            await self._get_owned_project(user_id, project_id)
-
-        # 3.更新会话归属
-        async with self._uow_factory() as uow:
+            if not session:
+                raise NotFoundError(localized("Session [{session_id}] not found, please verify and try again", session_id=session_id))
+            if session.user_id and session.user_id != user_id:
+                raise BadRequestError("You cannot operate on this session")
+            if project_id is not None:
+                await self._get_owned_project(uow, user_id, project_id)
             await uow.session.update_project_id(session_id, project_id)
         logger.info(f"user[{user_id}]'s session[{session_id}] reassigned to project[{project_id}]")
         # 分组变更通知前端刷新会话列表
         await self._notify_session_list(session.user_id or user_id)
 
-    async def _get_owned_project(self, user_id: str, project_id: str) -> Project:
-        """查询项目并校验归属(不存在/非本人所有均报错)"""
-        async with self._uow_factory() as uow:
-            project = await uow.project.get_by_id(project_id)
+    @staticmethod
+    async def _get_owned_project(uow: IUnitOfWork, user_id: str, project_id: str) -> Project:
+        """在写事务内校验并锁定目标，防止在归属更新前被删除"""
+        project = await uow.project.get_by_id(project_id, for_update=True)
         if not project:
             raise NotFoundError(localized("Project [{project_id}] not found, please verify and try again", project_id=project_id))
         if project.user_id != user_id:

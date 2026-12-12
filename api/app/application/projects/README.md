@@ -33,3 +33,5 @@ service.py
 - 新增用例方法加到 `service.py` 的对应类；请求/响应模型放 `models.py`；文件超过 600 行时按读写与外部调用拆分内部文件，不新建平行服务。
 
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md) 为准。
+
+`service.py` 在同一写事务中检查归属并锁定项目，移动、重命名、删除共用规则。
