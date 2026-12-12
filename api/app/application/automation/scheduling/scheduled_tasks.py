@@ -224,8 +224,22 @@ class ScheduledTaskMixin:
             user_id: 用户 ID
             task_id: 任务 ID
         """
-        task = await self._get_owned_scheduled_task(user_id, task_id)
-        # 应用更新字段
+        # 例程校验需要独立服务，避免在持有行锁时再申请连接。
+        if "routine_id" in updates:
+            routine_id = (updates["routine_id"] or "").strip()
+            updates["routine_id"] = (await self._get_owned_routine(user_id, routine_id)).id if routine_id else None
+        async with self._uow_factory() as uow:
+            task = await self._get_owned_scheduled_task(user_id, task_id, locked_repo=uow.scheduled_task)
+            self._apply_task_updates(task, updates)
+            await uow.scheduled_task.save(task)
+        await self._scheduler.reschedule_job_for_task(task)
+        await self._scheduler.notify_task_changed(task.id, "upsert" if task.enabled else "delete")
+        logger.info(f"user[{user_id}] updated scheduled task[{task_id}]")
+        return task
+
+    @staticmethod
+    def _apply_task_updates(task: ScheduledTask, updates: dict) -> None:
+        """合并提交字段后校验完整排程"""
         if "schedule_type" in updates:
             task.schedule_type = updates["schedule_type"]
         if "time_of_day" in updates:
@@ -276,13 +290,10 @@ class ScheduledTaskMixin:
                 if task.schedule_type in _EVENT_SCHEDULE_TYPES and raw_direct
                 else None
             )
-        # Q5例程绑定: 空值解绑;非空须为属主例程(不存在/非属主拒绝)
         if "routine_id" in updates:
-            raw_routine = (updates["routine_id"] or "").strip() or None
-            if raw_routine:
-                task.routine_id = (await self._get_owned_routine(user_id, raw_routine)).id
-            else:
-                task.routine_id = None
+            task.routine_id = updates["routine_id"]
+        if not task.enabled or task.schedule_type in _EVENT_SCHEDULE_TYPES:
+            task.next_run_at = None
         task.updated_at = datetime.now()
 
         # Q4事件类型收敛: 非mcp_event清空订阅配置(防类型切换残留);webhook密钥缺失时补齐
@@ -304,13 +315,6 @@ class ScheduledTaskMixin:
             task.schedule_type, task.time_of_day, task.weekdays,
             task.day_of_month, task.run_at, task.cron_expression,
         )
-        async with self._uow_factory() as uow:
-            await uow.scheduled_task.save(task)
-        # 重排job(内部判断enabled状态)
-        await self._scheduler.reschedule_job_for_task(task)
-        await self._scheduler.notify_task_changed(task.id, "upsert" if task.enabled else "delete")
-        logger.info(f"user[{user_id}] updated scheduled task[{task_id}]")
-        return task
 
     async def delete_scheduled_task(self, user_id: str, task_id: str) -> None:
         """删除定时任务(级联删历史, 移除job)
@@ -335,10 +339,10 @@ class ScheduledTaskMixin:
             user_id: 用户 ID
             task_id: 任务 ID
         """
-        task = await self._get_owned_scheduled_task(user_id, task_id)
-        task.enabled = True
-        task.updated_at = datetime.now()
         async with self._uow_factory() as uow:
+            task = await self._get_owned_scheduled_task(user_id, task_id, locked_repo=uow.scheduled_task)
+            task.enabled = True
+            task.updated_at = datetime.now()
             await uow.scheduled_task.save(task)
         await self._scheduler.add_job_for_task(task)
         await self._scheduler.notify_task_changed(task_id, "upsert")
@@ -351,10 +355,11 @@ class ScheduledTaskMixin:
             user_id: 用户 ID
             task_id: 任务 ID
         """
-        task = await self._get_owned_scheduled_task(user_id, task_id)
-        task.enabled = False
-        task.updated_at = datetime.now()
         async with self._uow_factory() as uow:
+            task = await self._get_owned_scheduled_task(user_id, task_id, locked_repo=uow.scheduled_task)
+            task.enabled = False
+            task.next_run_at = None
+            task.updated_at = datetime.now()
             await uow.scheduled_task.save(task)
         await self._scheduler.remove_job_for_task(task_id)
         await self._scheduler.notify_task_changed(task_id, "delete")

@@ -63,3 +63,5 @@ templates/
 - 新增能力 → 新建能力子包并保留一个可独立构造的主类；两个能力共用时上提到 `base.py` / `constants.py` / `models.py`。
 
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md) 为准。
+
+`base.py` 写操作复用调用方事务锁定并检查任务归属。
