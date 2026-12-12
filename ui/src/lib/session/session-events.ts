@@ -169,11 +169,15 @@ function isLocalUserEvent(ev: SSEEventData): boolean {
   return (ev.data as ChatMessage).role === "user" && typeof eventId === "string" && eventId.startsWith(LOCAL_EVENT_ID_PREFIX);
 }
 
-/** 判断服务器用户消息是否为某本地乐观副本的回显(同内容) */
-function isEchoOfLocalEvent(local: SSEEventData, server: SSEEventData): boolean {
-  if (!isLocalUserEvent(local) || server.type !== "message") return false;
-  if ((server.data as ChatMessage).role !== "user") return false;
-  return (local.data as ChatMessage).message === (server.data as ChatMessage).message;
+/** 同文消息按发送顺序逐条确认，保留尚未收到回显的副本。 */
+function findLocalEcho(events: SSEEventData[], server: ChatMessage): number {
+  for (let index = 0; index < events.length; index++) {
+    const event = events[index];
+    if (isLocalUserEvent(event) && (event.data as ChatMessage).message === server.message) {
+      return index;
+    }
+  }
+  return -1;
 }
 
 /**
@@ -271,7 +275,7 @@ export function messageDedupKey(
  */
 export function appendServerEvent(prev: SSEEventData[], ev: SSEEventData): SSEEventData[] {
   if (ev.type === "message" && (ev.data as ChatMessage).role === "user") {
-    const index = prev.findIndex(item => isEchoOfLocalEvent(item, ev));
+    const index = findLocalEcho(prev, ev.data as ChatMessage);
     if (index >= 0) {
       const next = prev.slice();
       next[index] = ev;
@@ -313,7 +317,7 @@ export function mergeServerEvents(prev: SSEEventData[], serverEvents: SSEEventDa
       legacyCounts.set(data.message, count - 1);
       continue;
     }
-    const index = pending.findIndex(item => isEchoOfLocalEvent(item, event));
+    const index = findLocalEcho(pending, data);
     if (index >= 0) pending.splice(index, 1);
   }
   return pending.length ? [...serverEvents, ...pending] : serverEvents;
@@ -521,14 +525,23 @@ function isTemporary(file: AttachmentFile): boolean {
   return !file.id || file.sync_status === "SYNCING" || file.sync_status === "PENDING";
 }
 
+function fileIndexById(files: SessionFile[], id: string): number {
+  if (!id) return -1;
+  return files.findIndex(function sameVersion(file) {
+    return file.id === id;
+  });
+}
+
 export function upsertSessionFile(files: SessionFile[], next: SessionFile): SessionFile[] {
-  const index = files.findIndex(file => file.id === next.id && !!next.id);
+  const index = fileIndexById(files, next.id);
   if (index >= 0) {
     const updated = files.slice();
     updated[index] = { ...updated[index], ...next };
     return updated;
   }
-  const retained = files.filter(file => file.filepath !== next.filepath || !isTemporary(file));
+  const retained = files.filter(function keepOtherVersion(file) {
+    return !next.filepath || file.filepath !== next.filepath || !isTemporary(file);
+  });
   return [...retained, next];
 }
 
@@ -537,9 +550,10 @@ export function resolveAttachmentStatus(
   file: AttachmentFile,
   sessionFiles?: SessionFile[],
 ): AttachmentFile {
-  if (!file.filepath || !Array.isArray(sessionFiles)) return file;
-  let latest = sessionFiles.find(f => f.id === file.id && !!file.id);
-  if (!latest && isTemporary(file)) {
+  if (!Array.isArray(sessionFiles)) return file;
+  const index = fileIndexById(sessionFiles, file.id);
+  let latest = index >= 0 ? sessionFiles[index] : undefined;
+  if (!latest && file.filepath && isTemporary(file)) {
     for (let i = sessionFiles.length - 1; i >= 0; i--) {
       if (sessionFiles[i].filepath === file.filepath) {
         latest = sessionFiles[i];

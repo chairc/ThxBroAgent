@@ -15,7 +15,7 @@ async function parse(chunks: Uint8Array[]) {
   return messages
 }
 
-it.each(['\r\n', '\n', '\r'])('任意拆包都保留事件、编号和 UTF-8 正文 %j', async eol => {
+it.each(['\r\n', '\n', '\r'])('任意拆包都保留事件、编号和 UTF-8 正文 %j', async function checkBoundaries(eol) {
   const bytes = new TextEncoder().encode(
     ['id: e1', 'event: done', 'data: {"text":"完成"}', '', 'event: wait', 'data: {}'].join(eol)
   )
@@ -23,5 +23,7 @@ it.each(['\r\n', '\n', '\r'])('任意拆包都保留事件、编号和 UTF-8 正
   for (let i = 1; i < bytes.length; i++) {
     expect(await parse([bytes.slice(0, i), bytes.slice(i)])).toEqual(expected)
   }
-  expect(await parse(Array.from(bytes, byte => Uint8Array.of(byte)))).toEqual(expected)
+  const chunks = []
+  for (const byte of bytes) chunks.push(Uint8Array.of(byte))
+  expect(await parse(chunks)).toEqual(expected)
 })
