@@ -95,12 +95,23 @@ class DBAccountCleanupRepository:
         file_ref = func.jsonb_build_object("id", FileModel.id)
         attachments = func.jsonb_build_array(file_ref)
         event_ref = func.jsonb_build_object("attachments", attachments)
+        file_event = func.jsonb_build_object("file", file_ref)
         other_session = select(SessionModel.id).where(
             SessionModel.user_id.is_distinct_from(user_id),
             or_(
                 SessionModel.files.contains(attachments),
                 SessionModel.events.contains(func.jsonb_build_array(event_ref)),
+                SessionModel.events.contains(func.jsonb_build_array(file_event)),
             ),
+        )
+        # 观察期存在两条读取路径。独立事件行仍可回放时，即使快照缺失也要保留附件。
+        other_event = (
+            select(SessionEventModel.id)
+            .outerjoin(SessionModel, SessionModel.id == SessionEventModel.session_id)
+            .where(
+                SessionModel.user_id.is_distinct_from(user_id),
+                or_(SessionEventModel.event.contains(event_ref), SessionEventModel.event.contains(file_event)),
+            )
         )
         another_file = aliased(FileModel)
         same_key = select(another_file.id).where(
@@ -109,7 +120,7 @@ class DBAccountCleanupRepository:
             another_file.key == FileModel.key,
         )
         stmt = select(FileModel.id, FileModel.key).where(
-            FileModel.id.in_(ids), ~other_session.exists(), ~same_key.exists(),
+            FileModel.id.in_(ids), ~other_session.exists(), ~other_event.exists(), ~same_key.exists(),
         )
         for model, column in (
             (ScheduledTaskModel, ScheduledTaskModel.attachments),

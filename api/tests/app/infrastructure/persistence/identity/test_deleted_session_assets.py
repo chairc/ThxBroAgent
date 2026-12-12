@@ -32,7 +32,10 @@ async def test_deleted_ids_are_rechecked_against_live_references() -> None:
     result = await DBAccountCleanupRepository(db).collect_file_assets("u", {"f"})
     assert result == [("f", "key")]
     sql = str(db.execute.await_args.args[0].compile(dialect=postgresql.dialect()))
-    for table in ("sessions", "scheduled_tasks", "template_tasks", "task_executions", "session_message_queue"):
+    for table in (
+        "sessions", "session_events", "scheduled_tasks", "template_tasks", "task_executions",
+        "session_message_queue",
+    ):
         assert table in sql
     assert "EXISTS" in sql
 
