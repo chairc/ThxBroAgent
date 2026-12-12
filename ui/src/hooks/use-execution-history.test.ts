@@ -30,7 +30,7 @@ it('keeps the newest page when earlier filters and refreshes finish later', asyn
     .mockReturnValueOnce(first.promise)
     .mockReturnValueOnce(second.promise)
     .mockReturnValueOnce(latest.promise)
-  const view = renderHook(function history(status: string) {
+  const view = renderHook(function useFilteredHistory(status: string) {
     return useExecutionHistory({status, trigger_type: TRIGGER_FILTERS[2].value, page_size: 20})
   }, {initialProps: 'success'})
   await waitFor(function loaded() { expect(list).toHaveBeenCalledTimes(1) })
@@ -55,7 +55,7 @@ it('returns to the last nonempty page after deletion', async function () {
   const setPage = vi.fn()
   const pagination = {page: 3, page_size: 20, total: 40, total_pages: 2}
   vi.spyOn(taskExecutionApi, 'list').mockResolvedValue({executions: [], pagination})
-  renderHook(function history() {
+  renderHook(function usePagedHistory() {
     return useExecutionHistory({page: 3, page_size: 20}, setPage)
   })
   await waitFor(function back() { expect(setPage).toHaveBeenCalledWith(2) })
