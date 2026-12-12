@@ -4,7 +4,7 @@ import {toast} from 'sonner'
 import {taskExecutionApi} from '@/lib/api/task'
 import type {ListTaskExecutionData} from '@/lib/api/types'
 import {TASK_EXECUTION_CHANGED_EVENT} from '@/components/automation/schedule-desc'
-import {TRIGGER_FILTERS} from '@/components/automation/history-options'
+import {STATUS_CONFIG, STATUS_FILTERS, TRIGGER_FILTERS} from '@/components/automation/history-options'
 import {useExecutionHistory} from './use-execution-history'
 
 function pendingList() {
@@ -59,4 +59,10 @@ it('returns to the last nonempty page after deletion', async function () {
     return useExecutionHistory({page: 3, page_size: 20}, setPage)
   })
   await waitFor(function back() { expect(setPage).toHaveBeenCalledWith(2) })
+})
+
+it('labels waiting runs separately from success and keeps historical filters', function () {
+  expect(STATUS_CONFIG.waiting.key).toBe('automation.status.waiting')
+  expect(STATUS_FILTERS.map(function value(option) { return option.value }))
+    .toEqual(['', 'success', 'failed', 'running', 'waiting'])
 })

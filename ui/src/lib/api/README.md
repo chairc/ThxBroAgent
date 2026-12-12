@@ -5,3 +5,5 @@
 `fetch.ts` 增量处理跨块 CRLF。`fetch.sse.test.ts` 逐字节验证三种行尾、UTF-8 以及末尾无空行的旧载荷。
 
 `types.ts` 补齐事件触发的类型。
+
+`types.ts` 补充等待执行状态。

@@ -41,3 +41,5 @@ scheduler.py
 `scheduler.py` 统一挂载与对账，回调锁内复核排程并消费一次性任务，超过漏跑宽限只关闭。`executor.py` 使用已认领的任务快照，保留手动和事件执行入口。`scheduled_tasks.py` 编辑和启停在同一事务内复核权限，停用或改事件时清空下次时间。
 
 `scheduler.py` 使用与保存相同的构造函数并隔离历史非法排程。`scheduled_tasks.py` 创建、编辑和启用均先校验，显式空值只允许可空字段。`triggers.py` 统一时间与五段 Cron 的构造和报错。
+
+`executor.py` 按明确结束、等待、异常区分自动执行结果，等待释放租约不终止会话。

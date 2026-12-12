@@ -9,6 +9,7 @@ from typing import Any, Dict, List
 
 from sqlalchemy import select, func, or_, and_
 
+from app.domain.sessions.models.session import ACTIVE_SESSION_STATUSES
 from app.infrastructure.persistence.sessions.models.session import SessionModel
 
 logger = logging.getLogger(__name__)
@@ -24,9 +25,9 @@ class SessionLedgerRepositoryMixin:
 
         Args:
             user_id: 用户 ID
-            limit: 返回数量上限
+            limit: 仅限制历史记录数量，活跃会话不参与截断
         """
-        stmt = (
+        projection = (
             select(
                 SessionModel.id,
                 SessionModel.title,
@@ -54,12 +55,17 @@ class SessionLedgerRepositoryMixin:
                     SessionModel.automation_task_id.isnot(None),
                 ),
             )
-            .order_by(
-                SessionModel.latest_message_at.desc().nulls_last(),
-                SessionModel.updated_at.desc(),
-            )
-            .limit(max(1, min(limit, 200)))
         )
+        # 在同一条语句中取两个互斥集合，避免查询间状态切换导致重复或漏记。
+        active = SessionModel.status.in_(ACTIVE_SESSION_STATUSES)
+        history = (
+            projection.where(~active)
+            .order_by(SessionModel.latest_message_at.desc().nulls_last(), SessionModel.updated_at.desc())
+            .limit(max(1, min(limit, 200)))
+            .subquery()
+        )
+        rows = projection.where(active).union_all(select(history)).subquery()
+        stmt = select(rows).order_by(rows.c.latest_message_at.desc().nulls_last(), rows.c.updated_at.desc())
         result = await self.db_session.execute(stmt)
         return [
             {

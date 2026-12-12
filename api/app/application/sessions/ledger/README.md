@@ -33,3 +33,5 @@ service.py
 - 新增文件只服务本能力；被其它能力复用时上提到域根的 `base.py` / `constants.py` / `models.py`，不要跨子包直接 import。
 
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../../.specs/APPLICATION_LAYOUT.md) 为准。
+
+`service.py` 投影和统计与仓储使用同一组状态。
