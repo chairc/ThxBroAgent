@@ -1,40 +1,16 @@
 'use client'
 
-import {useState, useCallback, useEffect, useRef} from 'react'
+import {useState, useEffect} from 'react'
 import {useRouter} from 'next/navigation'
 import {toast} from 'sonner'
-import {CheckCircle2, XCircle, Clock, Search, Trash2, ChevronLeft, ChevronRight} from 'lucide-react'
+import {Search, Trash2, ChevronLeft, ChevronRight} from 'lucide-react'
 import {ConfirmDialog} from '@/components/ui/confirm-dialog'
 import {taskExecutionApi, ApiError} from '@/lib/api'
-import type {TaskExecution, TaskExecutionStatus, ExecutionPaginationMeta} from '@/lib/api/types'
-import { deferTask } from '@/lib/ui/defer'
+import type {TaskExecution} from '@/lib/api/types'
+import {useExecutionHistory} from '@/hooks/use-execution-history'
+import {STATUS_CONFIG, STATUS_FILTERS, TRIGGER_FILTERS} from './history-options'
 import { useI18n } from '@/i18n/provider'
-import type { MessageKey } from '@/i18n/types'
-import {formatDateTime, durationText, groupByDate, dispatchExecutionChanged, TASK_EXECUTION_CHANGED_EVENT} from './schedule-desc'
-
-const STATUS_CONFIG: Record<
-  TaskExecutionStatus,
-  {icon: typeof CheckCircle2; color: string; key: MessageKey}
-> = {
-  success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', key: 'automation.status.success'},
-  failed: {icon: XCircle, color: 'text-destructive', key: 'automation.status.failed'},
-  running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', key: 'automation.status.running'},
-}
-
-/** 状态筛选选项 */
-const STATUS_FILTERS: {value: string; key: MessageKey}[] = [
-  {value: '', key: 'automation.filter.statusAll'},
-  {value: 'success', key: 'automation.status.success'},
-  {value: 'failed', key: 'automation.status.failed'},
-  {value: 'running', key: 'automation.status.running'},
-]
-
-/** 触发方式筛选选项 */
-const TRIGGER_FILTERS: {value: string; key: MessageKey}[] = [
-  {value: '', key: 'automation.filter.all'},
-  {value: 'manual', key: 'automation.trigger.manual'},
-  {value: 'schedule', key: 'automation.trigger.auto'},
-]
+import {formatDateTime, durationText, groupByDate, dispatchExecutionChanged} from './schedule-desc'
 
 const PAGE_SIZE = 20
 
@@ -48,8 +24,6 @@ const PAGE_SIZE = 20
 export function ExecutionHistoryList() {
   const router = useRouter()
   const { t } = useI18n()
-  const [executions, setExecutions] = useState<TaskExecution[]>([])
-  const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
   const [triggerFilter, setTriggerFilter] = useState('')
   /** 搜索输入(即时, 用于受控输入框) */
@@ -57,76 +31,24 @@ export function ExecutionHistoryList() {
   /** 搜索查询(防抖后的值, 用于API请求) */
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
-  const [pagination, setPagination] = useState<ExecutionPaginationMeta | null>(null)
+  const {executions, pagination, loading} = useExecutionHistory({
+    status: statusFilter, trigger_type: triggerFilter, task_name: searchQuery,
+    page, page_size: PAGE_SIZE,
+  }, setPage)
   /** 删除确认弹窗目标(非null时显示弹窗) */
   const [deleteTarget, setDeleteTarget] = useState<TaskExecution | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  /** 当前筛选条件引用(供删除后刷新使用) */
-  const filtersRef = useRef({statusFilter, triggerFilter, searchQuery, page})
-  useEffect(() => {
-    filtersRef.current = {statusFilter, triggerFilter, searchQuery, page}
-  })
-
-  const fetchExecutions = useCallback(async (
-    targetPage: number,
-    status?: string,
-    triggerType?: string,
-    taskName?: string,
-  ) => {
-    try {
-      setLoading(true)
-      const data = await taskExecutionApi.list({
-        page: targetPage,
-        page_size: PAGE_SIZE,
-        status: status || undefined,
-        trigger_type: triggerType || undefined,
-        task_name: taskName || undefined,
-      })
-      setExecutions(data.executions || [])
-      setPagination(data.pagination || null)
-    } catch {
-      toast.error(t('automation.history.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [t])
-
   // 搜索输入防抖(300ms)
   useEffect(() => {
     const timer = setTimeout(() => {
-      setSearchQuery(searchInput.trim())
+      if (searchInput.trim() !== searchQuery) {
+        setPage(1)
+        setSearchQuery(searchInput.trim())
+      }
     }, 300)
     return () => clearTimeout(timer)
-  }, [searchInput])
-
-  // 筛选条件变化时重置到第1页并重新加载
-  useEffect(() => {
-    deferTask(() => {
-      fetchExecutions(1, statusFilter, triggerFilter, searchQuery)
-      setPage(1)
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, triggerFilter, searchQuery])
-
-  // 30s轮询刷新进行中的记录(仅当前页)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const f = filtersRef.current
-      fetchExecutions(f.page, f.statusFilter, f.triggerFilter, f.searchQuery)
-    }, 30000)
-    return () => clearInterval(interval)
-  }, [fetchExecutions])
-
-  // 跨视图同步: 其他视图删除执行记录时刷新本视图
-  useEffect(() => {
-    const handler = () => {
-      const f = filtersRef.current
-      fetchExecutions(f.page, f.statusFilter, f.triggerFilter, f.searchQuery)
-    }
-    window.addEventListener(TASK_EXECUTION_CHANGED_EVENT, handler)
-    return () => window.removeEventListener(TASK_EXECUTION_CHANGED_EVENT, handler)
-  }, [fetchExecutions])
+  }, [searchInput, searchQuery])
 
   const handleClick = (exec: TaskExecution) => {
     if (exec.session_id) {
@@ -147,26 +69,10 @@ export function ExecutionHistoryList() {
     try {
       await taskExecutionApi.delete(deleteTarget.execution_id)
       toast.success(t('automation.common.deleteSuccess'))
-      const f = filtersRef.current
-      if (executions.length === 1 && f.page > 1) {
-        const newPage = f.page - 1
-        setPage(newPage)
-        fetchExecutions(newPage, f.statusFilter, f.triggerFilter, f.searchQuery)
-      } else {
-        fetchExecutions(f.page, f.statusFilter, f.triggerFilter, f.searchQuery)
-      }
       dispatchExecutionChanged()
     } catch (err) {
       if (err instanceof ApiError && err.code === 404) {
         toast.success(t('automation.history.alreadyDeleted'))
-        const f = filtersRef.current
-        if (executions.length === 1 && f.page > 1) {
-          const newPage = f.page - 1
-          setPage(newPage)
-          fetchExecutions(newPage, f.statusFilter, f.triggerFilter, f.searchQuery)
-        } else {
-          fetchExecutions(f.page, f.statusFilter, f.triggerFilter, f.searchQuery)
-        }
         dispatchExecutionChanged()
       } else {
         toast.error(err instanceof Error ? err.message : t('automation.common.deleteFailed'))
@@ -182,8 +88,6 @@ export function ExecutionHistoryList() {
     const totalPages = pagination?.total_pages ?? 1
     if (newPage < 1 || newPage > totalPages) return
     setPage(newPage)
-    const f = filtersRef.current
-    fetchExecutions(newPage, f.statusFilter, f.triggerFilter, f.searchQuery)
   }
 
   const total = pagination?.total ?? executions.length
@@ -208,7 +112,10 @@ export function ExecutionHistoryList() {
         {STATUS_FILTERS.map((opt) => (
           <button
             key={opt.value}
-            onClick={() => setStatusFilter(opt.value)}
+            onClick={function selectStatus() {
+              setPage(1)
+              setStatusFilter(opt.value)
+            }}
             className={`px-3 py-1 text-xs rounded-md cursor-pointer transition-colors ${
               statusFilter === opt.value
                 ? 'bg-background text-foreground shadow-sm font-medium'
@@ -224,7 +131,10 @@ export function ExecutionHistoryList() {
         {TRIGGER_FILTERS.map((opt) => (
           <button
             key={opt.value}
-            onClick={() => setTriggerFilter(opt.value)}
+            onClick={function selectTrigger() {
+              setPage(1)
+              setTriggerFilter(opt.value)
+            }}
             className={`px-3 py-1 text-xs rounded-md cursor-pointer transition-colors ${
               triggerFilter === opt.value
                 ? 'bg-background text-foreground shadow-sm font-medium'

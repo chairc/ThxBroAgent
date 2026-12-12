@@ -1507,7 +1507,7 @@ export type AutomationTaskType = "scheduled" | "template";
 /**
  * 任务触发方式
  */
-export type TriggerType = "schedule" | "manual";
+export type TriggerType = "schedule" | "manual" | "webhook" | "mcp_event";
 
 /**
  * 任务执行状态

@@ -40,3 +40,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[interfaces/http/README.md](../README.md)
+
+`task_execution_routes.py` 保留精确触发类型并支持 automatic。
