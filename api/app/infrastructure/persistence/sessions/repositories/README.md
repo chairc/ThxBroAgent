@@ -50,3 +50,5 @@ python -m pytest -q
 - 上层包：[infrastructure/persistence/sessions/README.md](../README.md)
 
 `db_session_repository.py` 以 DELETE RETURNING 结果清除关联事件并登记文件编号，覆盖单条、空会话和任务批量删除。
+
+`session_ledger_repository.py` 一次查询合并全部活跃主会话和限量历史，保留用户与子任务边界。

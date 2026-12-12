@@ -57,7 +57,7 @@ def _to_execution_item(execution) -> TaskExecutionItem:
 async def list_executions(
         task_type: Optional[str] = Query(default=None, description="过滤: scheduled/template"),
         task_id: Optional[str] = Query(default=None, description="过滤: 指定任务id"),
-        status: Optional[str] = Query(default=None, description="过滤: running/success/failed"),
+        status: Optional[str] = Query(default=None, description="过滤: running/success/failed/waiting"),
         trigger_type: Optional[str] = Query(default=None, description="过滤: automatic(非手动)/schedule/manual/webhook/mcp_event"),
         task_name: Optional[str] = Query(default=None, description="按任务名模糊搜索"),
         page: int = Query(default=1, ge=1, description="页码(从1开始)"),

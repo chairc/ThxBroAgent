@@ -6,7 +6,7 @@
 1. 加载任务 + 归属快照(任务不存在→直接返回)
 2. 原子认领执行权(同一任务仅一个running) + 写入worker_id/租约
 3. 建会话 + 设置标题
-4. 消费AgentService.chat事件流: ErrorEvent→failed, 正常结束→success, 异常→failed, 超时→failed
+4. 消费事件流，区分明确完成、转入等待和异常中断
 5. 更新执行记录状态/完成时间/清除租约 + 更新任务last_run_at/last_triggered_at
 6. 递增会话未读数(用户在会话列表看到提醒, US-5)
 
@@ -47,7 +47,7 @@ from app.domain.automation.models.automation import (
     TriggerType,
     ExecutionStatus,
 )
-from app.domain.sessions.models.event import ErrorEvent
+from app.domain.sessions.models.event import DoneEvent, ErrorEvent, MessageEvent, WaitEvent
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.ports.runtime.providers import get_online_node
 
@@ -291,17 +291,15 @@ class TaskExecutor:
         finalized = False
         try:
             try:
-                await asyncio.wait_for(
+                outcome = await asyncio.wait_for(
                     self._consume_with_lease(
                         session_id, message, attachments, lease_lost,
                     ),
                     timeout=timeout,
                 )
-                finalized = await self._finalize_execution(
-                    execution, ExecutionStatus.SUCCESS, None,
-                )
+                finalized = await self._finalize_execution(execution, outcome, None)
                 if finalized:
-                    logger.info(f"task[{execution.task_id}] execution succeeded, session[{session_id}]")
+                    logger.info("task[%s] execution %s, session[%s]", execution.task_id, outcome.value, session_id)
             except asyncio.TimeoutError:
                 logger.error(f"task[{execution.task_id}] execution timed out ({timeout}s), session[{session_id}]")
                 finalized = await self._finalize_execution(
@@ -344,7 +342,7 @@ class TaskExecutor:
         await self._update_task_trigger_time(execution.task_type, execution.task_id)
 
         # 递增未读数(US-5: 执行完成后用户在会话列表看到提醒)
-        if execution.status == ExecutionStatus.SUCCESS:
+        if execution.status in (ExecutionStatus.SUCCESS, ExecutionStatus.WAITING):
             try:
                 await self._session_service.increment_unread(session_id)
             except Exception as e:
@@ -356,7 +354,7 @@ class TaskExecutor:
             message: str,
             attachments: List[str],
             lease_lost: asyncio.Event,
-    ) -> None:
+    ) -> ExecutionStatus:
         """消费chat事件流,同时监听租约丢失信号; 丢失时取消流并抛出中止异常"""
         chat_task = asyncio.create_task(
             self._consume_chat_stream(session_id, message, attachments)
@@ -374,7 +372,7 @@ class TaskExecutor:
             lost_task.cancel()
             with suppress(asyncio.CancelledError):
                 await lost_task
-            await chat_task
+            return await chat_task
         finally:
             for task in (chat_task, lost_task):
                 if not task.done():
@@ -527,12 +525,10 @@ class TaskExecutor:
 
     async def _consume_chat_stream(
             self, session_id: str, message: str, attachments: List[str],
-    ) -> None:
-        """消费AgentService.chat事件流, 检测ErrorEvent
-
-        事件持久化由AgentTaskRunner既有逻辑完成(含is_final语义/未读数/文件同步),
-        执行器只关心ErrorEvent与流终止。
-        """
+    ) -> ExecutionStatus:
+        """消费完整事件流，等待只结束本次自动轮次，续跑由原会话负责"""
+        waiting = False
+        completed = False
         async for event in self._agent_service.chat(
             session_id=session_id,
             message=message,
@@ -540,6 +536,17 @@ class TaskExecutor:
         ):
             if isinstance(event, ErrorEvent):
                 raise RuntimeError(f"Agent执行错误: {event.error}")
+            if isinstance(event, WaitEvent):
+                waiting = True
+            elif isinstance(event, DoneEvent) or (
+                isinstance(event, MessageEvent) and event.role == "assistant" and event.is_final
+            ):
+                completed = True
+        if waiting:
+            return ExecutionStatus.WAITING
+        if completed:
+            return ExecutionStatus.SUCCESS
+        raise RuntimeError("Chat stream ended without a completion or wait event")
 
     async def _finalize_execution(
             self,

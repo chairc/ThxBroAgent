@@ -40,3 +40,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[domain/sessions/README.md](../README.md)
+
+`session.py` 统一任务账本活跃状态集合。

@@ -34,3 +34,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[domain/automation/README.md](../README.md)
+
+`automation.py` 执行结果增加 waiting 以记录交还会话的轮次。

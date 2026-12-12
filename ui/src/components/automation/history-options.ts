@@ -8,6 +8,7 @@ export const STATUS_CONFIG: Record<
 > = {
   success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', key: 'automation.status.success'},
   failed: {icon: XCircle, color: 'text-destructive', key: 'automation.status.failed'},
+  waiting: {icon: Clock, color: 'text-amber-600 dark:text-amber-400', key: 'automation.status.waiting'},
   running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', key: 'automation.status.running'},
 }
 
@@ -17,6 +18,7 @@ export const STATUS_FILTERS: {value: string; key: MessageKey}[] = [
   {value: 'success', key: 'automation.status.success'},
   {value: 'failed', key: 'automation.status.failed'},
   {value: 'running', key: 'automation.status.running'},
+  {value: 'waiting', key: 'automation.status.waiting'},
 ]
 
 /** 触发方式筛选选项 */

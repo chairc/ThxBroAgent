@@ -14,18 +14,11 @@
 import logging
 from typing import Any, Callable, Dict, List, Optional
 
-from app.domain.sessions.models.session import SessionStatus
+from app.domain.sessions.models.session import ACTIVE_SESSION_STATUSES as RUNNING_STATUSES, SessionStatus
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.sessions.projections.session_origin import build_origin_fields
 
 logger = logging.getLogger(__name__)
-
-# 视为"本轮尚未结束"的状态(与前端 isSessionBusy 口径一致)
-RUNNING_STATUSES = frozenset({
-    SessionStatus.PENDING.value,
-    SessionStatus.RUNNING.value,
-    SessionStatus.WAITING.value,
-})
 
 # 进行中排序权重: 真正在执行的排前面, 等待人类响应的次之, 准备中的最后
 _RUNNING_ORDER = {
@@ -37,7 +30,7 @@ _RUNNING_ORDER = {
 # 同步失败/丢失的产物不进入"工作产物"列表(仍保留在会话内可排查)
 _ARTIFACT_EXCLUDED_SYNC = frozenset({"FAILED", "LOST"})
 
-# 单次账本最多扫描的会话数(与仓储 limit 上限一致, 防止无界查询)
+# 历史窗口上限，活跃会话单独返回，不占历史名额
 _MAX_SCAN_SESSIONS = 60
 
 # 单个父任务在账本中最多附带展示的子任务条数(计数仍按全量, 列表只截断展示)

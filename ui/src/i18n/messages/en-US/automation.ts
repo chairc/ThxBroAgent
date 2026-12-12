@@ -15,6 +15,7 @@ export const automation = {
   // 执行状态
   'automation.status.success': 'Succeeded',
   'automation.status.failed': 'Failed',
+  'automation.status.waiting': 'Waiting',
   'automation.status.running': 'Running',
 
   // 筛选

@@ -7,3 +7,5 @@
 `test_schedule_reconcile.py` 覆盖双副本、重启、跨日、旧回调、漏跑与手动触发。
 
 `test_schedule_reconcile.py` 覆盖清空和回读、无效输入保护旧值及正确 Cron 启用。
+
+`test_execution_result.py` 验证等待、最终消息、失败、取消和租约释放。
