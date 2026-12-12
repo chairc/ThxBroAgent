@@ -32,3 +32,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../../README.md)
 - 上层包：[infrastructure/persistence/knowledge/README.md](../README.md)
+
+`db_knowledge_repository.py` 绑定浮点数组，过滤维数不符的行，零范数按零分处理。
