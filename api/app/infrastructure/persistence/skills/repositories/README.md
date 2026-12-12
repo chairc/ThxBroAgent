@@ -48,3 +48,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../../README.md)
 - 上层包：[infrastructure/persistence/skills/README.md](../README.md)
+
+`skill_user_state.py` 安装、启用、收藏使用一次局部冲突更新。

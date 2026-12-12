@@ -36,3 +36,5 @@ service.py
 - 创建个人技能（手动创建、技能包保存、草稿保存）按 `owner_user_id + name` 判重；命中同名归档记录时恢复该记录并追加版本，不新建行——归档仍占用数据库唯一约束，不能当作"名称已释放"。
 
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md) 为准。
+
+`service.py` 回滚同步关键词和扩展名，保留显式空列表。
