@@ -5,6 +5,7 @@ import logging
 
 from app.application.errors.exceptions import NotFoundError
 from app.domain.automation.models.automation import ScheduledTask, TemplateTask
+from app.domain.automation.repositories.automation_repository import ScheduledTaskRepository
 
 logger = logging.getLogger("app.application.automation.automation_service")
 
@@ -14,10 +15,15 @@ class AutomationBaseMixin:
 
     # ==================== 内部校验方法 ====================
 
-    async def _get_owned_scheduled_task(self, user_id: str, task_id: str) -> ScheduledTask:
-        """加载定时任务并校验归属(不存在/非属主→404, 不泄露存在性)"""
-        async with self._uow_factory() as uow:
-            task = await uow.scheduled_task.get_by_id(task_id)
+    async def _get_owned_scheduled_task(
+            self, user_id: str, task_id: str, *, locked_repo: ScheduledTaskRepository | None = None,
+    ) -> ScheduledTask:
+        """写入时在调用者事务内锁定任务并检查归属，读取时沿用短事务"""
+        if locked_repo is not None:
+            task = await locked_repo.get_by_id(task_id, for_update=True)
+        else:
+            async with self._uow_factory() as uow:
+                task = await uow.scheduled_task.get_by_id(task_id)
         if task is None or task.user_id != user_id:
             raise NotFoundError("Scheduled task not found")
         return task

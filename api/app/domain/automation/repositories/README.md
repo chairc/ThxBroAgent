@@ -32,3 +32,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[domain/automation/README.md](../README.md)
+
+`automation_repository.py` 排程仓储按需锁定单条任务。

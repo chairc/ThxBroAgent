@@ -40,3 +40,5 @@ python -m pytest -q
 - 上层包：[infrastructure/persistence/automation/README.md](../README.md)
 
 `db_task_execution_repository.py` 自动筛选涵盖所有非手动执行，列表和总数共用条件。
+
+`db_scheduled_task_repository.py` 使用行锁串行化排程编辑与自动消费。

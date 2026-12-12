@@ -34,13 +34,11 @@ class DBScheduledTaskRepository(ScheduledTaskRepository):
             return
         record.update_from_domain(task)
 
-    async def get_by_id(self, task_id: str) -> Optional[ScheduledTask]:
-        """按 ID 查询自动化任务
-
-        Args:
-            task_id: 任务 ID
-        """
+    async def get_by_id(self, task_id: str, *, for_update: bool = False) -> Optional[ScheduledTask]:
+        """读取排程，修改或消费时锁定同一行直到事务结束"""
         stmt = select(ScheduledTaskModel).where(ScheduledTaskModel.id == task_id)
+        if for_update:
+            stmt = stmt.with_for_update()
         result = await self.db_session.execute(stmt)
         record = result.scalar_one_or_none()
         return record.to_domain() if record is not None else None

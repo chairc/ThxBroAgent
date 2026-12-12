@@ -37,3 +37,5 @@ scheduler.py
 - 新增文件只服务本能力；被其它能力复用时上提到域根的 `base.py` / `constants.py` / `models.py`，不要跨子包直接 import。
 
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../../.specs/APPLICATION_LAYOUT.md) 为准。
+
+`scheduler.py` 统一挂载与对账，回调锁内复核排程并消费一次性任务，超过漏跑宽限只关闭。`executor.py` 使用已认领的任务快照，保留手动和事件执行入口。`scheduled_tasks.py` 编辑和启停在同一事务内复核权限，停用或改事件时清空下次时间。
