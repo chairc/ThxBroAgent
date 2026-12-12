@@ -777,7 +777,8 @@ class AgentTaskRunner(TaskRunner):
                     getattr(self, "_metrics", None),
                     extra_sink=_usage_sink if sinks else None,
             ):
-                await self._invoke_inner(task)
+                error_code = await self._invoke_inner(task)
+                success = error_code is None
         except BaseException as e:
             success = False
             error_code = type(e).__name__[:64]
@@ -790,8 +791,8 @@ class AgentTaskRunner(TaskRunner):
                     latency_ms=int((time.monotonic() - started) * 1000),
                 )
 
-    async def _invoke_inner(self, task: Task) -> None:
-        """invoke的内部实现(usage作用域内执行)"""
+    async def _invoke_inner(self, task: Task) -> Optional[str]:
+        """执行任务，向用量审计返回已转成错误事件的异常类型"""
         try:
             # 0.记录当前任务实例: file事件推送与Worker任务携带输出流使用
             self._task = task
@@ -856,6 +857,7 @@ class AgentTaskRunner(TaskRunner):
             # 12.更新会话状态为已完成
             async with self._uow_factory() as uow:
                 await uow.session.update_status(self._session_id, SessionStatus.COMPLETED)
+            return None
         except asyncio.CancelledError:
             # 13.任务被取消: 处理逻辑移交独立Task并以shield保护(生产cb362859实锤加固)。
             # 取消泄漏场景下处理器自身的await可能被二次取消,裸奔的处理器在首个await
@@ -880,6 +882,7 @@ class AgentTaskRunner(TaskRunner):
             await self._put_and_add_event(task, ErrorEvent(error=f"AgentTaskRunner出错: {str(e)}"))
             async with self._uow_factory() as uow:
                 await uow.session.update_status(self._session_id, SessionStatus.COMPLETED)
+            return type(e).__name__[:64]
         except BaseException as e:
             # 修复: 捕获GeneratorExit等非Exception的BaseException,防止后台任务静默死亡。
             # GeneratorExit通常由async generator被GC/aclose触发(如LLM流式响应中断),
