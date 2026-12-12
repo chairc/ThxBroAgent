@@ -66,3 +66,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../README.md)
 - 上层包：[bootstrap/README.md](../README.md)
+
+`identity.py` 为到期清理注入 Redis 文件编号索引，与会话删除使用相同键。

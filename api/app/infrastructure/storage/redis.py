@@ -82,3 +82,25 @@ class RedisClient:
 def get_redis() -> RedisClient:
     """获取redis实例"""
     return RedisClient()
+
+
+
+class RedisDeletedSessionAssets:
+    """只记录待复核的文件编号，文件键与共享关系以数据库为准"""
+
+    @staticmethod
+    def _key(user_id: str) -> str:
+        return f"account:deleted-session-files:{user_id}"
+
+    async def remember(self, user_id: str, file_ids: set[str]) -> None:
+        """在删除事务提交前幂等登记，失败时让调用方回滚"""
+        if file_ids:
+            await get_redis().client.sadd(self._key(user_id), *file_ids)
+
+    async def load(self, user_id: str) -> set[str]:
+        """读取账号仍需复核的编号"""
+        return await get_redis().client.smembers(self._key(user_id))
+
+    async def forget(self, user_id: str) -> None:
+        """在账号清理提交后释放索引"""
+        await get_redis().client.delete(self._key(user_id))

@@ -11,6 +11,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
 
 from app.domain.ports.storage.uow import IUnitOfWork
+from app.domain.identity.repositories.account_cleanup_repository import DeletedSessionAssets
 from app.infrastructure.persistence.files.repositories.db_file_repository import DBFileRepository
 from app.infrastructure.persistence.sessions.repositories.db_session_repository import DBSessionRepository
 from app.infrastructure.persistence.identity.repositories.db_user_repository import DBUserRepository
@@ -47,9 +48,12 @@ logger = logging.getLogger(__name__)
 class DBUnitOfWork(IUnitOfWork):
     """基于Postgres数据库的UoW实例"""
 
-    def __init__(self, session_factory: async_sessionmaker[AsyncSession]):
+    def __init__(
+        self, session_factory: async_sessionmaker[AsyncSession], deleted_assets: Optional[DeletedSessionAssets] = None,
+    ) -> None:
         """构造函数，完成UoW类初始化"""
         self.session_factory = session_factory
+        self._deleted_assets = deleted_assets
         self.db_session: Optional[AsyncSession] = None
 
     async def commit(self):
@@ -67,7 +71,7 @@ class DBUnitOfWork(IUnitOfWork):
 
         # 2.初始化所有数据库仓库
         self.file = DBFileRepository(db_session=self.db_session)
-        self.session = DBSessionRepository(db_session=self.db_session)
+        self.session = DBSessionRepository(db_session=self.db_session, deleted_assets=self._deleted_assets)
         self.user = DBUserRepository(db_session=self.db_session)
         self.identity_provider = DBIdentityProviderRepository(db_session=self.db_session)
         self.user_identity = DBUserIdentityRepository(db_session=self.db_session)
