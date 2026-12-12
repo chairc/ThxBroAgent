@@ -43,3 +43,5 @@ wait.py
 - 新增文件只服务本能力；被其它能力复用时上提到域根的 `base.py` / `constants.py` / `models.py`，不要跨子包直接 import。
 
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../../.specs/APPLICATION_LAYOUT.md) 为准。
+
+`pipeline.py` 仅在受理后写入本轮偏好。只读重连不入队，忙碌新消息统一返回排队回执或 SESSION_BUSY，回放冲突交给调度器处理。
