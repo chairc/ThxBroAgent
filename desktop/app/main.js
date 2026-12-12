@@ -28,7 +28,7 @@ const { APP_NAME, APP_NICKNAME, APP_ASSISTANT_NAME } = require('./app-info');
 const { isValidMode, normalizeMode, isModeChanged } = require('./mode_state');
 // stdin帧编码(cbfaf8d7): 非ASCII统一\uXXXX转义——PyInstaller子进程stdin按
 // GBK解码, 原始UTF-8中文帧会被解码成乱码目录(set_dirs从未生效的根因)
-const { toFrame } = require('./frame_codec');
+const { configureSidecarEncoding, toFrame } = require('./frame_codec');
 // AU: 前端资源缓存护栏(版本变化才清一次HTTP缓存, 防升级后仍显示旧页面)
 const { needsCacheReset } = require('./version_cache');
 
@@ -626,10 +626,11 @@ async function startSidecarInner(cfg) {
   sidecarStderrTail = [];         // AJ: 每实例重置归因缓冲
   sidecarStartedAt = Date.now(); // AJ: 稳定运行计时起点
 
+  configureSidecarEncoding(child);
   // stdout事件流: 行切分→转发面板(命令审批弹窗在此触发)
   child.stdout.on('data', (chunk) => {
     if (sidecar !== child) return; // 旧实例残留输出(如shutdown回执)不再进入面板
-    sidecarBuffer += chunk.toString('utf-8');
+    sidecarBuffer += chunk;
     let idx;
     while ((idx = sidecarBuffer.indexOf('\n')) >= 0) {
       const line = sidecarBuffer.slice(0, idx).trim();
@@ -693,7 +694,7 @@ async function startSidecarInner(cfg) {
     }
   });
   child.stderr.on('data', (chunk) => {
-    const text = chunk.toString('utf-8').trim();
+    const text = chunk.trim();
     console.error('[sidecar]', text);
     if (sidecar !== child) return;
     // AJ: 尾部环形缓冲(exit归因; 打包后console不可见, Python栈仅此一处可回收)
