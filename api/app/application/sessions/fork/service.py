@@ -93,13 +93,13 @@ class SessionForkService:
         # 2.锚点定位与前缀切割(语义锚点先解析为具体事件id)
         anchor_event_id = self._resolve_anchor(source, before_event_id)
         prefix_events: list = []
-        anchor_found = False
+        anchor = None
         for event in source.events:
             if event.id == anchor_event_id:
-                anchor_found = True
+                anchor = event
                 break
             prefix_events.append(event)
-        if not anchor_found:
+        if anchor is None:
             raise BadRequestError(
                 localized("The fork anchor event [{before_event_id}] does not exist in the source session event stream", before_event_id=before_event_id)
             )
@@ -138,6 +138,13 @@ class SessionForkService:
 
         # 5.可选立即驱动(后台执行,失败不阻塞分叉响应;错误经事件流用户可见)
         if resume_message and resume_message.strip():
+            # 首轮失败可能早于记忆写入。仅错误锚点缺记忆时补上该轮指令。
+            if isinstance(anchor, ErrorEvent) and not forked.memories:
+                for previous in reversed(prefix_events):
+                    if isinstance(previous, MessageEvent) and previous.role == "user":
+                        if previous.message and previous.message != resume_message:
+                            resume_message = f"{previous.message}\n\n{resume_message}"
+                        break
             asyncio.get_running_loop().create_task(
                 self._run_fork_chat(forked.id, resume_message)
             )

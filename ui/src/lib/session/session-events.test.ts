@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { describeQueuedEvent, eventsToTimeline, formatDuration } from './session-events'
+import {
+  appendServerEvent, buildLocalUserMessageEvent, describeQueuedEvent, eventsToTimeline,
+  formatDuration, mergeServerEvents, resolveAttachmentStatus, upsertSessionFile,
+} from './session-events'
 import type { TimelineItem } from './session-events'
-import type { SSEEventData } from '@/lib/api/types'
+import type { SessionFile, SSEEventData } from '@/lib/api/types'
 import { LOCALE_COOKIE } from '@/i18n/config'
 
 /** 切换当前界面语言(通过 <html lang>, 与浏览器侧解析同源) */
@@ -98,5 +101,46 @@ describe('eventsToTimeline 轮次文件隔离', () => {
 
     expect(items).toHaveLength(1)
     expect(items[0].files.map((f) => f.filename)).toEqual(['报告.html'])
+  })
+})
+
+
+describe('会话恢复和回显', () => {
+  function user(id: string): SSEEventData {
+    return { type: 'message', data: { role: 'user', message: 'continue', event_id: id } } as SSEEventData
+  }
+
+  it('每次回显仅确认一次，旧记录不能确认新的同文消息', () => {
+    const first = buildLocalUserMessageEvent('continue')
+    const second = buildLocalUserMessageEvent('continue')
+    const pending = [user('old'), first, second]
+    expect(mergeServerEvents(pending, [user('old')])).toEqual(pending)
+    const one = mergeServerEvents(pending, [user('old'), user('new')])
+    expect(one).toEqual([user('old'), user('new'), second])
+    expect(appendServerEvent([first, second], user('new'))).toEqual([user('new'), second])
+    expect(mergeServerEvents(one, [user('old'), user('new'), user('last')])).toHaveLength(3)
+  })
+
+  it('继续锚点对应所点的错误，首轮指令也保留在锚点之前', () => {
+    const events = [user('first'), { type: 'error', data: { event_id: 'failed', error: 'oops' } }, user('second')]
+    const card = eventsToTimeline(events as SSEEventData[]).find(item => item.kind === 'error')
+    expect(card).toMatchObject({ resumeAnchor: 'failed' })
+  })
+
+  it('同路径的两个文件按编号更新，实时与重载引用保持一致', () => {
+    const old: SessionFile = {
+      id: 'old', filename: 'report.pdf', filepath: '/report.pdf', size: 100,
+      extension: 'pdf', key: 'old', content_type: 'application/pdf', sync_status: 'SYNCED',
+    }
+    const current = { ...old, id: 'new', key: 'new', size: 200 }
+    const live = upsertSessionFile([old], current)
+    expect(live).toEqual([old, current])
+    for (const files of [live, [current, old]]) {
+      expect(resolveAttachmentStatus(current, files)).toMatchObject({ id: 'new', size: 200 })
+      expect(resolveAttachmentStatus(old, files)).toMatchObject({ id: 'old', size: 100 })
+    }
+    const pending = { ...current, id: 'temp', sync_status: 'SYNCING' }
+    expect(resolveAttachmentStatus(pending, live)).toMatchObject({ id: 'new', sync_status: 'SYNCED' })
+    expect(upsertSessionFile([old, pending], current)).toEqual(live)
   })
 })
