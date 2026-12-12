@@ -189,14 +189,17 @@ class RuntimeStateMixin:
         """阻塞式获取会话锁(等待当前操作完成),用于stop_session等需要互斥的场景
 
         Redis分布式锁使用acquire_with_wait轮询等待(最多timeout秒);
-        asyncio.Lock兜底直接await acquire(阻塞至获取)
-        Returns: True=获取成功, False=Redis锁等待超时
+        本地锁遵守相同等待期限
+        Returns: True=获取成功, False=等待超时
         """
         if self._redis_lock:
             return await self._redis_lock.acquire_with_wait(session_id, timeout=timeout)
-        # asyncio.Lock兜底: 阻塞等待
         lock = await self._get_session_lock(session_id)
-        await lock.acquire()
+        try:
+            async with asyncio.timeout(timeout):
+                await lock.acquire()
+        except TimeoutError:
+            return False
         return True
 
     async def remove_session_lock(self, session_id: str) -> None:
