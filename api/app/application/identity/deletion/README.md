@@ -37,3 +37,5 @@ deletion/
 
 - 新增需要清理的用户资产时，同步更新 `domain/identity/repositories/account_cleanup_repository.py` 端口契约与 `infrastructure/persistence/identity/repositories/db_account_cleanup_repository.py` 的删除顺序，并在 spec 偏差记录中说明。
 - 对象存储删除必须保持幂等；失败时不要提前删除数据库行。
+
+`service.py` 在暂停自动化之前完成一次性验证，持锁后复核已验证地址是否仍一致，变更时走既有补偿。
