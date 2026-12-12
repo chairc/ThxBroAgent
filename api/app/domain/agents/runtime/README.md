@@ -38,3 +38,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[domain/agents/README.md](../README.md)
+
+`agent_task_runner.py` 向用量审计返回已转为错误事件的异常类型，保持等待与取消语义。
