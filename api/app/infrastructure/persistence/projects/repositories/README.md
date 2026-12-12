@@ -32,3 +32,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../../README.md)
 - 上层包：[infrastructure/persistence/projects/README.md](../README.md)
+
+`db_project_repository.py` 按需使用 SELECT FOR UPDATE。
