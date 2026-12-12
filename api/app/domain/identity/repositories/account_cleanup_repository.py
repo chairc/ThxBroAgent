@@ -8,6 +8,22 @@ from datetime import datetime
 from typing import List, Optional, Protocol, Tuple
 
 
+class DeletedSessionAssets(Protocol):
+    """为账号到期清理保留已删除会话的文件编号"""
+
+    async def remember(self, user_id: str, file_ids: set[str]) -> None:
+        """幂等登记文件编号"""
+        ...
+
+    async def load(self, user_id: str) -> set[str]:
+        """获取待复核的编号"""
+        ...
+
+    async def forget(self, user_id: str) -> None:
+        """清理已注销账号的索引"""
+        ...
+
+
 class AccountCleanupRepository(Protocol):
     """Persist cleanup leases and purge personal data."""
 
@@ -26,11 +42,14 @@ class AccountCleanupRepository(Protocol):
         """
         ...
 
-    async def collect_file_assets(self, user_id: str) -> List[Tuple[str, str]]:
+    async def collect_file_assets(
+        self, user_id: str, archived_ids: Optional[set[str]] = None,
+    ) -> List[Tuple[str, str]]:
         """Collect (file_id, object_key) pairs referenced by the user's sessions.
 
         Args:
             user_id: User ID
+            archived_ids: 已删除会话的候选文件编号
         """
         ...
 
@@ -44,7 +63,7 @@ class AccountCleanupRepository(Protocol):
         ...
 
     async def release_claim(self, user_id: str) -> None:
-        """Release the lease so another worker can retry later.
+        """结束当前处理，经过冷却后允许其他工作进程重试
 
         Args:
             user_id: User ID

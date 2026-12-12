@@ -1,0 +1,29 @@
+import {CheckCircle2, XCircle, Clock} from 'lucide-react'
+import type {MessageKey} from '@/i18n/types'
+import type {TaskExecutionStatus} from '@/lib/api/types'
+
+export const STATUS_CONFIG: Record<
+  TaskExecutionStatus,
+  {icon: typeof CheckCircle2; color: string; key: MessageKey}
+> = {
+  success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', key: 'automation.status.success'},
+  failed: {icon: XCircle, color: 'text-destructive', key: 'automation.status.failed'},
+  waiting: {icon: Clock, color: 'text-amber-600 dark:text-amber-400', key: 'automation.status.waiting'},
+  running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', key: 'automation.status.running'},
+}
+
+/** 状态筛选选项 */
+export const STATUS_FILTERS: {value: string; key: MessageKey}[] = [
+  {value: '', key: 'automation.filter.statusAll'},
+  {value: 'success', key: 'automation.status.success'},
+  {value: 'failed', key: 'automation.status.failed'},
+  {value: 'running', key: 'automation.status.running'},
+  {value: 'waiting', key: 'automation.status.waiting'},
+]
+
+/** 触发方式筛选选项 */
+export const TRIGGER_FILTERS: {value: string; key: MessageKey}[] = [
+  {value: '', key: 'automation.filter.all'},
+  {value: 'manual', key: 'automation.trigger.manual'},
+  {value: 'automatic', key: 'automation.trigger.auto'},
+]

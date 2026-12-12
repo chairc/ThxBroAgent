@@ -414,16 +414,17 @@ class KnowledgeService:
             doc_id: 文档 ID
             content: 内容
         """
-        await self._get_owned_kb(user_id, kb_id)
+        kb = await self._get_owned_kb(user_id, kb_id)
         await self._get_owned_document(kb_id, doc_id)
-        text = self._validate_chunk_content(content)
+        chunk = KnowledgeChunk(
+            document_id=doc_id, kb_id=kb_id, content=self._validate_chunk_content(content),
+        )
+        await self._index_single_chunk(kb, chunk)
         async with self._uow_factory() as uow:
             # 轻量定位: max(seq)+1 与计数, 避免为追加分块而全量加载既有分块(含向量)
             next_seq = await uow.knowledge.max_chunk_seq(doc_id) + 1
             total = await uow.knowledge.count_chunks_by_document(doc_id)
-            chunk = KnowledgeChunk(
-                document_id=doc_id, kb_id=kb_id, seq=next_seq, content=text,
-            )
+            chunk.seq = next_seq
             await uow.knowledge.save_chunk(chunk)
             await uow.knowledge.update_document_chunk_count(doc_id, total + 1)
             saved = await uow.knowledge.get_chunk_by_id(chunk.id)
@@ -441,13 +442,32 @@ class KnowledgeService:
             chunk_id: 分块 ID
             content: 内容
         """
-        await self._get_owned_kb(user_id, kb_id)
+        kb = await self._get_owned_kb(user_id, kb_id)
         chunk = await self._get_owned_chunk(kb_id, chunk_id)
-        chunk.content = self._validate_chunk_content(content)
+        text = self._validate_chunk_content(content)
+        if text == chunk.content:
+            return chunk
+        parent = chunk.parent_content
+        if parent:
+            # 旧分块没有父段偏移，歧义时只交付编辑后的正文，避免改错其他段落。
+            if chunk.content and parent.count(chunk.content) == 1:
+                chunk.parent_content = parent.replace(chunk.content, text, 1)
+            else:
+                chunk.parent_content = None
+        chunk.content = text
+        await self._index_single_chunk(kb, chunk)
         async with self._uow_factory() as uow:
+            if parent and chunk.parent_content and parent != chunk.parent_content:
+                await uow.knowledge.update_parent_snapshot(chunk.document_id, parent, chunk.parent_content)
             await uow.knowledge.save_chunk(chunk)
             saved = await uow.knowledge.get_chunk_by_id(chunk_id)
         return saved or chunk
+
+    async def _index_single_chunk(self, kb: KnowledgeBase, chunk: KnowledgeChunk) -> None:
+        """沿用导入时的关键词、向量与全文降级策略"""
+        keywords, embeddings = await self._build_index_assets(kb, [(chunk.content, chunk.parent_content)])
+        chunk.keywords = keywords[0] if keywords else None
+        chunk.embedding = embeddings[0] if embeddings else None
 
     async def update_chunk_vector(
             self, user_id: str, kb_id: str, chunk_id: str, vector: str,
@@ -678,7 +698,7 @@ class KnowledgeService:
 
         # 3. 全局按 rank 降序排序 + 截断 + 内容截断
         all_hits.sort(key=lambda h: h.rank, reverse=True)
-        final_hits = all_hits[:effective_top_k]
+        final_hits = all_hits[:fetch_limit]
         for hit in final_hits:
             hit.content = self._truncate_content(hit.content)
 

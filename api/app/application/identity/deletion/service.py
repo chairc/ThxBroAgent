@@ -10,7 +10,7 @@ from app.application.errors.exceptions import (
     ForbiddenError,
     NotFoundError,
 )
-from app.application.identity.registration.service import RegistrationService
+from app.application.identity.registration.service import ACCOUNT_DELETION_PURPOSE, RegistrationService
 from app.core.security import verify_password
 from app.domain.identity.models.user import User, UserRole
 from app.domain.ports.storage.uow import IUnitOfWork
@@ -18,7 +18,6 @@ from app.domain.ports.storage.uow import IUnitOfWork
 logger = logging.getLogger(__name__)
 
 _GRACE_PERIOD_DAYS = 30
-_CHALLENGE_PURPOSE = "account_deletion"
 _MSG_VERIFICATION_FAILED = "Unable to verify the account details"
 _MSG_NO_PENDING = "This account has no pending deletion request"
 _MSG_EXPIRED = "The recovery period has ended and the account is being removed"
@@ -88,7 +87,7 @@ class AccountDeletionService:
         if not email:
             raise BadRequestError("No verified email address is available for confirmation")
         return await self._registration_service.send_verification_code(
-            email, _CHALLENGE_PURPOSE,
+            email, ACCOUNT_DELETION_PURPOSE,
         )
 
     async def request_deletion(
@@ -118,7 +117,7 @@ class AccountDeletionService:
                 raise ForbiddenError(_MSG_SUPER_ADMIN)
             if current.deletion_due_at:
                 raise ConflictError("A deletion request is already pending for this account")
-            await self._verify_identity(
+            verified_email = await self._verify_identity(
                 uow, current, verification_type, password, challenge_id, verification_code,
             )
 
@@ -135,9 +134,14 @@ class AccountDeletionService:
                     raise ForbiddenError(_MSG_SUPER_ADMIN)
                 if user.deletion_due_at:
                     raise ConflictError("A deletion request is already pending for this account")
-                await self._verify_identity(
-                    uow, user, verification_type, password, challenge_id, verification_code,
-                )
+                if verified_email is not None:
+                    # 挑战已消费，锁内重新确认它仍绑定当前账号的已验证地址。
+                    if await self._verified_email(uow, user.id) != verified_email:
+                        raise BadRequestError(_MSG_VERIFICATION_FAILED)
+                else:
+                    await self._verify_identity(
+                        uow, user, verification_type, password, challenge_id, verification_code,
+                    )
                 operator = await self._asset_receiver(uow, user.id)
                 await self._assets.dispose_owned_assets(
                     uow, user, operator, archive_assets=True,
@@ -181,9 +185,9 @@ class AccountDeletionService:
         async with self._uow_factory() as uow:
             contact = await uow.user_contact.get_by_value("email", normalized)
             user = await uow.user.get_by_id(contact.user_id) if contact else None
-        if contact and user and user.deletion_due_at:
+        if contact and contact.verified_at and user and user.deletion_due_at:
             return await self._registration_service.send_verification_code(
-                normalized, _CHALLENGE_PURPOSE,
+                normalized, ACCOUNT_DELETION_PURPOSE,
             )
         return {
             "challenge_id": "invalid",
@@ -293,22 +297,23 @@ class AccountDeletionService:
         password: Optional[str],
         challenge_id: Optional[str],
         verification_code: Optional[str],
-    ) -> None:
-        """Verify the current password or a verified-email one-time code."""
+    ) -> Optional[str]:
+        """验证当前凭证，邮箱方式返回已核验的地址供锁内复核"""
         if verification_type == "password":
             if not user.hashed_password or not password or not verify_password(password, user.hashed_password):
                 raise BadRequestError(_MSG_VERIFICATION_FAILED)
-            return
+            return None
         if verification_type != "email":
             raise BadRequestError("Unsupported verification method")
         email = await self._verified_email(uow, user.id)
         if not email or not challenge_id or not verification_code:
             raise BadRequestError(_MSG_VERIFICATION_FAILED)
         normalized = await self._registration_service.verify_verification_code(
-            challenge_id, email, verification_code, _CHALLENGE_PURPOSE,
+            challenge_id, email, verification_code, ACCOUNT_DELETION_PURPOSE,
         )
         if not normalized or normalized != email:
             raise BadRequestError(_MSG_VERIFICATION_FAILED)
+        return normalized
 
     @staticmethod
     async def _verified_email(uow: IUnitOfWork, user_id: str) -> Optional[str]:

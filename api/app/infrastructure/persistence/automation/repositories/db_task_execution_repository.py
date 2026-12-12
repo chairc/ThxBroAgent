@@ -5,11 +5,19 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 
 from sqlalchemy import and_, delete, func, or_, select, text, update
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domain.automation.models.automation import TaskExecution, TaskType
+from app.domain.automation.models.automation import TaskExecution, TaskType, TriggerType
 from app.domain.automation.repositories.automation_repository import TaskExecutionRepository
 from app.infrastructure.persistence.automation.models.automation import TaskExecutionModel
+
+
+def _trigger_filter(trigger_type: str) -> ColumnElement[bool]:
+    """与历史列表按手动和非手动分组的口径保持一致"""
+    if trigger_type == "automatic":
+        return TaskExecutionModel.trigger_type != TriggerType.MANUAL.value
+    return TaskExecutionModel.trigger_type == trigger_type
 
 
 class DBTaskExecutionRepository(TaskExecutionRepository):
@@ -78,7 +86,7 @@ class DBTaskExecutionRepository(TaskExecutionRepository):
         if status:
             conditions.append(TaskExecutionModel.status == status)
         if trigger_type:
-            conditions.append(TaskExecutionModel.trigger_type == trigger_type)
+            conditions.append(_trigger_filter(trigger_type))
         stmt = (
             select(TaskExecutionModel)
             .where(*conditions)
@@ -106,7 +114,7 @@ class DBTaskExecutionRepository(TaskExecutionRepository):
         if status:
             conditions.append(TaskExecutionModel.status == status)
         if trigger_type:
-            conditions.append(TaskExecutionModel.trigger_type == trigger_type)
+            conditions.append(_trigger_filter(trigger_type))
         if task_id:
             conditions.append(TaskExecutionModel.task_id == task_id)
         stmt = (
@@ -138,7 +146,7 @@ class DBTaskExecutionRepository(TaskExecutionRepository):
         if status:
             conditions.append(TaskExecutionModel.status == status)
         if trigger_type:
-            conditions.append(TaskExecutionModel.trigger_type == trigger_type)
+            conditions.append(_trigger_filter(trigger_type))
         if task_id:
             conditions.append(TaskExecutionModel.task_id == task_id)
         if task_name:

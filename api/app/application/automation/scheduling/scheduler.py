@@ -5,7 +5,7 @@
 核心机制(§2.3):
 - DB为唯一事实源, MemoryJobStore不落库, 启动时从DB reconcile全部enabled任务
 - job_id规约: scheduled_task:{task_id}
-- job func: TaskExecutor.execute_scheduled(task_id)
+- job func: TaskScheduler._run_scheduled → TaskExecutor.execute_scheduled
 - Trigger换算: once→DateTrigger / daily/weekly/monthly/cron→CronTrigger
 - 可靠性: misfire_grace_time=300, coalesce=True, max_instances=1
 - next_run_at冗余: job变更后读job.next_run_time, 转任务时区后去tzinfo落库(naive, §2.6-1)
@@ -25,10 +25,12 @@ from typing import Callable, Optional
 import pytz
 from apscheduler.jobstores.memory import MemoryJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 
+from app.application.automation.constants import _EVENT_SCHEDULE_TYPES
 from app.application.automation.scheduling.executor import TaskExecutor
+from app.application.automation.scheduling.triggers import build_time_trigger
+from app.application.errors.exceptions import ValidationError
 from app.domain.ports.task.change_bus import TaskChangeBus, TaskChangeEvent
 from app.domain.app_config.models.app_config import AutomationConfig
 from app.domain.automation.models.automation import ScheduledTask, ScheduleType
@@ -76,64 +78,6 @@ class TaskScheduler:
         except pytz.UnknownTimeZoneError:
             logger.warning(f"task[{task.id}] timezone[{task.timezone}] invalid, falling back to default timezone")
             return pytz.timezone(self._config.timezone)
-
-    def _build_trigger(self, task: ScheduledTask):
-        """根据调度策略构建APScheduler Trigger
-
-        Returns:
-            APScheduler Trigger对象, 构建失败返回None(调用方跳过该任务)
-        """
-        tz = self._get_timezone(task)
-        try:
-            if task.schedule_type == ScheduleType.ONCE:
-                if not task.run_at:
-                    logger.warning(f"task[{task.id}] once type missing run_at, skipped")
-                    return None
-                # run_at为naive, 需localize为aware
-                run_date = tz.localize(task.run_at)
-                return DateTrigger(run_date=run_date, timezone=tz)
-
-            # 解析HH:MM
-            hour, minute = self._parse_time_of_day(task.time_of_day)
-
-            if task.schedule_type == ScheduleType.DAILY:
-                return CronTrigger(hour=hour, minute=minute, timezone=tz)
-
-            if task.schedule_type == ScheduleType.WEEKLY:
-                if not task.weekdays:
-                    logger.warning(f"task[{task.id}] weekly type missing weekdays, skipped")
-                    return None
-                # weekdays: 0=周一…6=周日, APScheduler day_of_week 0-6 周一-周日
-                dow = ",".join(str(w) for w in task.weekdays)
-                return CronTrigger(day_of_week=dow, hour=hour, minute=minute, timezone=tz)
-
-            if task.schedule_type == ScheduleType.MONTHLY:
-                if not task.day_of_month:
-                    logger.warning(f"task[{task.id}] monthly type missing day_of_month, skipped")
-                    return None
-                return CronTrigger(day=task.day_of_month, hour=hour, minute=minute, timezone=tz)
-
-            if task.schedule_type == ScheduleType.CRON:
-                if not task.cron_expression:
-                    logger.warning(f"task[{task.id}] cron type missing cron_expression, skipped")
-                    return None
-                return CronTrigger.from_crontab(task.cron_expression, timezone=tz)
-
-            logger.warning(f"task[{task.id}] unknown schedule type[{task.schedule_type}], skipped")
-            return None
-        except Exception as e:
-            logger.error(f"task[{task.id}] Trigger build failed: {e}")
-            return None
-
-    @staticmethod
-    def _parse_time_of_day(time_of_day: str) -> tuple:
-        """解析HH:MM格式时间, 返回(hour, minute)"""
-        try:
-            parts = (time_of_day or "09:00").split(":")
-            return int(parts[0]), int(parts[1])
-        except (ValueError, IndexError):
-            logger.warning(f"time format[{time_of_day}] invalid, falling back to 09:00")
-            return 9, 0
 
     def _to_naive_local(self, aware_dt: Optional[datetime], task: ScheduledTask) -> Optional[datetime]:
         """aware datetime转naive(任务时区的本地时间, §2.6-1落库红线)
@@ -224,85 +168,66 @@ class TaskScheduler:
         except Exception as e:
             logger.warning(f"task[{event.task_id}] change event handling failed (next reconcile fallback): {e}")
             return
-        # 无论事件是delete还是upsert,均以DB当前状态决定注册/移除:
-        # 若删除事件晚于重新启用事件到达,任务仍enabled则保持调度,不会被临时移除。
-        if task is None or not task.enabled:
+        if task is None:
             await self.remove_job_for_task(event.task_id)
-            await self._update_next_run_at_in_db(event.task_id, None)
-            return
-        if self._add_job_internal(task):
-            await self._sync_next_run_at(task)
+        else:
+            await self.reschedule_job_for_task(task)
 
     async def _reconcile(self) -> None:
-        """从DB加载全部enabled任务并注册job,同时移除DB已不存在/停用的本地job"""
-        if self._scheduler is None:
+        """以数据库为准，修复丢失的通知、旧排程和下次时间漂移"""
+        if not self.is_running:
             return
         try:
             async with self._uow_factory() as uow:
                 tasks = await uow.scheduled_task.get_all_enabled()
             expected_ids = {self._make_job_id(task.id) for task in tasks}
-            # 移除已删除/停用任务的本地job(修复副本间停用不同步)
             for job in self._scheduler.get_jobs():
                 if job.id.startswith(_JOB_ID_PREFIX) and job.id not in expected_ids:
                     self._scheduler.remove_job(job.id)
-            added = 0
             for task in tasks:
-                job_id = self._make_job_id(task.id)
-                existing = self._scheduler.get_job(job_id)
-                trigger = self._build_trigger(task)
-                # 触发规则未变化则保留现有job,避免周期对账反复替换造成触发抖动
-                # (CronTrigger.__str__不含时区,需额外比较timezone)
-                same_trigger = (
-                    existing is not None
-                    and trigger is not None
-                    and str(existing.trigger) == str(trigger)
-                    and getattr(existing.trigger, "timezone", None) == getattr(trigger, "timezone", None)
-                )
-                if same_trigger:
-                    continue
-                if self._add_job_internal(task):
-                    added += 1
-                    await self._sync_next_run_at(task)
-            logger.info(f"scheduler reconcile completed: loaded {len(tasks)} enabled tasks, successfully registered {added} jobs")
-        except Exception as e:
-            logger.error(f"scheduler reconcile failed (does not affect registered tasks): {e}", exc_info=True)
+                await self.reschedule_job_for_task(task)
+        except Exception:
+            logger.exception("scheduler reconcile failed")
 
-    def _add_job_internal(self, task: ScheduledTask) -> bool:
-        """注册job(内部方法, 不含异常兜底), 返回是否成功"""
-        if self._scheduler is None:
-            return False
-        trigger = self._build_trigger(task)
-        if trigger is None:
-            return False
-        try:
-            self._scheduler.add_job(
-                func=self._executor.execute_scheduled,
-                trigger=trigger,
-                args=[task.id],
-                id=self._make_job_id(task.id),
-                replace_existing=True,
-                misfire_grace_time=self._config.misfire_grace_seconds,
-                coalesce=True,
-                max_instances=1,
-            )
-            return True
-        except Exception as e:
-            logger.warning(f"task[{task.id}] failed to register job: {e}")
-            return False
+    @staticmethod
+    def _schedule_key(task: ScheduledTask) -> tuple:
+        """仅比较触发规则，普通内容编辑不重置计时器"""
+        return (
+            task.schedule_type, task.timezone, task.run_at, task.time_of_day,
+            tuple(task.weekdays), task.day_of_month, task.cron_expression,
+        )
+
+    async def _run_scheduled(self, task_id: str, schedule_key: tuple) -> None:
+        """先释放认领事务，再执行耗时操作"""
+        task = await self._claim_schedule(task_id, schedule_key)
+        if task is not None:
+            await self._executor.execute_scheduled(task)
+
+    async def _claim_schedule(self, task_id: str, schedule_key: tuple) -> Optional[ScheduledTask]:
+        """在同一行锁下检查旧回调并消费一次性排程"""
+        async with self._uow_factory() as uow:
+            task = await uow.scheduled_task.get_by_id(task_id, for_update=True)
+            if not task or not task.enabled or task.schedule_type in _EVENT_SCHEDULE_TYPES:
+                return None
+            if self._schedule_key(task) != schedule_key:
+                return None
+            if task.schedule_type == ScheduleType.ONCE:
+                task.enabled = False
+                task.next_run_at = None
+                await uow.scheduled_task.save(task)
+                # 必须确认消费已提交，提交异常不能继续派发。
+                await uow.commit()
+            elif self.is_running:
+                job = self._scheduler.get_job(self._make_job_id(task.id))
+                if job and job.args[1] == schedule_key:
+                    next_run = self._to_naive_local(job.next_run_time, task)
+                    if task.next_run_at != next_run:
+                        await uow.scheduled_task.update_next_run_at(task.id, next_run)
+        return task
 
     async def add_job_for_task(self, task: ScheduledTask) -> None:
-        """为任务注册/替换job(CRUD/启用后调用)
-
-        Args:
-            task: 任务对象
-        """
-        if not self.is_running:
-            return
-        # Q4事件触发: webhook/mcp_event类型无时间排程,由外部事件触发,不注册调度job
-        if task.schedule_type in (ScheduleType.WEBHOOK, ScheduleType.MCP_EVENT):
-            return
-        if self._add_job_internal(task):
-            await self._sync_next_run_at(task)
+        """注册新任务，沿用与排程变更相同的检查"""
+        await self.reschedule_job_for_task(task)
 
     async def remove_job_for_task(self, task_id: str) -> None:
         """移除任务job(停用/删除后调用, job不存在静默忽略)
@@ -323,32 +248,60 @@ class TaskScheduler:
         Args:
             task: 任务对象
         """
-        if not task.enabled:
+        if not task.enabled or task.schedule_type in _EVENT_SCHEDULE_TYPES:
             await self.remove_job_for_task(task.id)
-            await self._update_next_run_at_in_db(task.id, None)
+            await self._sync_next_run_at(task, None)
             return
-        await self.add_job_for_task(task)
-
-    async def _sync_next_run_at(self, task: ScheduledTask) -> None:
-        """读取job.next_run_time并同步到DB(冗余落库便于列表展示)"""
         if not self.is_running:
             return
-        try:
-            job = self._scheduler.get_job(self._make_job_id(task.id))
-            next_run_naive = self._to_naive_local(job.next_run_time if job else None, task)
-            await self._update_next_run_at_in_db(task.id, next_run_naive)
-        except Exception as e:
-            logger.warning(f"task[{task.id}] failed to sync next_run_at: {e}")
+        job_id = self._make_job_id(task.id)
+        job = self._scheduler.get_job(job_id)
+        key = self._schedule_key(task)
+        if job is None or job.args[1] != key:
+            try:
+                trigger = build_time_trigger(task, self._get_timezone(task))
+            except ValidationError as exc:
+                logger.error("task[%s] invalid trigger: %s", task.id, exc)
+                await self.remove_job_for_task(task.id)
+                await self._sync_next_run_at(task, None)
+                return
+            if isinstance(trigger, DateTrigger):
+                delay = datetime.now(trigger.run_date.tzinfo) - trigger.run_date
+                if delay.total_seconds() > self._config.misfire_grace_seconds:
+                    # 超过原漏跑宽限的计划只关闭，不能在每次对账时重新提交。
+                    await self.remove_job_for_task(task.id)
+                    await self._claim_schedule(task.id, key)
+                    return
+            try:
+                job = self._scheduler.add_job(
+                    func=self._run_scheduled, trigger=trigger, args=[task.id, key],
+                    id=job_id, replace_existing=True,
+                    misfire_grace_time=self._config.misfire_grace_seconds,
+                    coalesce=True, max_instances=1,
+                )
+            except Exception:
+                logger.exception("task[%s] failed to register job", task.id)
+                await self.remove_job_for_task(task.id)
+                await self._sync_next_run_at(task, None)
+                return
+        await self._sync_next_run_at(task, self._to_naive_local(job.next_run_time, task))
 
-    async def _update_next_run_at_in_db(
-            self, task_id: str, next_run_at: Optional[datetime],
-    ) -> None:
-        """更新DB中任务的next_run_at(naive datetime)"""
+    async def _sync_next_run_at(self, task: ScheduledTask, next_run: Optional[datetime]) -> None:
+        """对账仅修正漂移，防止并发旧通知覆盖新排程或重新写入已消费的时间"""
+        if task.next_run_at == next_run:
+            return
         try:
             async with self._uow_factory() as uow:
-                await uow.scheduled_task.update_next_run_at(task_id, next_run_at)
-        except Exception as e:
-            logger.warning(f"task[{task_id}] failed to update next_run_at: {e}")
+                current = await uow.scheduled_task.get_by_id(task.id, for_update=True)
+                if not current or current.enabled != task.enabled:
+                    return
+                if self._schedule_key(current) != self._schedule_key(task):
+                    return
+                if current.next_run_at == task.next_run_at:
+                    await uow.scheduled_task.update_next_run_at(task.id, next_run)
+                    task.next_run_at = next_run
+        except Exception:
+            logger.exception("task[%s] failed to sync next_run_at", task.id)
 
     async def shutdown(self) -> None:
         """优雅关闭调度器(wait=False不打断在跑执行)"""

@@ -46,7 +46,7 @@ class SessionRepository(Protocol):
 
         Args:
             user_id: 用户 ID
-            limit: 返回数量上限
+            limit: 仅限制历史记录，活跃会话独立返回
         """
         ...
 

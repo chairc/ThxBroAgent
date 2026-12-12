@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.domain.skills.models.skill_catalog import (
@@ -75,57 +75,32 @@ class SkillUserStateMixin:
             favorite: 参数
         """
         now = datetime.now()
-        existing = await self.get_state(user_id, skill_id)
-        values: Dict[str, Any] = {"updated_at": now}
-        if installed is not None:
-            values["installed"] = installed
-            if installed:
-                values["installed_at"] = (existing.installed_at if existing and existing.installed else None) or now
+        model = SkillUserStateModel
+        changes: Dict[str, Any] = {"updated_at": now}
         if enabled is not None:
-            values["enabled"] = enabled
+            changes["enabled"] = enabled
+        if installed is not None:
+            changes["installed"] = installed
+            if installed:
+                changes["installed_at"] = case(
+                    (model.installed, func.coalesce(model.installed_at, now)), else_=now,
+                )
         if favorite is not None:
-            values["favorite"] = favorite
+            changes["favorite"] = favorite
             if favorite:
-                values["favorited_at"] = (existing.favorited_at if existing and existing.favorite else None) or now
-        if existing is None:
-            values.update({
-                "id": str(uuid.uuid4()),
-                "user_id": user_id,
-                "skill_id": skill_id,
-                "installed": installed or False,
-                "enabled": True if enabled is None else enabled,
-                "favorite": favorite or False,
-                "installed_at": now if installed else None,
-                "favorited_at": now if favorite else None,
-                "updated_at": now,
-            })
-            self.db_session.add(SkillUserStateModel(**values))
-        else:
-            stmt = (
-                pg_insert(SkillUserStateModel)
-                .values(
-                    id=str(uuid.uuid4()), user_id=user_id, skill_id=skill_id,
-                    installed=values.get("installed", existing.installed),
-                    enabled=values.get("enabled", existing.enabled),
-                    favorite=values.get("favorite", existing.favorite),
-                    installed_at=values.get("installed_at", existing.installed_at),
-                    favorited_at=values.get("favorited_at", existing.favorited_at),
-                    updated_at=now,
+                changes["favorited_at"] = case(
+                    (model.favorite, func.coalesce(model.favorited_at, now)), else_=now,
                 )
-                .on_conflict_do_update(
-                    index_elements=["user_id", "skill_id"],
-                    set_={
-                        "installed": values.get("installed", existing.installed),
-                        "enabled": values.get("enabled", existing.enabled),
-                        "favorite": values.get("favorite", existing.favorite),
-                        "installed_at": values.get("installed_at", existing.installed_at),
-                        "favorited_at": values.get("favorited_at", existing.favorited_at),
-                        "updated_at": now,
-                    },
-                )
-            )
-            await self.db_session.execute(stmt)
-        await self.db_session.flush()
-        state = await self.get_state(user_id, skill_id)
-        return state or SkillUserState(user_id=user_id, skill_id=skill_id)
+
+        # 同一条 upsert 处理首次创建和并发编辑。冲突时仅更新本次明确提交的列。
+        stmt = pg_insert(model).values(
+            id=str(uuid.uuid4()), user_id=user_id, skill_id=skill_id,
+            installed=bool(installed), enabled=True if enabled is None else enabled,
+            favorite=bool(favorite), installed_at=now if installed else None,
+            favorited_at=now if favorite else None, updated_at=now,
+        ).on_conflict_do_update(
+            index_elements=[model.user_id, model.skill_id], set_=changes,
+        ).returning(model)
+        result = await self.db_session.execute(stmt.execution_options(populate_existing=True))
+        return _row_to_state(result.scalar_one())
 

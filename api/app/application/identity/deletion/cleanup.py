@@ -2,13 +2,14 @@
 
 The worker leases one due account at a time from the database, removes its
 object-storage files first, then purges personal rows in a single transaction.
-Failures release the lease and leave the account frozen for a bounded retry.
+Failures enter a lease-length cooldown before the next bounded retry.
 """
 import logging
 from datetime import datetime
 from typing import Callable, Dict, Optional
 
 from app.domain.ports.storage.file_storage import FileStorage
+from app.domain.identity.repositories.account_cleanup_repository import DeletedSessionAssets
 from app.domain.ports.storage.uow import IUnitOfWork
 
 logger = logging.getLogger(__name__)
@@ -25,9 +26,11 @@ class AccountCleanupService:
         self,
         uow_factory: Callable[[], IUnitOfWork],
         storage_factory: Callable[[], Optional[FileStorage]],
+        deleted_assets: Optional[DeletedSessionAssets] = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._storage_factory = storage_factory
+        self._deleted_assets = deleted_assets
 
     async def run_once(self) -> Dict[str, int]:
         """Process due accounts in bounded batches.
@@ -65,8 +68,9 @@ class AccountCleanupService:
 
     async def _cleanup(self, user_id: str) -> None:
         """Delete object-storage files, then purge personal rows."""
+        archived = await self._deleted_assets.load(user_id) if self._deleted_assets else set()
         async with self._uow_factory() as uow:
-            assets = await uow.account_cleanup.collect_file_assets(user_id)
+            assets = await uow.account_cleanup.collect_file_assets(user_id, archived)
         file_ids = [file_id for file_id, _ in assets]
         keys = [key for _, key in assets if key]
 
@@ -79,3 +83,8 @@ class AccountCleanupService:
 
         async with self._uow_factory() as uow:
             await uow.account_cleanup.purge_user(user_id, file_ids)
+        if archived and self._deleted_assets:
+            async with self._uow_factory() as uow:
+                if await uow.user.get_by_id(user_id) is not None:
+                    raise RuntimeError("Account purge did not commit")
+            await self._deleted_assets.forget(user_id)

@@ -20,7 +20,7 @@ deletion/
   - `request_challenge` / `request_recovery_challenge` 发送注销与恢复验证码；
   - `request_deletion` 再验证后处置资产、冻结账户、递增 `auth_version`、写入 30 天期限；
   - `cancel_deletion` / `admin_cancel` 恢复期内撤销；`list_pending` 提供脱敏待注销列表。
-- `AccountCleanupService.run_once`：按 `deletion_due_at` 原子领取到期账户，先删对象存储文件，再单事务清理个人数据；失败释放租约并保留冻结状态重试。
+- `AccountCleanupService.run_once`：按 `deletion_due_at` 原子领取到期账户，先删对象存储文件，再单事务清理个人数据；失败后保留一个租期的冷却时间，再重试冻结账号。
 
 ## 依赖
 
@@ -37,3 +37,7 @@ deletion/
 
 - 新增需要清理的用户资产时，同步更新 `domain/identity/repositories/account_cleanup_repository.py` 端口契约与 `infrastructure/persistence/identity/repositories/db_account_cleanup_repository.py` 的删除顺序，并在 spec 偏差记录中说明。
 - 对象存储删除必须保持幂等；失败时不要提前删除数据库行。
+
+`service.py` 在暂停自动化之前完成一次性验证，持锁后复核已验证地址是否仍一致，变更时走既有补偿。
+
+`cleanup.py` 合并已删会话文件，先确认注销提交再移除待清理索引。Redis 必须保留这些集合至清理完成。

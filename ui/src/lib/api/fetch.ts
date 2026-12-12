@@ -654,23 +654,26 @@ export async function parseSSEStream(
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let endedWithCR = false;
 
   try {
     while (true) {
       const { done, value } = await reader.read();
 
       if (done) {
-        // 处理缓冲区中剩余的数据
+        buffer += decoder.decode();
         if (buffer.trim()) {
-          processSSEBuffer(buffer, onEvent, onError, onComment);
+          processSSEEvent(buffer, onEvent, onError, onComment);
         }
         break;
       }
 
-      buffer += decoder.decode(value, { stream: true });
-
-      // 标准化行尾：服务端可能使用 \r\n (CRLF)，统一转为 \n (LF)
-      buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      let chunk = decoder.decode(value, { stream: true });
+      if (!chunk) continue;
+      // 上一块末尾的 CR 已作为换行处理，跨块的 LF 不能再开启空行。
+      if (endedWithCR && chunk.startsWith("\n")) chunk = chunk.slice(1);
+      endedWithCR = chunk.endsWith("\r");
+      buffer += chunk.replace(/\r\n?/g, "\n");
 
       const parts = buffer.split("\n\n");
 
@@ -759,21 +762,6 @@ function processSSEEvent(
         );
       }
     }
-  }
-}
-
-/**
- * 处理 SSE 缓冲区（用于处理流结束时的剩余数据）
- */
-function processSSEBuffer(
-  buffer: string,
-  onEvent: (event: MessageEvent) => void,
-  onError?: (error: Error) => void,
-  onComment?: () => void
-): void {
-  const events = buffer.split("\n\n").filter((e) => e.trim());
-  for (const event of events) {
-    processSSEEvent(event, onEvent, onError, onComment);
   }
 }
 

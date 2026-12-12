@@ -40,3 +40,9 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../README.md)
 - 上层包：[interfaces/http/README.md](../README.md)
+
+`task_execution_routes.py` 保留精确触发类型并支持 automatic。
+
+`scheduled_task_routes.py` 通过 exclude_unset 区分省略和清空。
+
+`task_execution_routes.py` 历史支持筛选等待结果。

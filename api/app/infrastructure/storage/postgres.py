@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.infrastructure.persistence.uow import DBUnitOfWork
+from app.infrastructure.storage.redis import RedisDeletedSessionAssets
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -128,4 +129,4 @@ def get_session_factory():
 def get_uow() -> IUnitOfWork:
     """获取uow
     """
-    return DBUnitOfWork(session_factory=get_session_factory())
+    return DBUnitOfWork(session_factory=get_session_factory(), deleted_assets=RedisDeletedSessionAssets())

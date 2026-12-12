@@ -69,3 +69,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../README.md)
 - 上层包：[infrastructure/README.md](../README.md)
+
+`uow.py` 向会话仓储传递已删会话的文件编号存储端口。

@@ -6,7 +6,7 @@
 1. 加载任务 + 归属快照(任务不存在→直接返回)
 2. 原子认领执行权(同一任务仅一个running) + 写入worker_id/租约
 3. 建会话 + 设置标题
-4. 消费AgentService.chat事件流: ErrorEvent→failed, 正常结束→success, 异常→failed, 超时→failed
+4. 消费事件流，区分明确完成、转入等待和异常中断
 5. 更新执行记录状态/完成时间/清除租约 + 更新任务last_run_at/last_triggered_at
 6. 递增会话未读数(用户在会话列表看到提醒, US-5)
 
@@ -47,7 +47,7 @@ from app.domain.automation.models.automation import (
     TriggerType,
     ExecutionStatus,
 )
-from app.domain.sessions.models.event import ErrorEvent
+from app.domain.sessions.models.event import DoneEvent, ErrorEvent, MessageEvent, WaitEvent
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.ports.runtime.providers import get_online_node
 
@@ -104,24 +104,16 @@ class TaskExecutor:
         """
         self._agent_service = agent_service
 
-    async def execute_scheduled(self, task_id: str) -> None:
-        """调度器自动触发入口(AsyncIOScheduler job func)
-
-        多副本安全: 由 _prepare_execution 内部的数据库原子认领统一保证
-        (与手动触发共用同一认领逻辑), 无需调度器侧额外加锁。
-        异常不传播, 由调度器内部兜底。
-
-        Args:
-            task_id: 任务 ID
-        """
+    async def execute_scheduled(self, task: ScheduledTask) -> None:
+        """执行调度器已认领的任务快照，避免再次读取到另一份排程"""
         try:
-            await self._execute_full(
-                task_type=TaskType.SCHEDULED,
-                task_id=task_id,
-                trigger_type=TriggerType.SCHEDULE,
+            execution = await self._prepare_execution(
+                TaskType.SCHEDULED, task.id, TriggerType.SCHEDULE, None, None, scheduled_task=task,
             )
+            if execution.status == ExecutionStatus.RUNNING and execution.session_id:
+                await self._run_execution(execution)
         except Exception as e:
-            logger.error(f"scheduled task[{task_id}] automatic execution error: {e}", exc_info=True)
+            logger.error(f"scheduled task[{task.id}] automatic execution error: {e}", exc_info=True)
 
     async def reconcile_orphaned_executions(self) -> None:
         """回收租约已过期的孤儿执行记录(多副本安全)
@@ -175,24 +167,6 @@ class TaskExecutor:
         asyncio.create_task(self._run_execution(execution))
         return execution
 
-    async def _execute_full(
-            self,
-            task_type: TaskType,
-            task_id: str,
-            trigger_type: TriggerType,
-            message_override: Optional[str] = None,
-            attachments_override: Optional[List[str]] = None,
-    ) -> None:
-        """全流程同步执行(调度器自动触发用)"""
-        execution = await self._prepare_execution(
-            task_type, task_id, trigger_type, message_override, attachments_override,
-        )
-        if execution.status == ExecutionStatus.SKIPPED:
-            return
-        if execution.session_id is None:
-            return  # 会话创建失败, 已标记failed
-        await self._run_execution(execution)
-
     async def _prepare_execution(
             self,
             task_type: TaskType,
@@ -200,6 +174,7 @@ class TaskExecutor:
             trigger_type: TriggerType,
             message_override: Optional[str],
             attachments_override: Optional[List[str]],
+            scheduled_task: Optional[ScheduledTask] = None,
     ) -> TaskExecution:
         """准备阶段: 加载任务→原子认领执行权→建会话
 
@@ -207,7 +182,7 @@ class TaskExecutor:
         """
         # 1.加载任务 + 归属快照
         task_name, user_id, message, attachments, execution_env = (
-            await self._load_task_snapshot(task_type, task_id, message_override, attachments_override)
+            await self._load_task_snapshot(task_type, task_id, message_override, attachments_override, scheduled_task)
         )
         if user_id is None:
             logger.info(f"task[{task_id}] not found, skipping execution (task may have been deleted)")
@@ -316,17 +291,15 @@ class TaskExecutor:
         finalized = False
         try:
             try:
-                await asyncio.wait_for(
+                outcome = await asyncio.wait_for(
                     self._consume_with_lease(
                         session_id, message, attachments, lease_lost,
                     ),
                     timeout=timeout,
                 )
-                finalized = await self._finalize_execution(
-                    execution, ExecutionStatus.SUCCESS, None,
-                )
+                finalized = await self._finalize_execution(execution, outcome, None)
                 if finalized:
-                    logger.info(f"task[{execution.task_id}] execution succeeded, session[{session_id}]")
+                    logger.info("task[%s] execution %s, session[%s]", execution.task_id, outcome.value, session_id)
             except asyncio.TimeoutError:
                 logger.error(f"task[{execution.task_id}] execution timed out ({timeout}s), session[{session_id}]")
                 finalized = await self._finalize_execution(
@@ -369,7 +342,7 @@ class TaskExecutor:
         await self._update_task_trigger_time(execution.task_type, execution.task_id)
 
         # 递增未读数(US-5: 执行完成后用户在会话列表看到提醒)
-        if execution.status == ExecutionStatus.SUCCESS:
+        if execution.status in (ExecutionStatus.SUCCESS, ExecutionStatus.WAITING):
             try:
                 await self._session_service.increment_unread(session_id)
             except Exception as e:
@@ -381,7 +354,7 @@ class TaskExecutor:
             message: str,
             attachments: List[str],
             lease_lost: asyncio.Event,
-    ) -> None:
+    ) -> ExecutionStatus:
         """消费chat事件流,同时监听租约丢失信号; 丢失时取消流并抛出中止异常"""
         chat_task = asyncio.create_task(
             self._consume_chat_stream(session_id, message, attachments)
@@ -399,7 +372,7 @@ class TaskExecutor:
             lost_task.cancel()
             with suppress(asyncio.CancelledError):
                 await lost_task
-            await chat_task
+            return await chat_task
         finally:
             for task in (chat_task, lost_task):
                 if not task.done():
@@ -467,6 +440,7 @@ class TaskExecutor:
             task_id: str,
             message_override: Optional[str],
             attachments_override: Optional[List[str]],
+            scheduled_task: Optional[ScheduledTask] = None,
     ) -> tuple:
         """加载任务并构建执行快照(任务名/用户ID/message/attachments/执行环境)
 
@@ -475,24 +449,23 @@ class TaskExecutor:
             任务不存在时返回 ("", None, "", [], TaskExecutionEnv.AUTO)
         """
         routine_id: Optional[str] = None
-        async with self._uow_factory() as uow:
-            if task_type == TaskType.SCHEDULED:
-                task: Optional[ScheduledTask] = await uow.scheduled_task.get_by_id(task_id)
-                if task is None:
-                    return "", None, "", [], TaskExecutionEnv.AUTO
-                routine_id = task.routine_id
-                snapshot = (
-                    task.name, task.user_id, task.message,
-                    list(task.attachments), task.execution_env,
-                )
-            else:
+        if task_type == TaskType.SCHEDULED:
+            task = scheduled_task
+            if task is None:
+                async with self._uow_factory() as uow:
+                    task = await uow.scheduled_task.get_by_id(task_id)
+            if task is None:
+                return "", None, "", [], TaskExecutionEnv.AUTO
+            routine_id = task.routine_id
+            snapshot = (task.name, task.user_id, task.message, list(task.attachments), task.execution_env)
+        else:
+            async with self._uow_factory() as uow:
                 task_t: Optional[TemplateTask] = await uow.template_task.get_by_id(task_id)
-                if task_t is None:
-                    return "", None, "", [], TaskExecutionEnv.AUTO
-                # 模板任务支持override: 缺省用模板值
-                message = message_override if message_override is not None else task_t.message
-                attachments = list(attachments_override) if attachments_override is not None else list(task_t.attachments)
-                snapshot = (task_t.name, task_t.user_id, message, attachments, TaskExecutionEnv.AUTO)
+            if task_t is None:
+                return "", None, "", [], TaskExecutionEnv.AUTO
+            message = message_override if message_override is not None else task_t.message
+            attachments = list(attachments_override) if attachments_override is not None else list(task_t.attachments)
+            snapshot = (task_t.name, task_t.user_id, message, attachments, TaskExecutionEnv.AUTO)
         # Q5例程绑定: 定时/手动触发以例程模板渲染(时间变量/默认值填槽,缺失槽
         # 附注由LLM处置);渲染降级时回落静态message原文(渲染在uow块外,避免嵌套连接)
         if routine_id and task_type == TaskType.SCHEDULED and message_override is None:
@@ -552,12 +525,10 @@ class TaskExecutor:
 
     async def _consume_chat_stream(
             self, session_id: str, message: str, attachments: List[str],
-    ) -> None:
-        """消费AgentService.chat事件流, 检测ErrorEvent
-
-        事件持久化由AgentTaskRunner既有逻辑完成(含is_final语义/未读数/文件同步),
-        执行器只关心ErrorEvent与流终止。
-        """
+    ) -> ExecutionStatus:
+        """消费完整事件流，等待只结束本次自动轮次，续跑由原会话负责"""
+        waiting = False
+        completed = False
         async for event in self._agent_service.chat(
             session_id=session_id,
             message=message,
@@ -565,6 +536,17 @@ class TaskExecutor:
         ):
             if isinstance(event, ErrorEvent):
                 raise RuntimeError(f"Agent执行错误: {event.error}")
+            if isinstance(event, WaitEvent):
+                waiting = True
+            elif isinstance(event, DoneEvent) or (
+                isinstance(event, MessageEvent) and event.role == "assistant" and event.is_final
+            ):
+                completed = True
+        if waiting:
+            return ExecutionStatus.WAITING
+        if completed:
+            return ExecutionStatus.SUCCESS
+        raise RuntimeError("Chat stream ended without a completion or wait event")
 
     async def _finalize_execution(
             self,

@@ -1,10 +1,9 @@
 'use client'
 
-import {useState, useCallback, useEffect} from 'react'
-import { deferTask } from '@/lib/ui/defer'
+import {useState} from 'react'
 import {useRouter} from 'next/navigation'
 import {toast} from 'sonner'
-import {ArrowLeft, CheckCircle2, XCircle, Clock, Trash2} from 'lucide-react'
+import {ArrowLeft, Trash2} from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -15,35 +14,11 @@ import {
 } from '@/components/ui/dialog'
 import {Button} from '@/components/ui/button'
 import {taskExecutionApi, ApiError} from '@/lib/api'
-import type {TaskExecution, TaskExecutionStatus} from '@/lib/api/types'
+import type {TaskExecution} from '@/lib/api/types'
+import {useExecutionHistory} from '@/hooks/use-execution-history'
+import {STATUS_CONFIG, STATUS_FILTERS, TRIGGER_FILTERS} from './history-options'
 import {useI18n} from '@/i18n/provider'
-import type {MessageKey} from '@/i18n/types'
-import {formatDateTime, durationText, dispatchExecutionChanged, TASK_EXECUTION_CHANGED_EVENT} from './schedule-desc'
-
-/** 执行状态展示配置 */
-const STATUS_CONFIG: Record<
-  TaskExecutionStatus,
-  {icon: typeof CheckCircle2; color: string; key: MessageKey}
-> = {
-  success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', key: 'automation.status.success'},
-  failed: {icon: XCircle, color: 'text-destructive', key: 'automation.status.failed'},
-  running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', key: 'automation.status.running'},
-}
-
-/** 状态筛选选项 */
-const STATUS_FILTERS: {value: string; key: MessageKey}[] = [
-  {value: '', key: 'automation.filter.statusAll'},
-  {value: 'success', key: 'automation.status.success'},
-  {value: 'failed', key: 'automation.status.failed'},
-  {value: 'running', key: 'automation.status.running'},
-]
-
-/** 触发方式筛选选项 */
-const TRIGGER_FILTERS: {value: string; key: MessageKey}[] = [
-  {value: '', key: 'automation.filter.all'},
-  {value: 'manual', key: 'automation.trigger.manual'},
-  {value: 'schedule', key: 'automation.trigger.auto'},
-]
+import {formatDateTime, durationText, dispatchExecutionChanged} from './schedule-desc'
 
 type TaskSessionHistoryProps = {
   /** 自动化任务id */
@@ -63,48 +38,15 @@ type TaskSessionHistoryProps = {
 export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistoryProps) {
   const router = useRouter()
   const { t } = useI18n()
-  const [executions, setExecutions] = useState<TaskExecution[]>([])
-  const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
   const [triggerFilter, setTriggerFilter] = useState('')
   /** 删除确认弹窗目标(非null时显示弹窗) */
   const [deleteTarget, setDeleteTarget] = useState<TaskExecution | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const fetchExecutions = useCallback(async () => {
-    try {
-      setLoading(true)
-      const params: Record<string, string | number> = {
-        task_id: taskId,
-        limit: 100,
-      }
-      if (statusFilter) params.status = statusFilter
-      if (triggerFilter) params.trigger_type = triggerFilter
-      const data = await taskExecutionApi.list(params)
-      setExecutions(data.executions || [])
-    } catch {
-      toast.error(t('automation.history.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [t, taskId, statusFilter, triggerFilter])
-
-  useEffect(() => {
-    deferTask(fetchExecutions)
-  }, [fetchExecutions])
-
-  // 30s轮询刷新进行中的记录
-  useEffect(() => {
-    const interval = setInterval(fetchExecutions, 30000)
-    return () => clearInterval(interval)
-  }, [fetchExecutions])
-
-  // 跨视图同步: 其他视图删除执行记录时刷新本视图
-  useEffect(() => {
-    const handler = () => fetchExecutions()
-    window.addEventListener(TASK_EXECUTION_CHANGED_EVENT, handler)
-    return () => window.removeEventListener(TASK_EXECUTION_CHANGED_EVENT, handler)
-  }, [fetchExecutions])
+  const {executions, loading} = useExecutionHistory({
+    task_id: taskId, page_size: 100, status: statusFilter, trigger_type: triggerFilter,
+  })
 
   const handleClick = (exec: TaskExecution) => {
     if (exec.session_id) {
@@ -125,12 +67,10 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
     try {
       await taskExecutionApi.delete(deleteTarget.execution_id)
       toast.success(t('automation.common.deleteSuccess'))
-      fetchExecutions()
       dispatchExecutionChanged()
     } catch (err) {
       if (err instanceof ApiError && err.code === 404) {
         toast.success(t('automation.history.alreadyDeleted'))
-        fetchExecutions()
         dispatchExecutionChanged()
       } else {
         toast.error(err instanceof Error ? err.message : t('automation.common.deleteFailed'))

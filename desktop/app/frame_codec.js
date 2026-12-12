@@ -1,5 +1,5 @@
 /**
- * sidecar stdin帧编码器(cbfaf8d7) - 纯函数, 独立单测
+ * sidecar 输入帧编码和输出流解码
  *
  * 根因实证(2026-10-24): PyInstaller子进程的Python stdin默认按locale(GBK)
  * 解码管道, 而Node的JSON.stringify输出原始UTF-8中文——中文目录帧被解码成
@@ -23,4 +23,10 @@ function toFrame(obj) {
   return toAsciiJson(obj) + '\n';
 }
 
-module.exports = { toAsciiJson, toFrame };
+/** 每条管道独立保存未收齐的 UTF-8 字节，不能逐块转字符串。 */
+function configureSidecarEncoding(child) {
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+}
+
+module.exports = { configureSidecarEncoding, toAsciiJson, toFrame };

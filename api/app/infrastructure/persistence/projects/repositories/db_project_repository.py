@@ -39,13 +39,15 @@ class DBProjectRepository(ProjectRepository):
             return
         record.update_from_domain(project)
 
-    async def get_by_id(self, project_id: str) -> Optional[Project]:
+    async def get_by_id(self, project_id: str, *, for_update: bool = False) -> Optional[Project]:
         """按 ID 查询项目
 
         Args:
             project_id: 项目 ID
         """
         stmt = select(ProjectModel).where(ProjectModel.id == project_id)
+        if for_update:
+            stmt = stmt.with_for_update()
         result = await self.db_session.execute(stmt)
         record = result.scalar_one_or_none()
         return record.to_domain() if record is not None else None

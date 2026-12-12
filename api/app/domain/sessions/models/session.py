@@ -25,6 +25,12 @@ class SessionStatus(str, Enum):
     COMPLETED = "completed"  # 已完成
 
 
+# 任务账本中仍活跃的主会话，查询和计数必须使用同一口径。
+ACTIVE_SESSION_STATUSES = frozenset({
+    SessionStatus.PENDING.value, SessionStatus.RUNNING.value, SessionStatus.WAITING.value,
+})
+
+
 class Session(BaseModel):
     """会话领域模型"""
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))  # 会话id

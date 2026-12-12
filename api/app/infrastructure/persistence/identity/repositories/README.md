@@ -40,3 +40,7 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../../../README.md)
 - 上层包：[infrastructure/persistence/identity/README.md](../README.md)
+
+`db_account_cleanup_repository.py` 核实文件真实对象键和外部引用，失败后按租期冷却。
+
+`db_account_cleanup_repository.py` 清理候选同时排除独立事件行和旧快照里的消息附件与文件事件。

@@ -1,7 +1,7 @@
 {
   "name": "thxbro-desktop",
   "productName": "ThxBro助手",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "description": "桌面连接器(P2桌面MVP): 托盘常驻 + 命令审批 + 授权中心",
   "main": "main.js",
   "author": "ictrlcv",

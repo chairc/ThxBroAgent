@@ -169,7 +169,6 @@ async def update_scheduled_task(
         current_user_id: str = Depends(get_current_user_id),
         service: AutomationService = Depends(get_automation_service),
 ) -> Response[ScheduledTaskItem]:
-    # 仅传递非None字段
     """更新已调度任务
 
     Args:
@@ -178,7 +177,7 @@ async def update_scheduled_task(
         current_user_id: 当前用户 ID
         service: 服务对象
     """
-    updates = {k: v for k, v in request.model_dump().items() if v is not None}
+    updates = request.model_dump(exclude_unset=True)
     task = await service.update_scheduled_task(current_user_id, task_id, **updates)
     return Response.success(msg="更新定时任务成功", data=_to_task_item(task))
 

@@ -7,12 +7,12 @@
 """
 import json
 import logging
+import math
 from typing import List, Optional
 
-from sqlalchemy import select, delete, func, update
+from sqlalchemy import ARRAY, Float, bindparam, select, delete, func, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql import literal_column
 
 from app.domain.knowledge.models.knowledge import (
     KnowledgeBase,
@@ -246,6 +246,17 @@ class DBKnowledgeRepository(KnowledgeRepository):
             return list(chunk.keywords)
         return tokenize(chunk.content)
 
+    async def update_parent_snapshot(self, document_id: str, previous: str, current: str) -> None:
+        """同步同一文档内仍引用旧父块的子块"""
+        await self.db_session.execute(
+            update(KnowledgeChunkModel)
+            .where(
+                KnowledgeChunkModel.document_id == document_id,
+                KnowledgeChunkModel.parent_content == previous,
+            )
+            .values(parent_content=current)
+        )
+
     async def get_chunk_by_id(self, chunk_id: str) -> Optional[KnowledgeChunk]:
         """按 ID 查询文档分块
 
@@ -447,27 +458,29 @@ class DBKnowledgeRepository(KnowledgeRepository):
         # 解析序列化向量: "__VECTOR__:[0.1,0.2,...]"
         vector_str = vector_query[len("__VECTOR__:"):].strip()
         try:
-            query_vec = json.loads(vector_str)
+            query_vec = json.loads(vector_str, parse_int=float)
         except (json.JSONDecodeError, ValueError):
             logger.warning("Vector search: failed to deserialize vector, returning empty results")
             return []
 
-        if not query_vec:
+        if not isinstance(query_vec, list) or not query_vec:
+            return []
+        if any(type(v) not in (int, float) or not math.isfinite(v) for v in query_vec):
+            return []
+        if not any(query_vec):
             return []
 
-        # 构造 PG array 文字: {0.1,0.2,...}
-        vec_literal = "{" + ",".join(str(v) for v in query_vec) + "}"
-
-        # 余弦相似度: embedding · query / (|embedding| * |query|)
-        # 用 PG unnest 实现点积和模长
-        cos_sim_sql = (
-            "COALESCE("
-            "  (SELECT SUM(v1 * v2) / "
-            "    (SQRT(SUM(v1 * v1)) * SQRT(SUM(v2 * v2))) "
-            f"   FROM unnest(embedding, ARRAY{vec_literal}::double precision[]) AS t(v1, v2)"
-            "  ), 0)"
-        )
-        cos_sim = literal_column(cos_sim_sql).label("rank")
+        # 使用类型化数组参数，维数不同的行不可比较。零范数不参与除法。
+        query_param = bindparam("query_vector", query_vec, type_=ARRAY(Float))
+        pairs = func.unnest(KnowledgeChunkModel.embedding, query_param).table_valued(
+            "stored", "query",
+        ).render_derived()
+        stored, query = pairs.c.stored, pairs.c.query
+        denominator = func.sqrt(func.sum(stored * stored)) * func.sqrt(func.sum(query * query))
+        similarity = select(
+            func.sum(stored * query) / func.nullif(denominator, 0.0)
+        ).select_from(pairs).scalar_subquery()
+        cos_sim = func.coalesce(similarity, 0.0).label("rank")
 
         stmt = (
             select(
@@ -489,6 +502,7 @@ class DBKnowledgeRepository(KnowledgeRepository):
                 KnowledgeBaseModel.enabled.is_(True),
                 KnowledgeDocumentModel.status == "ready",
                 KnowledgeChunkModel.embedding.isnot(None),
+                func.cardinality(KnowledgeChunkModel.embedding) == len(query_vec),
             )
             .order_by(cos_sim.desc())
             .limit(top_k)

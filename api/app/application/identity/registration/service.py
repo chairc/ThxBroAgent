@@ -16,6 +16,7 @@ from app.domain.ports.notifications.challenges import VerificationChallenge, Ver
 from app.domain.ports.storage.uow import IUnitOfWork
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+ACCOUNT_DELETION_PURPOSE = "account_deletion"
 _CODE_TTL_SECONDS = 600
 _RESEND_SECONDS = 60
 
@@ -82,7 +83,11 @@ class RegistrationService:
 
         async with self._uow_factory() as uow:
             existing = await uow.user_contact.get_by_value("email", normalized)
-        if not existing:
+        # 注册和第三方绑定只向新地址发信，注销与恢复只向已验证地址发信。
+        eligible = existing is None
+        if purpose == ACCOUNT_DELETION_PURPOSE:
+            eligible = existing is not None and existing.verified_at is not None
+        if eligible:
             sender = await self._email_config_service.get_sender()
             await sender.send(
                 normalized,

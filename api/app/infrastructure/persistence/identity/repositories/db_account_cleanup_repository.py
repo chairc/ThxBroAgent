@@ -4,7 +4,8 @@ import uuid
 from datetime import datetime, timedelta
 from typing import List, Optional, Tuple
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.persistence.a2a.models.a2a_inbound import (
@@ -77,20 +78,61 @@ class DBAccountCleanupRepository:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def collect_file_assets(self, user_id: str) -> List[Tuple[str, str]]:
-        """Collect file ids and object keys from the user's session file lists."""
-        stmt = select(SessionModel.files).where(SessionModel.user_id == user_id)
-        result = await self._session.execute(stmt)
-        assets: dict[str, str] = {}
-        for files in result.scalars().all() or []:
-            for item in files or []:
-                if not isinstance(item, dict):
-                    continue
-                file_id = str(item.get("id") or "")
-                key = str(item.get("key") or "")
-                if file_id:
-                    assets[file_id] = key
-        return list(assets.items())
+    async def collect_file_assets(
+        self, user_id: str, archived_ids: Optional[set[str]] = None,
+    ) -> List[Tuple[str, str]]:
+        """从当前及已删会话收集候选，只清理未被其他账号引用的文件"""
+        result = await self._session.execute(
+            select(SessionModel.files).where(SessionModel.user_id == user_id)
+        )
+        ids = set(archived_ids or ())
+        for files in result.scalars().all():
+            ids.update(str(f["id"]) for f in files or [] if isinstance(f, dict) and f.get("id"))
+        if not ids:
+            return []
+
+        # 必须由文件表解析真实对象键，不能用会话快照中的过期路径。
+        file_ref = func.jsonb_build_object("id", FileModel.id)
+        attachments = func.jsonb_build_array(file_ref)
+        event_ref = func.jsonb_build_object("attachments", attachments)
+        file_event = func.jsonb_build_object("file", file_ref)
+        other_session = select(SessionModel.id).where(
+            SessionModel.user_id.is_distinct_from(user_id),
+            or_(
+                SessionModel.files.contains(attachments),
+                SessionModel.events.contains(func.jsonb_build_array(event_ref)),
+                SessionModel.events.contains(func.jsonb_build_array(file_event)),
+            ),
+        )
+        # 观察期存在两条读取路径。独立事件行仍可回放时，即使快照缺失也要保留附件。
+        other_event = (
+            select(SessionEventModel.id)
+            .outerjoin(SessionModel, SessionModel.id == SessionEventModel.session_id)
+            .where(
+                SessionModel.user_id.is_distinct_from(user_id),
+                or_(SessionEventModel.event.contains(event_ref), SessionEventModel.event.contains(file_event)),
+            )
+        )
+        another_file = aliased(FileModel)
+        same_key = select(another_file.id).where(
+            another_file.id != FileModel.id,
+            FileModel.key != "",
+            another_file.key == FileModel.key,
+        )
+        stmt = select(FileModel.id, FileModel.key).where(
+            FileModel.id.in_(ids), ~other_session.exists(), ~other_event.exists(), ~same_key.exists(),
+        )
+        for model, column in (
+            (ScheduledTaskModel, ScheduledTaskModel.attachments),
+            (TemplateTaskModel, TemplateTaskModel.attachments),
+            (TaskExecutionModel, TaskExecutionModel.attachments_snapshot),
+            (SessionMessageQueueModel, SessionMessageQueueModel.payload["attachment_ids"]),
+        ):
+            shared = select(model.id).where(
+                model.user_id != user_id, column.contains(func.jsonb_build_array(FileModel.id)),
+            )
+            stmt = stmt.where(~shared.exists())
+        return list((await self._session.execute(stmt)).all())
 
     async def purge_user(self, user_id: str, file_ids: List[str]) -> None:
         """Delete personal rows in dependency order, then the user row."""
@@ -179,11 +221,11 @@ class DBAccountCleanupRepository:
         )
 
     async def release_claim(self, user_id: str) -> None:
-        """Release the lease so another replica can retry."""
+        """失败后保留一个租期的冷却时间，避免同批次立即重复领取"""
         await self._session.execute(
             update(UserModel)
             .where(UserModel.id == user_id)
-            .values(deletion_cleanup_claimed_at=None),
+            .values(deletion_cleanup_claimed_at=datetime.now()),
         )
 
     async def cancel_pending_messages(self, user_id: str) -> int:

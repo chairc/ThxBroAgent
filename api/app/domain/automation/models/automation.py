@@ -38,9 +38,10 @@ class ExecutionStatus(str, Enum):
     """任务执行状态枚举
 
     注意: SKIPPED仅作内存哨兵值(重叠保护/任务不存在时返回给调用方判断),
-    不落库持久化, 执行历史只展示running/success/failed三种状态。
+    不落库持久化。等待表示本次执行已交还会话，无需继续持有租约。
     """
     RUNNING = "running"    # 执行中
+    WAITING = "waiting"    # 等待输入或异步结果
     SUCCESS = "success"    # 成功
     FAILED = "failed"      # 失败
     SKIPPED = "skipped"    # 跳过(内存哨兵, 不落库: 重叠保护/任务不存在)

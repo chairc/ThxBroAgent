@@ -1507,12 +1507,12 @@ export type AutomationTaskType = "scheduled" | "template";
 /**
  * 任务触发方式
  */
-export type TriggerType = "schedule" | "manual";
+export type TriggerType = "schedule" | "manual" | "webhook" | "mcp_event";
 
 /**
  * 任务执行状态
  */
-export type TaskExecutionStatus = "running" | "success" | "failed";
+export type TaskExecutionStatus = "running" | "success" | "failed" | "waiting";
 
 /**
  * 定时任务执行环境(S4)

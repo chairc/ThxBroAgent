@@ -27,12 +27,8 @@ class ScheduledTaskRepository(Protocol):
         """
         ...
 
-    async def get_by_id(self, task_id: str) -> Optional[ScheduledTask]:
-        """按 ID 查询自动化任务
-
-        Args:
-            task_id: 任务 ID
-        """
+    async def get_by_id(self, task_id: str, *, for_update: bool = False) -> Optional[ScheduledTask]:
+        """读取排程，修改或消费时锁定同一行直到事务结束"""
         ...
 
     async def get_by_user(self, user_id: str) -> List[ScheduledTask]:

@@ -64,3 +64,5 @@ python -m pytest -q
 
 - 上级结构：[api/app/README.md](../../README.md)
 - 上层包：[infrastructure/README.md](../README.md)
+
+`postgres.py` 为 UoW 装配 `redis.py` 中的 RedisDeletedSessionAssets。只持久化待清理的文件 ID 集合，依赖 Redis 持久化，不应淘汰该键。
