@@ -311,7 +311,10 @@ async def get_session_workers(
         current_user_id: 当前用户 ID
         session_service: 会话服务
     """
-    await _validate_session_ownership(session_service, session_id, current_user_id)
+    await _validate_session_ownership(
+        session_service, session_id, current_user_id,
+        allow_cross_user_read=True,
+    )
     workers = await session_service.get_worker_sessions(session_id)
     return Response.success(
         msg="获取Worker派生会话列表成功",
@@ -608,7 +611,7 @@ async def get_session(
         session_service: SessionService = Depends(get_session_service),
         agent_service: AgentService = Depends(get_agent_service),
 ) -> Response[GetSessionResponse]:
-    # 超管跨用户只读放行(用户管理→查看会话详情场景)
+    # 超管与平台管理员跨用户只读放行(用户管理→查看会话详情场景)
     """获取会话
 
     Args:
@@ -619,7 +622,7 @@ async def get_session(
     """
     await _validate_session_ownership(
         session_service, session_id, current_user_id,
-        allow_super_admin_read=True,
+        allow_cross_user_read=True,
     )
     session = await session_service.get_session(session_id)
     if not session:
@@ -667,7 +670,7 @@ async def get_session_replay_view(
         current_user_id: str = Depends(get_current_user_id),
         session_service: SessionService = Depends(get_session_service),
 ) -> Response[ReplayView]:
-    # 超管跨用户只读放行(用户管理→复盘审计场景,对齐详情端点)
+    # 超管与平台管理员跨用户只读放行(用户管理→复盘审计场景,对齐详情端点)
     """获取会话重放查看
 
     Args:
@@ -677,7 +680,7 @@ async def get_session_replay_view(
     """
     await _validate_session_ownership(
         session_service, session_id, current_user_id,
-        allow_super_admin_read=True,
+        allow_cross_user_read=True,
     )
     session = await session_service.get_session(session_id)
     if not session:

@@ -110,10 +110,10 @@ class AdminService:
         return await self._users.delete_user(user_id=user_id, confirm_user_id=confirm_user_id, archive_assets=archive_assets, revoke_inbound=revoke_inbound, force_public=force_public, operator_id=operator_id)
 
     async def list_user_sessions(
-        self, user_id: str,
+        self, user_id: str, operator: User,
     ) -> List[Session]:
         """委托至 UserAdminService。"""
-        return await self._users.list_user_sessions(user_id=user_id)
+        return await self._users.list_user_sessions(user_id=user_id, operator=operator)
 
     async def get_user_asset_impact(self, user_id: str) -> AdminAssetImpactResponse:
         """委托至 AssetAdminService。"""

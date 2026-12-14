@@ -315,6 +315,7 @@
     "You cannot roll back this skill: only the skill owner can roll back versions; ask the owner for old version content": "无权回滚该技能：仅技能属主可回滚版本；如需旧版本内容，请让属主操作",
     "You cannot use this Bot (the authorization may have been revoked): contact the owner to re-authorize you or contact a super administrator": "无权使用该 Bot（授权可能已被撤销）：请联系属主重新授权或联系超级管理员",
     "You cannot use this Bot: only the owner, the public scope and authorized members can use it; to get access, contact the owner for authorization or contact a super administrator": "无权使用该 Bot：仅 Bot 属主、公开范围或获授权成员可使用；如需访问，请联系属主授权或联系超级管理员",
+    "You cannot view the sessions of a super administrator": "无法查看超级管理员的会话",
     "Your sign-in has expired, please sign in again": "登录状态已失效,请重新登录",
     "Your sign-in or link request has expired, please start again": "登录或关联请求已失效,请重新发起",
     "app_header_mode only supports: {join}": "app_header_mode 仅支持: {join}",

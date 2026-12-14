@@ -20,7 +20,7 @@ class _FakeAdminService:
 
     def __init__(self) -> None:
         self.list_users_calls: list[tuple] = []
-        self.session_calls: list[str] = []
+        self.session_calls: list[tuple] = []
         self.permission_calls: list[tuple] = []
         self.usage_calls: list[tuple] = []
 
@@ -33,8 +33,8 @@ class _FakeAdminService:
             PaginationMeta(page=page, page_size=page_size, total=1, total_pages=1),
         )
 
-    async def list_user_sessions(self, user_id: str):
-        self.session_calls.append(user_id)
+    async def list_user_sessions(self, user_id: str, operator: User):
+        self.session_calls.append((user_id, operator.id))
         return []
 
     async def set_user_mcp_permissions(
@@ -75,16 +75,18 @@ async def test_platform_admin_list_users_returns_whole_platform():
 
 
 @pytest.mark.asyncio
-async def test_platform_admin_can_view_any_user_sessions():
-    """平台管理员可查看任意用户会话，不再要求绑定平台"""
+async def test_platform_admin_can_view_user_sessions():
+    """平台管理员可查看普通用户会话（超管目标由服务层拒绝），不再要求绑定平台"""
     service = _FakeAdminService()
+    admin = _admin_user()
     response = await admin_routes.list_user_sessions(
         user_id="u2",
         admin_service=service,
+        current_user=admin,
     )
 
     assert response.msg == "获取用户会话列表成功"
-    assert service.session_calls == ["u2"]
+    assert service.session_calls == [("u2", admin.id)]
 
 
 @pytest.mark.asyncio

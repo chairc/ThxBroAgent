@@ -22,6 +22,7 @@ from app.application.sessions.lifecycle.service import SessionService
 from app.core.security import _ACCESS_TOKEN_TYPE, _validate_token_type
 from app.domain.files.services.vnc_tracker import VNCStatusTracker
 from app.bootstrap.wiring.sessions import get_session_service
+from app.interfaces.http.sessions._session_common import _validate_session_ownership
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/sessions", tags=["会话模块"])
@@ -48,11 +49,22 @@ async def vnc_websocket(
     """
     ws_token = websocket.query_params.get("token", "")
     try:
-        _validate_token_type(ws_token, _ACCESS_TOKEN_TYPE)
+        ws_user_id = _validate_token_type(ws_token, _ACCESS_TOKEN_TYPE)
     except Exception:
         logger.warning(f"Session [{session_id}] VNC connection authentication failed, rejecting handshake")
         # accept前close → 服务端以403拒绝握手(浏览器语义: 未授权)
         await websocket.close(code=1008, reason="认证令牌缺失或无效")
+        return
+
+    # 归属校验: 本人/超管/平台管理员(非超管属主)可连, 写操作不存在于VNC代理
+    try:
+        await _validate_session_ownership(
+            session_service, session_id, ws_user_id,
+            allow_cross_user_read=True,
+        )
+    except Exception:
+        logger.warning(f"Session [{session_id}] VNC access denied for user [{ws_user_id}]")
+        await websocket.close(code=1008, reason="You cannot access this session")
         return
 
     # 1.协议协商: 优先binary,次选base64

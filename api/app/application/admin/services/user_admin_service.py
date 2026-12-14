@@ -7,6 +7,7 @@ from app.application.errors.exceptions import (
     AssetDeletionBlockedError,
     BadRequestError,
     ConflictError,
+    ForbiddenError,
     NotFoundError,
 )
 from app.core.config import get_settings
@@ -361,20 +362,24 @@ class UserAdminService(AdminSubService):
         return disposed
 
     async def list_user_sessions(
-        self, user_id: str,
+        self, user_id: str, operator: User,
     ) -> List[Session]:
         """获取指定用户的任务会话列表(超管/平台管理员用户管理页查看)
 
         复用session仓库get_all_by_user(DB级user_id过滤+轻量列,含空会话过滤),
         与用户自身会话列表口径一致;仅展示列表信息,不含events/files大字段。
+        平台管理员不可查看超级管理员用户的会话列表。
 
         Args:
             user_id: 用户 ID
+            operator: 发起查询的管理员
         """
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
                 raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
+            if user.role is UserRole.SUPER_ADMIN and operator.role is not UserRole.SUPER_ADMIN:
+                raise ForbiddenError("You cannot view the sessions of a super administrator")
             return await uow.session.get_all_by_user(user_id)
 
     # ==================== 内部工具方法 ====================

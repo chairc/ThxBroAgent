@@ -41,7 +41,7 @@ def session_stream_polling_interval() -> int:
 
 async def _validate_session_ownership(
         session_service: SessionService, session_id: str, user_id: str,
-        allow_super_admin_read: bool = False,
+        allow_cross_user_read: bool = False,
 ) -> None:
     """校验会话是否属于当前用户, 不属于则抛出403
 
@@ -49,8 +49,9 @@ async def _validate_session_ownership(
         session_service: 会话服务
         session_id: 待校验的会话ID
         user_id: 当前登录用户ID
-        allow_super_admin_read: 超管跨用户只读放行(详情/事件回放等读接口);
-            写操作(聊天/停止/删除/文件写入)必须保持归属校验,防止误触他人任务
+        allow_cross_user_read: 超管与平台管理员跨用户只读放行(详情/事件回放/文件等读接口);
+            超管可读取任意会话, 平台管理员仅可读取非超管属主的会话;
+            写操作(聊天/停止/删除等)必须保持归属校验,防止误触他人任务
 
     Raises:
         NotFoundError: 会话不存在
@@ -60,10 +61,14 @@ async def _validate_session_ownership(
     if not session:
         raise NotFoundError("The session does not exist, please verify and try again")
     if session.user_id and session.user_id != user_id:
-        if allow_super_admin_read:
-            user = await _get_user_role(user_id)
-            if user == UserRole.SUPER_ADMIN:
+        if allow_cross_user_read:
+            actor_role = await _get_user_role(user_id)
+            if actor_role == UserRole.SUPER_ADMIN:
                 return
+            if actor_role == UserRole.ADMIN:
+                owner_role = await _get_user_role(session.user_id)
+                if owner_role in (UserRole.ADMIN, UserRole.USER):
+                    return
         raise BadRequestError("You cannot access this session")
 
 

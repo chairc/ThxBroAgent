@@ -34,7 +34,7 @@ async def read_shell_output(
         current_user_id: str = Depends(get_current_user_id),
         session_service: SessionService = Depends(get_session_service),
 ) -> Response[ShellReadResponse]:
-    # 超管跨用户只读放行(用户管理→查看会话详情场景)
+    # 超管与平台管理员跨用户只读放行(用户管理→查看会话详情场景)
     """读取Shell 输出
 
     Args:
@@ -45,7 +45,7 @@ async def read_shell_output(
     """
     await _validate_session_ownership(
         session_service, session_id, current_user_id,
-        allow_super_admin_read=True,
+        allow_cross_user_read=True,
     )
     result = await session_service.read_shell_output(session_id, request.session_id)
     return Response.success(

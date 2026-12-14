@@ -302,13 +302,16 @@ async def delete_user(
 async def list_user_sessions(
         user_id: str,
         admin_service: AdminService = Depends(get_admin_service),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminUserSessionsResponse]:
     """查询指定用户的会话列表
 
     Args:
         user_id: 用户 ID
+        admin_service: 管理端应用服务（依赖注入）
+        current_user: 当前登录管理员
     """
-    sessions = await admin_service.list_user_sessions(user_id)
+    sessions = await admin_service.list_user_sessions(user_id, operator=current_user)
     return Response.success(
         msg="获取用户会话列表成功",
         data=AdminUserSessionsResponse(

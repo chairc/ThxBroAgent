@@ -21,7 +21,7 @@ sessions/
 
 | 文件 | 职责 |
 | --- | --- |
-| `_session_common.py` | 会话路由共享模块(路由拆分) |
+| `_session_common.py` | 会话路由共享模块(路由拆分)：会话归属校验与 SSE 间隔常量；跨用户只读放行超管与平台管理员，平台管理员不可读取超管属主会话 |
 | `chat_routes.py` | 会话聊天路由 - SSE流式聊天与断连恢复 |
 | `session_file_routes.py` | 会话文件路由 - 文件列表与文件内容读取 |
 | `session_queue_routes.py` | 会话排队执行接口(P1-3) |

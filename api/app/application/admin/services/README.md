@@ -31,7 +31,7 @@ user_admin_service.py
 | `permission_admin_service.py` | `PermissionAdminService` | 权限子服务：用户 MCP/A2A 权限读写与运行配置构建；平台管理员写入时为仅密钥模式 |
 | `subscription_admin_service.py` | `SubscriptionAdminService` | 订阅计划列表/更新与用户订阅分配 |
 | `usage_admin_service.py` | `UsageAdminService` | 用量子服务：全平台用户服务用量列表与逐用户 MCP/A2A 启停 |
-| `user_admin_service.py` | `UserAdminService` | 用户管理子服务：手动创建、列表、角色/状态/资料/密码、删除、会话列表；平台管理员与超管同范围 |
+| `user_admin_service.py` | `UserAdminService` | 用户管理子服务：手动创建、列表、角色/状态/资料/密码、删除、会话列表；平台管理员与超管同范围（不可查看超管会话列表） |
 
 ## 依赖
 

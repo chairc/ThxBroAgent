@@ -37,7 +37,7 @@ async def get_session_files(
         current_user_id: str = Depends(get_current_user_id),
         session_service: SessionService = Depends(get_session_service),
 ) -> Response[GetSessionFilesResponse]:
-    # 超管跨用户只读放行(用户管理→查看会话详情场景)
+    # 超管与平台管理员跨用户只读放行(用户管理→查看会话详情场景)
     """获取会话文件
 
     Args:
@@ -47,7 +47,7 @@ async def get_session_files(
     """
     await _validate_session_ownership(
         session_service, session_id, current_user_id,
-        allow_super_admin_read=True,
+        allow_cross_user_read=True,
     )
     files = await session_service.get_session_files(session_id)
     return Response.success(
@@ -68,7 +68,7 @@ async def read_file(
         current_user_id: str = Depends(get_current_user_id),
         session_service: SessionService = Depends(get_session_service),
 ) -> Response[FileReadResponse]:
-    # 超管跨用户只读放行(用户管理→查看会话详情场景)
+    # 超管与平台管理员跨用户只读放行(用户管理→查看会话详情场景)
     """读取文件
 
     Args:
@@ -79,7 +79,7 @@ async def read_file(
     """
     await _validate_session_ownership(
         session_service, session_id, current_user_id,
-        allow_super_admin_read=True,
+        allow_cross_user_read=True,
     )
     result = await session_service.read_file(session_id, request.filepath)
     return Response.success(
