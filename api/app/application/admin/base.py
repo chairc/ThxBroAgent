@@ -15,6 +15,7 @@ from app.domain.identity.models.organization import Organization, OrganizationMe
 from app.domain.identity.models.user import User, UserRole
 from app.domain.identity.services.access_resolver import (
     SCOPE_ORGANIZATION,
+    SCOPE_PLATFORM,
     resolve_scoped_permission_codes,
 )
 from app.domain.ports.storage.session_prompt_cache import ISessionPromptCache
@@ -105,6 +106,35 @@ async def effective_org_permission_codes(
     )
 
 
+async def effective_platform_permission_codes(
+        uow: IUnitOfWork, operator: User,
+) -> List[str]:
+    """计算操作者在平台作用域的有效权限码
+
+    Args:
+        uow: 工作单元
+        operator: 操作者
+
+    Returns:
+        平台作用域权限码；超管返回全量
+    """
+    all_codes = [item.code for item in await uow.access_control.list_permissions()]
+    if operator.role is UserRole.SUPER_ADMIN:
+        return sorted(set(all_codes))
+    platform_roles = await uow.access_control.list_platform_roles()
+    platform_role = next(
+        (role for role in platform_roles if role.key == operator.role.value), None,
+    )
+    assignments = await uow.access_control.list_user_assignments(operator.id)
+    return resolve_scoped_permission_codes(
+        platform_role=operator.role.value,
+        platform_role_codes=platform_role.permission_codes if platform_role else [],
+        assignments=assignments,
+        scope=SCOPE_PLATFORM,
+        all_permission_codes=all_codes,
+    )
+
+
 async def require_organization_access(
         uow: IUnitOfWork, operator: User, org_id: str, code: str,
 ) -> Organization:
@@ -160,5 +190,28 @@ async def ensure_permission_subset(
     if not granted:
         return
     owned = set(await effective_org_permission_codes(uow, operator, org_id))
+    if not granted.issubset(owned):
+        raise ForbiddenError(localized("You cannot grant permissions you do not own"))
+
+
+async def ensure_platform_permission_subset(
+        uow: IUnitOfWork, operator: User, codes: Iterable[str],
+) -> None:
+    """确保操作者在平台作用域只授予自己拥有的权限（超管除外）
+
+    Args:
+        uow: 工作单元
+        operator: 操作者
+        codes: 待授予权限码
+
+    Raises:
+        ForbiddenError: 待授予权限超出操作者平台有效权限
+    """
+    if operator.role is UserRole.SUPER_ADMIN:
+        return
+    granted = set(codes)
+    if not granted:
+        return
+    owned = set(await effective_platform_permission_codes(uow, operator))
     if not granted.issubset(owned):
         raise ForbiddenError(localized("You cannot grant permissions you do not own"))

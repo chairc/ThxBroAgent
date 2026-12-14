@@ -2,9 +2,9 @@
 # -*- coding: utf-8 -*-
 """角色与权限路由。
 
-平台作用域的 `/admin/roles|permissions` 由平台管理员读取、超管写入；
-组织作用域的 `/admin/organizations/{org_id}/roles|permissions` 由组织
-owner/admin 通过组织权限码自助管理。
+平台作用域的 `/admin/roles|permissions` 按 `admin.roles.read` / `admin.permissions.read`
+读取、`admin.roles.write` 写入（角色授予仍仅超管）；组织作用域的
+`/admin/organizations/{org_id}/roles|permissions` 由组织 owner/admin 通过组织权限码自助管理。
 """
 import logging
 from typing import Optional
@@ -77,8 +77,8 @@ async def list_roles(
 @router.post(
     path="/roles",
     response_model=Response[AdminRoleItem],
-    summary="新建组织角色(超级管理员)",
-    description="在指定组织下创建自定义角色，权限码必须来自权限目录",
+    summary="新建角色(admin.roles.write)",
+    description="未传 org_id 时创建平台角色，传入时创建组织角色；权限码必须来自权限目录且不得超出操作者自身权限",
 )
 async def create_role(
         request: CreateRoleRequest,
@@ -106,8 +106,8 @@ async def create_role(
 @router.put(
     path="/roles/{role_id}",
     response_model=Response[AdminRoleItem],
-    summary="更新角色(超级管理员)",
-    description="系统内置角色只读；权限码传入时全量覆盖",
+    summary="更新角色(admin.roles.write)",
+    description="super_admin 权限不可修改；权限码传入时全量覆盖且不得超出操作者自身权限",
 )
 async def update_role(
         role_id: str,
@@ -136,7 +136,7 @@ async def update_role(
 @router.delete(
     path="/roles/{role_id}",
     response_model=Response[dict],
-    summary="删除组织角色(超级管理员)",
+    summary="删除角色(admin.roles.write)",
     description="系统角色或仍被授予的角色不可删除",
 )
 async def delete_role(

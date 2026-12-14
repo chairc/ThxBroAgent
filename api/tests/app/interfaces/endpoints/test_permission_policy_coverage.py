@@ -141,10 +141,31 @@ def test_admin_prefix_exemptions_point_to_real_routes():
 
 
 def test_admin_drive_routes_use_dedicated_codes():
-    """资料库配额管理不复用业务资料库权限码"""
-    assert ROUTE_POLICIES[("GET", "/admin/drive/users")].code == "admin.drive.read"
-    assert ROUTE_POLICIES[("PUT", "/admin/drive/users/{user_id}/quota")].code == "admin.drive.write"
-    assert ROUTE_POLICIES[("POST", "/admin/drive/users/{user_id}/recompute")].code == "admin.drive.write"
+    """资料库配额管理不复用业务资料库权限码，且按动作码对平台管理员生效"""
+    drive_routes = {
+        ("GET", "/admin/drive/users"): "admin.drive.read",
+        ("GET", "/admin/drive/default-quota"): "admin.drive.read",
+        ("PUT", "/admin/drive/users/{user_id}/quota"): "admin.drive.write",
+        ("POST", "/admin/drive/users/{user_id}/recompute"): "admin.drive.write",
+        ("PUT", "/admin/drive/default-quota"): "admin.drive.write",
+    }
+    for key, code in drive_routes.items():
+        policy = ROUTE_POLICIES[key]
+        assert policy.code == code
+        assert policy.super_admin_only is False
+
+
+def test_role_crud_routes_follow_roles_write_without_super_admin_gate():
+    """平台角色 CRUD 按 admin.roles.write 生效；平台角色授予仍为超管专属"""
+    for key in (
+        ("POST", "/admin/roles"),
+        ("PUT", "/admin/roles/{role_id}"),
+        ("DELETE", "/admin/roles/{role_id}"),
+    ):
+        policy = ROUTE_POLICIES[key]
+        assert policy.code == "admin.roles.write"
+        assert policy.super_admin_only is False
+    assert ROUTE_POLICIES[("PUT", "/admin/users/{user_id}/roles")].super_admin_only is True
 
 
 def test_super_admin_only_flag_is_applied_to_policies():

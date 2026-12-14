@@ -155,7 +155,7 @@ def get_app_config_service() -> AppConfigService:
 
 
 def get_system_settings_service() -> SystemSettingsService:
-    """获取系统设置服务(DB覆盖项读写, 仅超管可写)"""
+    """获取系统设置服务(DB覆盖项读写, 写权限由调用方路由策略决定)"""
     return SystemSettingsService(uow_factory=get_uow)
 
 

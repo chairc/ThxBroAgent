@@ -22,7 +22,6 @@ from app.domain.identity.services.access_resolver import (
 
 # 管理前缀下仍需登录但不应绑定管理权限码的用户自助路由
 ADMIN_PREFIX_EXEMPTIONS: frozenset[tuple[str, str]] = frozenset({
-    ("GET", "/admin/my-organizations"),
     ("GET", "/app-config/features"),
     ("GET", "/app-config/ui"),
     ("GET", "/app-config/chat-models"),
@@ -220,9 +219,12 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("POST", "/admin/skills/{name}/content"): _platform("asset.skill.write"),
     ("POST", "/admin/skills/{name}/enable"): _platform("asset.skill.write"),
     ("POST", "/admin/skills/{name}/disable"): _platform("asset.skill.write"),
+    # 资料库配额：页面入口由 page.admin.drivequota 控制，接口按读写动作码判定
     ("GET", "/admin/drive/users"): _platform("admin.drive.read"),
+    ("GET", "/admin/drive/default-quota"): _platform("admin.drive.read"),
     ("PUT", "/admin/drive/users/{user_id}/quota"): _platform("admin.drive.write"),
     ("POST", "/admin/drive/users/{user_id}/recompute"): _platform("admin.drive.write"),
+    ("PUT", "/admin/drive/default-quota"): _platform("admin.drive.write"),
 
     # ==================== 平台设置 ====================
     ("GET", "/app-config/agent"): _platform("admin.settings.read"),
@@ -277,9 +279,6 @@ SUPER_ADMIN_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/admin/assets/orphans"),
     ("POST", "/admin/assets/orphans/skills/archive"),
     ("POST", "/admin/bots/{bot_id}/transfer"),
-    ("GET", "/admin/drive/users"),
-    ("PUT", "/admin/drive/users/{user_id}/quota"),
-    ("POST", "/admin/drive/users/{user_id}/recompute"),
     ("PUT", "/admin/email-config"),
     ("POST", "/admin/email-config/test"),
     ("GET", "/admin/identity-providers"),
@@ -295,9 +294,6 @@ SUPER_ADMIN_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("PUT", "/admin/organizations/{org_id}/subscription"),
     ("GET", "/admin/plans"),
     ("PUT", "/admin/plans/{plan_key}"),
-    ("POST", "/admin/roles"),
-    ("PUT", "/admin/roles/{role_id}"),
-    ("DELETE", "/admin/roles/{role_id}"),
     ("GET", "/admin/system-settings"),
     ("PUT", "/admin/system-settings"),
     ("POST", "/admin/user-services/mcp-servers/{server_name}/transfer"),

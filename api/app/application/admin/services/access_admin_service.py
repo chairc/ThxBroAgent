@@ -10,6 +10,7 @@ from typing import List, Optional
 from app.application.admin.base import (
     AdminSubService,
     ensure_permission_subset,
+    ensure_platform_permission_subset,
     require_organization_access,
 )
 from app.application.admin.models import (
@@ -165,6 +166,8 @@ class AccessAdminService(AdminSubService):
                 if any(role.key == normalized_key for role in existing):
                     raise ConflictError(localized("Role [{key}] already exists", key=normalized_key))
                 codes = await self._require_permission_codes(uow, permission_codes or [])
+                if operator is not None:
+                    await ensure_platform_permission_subset(uow, operator, codes)
                 role = Role(
                     key=normalized_key,
                     name=normalized_name,
@@ -185,6 +188,8 @@ class AccessAdminService(AdminSubService):
                 return self._role_item(role, 0)
 
             if operator is not None:
+                if operator.role is UserRole.ADMIN:
+                    raise ForbiddenError(localized("You do not have permission to manage this organization"))
                 await require_organization_access(uow, operator, org_id, "org.role.manage")
             if not await uow.organization.get_by_id(org_id):
                 raise NotFoundError(localized("Organization [{org_id}] not found", org_id=org_id))
@@ -239,14 +244,30 @@ class AccessAdminService(AdminSubService):
             if not role:
                 raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
             if role.scope == "platform":
-                if operator is not None and operator.role is not UserRole.SUPER_ADMIN:
-                    raise ForbiddenError(localized("Only a super administrator can edit platform roles"))
+                if org_id is not None:
+                    raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
+                if (
+                    operator is not None
+                    and operator.role is not UserRole.SUPER_ADMIN
+                    and role.key == SUPER_ADMIN_ROLE
+                ):
+                    raise ForbiddenError(localized(
+                        "Only a super administrator can edit the super administrator role",
+                    ))
                 if permission_codes is not None and role.key == SUPER_ADMIN_ROLE:
                     raise BadRequestError(
                         "Super administrator permissions always include every permission "
                         "and cannot be modified",
                     )
             else:
+                if (
+                    org_id is None
+                    and operator is not None
+                    and operator.role is not UserRole.SUPER_ADMIN
+                ):
+                    raise ForbiddenError(localized(
+                        "Organization roles must be managed through the organization endpoint",
+                    ))
                 if org_id is not None and role.org_id is not None and role.org_id != org_id:
                     raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
                 if operator is not None and org_id is not None:
@@ -275,12 +296,16 @@ class AccessAdminService(AdminSubService):
                 )
                 if role.scope == "organization":
                     self._reject_platform_codes(role.permission_codes)
-                if operator is not None and role.scope == "organization":
-                    scope_org_id = role.org_id or org_id
-                    if scope_org_id:
-                        await ensure_permission_subset(
-                            uow, operator, scope_org_id, role.permission_codes,
-                        )
+                    if operator is not None:
+                        scope_org_id = role.org_id or org_id
+                        if scope_org_id:
+                            await ensure_permission_subset(
+                                uow, operator, scope_org_id, role.permission_codes,
+                            )
+                elif operator is not None:
+                    await ensure_platform_permission_subset(
+                        uow, operator, role.permission_codes,
+                    )
             await uow.access_control.save_role(role)
             if permission_codes is not None:
                 holder_ids = set(await uow.access_control.list_role_holder_ids(role.id))
@@ -327,11 +352,19 @@ class AccessAdminService(AdminSubService):
             if not role:
                 raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
             if role.scope == "platform":
-                if operator is not None and operator.role is not UserRole.SUPER_ADMIN:
-                    raise ForbiddenError(localized("Only a super administrator can delete platform roles"))
+                if org_id is not None:
+                    raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
                 if role.is_system:
                     raise BadRequestError("System roles cannot be deleted")
             else:
+                if (
+                    org_id is None
+                    and operator is not None
+                    and operator.role is not UserRole.SUPER_ADMIN
+                ):
+                    raise ForbiddenError(localized(
+                        "Organization roles must be managed through the organization endpoint",
+                    ))
                 if org_id is not None and role.org_id is not None and role.org_id != org_id:
                     raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
                 if role.is_system:

@@ -23,7 +23,7 @@ user_admin_service.py
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `a2a_admin_service.py` | `A2AAdminService` | A2A 管理子服务：列表与卡片元数据、卡片失效、增删改与启停 |
-| `access_admin_service.py` | `AccessAdminService` | 平台/组织角色 CRUD、权限目录、角色授予、有效访问预览与防提权校验 |
+| `access_admin_service.py` | `AccessAdminService` | 平台/组织角色 CRUD、权限目录、角色授予、有效访问预览与防提权校验；非超管平台角色写入受自身平台权限子集限制，平台授予仍超管专属 |
 | `asset_admin_service.py` | `AssetAdminService` | 资产处置子服务：影响面预检、处置计划、资产总览、转移与孤儿资产归档 |
 | `identity_provider_admin_service.py` | `IdentityProviderAdminService` | 第三方登录平台配置 CRUD 与连通性测试 |
 | `mcp_admin_service.py` | `MCPAdminService` | MCP 管理子服务：列表、工具探测、凭证校验、增删改与启停 |
@@ -31,7 +31,7 @@ user_admin_service.py
 | `permission_admin_service.py` | `PermissionAdminService` | 权限子服务：用户 MCP/A2A 权限读写与运行配置构建；平台管理员写入时为仅密钥模式 |
 | `subscription_admin_service.py` | `SubscriptionAdminService` | 订阅计划列表/更新与用户订阅分配 |
 | `usage_admin_service.py` | `UsageAdminService` | 用量子服务：全平台用户服务用量列表与逐用户 MCP/A2A 启停 |
-| `user_admin_service.py` | `UserAdminService` | 用户管理子服务：手动创建、列表、角色/状态/资料/密码、删除、会话列表；平台管理员与超管同范围（不可查看超管会话列表） |
+| `user_admin_service.py` | `UserAdminService` | 用户管理子服务：手动创建、列表、角色/状态/资料/密码、删除、会话列表；超管账户受保护（不可改角色/状态/密码/删除），非超管不可查看超管会话列表 |
 
 ## 依赖
 

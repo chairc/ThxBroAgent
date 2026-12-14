@@ -23,7 +23,8 @@
 - 组织作用域优先取路径 `org_id`，其次查询参数，最后请求头 `X-Org-Id`；并校验 active 成员关系。
 - 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
 - 有效权限码由 `AuthzSnapshotService` 解析：`AUTHZ_REDIS_CACHE_ENABLED=on` 时读取按 `users.authz_version` 版本化的快照（TTL 30 秒），Redis 异常回源数据库；数据库异常仍 fail-closed 返回 503。
-- 资料库配额管理（`/admin/drive/*`）使用 `admin.drive.read/write`，不复用业务资料库权限码。
+- 资料库配额管理（`/admin/drive/*`）使用 `admin.drive.read/write`，不复用业务资料库权限码；平台管理员按码访问（超管直通），全局默认配额与单用户配额使用同一组码。
+- 平台角色 CRUD（`POST /admin/roles`、`PUT|DELETE /admin/roles/{role_id}`）按 `admin.roles.write` 判定，非超管写入受自身平台有效权限码子集限制；`super_admin` 角色只读，平台角色授予（`PUT /admin/users/{user_id}/roles`）仍为超管专属。
 - 403 不回显所需权限码；日志记录 `required` 与 `reason`，并按 `authz_denials_total{mode,reason}` 计数（shadow 与 on 分开），便于告警与灰度对比。
 - 新增管理路由必须同步登记策略；`tests/app/interfaces/endpoints/test_permission_policy_coverage.py` 会断言覆盖。
 

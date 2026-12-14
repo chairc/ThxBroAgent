@@ -118,6 +118,16 @@ async def test_profile_email_update_keeps_verified_contact_in_sync():
 
 
 @pytest.mark.asyncio
+async def test_set_user_password_rejects_super_admin_target():
+    """admin.users.write 不得重置受保护超管账户的密码"""
+    root = User(id="root-1", username="root", phone="", role=UserRole.SUPER_ADMIN)
+    uow = FakeUow([root])
+
+    with pytest.raises(BadRequestError):
+        await _service(uow).set_user_password(root.id, "correct horse battery")
+
+
+@pytest.mark.asyncio
 async def test_created_user_role_name_comes_from_platform_role_table():
     """新建用户返回的角色显示名取自平台角色表，缺失时由前端回退内置文案"""
     uow = FakeUow(platform_roles=[SimpleNamespace(key="user", name="Member")])

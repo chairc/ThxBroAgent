@@ -588,7 +588,7 @@ async def test_super_admin_passes_super_admin_only_route(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_content_and_drive_routes_align_with_rbac_after_guard_removal(monkeypatch):
-    """T6a：内容治理与资料库配额路由仅由策略判定，结果与旧守卫一致"""
+    """T6a：内容治理与资料库配额路由仅由策略判定，动作码按路由生效"""
     _patch(
         monkeypatch,
         mode=PermissionEnforceMode.ON,
@@ -610,6 +610,136 @@ async def test_content_and_drive_routes_align_with_rbac_after_guard_removal(monk
         )
     assert error.value.status_code == 403
 
+    await enforcer.enforce_route_permission(_request(path="/api/admin/drive/users"))
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(
+                path="/api/admin/drive/users/{user_id}/quota",
+                method="PUT",
+                path_params={"user_id": "u1"},
+            ),
+        )
+    assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_role_management_routes_follow_role_codes(monkeypatch):
+    """平台角色 CRUD 按 admin.roles.write 判定；平台角色授予仍超管专属"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.roles.write"]),
+        ]),
+    )
+
+    await enforcer.enforce_route_permission(
+        _request(path="/api/admin/roles", method="POST"),
+    )
+    await enforcer.enforce_route_permission(
+        _request(
+            path="/api/admin/roles/{role_id}",
+            method="PUT",
+            path_params={"role_id": "r1"},
+        ),
+    )
+    await enforcer.enforce_route_permission(
+        _request(
+            path="/api/admin/roles/{role_id}",
+            method="DELETE",
+            path_params={"role_id": "r1"},
+        ),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(
+                path="/api/admin/users/{user_id}/roles",
+                method="PUT",
+                path_params={"user_id": "u1"},
+            ),
+        )
+    assert error.value.status_code == 403
+
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.roles.read", "admin.permissions.read"]),
+        ]),
+    )
+
+    await enforcer.enforce_route_permission(_request(path="/api/admin/roles"))
+    await enforcer.enforce_route_permission(_request(path="/api/admin/permissions"))
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(
+                path="/api/admin/roles/{role_id}",
+                method="PUT",
+                path_params={"role_id": "r1"},
+            ),
+        )
+    assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_drive_admin_routes_require_drive_codes(monkeypatch):
+    """资料库配额接口按 admin.drive.read / admin.drive.write 判定，页面码不替代动作码"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["page.admin.drivequota"]),
+        ]),
+    )
+
     with pytest.raises(HTTPException) as error:
         await enforcer.enforce_route_permission(_request(path="/api/admin/drive/users"))
     assert error.value.status_code == 403
+
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.drive.read"]),
+        ]),
+    )
+
+    await enforcer.enforce_route_permission(_request(path="/api/admin/drive/users"))
+    await enforcer.enforce_route_permission(_request(path="/api/admin/drive/default-quota"))
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(path="/api/admin/drive/default-quota", method="PUT"),
+        )
+    assert error.value.status_code == 403
+
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.drive.write"]),
+        ]),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(_request(path="/api/admin/drive/users"))
+    assert error.value.status_code == 403
+
+    await enforcer.enforce_route_permission(
+        _request(
+            path="/api/admin/drive/users/{user_id}/quota",
+            method="PUT",
+            path_params={"user_id": "u1"},
+        ),
+    )
+    await enforcer.enforce_route_permission(
+        _request(path="/api/admin/drive/default-quota", method="PUT"),
+    )

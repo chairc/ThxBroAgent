@@ -448,8 +448,8 @@ async def test_delete_organization_requires_super_admin():
 
 
 @pytest.mark.asyncio
-async def test_update_organization_changes_slug_name_and_description():
-    """更新组织可改标识、名称与描述；标识与自身相同不触发冲突"""
+async def test_update_organization_changes_name_and_description():
+    """更新组织可改名称与描述；标识不可经更新接口修改"""
     uow = _uow()
     service = _org_service(uow)
     item = await service.create_organization(
@@ -459,35 +459,14 @@ async def test_update_organization_changes_slug_name_and_description():
 
     updated = await service.update_organization(
         item.org_id,
-        slug="design-center",
         name="Design Center",
         description="Updated",
         operator=operator,
     )
 
-    assert updated.slug == "design-center"
+    assert updated.slug == "design"
     assert updated.name == "Design Center"
     assert updated.description == "Updated"
-
-    same_slug = await service.update_organization(
-        item.org_id, slug="design-center", operator=operator,
-    )
-    assert same_slug.slug == "design-center"
-
-
-@pytest.mark.asyncio
-async def test_update_organization_rejects_taken_or_invalid_slug():
-    """标识被其他组织占用或格式非法时拒绝更新"""
-    uow = _uow()
-    service = _org_service(uow)
-    await service.create_organization(slug="design", name="Design", owner_user_id="u1")
-    other = await service.create_organization(slug="other", name="Other", owner_user_id="u3")
-    operator = User(id="root2", username="root2", role=UserRole.SUPER_ADMIN)
-
-    with pytest.raises(ConflictError):
-        await service.update_organization(other.org_id, slug="design", operator=operator)
-    with pytest.raises(BadRequestError):
-        await service.update_organization(other.org_id, slug="Bad Slug!", operator=operator)
 
 
 @pytest.mark.asyncio
@@ -682,6 +661,99 @@ async def test_effective_access_includes_platform_role_permissions():
     access = await service.get_effective_access("u1")
 
     assert access.permissions == ["library.read"]
+
+
+@pytest.mark.asyncio
+async def test_platform_admin_manages_platform_roles_within_own_codes():
+    """持 admin.roles.write 的平台管理员可管理平台角色，但不得授予自身没有的权限码"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            Permission(code="admin.roles.write", resource="admin.roles", action="write", category="admin"),
+            Permission(code="admin.roles.read", resource="admin.roles", action="read", category="admin"),
+            Permission(code="admin.permissions.read", resource="admin.permissions", action="read", category="admin"),
+            Permission(code="admin.users.write", resource="admin.users", action="write", category="admin"),
+        ],
+        roles=[
+            Role(
+                id="role-platform-admin", key="admin", name="Platform Admin",
+                scope="platform", is_system=True,
+                permission_codes=["admin.roles.write", "admin.roles.read", "admin.permissions.read"],
+            ),
+            Role(
+                id="role-platform-super_admin", key="super_admin", name="Super Admin",
+                scope="platform", is_system=True,
+            ),
+        ],
+    )
+    operator = User(id="pa", username="pa", role=UserRole.ADMIN)
+    service = _access_service(uow)
+
+    created = await service.create_role(
+        org_id=None, key="auditor", name="Auditor",
+        permission_codes=["admin.permissions.read"], operator=operator,
+    )
+    assert created.permission_codes == ["admin.permissions.read"]
+
+    with pytest.raises(ForbiddenError):
+        await service.create_role(
+            org_id=None, key="elevated", name="Elevated",
+            permission_codes=["admin.users.write"], operator=operator,
+        )
+
+    updated = await service.update_role(
+        created.role_id, permission_codes=["admin.roles.read"], operator=operator,
+    )
+    assert updated.permission_codes == ["admin.roles.read"]
+
+    with pytest.raises(ForbiddenError):
+        await service.update_role(
+            created.role_id, permission_codes=["admin.users.write"], operator=operator,
+        )
+
+    with pytest.raises(ForbiddenError):
+        await service.update_role(
+            "role-platform-super_admin", name="Renamed", operator=operator,
+        )
+
+    await service.delete_role(created.role_id, operator=operator)
+    assert created.role_id not in uow.access_control.roles
+
+
+@pytest.mark.asyncio
+async def test_platform_and_org_role_endpoints_keep_scope_isolation():
+    """平台角色端点不操作组织角色，组织角色端点不操作平台角色"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            Permission(code="admin.roles.write", resource="admin.roles", action="write", category="admin"),
+            Permission(code="org.read", resource="org", action="read", category="organization"),
+        ],
+        roles=[
+            Role(
+                id="role-platform-admin", key="admin", name="Platform Admin",
+                scope="platform", is_system=True,
+                permission_codes=["admin.roles.write"],
+            ),
+            Role(
+                id="role-org-custom", key="custom", name="Custom",
+                org_id="org-1", permission_codes=["org.read"],
+            ),
+        ],
+    )
+    operator = User(id="pa", username="pa", role=UserRole.ADMIN)
+    service = _access_service(uow)
+
+    with pytest.raises(ForbiddenError):
+        await service.update_role("role-org-custom", name="Renamed", operator=operator)
+    with pytest.raises(ForbiddenError):
+        await service.delete_role("role-org-custom", operator=operator)
+
+    org_operator = User(id="u1", username="alice", role=UserRole.USER)
+    with pytest.raises(NotFoundError):
+        await service.update_role("role-platform-admin", name="Renamed", org_id="org-1", operator=org_operator)
+    with pytest.raises(NotFoundError):
+        await service.delete_role("role-platform-admin", org_id="org-1", operator=org_operator)
 
 
 @pytest.mark.asyncio

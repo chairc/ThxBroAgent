@@ -257,9 +257,9 @@ class UserAdminService(AdminSubService):
         return self._user_to_item(user)
 
     async def set_user_password(self, user_id: str, password: str) -> None:
-        """设置/重置用户登录密码(手机号+密码登录, 仅超管可操作)
+        """设置/重置用户登录密码(手机号+密码登录)
 
-        密码以PBKDF2哈希存储, 明文不落库。
+        需 `admin.users.write`；超管账户受保护，密码以 PBKDF2 哈希存储，明文不落库。
 
         Args:
             user_id: 用户 ID
@@ -269,6 +269,7 @@ class UserAdminService(AdminSubService):
             user = await uow.user.get_by_id(user_id)
             if not user:
                 raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
+            self._check_super_admin_protection(user)
             user.hashed_password = hash_password(password)
             user.updated_at = datetime.now()
             await uow.user.save(user)

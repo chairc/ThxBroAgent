@@ -14,7 +14,7 @@ admin/
 ├── admin_skill_routes.py  # 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计
 ├── app_config_routes.py  # 应用配置管理路由（含登录注册策略、MCP/A2A 与模型目录）
 ├── authz_audit_routes.py  # 平台授权审计查询（admin.audit.read）
-├── drive_admin_routes.py  # 系统管理-资料库配额：用户用量/配额/重算
+├── drive_admin_routes.py  # 系统管理-资料库配额：默认配额/用户用量配额/重算
 ├── email_config_routes.py  # SMTP 配置与超管已验证邮箱测试邮件
 ├── identity_provider_routes.py  # 第三方登录平台配置(超管)
 ├── organization_routes.py  # 组织管理路由：组织 CRUD 与成员增删
@@ -26,17 +26,17 @@ admin/
 
 | 文件 | 职责 |
 | --- | --- |
-| `access_routes.py` | 平台角色/权限目录与组织作用域角色配置：平台管理员只读、超管可写；组织 owner/admin 通过 `/organizations/{org_id}/roles|permissions` 自助管理（内置角色名称只读、权限可配置） |
+| `access_routes.py` | 平台角色/权限目录与组织作用域角色配置：目录读取按 `admin.roles.read` / `admin.permissions.read`，角色 CRUD 按 `admin.roles.write`（非超管写入受自身权限子集限制，`super_admin` 角色只读）；平台角色授予仍超管专属；组织 owner/admin 通过 `/organizations/{org_id}/roles|permissions` 自助管理（内置角色名称只读、权限可配置） |
 | `admin_content_routes.py` | 管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置 |
 | `admin_deletion_routes.py` | 待注销账户脱敏列表与恢复期撤销；审计不记录目标联系方式。 |
-| `admin_routes.py` | 系统管理路由 - 用户管理与平台管理员创建用户/MCP&A2A配置管理/权限分配；平台管理员拥有用户增删改权限，超管账户受保护；用户会话列表对平台管理员屏蔽超管目标（403） |
+| `admin_routes.py` | 系统管理路由 - 用户管理与平台管理员创建用户/MCP&A2A配置管理/权限分配；用户查看与增删改分别按 `admin.users.read` / `admin.users.write` 判定，超管账户受保护（不可改角色/状态/密码/删除）；用户会话列表对非超管屏蔽超管目标（403） |
 | `admin_skill_routes.py` | 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计 |
 | `app_config_routes.py` | 应用配置管理路由，校验注册渠道通知能力已就绪后才允许启用；`/models*` 为模型目录 CRUD/用量/审计，`/models/classification` 读写问题分类模型（fast 角色），`POST /models/{id}/probe` 立即巡检并回写健康状态。 |
 | `authz_audit_routes.py` | 平台授权审计查询：只读分页、动作 / 操作者 / 目标用户 / 时间筛选；仅 `admin.audit.read` 持有者可读。 |
-| `drive_admin_routes.py` | 资料库配额管理（超管）：用户用量/配额列表、单用户配额设置与用量重算。 |
+| `drive_admin_routes.py` | 资料库配额管理：按 `admin.drive.read/write` 判定（平台管理员与超管均可按码访问）；全局默认配额读写、用户用量/配额列表、单用户配额设置与用量重算。 |
 | `email_config_routes.py` | SMTP 配置读写与超管专用测试邮件路由，密钥不回显。 |
 | `identity_provider_routes.py` | 第三方登录平台 CRUD/启停/删除保护/连通性测试（超管） |
-| `organization_routes.py` | 平台组织目录（超管）与组织作用域自助接口（owner/admin）：组织详情/成员与组织用户增删改/普通用户候选搜索/我的组织/删除组织（超管专属）/更新组织支持改标识与名称描述 |
+| `organization_routes.py` | 平台组织目录（超管）与组织作用域自助接口（owner/admin）：组织详情/成员与组织用户增删改/普通用户候选搜索/删除组织（超管专属）/更新组织支持改名称、描述、状态与属主（标识创建后不可改） |
 | `subscription_routes.py` | 计划列表/更新、用户与组织订阅分配，受 `SUBSCRIPTION_PLAN_ENABLED` 保护（关闭时 404） |
 | `system_settings_routes.py` | 系统设置路由 |
 

@@ -1,6 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""系统设置服务(仅超级管理员可写)
+"""系统设置覆盖项服务
+
+写权限由调用方路由策略决定：高敏系统设置路由仍为超管专属，
+资料库默认配额等专用入口可按动作码委托。
 
 职责:
 - 读写 system_settings 表中的覆盖项(DB > config.yaml > core/config.py);

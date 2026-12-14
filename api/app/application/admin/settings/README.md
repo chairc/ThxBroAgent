@@ -16,7 +16,7 @@ email_service.py
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
-| `service.py` | `SystemSettingsService` | 系统设置服务(仅超级管理员可写) |
+| `service.py` | `SystemSettingsService` | 系统设置覆盖项读写；写权限由调用方路由策略决定（高敏系统设置仍超管专属，资料库默认配额按 `admin.drive.write`） |
 | `email_service.py` | `EmailConfigurationService` | SMTP 凭据加密读写与超管已验证邮箱测试邮件 |
 
 ## 依赖
@@ -28,7 +28,7 @@ email_service.py
 
 ## 使用方
 
-`app/bootstrap/wiring/config.py`、`app/interfaces/http/admin/system_settings_routes.py`
+`app/bootstrap/wiring/config.py`、`app/interfaces/http/admin/system_settings_routes.py`、`app/interfaces/http/admin/drive_admin_routes.py`（默认配额）
 
 ## 扩展指引
 
