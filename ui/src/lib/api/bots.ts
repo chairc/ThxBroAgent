@@ -8,6 +8,10 @@ export interface AdminBot {
   description: string;
   avatar_url: string | null;
   owner_user_id: string | null;
+  /** 归属用户名（老响应可能缺失） */
+  owner_username?: string | null;
+  /** 归属用户显示名（老响应可能缺失） */
+  owner_display_name?: string | null;
   transport: string;
   a2a_server_id: string | null;
   visibility: "private" | "team" | "public";

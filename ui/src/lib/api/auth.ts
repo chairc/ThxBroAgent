@@ -1,6 +1,8 @@
-import { del, get, post, getCurrentCallbackUri } from "./fetch";
+import { del, get, post, put, getCurrentCallbackUri } from "./fetch";
 import type {
   User,
+  UserAccess,
+  OrganizationAccess,
   AuthConfig,
   SSOConfigResponse,
   SSOCallbackParams,
@@ -69,6 +71,16 @@ export const authApi = {
   /** 获取当前登录用户信息 */
   getCurrentUser: (): Promise<User> => {
     return get<User>("/auth/me");
+  },
+
+  /** 获取当前用户已加入组织 */
+  listMyOrganizations: (): Promise<OrganizationAccess[]> => {
+    return get<OrganizationAccess[]>("/auth/organizations");
+  },
+
+  /** 切换当前组织(null 表示回到平台作用域) */
+  setActiveOrganization: (orgId: string | null): Promise<UserAccess> => {
+    return put<UserAccess>("/auth/active-organization", { org_id: orgId });
   },
 
   /** 刷新令牌 */

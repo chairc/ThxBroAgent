@@ -8,8 +8,11 @@ import {
 import {
   Children,
   cloneElement,
+  createContext,
   isValidElement,
   useCallback,
+  useContext,
+  useMemo,
   useRef,
   useState,
   useEffect,
@@ -62,6 +65,31 @@ function getDisplayName(node: ReactNode): string | undefined {
   if (!isValidElement(node) || typeof node.type === 'string') return undefined
   return (node.type as unknown as { displayName?: string }).displayName
 }
+
+/**
+ * 找到当前取值对应的选项文案
+ *
+ * Args:
+ *   children: SelectContent 的子节点（未挂载也可读取 props）
+ *   value: 当前取值
+ *
+ * Returns:
+ *   匹配的 SelectItem 子节点内容；未匹配返回 null
+ */
+function findSelectedLabel(children: ReactNode, value: string): ReactNode {
+  let label: ReactNode = null
+  Children.forEach(children, (child) => {
+    if (label !== null) return
+    if (!isValidElement<{ value?: string; children?: ReactNode }>(child)) return
+    if (getDisplayName(child) === 'SelectItem' && child.props.value === value) {
+      label = child.props.children
+    }
+  })
+  return label
+}
+
+/** 当前选中项文案（供 SelectValue 在收起态展示） */
+const SelectLabelContext = createContext<ReactNode>(null)
 
 export function Select({ value, onValueChange, children, className }: SelectProps) {
   const [open, setOpen] = useState(false)
@@ -140,6 +168,11 @@ export function Select({ value, onValueChange, children, className }: SelectProp
   const contentChildren = isValidElement<{ children?: ReactNode }>(content)
     ? content.props.children
     : undefined
+  /** 收起态展示：当前取值对应的选项文案，供内部 SelectValue 读取 */
+  const activeLabel = useMemo(
+    () => findSelectedLabel(contentChildren, value),
+    [contentChildren, value],
+  )
 
   const handleTriggerClick = () => {
     if (open) {
@@ -154,9 +187,11 @@ export function Select({ value, onValueChange, children, className }: SelectProp
     <>
       <div ref={rootRef} className={cn('relative', className)}>
         {trigger && (
-          <div onClick={handleTriggerClick}>
-            {trigger}
-          </div>
+          <SelectLabelContext.Provider value={activeLabel}>
+            <div onClick={handleTriggerClick}>
+              {trigger}
+            </div>
+          </SelectLabelContext.Provider>
         )}
       </div>
       {open &&
@@ -276,5 +311,10 @@ SelectItem.displayName = 'SelectItem'
 
 export function SelectValue({ placeholder }: { placeholder?: string }) {
   const { t } = useI18n()
-  return <span className="text-muted-foreground">{placeholder || t('ui.select.placeholder')}</span>
+  const selectedLabel = useContext(SelectLabelContext)
+  return (
+    <span className="truncate text-muted-foreground">
+      {selectedLabel ?? placeholder ?? t('ui.select.placeholder')}
+    </span>
+  )
 }

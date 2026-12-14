@@ -39,6 +39,25 @@ import type {
   AdminIdentityProviderListData,
   AdminIdentityProviderTestResult,
   AdminPendingDeletionListData,
+  AdminOrganizationStatus,
+  AdminOrganization,
+  AdminOrganizationListData,
+  AdminOrgMember,
+  AdminOrgMemberListData,
+  AdminOrgUserCandidateListData,
+  AdminPermissionListData,
+  AdminRole,
+  AdminRoleListData,
+  AdminEffectiveAccess,
+  AdminPlan,
+  AdminPlanListData,
+  AdminSubscription,
+  CreateOrganizationParams,
+  UpdateOrganizationParams,
+  CreateRoleParams,
+  UpdateRoleParams,
+  UpdatePlanParams,
+  AssignSubscriptionParams,
 } from "./types";
 
 /**
@@ -77,16 +96,13 @@ export const adminApi = {
 
   /**
    * 更新用户角色(super_admin不可被修改,仅超级管理员可操作)
-   * managedMcpServer: 平台管理员绑定的平台MCP服务名(role=admin时生效,不传=清除绑定)
    */
   updateUserRole: (
     userId: string,
     role: UserRole,
-    managedMcpServer?: string,
   ): Promise<AdminUser> => {
     return put<AdminUser>(`/admin/users/${userId}/role`, {
       role,
-      ...(managedMcpServer ? { managed_mcp_server: managedMcpServer } : {}),
     });
   },
 
@@ -517,4 +533,181 @@ export const adminApi = {
   testIdentityProvider: (providerId: string): Promise<AdminIdentityProviderTestResult> => {
     return post<AdminIdentityProviderTestResult>(`/admin/identity-providers/${providerId}/test`, {});
   },
+
+  // ==================== 组织 / 角色 / 权限 / 计划 ====================
+
+  /** 组织列表(分页 + 关键词 + 状态) */
+  listOrganizations: (params?: {
+    page?: number;
+    page_size?: number;
+    search?: string;
+    status?: AdminOrganizationStatus;
+  }): Promise<AdminOrganizationListData> => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    if (params?.search) query.set("search", params.search);
+    if (params?.status) query.set("status", params.status);
+    const qs = query.toString();
+    return get<AdminOrganizationListData>(qs ? `/admin/organizations?${qs}` : "/admin/organizations");
+  },
+
+  /** 新建组织(自动加入属主并授予 owner 角色) */
+  createOrganization: (params: CreateOrganizationParams): Promise<AdminOrganization> =>
+    post<AdminOrganization>("/admin/organizations", params),
+
+  /** 更新组织(部分更新) */
+  updateOrganization: (
+    orgId: string,
+    params: UpdateOrganizationParams,
+  ): Promise<AdminOrganization> => put<AdminOrganization>(`/admin/organizations/${orgId}`, params),
+
+  /** 组织成员列表(含组织内角色) */
+  listOrganizationMembers: (orgId: string): Promise<AdminOrgMemberListData> =>
+    get<AdminOrgMemberListData>(`/admin/organizations/${orgId}/members`),
+
+  /** 组织用户列表(组织作用域用户管理) */
+  listOrganizationUsers: (orgId: string): Promise<AdminOrgMemberListData> =>
+    get<AdminOrgMemberListData>(`/admin/organizations/${orgId}/users`),
+
+  /** 可加入组织的普通用户候选(组织 owner/admin) */
+  searchOrganizationCandidates: (
+    orgId: string,
+    params?: { page?: number; page_size?: number; search?: string },
+  ): Promise<AdminOrgUserCandidateListData> => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    if (params?.search) query.set("search", params.search);
+    const qs = query.toString();
+    return get<AdminOrgUserCandidateListData>(
+      qs
+        ? `/admin/organizations/${orgId}/candidates?${qs}`
+        : `/admin/organizations/${orgId}/candidates`,
+    );
+  },
+
+  /** 我的可管理组织(owner/admin) */
+  listMyOrganizations: (): Promise<AdminOrganization[]> =>
+    get<AdminOrganization[]>("/admin/my-organizations"),
+
+  /** 组织详情(组织作用域) */
+  getOrganization: (orgId: string): Promise<AdminOrganization> =>
+    get<AdminOrganization>(`/admin/organizations/${orgId}`),
+
+  /** 组织角色列表 */
+  listOrganizationRoles: (orgId: string): Promise<AdminRoleListData> =>
+    get<AdminRoleListData>(`/admin/organizations/${orgId}/roles`),
+
+  /** 组织权限目录 */
+  listOrganizationPermissions: (orgId: string): Promise<AdminPermissionListData> =>
+    get<AdminPermissionListData>(`/admin/organizations/${orgId}/permissions`),
+
+  /** 新建组织角色 */
+  createOrganizationRole: (orgId: string, params: CreateRoleParams): Promise<AdminRole> =>
+    post<AdminRole>(`/admin/organizations/${orgId}/roles`, params),
+
+  /** 更新组织角色 */
+  updateOrganizationRole: (
+    orgId: string,
+    roleId: string,
+    params: UpdateRoleParams,
+  ): Promise<AdminRole> =>
+    put<AdminRole>(`/admin/organizations/${orgId}/roles/${roleId}`, params),
+
+  /** 删除组织角色 */
+  deleteOrganizationRole: (orgId: string, roleId: string): Promise<void> =>
+    del<void>(`/admin/organizations/${orgId}/roles/${roleId}`),
+
+  /** 添加组织用户并授予组织角色 */
+  addOrganizationUser: (
+    orgId: string,
+    params: { user_id: string; role_ids: string[] },
+  ): Promise<AdminOrgMember> =>
+    post<AdminOrgMember>(`/admin/organizations/${orgId}/users`, params),
+
+  /** 覆盖组织用户角色 */
+  updateOrganizationUser: (
+    orgId: string,
+    userId: string,
+    roleIds: string[],
+  ): Promise<AdminOrgMember> =>
+    put<AdminOrgMember>(`/admin/organizations/${orgId}/users/${userId}`, { role_ids: roleIds }),
+
+  /** 移除组织用户 */
+  removeOrganizationUser: (orgId: string, userId: string): Promise<void> =>
+    del<void>(`/admin/organizations/${orgId}/users/${userId}`),
+
+  /** 添加组织成员并授予组织内角色 */
+  addOrganizationMember: (
+    orgId: string,
+    params: { user_id: string; role_ids: string[] },
+  ): Promise<AdminOrgMember> =>
+    post<AdminOrgMember>(`/admin/organizations/${orgId}/members`, params),
+
+  /** 移除组织成员(同时撤销其组织内角色) */
+  removeOrganizationMember: (orgId: string, userId: string): Promise<void> =>
+    del<void>(`/admin/organizations/${orgId}/members/${userId}`),
+
+  /** 分配组织订阅(组织订阅优先于用户订阅) */
+  assignOrganizationSubscription: (
+    orgId: string,
+    params: AssignSubscriptionParams,
+  ): Promise<AdminSubscription> =>
+    put<AdminSubscription>(`/admin/organizations/${orgId}/subscription`, params),
+
+  /** 权限码目录(只读,按分类分组) */
+  listPermissions: (): Promise<AdminPermissionListData> =>
+    get<AdminPermissionListData>("/admin/permissions"),
+
+  /** 角色列表(scope=organization 返回组织角色与系统模板；platform 返回平台身份角色) */
+  listRoles: (orgId?: string | null, scope?: 'organization' | 'platform'): Promise<AdminRoleListData> => {
+    const query = new URLSearchParams();
+    if (orgId) query.set("org_id", orgId);
+    if (scope) query.set("scope", scope);
+    const qs = query.toString();
+    return get<AdminRoleListData>(qs ? `/admin/roles?${qs}` : "/admin/roles");
+  },
+
+  /** 新建组织角色 */
+  createRole: (params: CreateRoleParams): Promise<AdminRole> =>
+    post<AdminRole>("/admin/roles", params),
+
+  /** 更新角色(权限码传入时全量覆盖) */
+  updateRole: (roleId: string, params: UpdateRoleParams): Promise<AdminRole> =>
+    put<AdminRole>(`/admin/roles/${roleId}`, params),
+
+  /** 删除组织角色(仍被授予时 409) */
+  deleteRole: (roleId: string): Promise<void> => del<void>(`/admin/roles/${roleId}`),
+
+  /** 覆盖用户在指定作用域内的角色授予 */
+  setUserRoles: (
+    userId: string,
+    params: { org_id?: string | null; role_ids: string[] },
+  ): Promise<AdminEffectiveAccess> =>
+    put<AdminEffectiveAccess>(`/admin/users/${userId}/roles`, params),
+
+  /** 有效访问预览(只读,不参与鉴权) */
+  getEffectiveAccess: (userId: string, orgId?: string | null): Promise<AdminEffectiveAccess> => {
+    const query = new URLSearchParams();
+    if (orgId) query.set("org_id", orgId);
+    const qs = query.toString();
+    return get<AdminEffectiveAccess>(
+      qs ? `/admin/users/${userId}/effective-access?${qs}` : `/admin/users/${userId}/effective-access`,
+    );
+  },
+
+  /** 计划列表(含权益) */
+  listPlans: (): Promise<AdminPlanListData> => get<AdminPlanListData>("/admin/plans"),
+
+  /** 更新计划(权益传入时全量覆盖) */
+  updatePlan: (planKey: string, params: UpdatePlanParams): Promise<AdminPlan> =>
+    put<AdminPlan>(`/admin/plans/${planKey}`, params),
+
+  /** 分配用户订阅 */
+  assignUserSubscription: (
+    userId: string,
+    params: AssignSubscriptionParams,
+  ): Promise<AdminSubscription> =>
+    put<AdminSubscription>(`/admin/users/${userId}/subscription`, params),
 };

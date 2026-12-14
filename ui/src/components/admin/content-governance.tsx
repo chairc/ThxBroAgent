@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Archive, Ban } from 'lucide-react'
 
@@ -13,6 +13,8 @@ import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
+import { useMotion } from '@/providers/motion-provider'
+import { playContentEnter } from '@/lib/ui/motion-transition'
 import type { MessageKey } from '@/i18n/types'
 import { memoryCategoryLabel } from '@/lib/api/memory'
 import type { AdminMemoryItem, AdminPersonalSkillItem } from '@/lib/api/types'
@@ -51,6 +53,19 @@ export function ContentGovernance() {
   const [activeOnly, setActiveOnly] = useState(true)
   const [pendingDispose, setPendingDispose] = useState<PendingDispose | null>(null)
   const [disposing, setDisposing] = useState(false)
+  const { enabled: motionEnabled } = useMotion()
+  /** 分区内容容器: 切换记忆 / 技能时播放入场过渡 */
+  const contentRef = useRef<HTMLDivElement>(null)
+  /** 上一次分区取值: 首次挂载不播放 */
+  const previousSectionRef = useRef(section)
+
+  // 分区切换动效: 与内页左侧标签共用同一入场过渡, 保持管理台动效一致
+  useEffect(() => {
+    if (previousSectionRef.current === section) return
+    previousSectionRef.current = section
+    if (!motionEnabled) return
+    playContentEnter(contentRef.current)
+  }, [section, motionEnabled])
 
   const loadAll = useCallback(async () => {
     try {
@@ -145,95 +160,98 @@ export function ContentGovernance() {
         </Button>
       </div>
 
-      <RefreshableContent
-        refreshing={refreshing && (memories.length > 0 || skills.length > 0)}
-      >
-        {loading && memories.length === 0 && skills.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.loading')}</p>
-      ) : section === 'memories' ? (
-        visibleMemories.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.empty.memories')}</p>
+      {/* 分区内容: 切换记忆 / 技能时整块入场, 与内页左侧标签动效一致 */}
+      <div ref={contentRef}>
+        <RefreshableContent
+          refreshing={refreshing && (memories.length > 0 || skills.length > 0)}
+        >
+          {loading && memories.length === 0 && skills.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.loading')}</p>
+        ) : section === 'memories' ? (
+          visibleMemories.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.empty.memories')}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {visibleMemories.map((m) => (
+                <li key={m.memory_id} className="rounded-lg border bg-card px-4 py-3 flex items-start gap-3">
+                  <span className="mt-0.5 shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+                    {memoryCategoryLabel(m.category)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm leading-relaxed break-words">{m.content}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {t('admin.skills.governance.userLine', {
+                        id: m.user_id.slice(0, 8),
+                        source: m.source_session_id
+                          ? t('admin.skills.source.conversationSummary')
+                          : t('admin.skills.governance.source.manual'),
+                        time: m.updated_at ? new Date(m.updated_at).toLocaleString('zh-CN') : '',
+                      })}
+                    </p>
+                  </div>
+                  {!activeOnly && (
+                    <Badge variant="secondary" className={`shrink-0 border-0 ${MEMORY_STATUS_META[m.status].tone}`}>
+                      {t(MEMORY_STATUS_META[m.status].labelKey)}
+                    </Badge>
+                  )}
+                  {m.status === 'active' && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-destructive hover:text-destructive"
+                      onClick={() => setPendingDispose({ kind: 'memory', item: m })}
+                    >
+                      <Archive className="size-3.5" />
+                      {t('admin.skills.governance.action.archive')}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )
+        ) : visibleSkills.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.empty.skills')}</p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {visibleMemories.map((m) => (
-              <li key={m.memory_id} className="rounded-lg border bg-card px-4 py-3 flex items-start gap-3">
-                <span className="mt-0.5 shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
-                  {memoryCategoryLabel(m.category)}
-                </span>
+            {visibleSkills.map((s) => (
+              <li key={s.skill_id} className="rounded-lg border bg-card px-4 py-3 flex items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm leading-relaxed break-words">{m.content}</p>
+                  <p className="text-sm font-medium">{s.name}</p>
+                  {s.description && (
+                    <p className="mt-0.5 text-sm text-muted-foreground break-words">{s.description}</p>
+                  )}
                   <p className="mt-1 text-xs text-muted-foreground">
                     {t('admin.skills.governance.userLine', {
-                      id: m.user_id.slice(0, 8),
-                      source: m.source_session_id
+                      id: s.user_id.slice(0, 8),
+                      source: s.source_session_id
                         ? t('admin.skills.source.conversationSummary')
                         : t('admin.skills.governance.source.manual'),
-                      time: m.updated_at ? new Date(m.updated_at).toLocaleString('zh-CN') : '',
+                      time: s.updated_at ? new Date(s.updated_at).toLocaleString('zh-CN') : '',
                     })}
                   </p>
                 </div>
                 {!activeOnly && (
-                  <Badge variant="secondary" className={`shrink-0 border-0 ${MEMORY_STATUS_META[m.status].tone}`}>
-                    {t(MEMORY_STATUS_META[m.status].labelKey)}
+                  <Badge variant="secondary" className={`shrink-0 border-0 ${PERSONAL_SKILL_STATUS_META[s.status].tone}`}>
+                    {t(PERSONAL_SKILL_STATUS_META[s.status].labelKey)}
                   </Badge>
                 )}
-                {m.status === 'active' && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="shrink-0 text-destructive hover:text-destructive"
-                    onClick={() => setPendingDispose({ kind: 'memory', item: m })}
-                  >
-                    <Archive className="size-3.5" />
+                {s.status === 'enabled' && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-destructive hover:text-destructive"
+                      onClick={() => setPendingDispose({ kind: 'skill', item: s })}
+                    >
+                    <Ban className="size-3.5" />
                     {t('admin.skills.governance.action.archive')}
                   </Button>
                 )}
               </li>
             ))}
           </ul>
-        )
-      ) : visibleSkills.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.empty.skills')}</p>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {visibleSkills.map((s) => (
-            <li key={s.skill_id} className="rounded-lg border bg-card px-4 py-3 flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">{s.name}</p>
-                {s.description && (
-                  <p className="mt-0.5 text-sm text-muted-foreground break-words">{s.description}</p>
-                )}
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t('admin.skills.governance.userLine', {
-                    id: s.user_id.slice(0, 8),
-                    source: s.source_session_id
-                      ? t('admin.skills.source.conversationSummary')
-                      : t('admin.skills.governance.source.manual'),
-                    time: s.updated_at ? new Date(s.updated_at).toLocaleString('zh-CN') : '',
-                  })}
-                </p>
-              </div>
-              {!activeOnly && (
-                <Badge variant="secondary" className={`shrink-0 border-0 ${PERSONAL_SKILL_STATUS_META[s.status].tone}`}>
-                  {t(PERSONAL_SKILL_STATUS_META[s.status].labelKey)}
-                </Badge>
-              )}
-              {s.status === 'enabled' && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="shrink-0 text-destructive hover:text-destructive"
-                    onClick={() => setPendingDispose({ kind: 'skill', item: s })}
-                  >
-                  <Ban className="size-3.5" />
-                  {t('admin.skills.governance.action.archive')}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      </RefreshableContent>
+        )}
+        </RefreshableContent>
+      </div>
 
       <ConfirmDialog
         open={pendingDispose !== null}

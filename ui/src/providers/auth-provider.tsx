@@ -1,12 +1,12 @@
 'use client'
 
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { authApi, setToken, removeToken, getToken, setRefreshToken, getRefreshToken, onAuthExpired, API_CONFIG } from '@/lib/api'
 import { useI18n } from '@/i18n/provider'
 import { resolveClientLocale } from '@/i18n/client'
 import { translate } from '@/i18n/translate'
-import type { User, SSOLoginResponse, ThirdPartyLoginResponse } from '@/lib/api'
+import type { User, SSOLoginResponse, ThirdPartyLoginResponse, OrganizationAccess } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -53,6 +53,20 @@ interface AuthContextType {
   isAdmin: boolean
   /** 是否为超级管理员(super_admin) */
   isSuperAdmin: boolean
+  /** 平台作用域有效权限码 */
+  permissions: string[]
+  /** 已加入组织摘要 */
+  organizations: OrganizationAccess[]
+  /** 当前选中的组织 */
+  activeOrganization: OrganizationAccess | null
+  /** 可管理的组织(owner/admin) */
+  managedOrganizations: OrganizationAccess[]
+  /** 是否至少管理一个组织 */
+  isOrgManager: boolean
+  /** 是否拥有权限码；传 orgId 时检查该组织作用域 */
+  can: (code: string, orgId?: string) => boolean
+  /** 切换当前组织(null=平台作用域) */
+  switchOrganization: (orgId: string | null) => Promise<void>
   /** 跳转到统一身份认证授权页发起 SSO 登录 */
   ssoLogin: () => Promise<void>
   /** 处理SSO回调: 用授权码与 state 换取JWT令牌 */
@@ -377,9 +391,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin'
   const isSuperAdmin = user?.role === 'super_admin'
+  const permissions = useMemo(() => user?.permissions ?? [], [user])
+  const organizations = useMemo(() => user?.organizations ?? [], [user])
+  const activeOrganization = useMemo(
+    () => organizations.find((org) => org.org_id === user?.active_org_id) ?? null,
+    [organizations, user?.active_org_id],
+  )
+  const managedOrganizations = useMemo(
+    () => organizations.filter((org) => org.is_manager),
+    [organizations],
+  )
+  const isOrgManager = managedOrganizations.length > 0
+
+  /** 检查权限码：默认检查当前组织(若已切换)或平台作用域 */
+  const can = useCallback((code: string, orgId?: string) => {
+    if (user?.role === 'super_admin') return true
+    const scope = orgId
+      ? organizations.find((org) => org.org_id === orgId)
+      : activeOrganization
+    const codes = scope ? scope.permissions : permissions
+    return codes.includes(code)
+  }, [user?.role, organizations, activeOrganization, permissions])
+
+  /** 切换当前组织并刷新权限上下文 */
+  const switchOrganization = useCallback(async (orgId: string | null) => {
+    const access = await authApi.setActiveOrganization(orgId)
+    if (!user) return
+    const next: User = {
+      ...user,
+      permissions: access.permissions,
+      organizations: access.organizations,
+      active_org_id: access.active_org_id,
+    }
+    setUser(next)
+    setUserToStorage(next)
+  }, [user])
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin, ssoLogin, handleSSOCallback, passwordLogin, emailLogin, registerEmail, thirdPartyLogin, handleThirdPartyCallback, completeThirdPartyRegistration, logout, refreshUser }}>
+    <AuthContext.Provider value={{
+      user, isLoading, isAuthenticated: !!user, isAdmin, isSuperAdmin,
+      permissions, organizations, activeOrganization, managedOrganizations,
+      isOrgManager, can, switchOrganization,
+      ssoLogin, handleSSOCallback, passwordLogin, emailLogin, registerEmail,
+      thirdPartyLogin, handleThirdPartyCallback, completeThirdPartyRegistration,
+      logout, refreshUser,
+    }}>
       {children}
       {/* 会话过期(长时间未操作)自动登出弹窗 */}
       <SessionExpiredDialog open={sessionExpired} onRelogin={relogin} />

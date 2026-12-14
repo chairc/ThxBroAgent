@@ -70,6 +70,11 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+/** 归属人展示：显示名 > 用户名 > 用户 ID 前 8 位；无归属返回 null */
+function ownerLabel(bot: AdminBot): string | null {
+  return bot.owner_display_name || bot.owner_username || bot.owner_user_id?.slice(0, 8) || null
+}
+
 /** 统一错误态：错误文案 + 重试按钮（不显示为空列表） */
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   const { t } = useI18n()
@@ -566,6 +571,11 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                         <span>·</span>
                         <span>{t(VISIBILITY_META[bot.visibility])}</span>
                         {bot.version_no != null && <span>· v{bot.version_no}</span>}
+                      </div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        {t('admin.bots.list.owner', {
+                          name: ownerLabel(bot) ?? t('admin.bots.list.ownerSystem'),
+                        })}
                       </div>
                     </button>
                   </li>

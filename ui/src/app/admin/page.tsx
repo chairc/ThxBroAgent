@@ -4,8 +4,8 @@ import { SystemManagementPanel } from '@/components/admin/system-management-pane
 /**
  * 系统管理页
  *
- * 六视图: 用户管理 / MCP管理 / A2A管理 / 通用配置 / 模型供应商 / 内容治理
- * 入口: 左侧边栏「系统管理」导航项(仅管理员可见)
+ * 导航由左侧面板的管理台树形结构承担(大类 → 成员视图), 页面只渲染 `?tab=` 对应的内容;
+ * 入口: 左侧边栏头像菜单「系统管理」(仅管理员可见)
  * 路由守卫: /admin 路径需 admin/super_admin 角色
  *
  * Suspense 边界: SystemManagementPanel 通过 useSearchParams 读取 ?tab= 作为当前视图,

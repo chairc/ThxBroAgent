@@ -57,6 +57,8 @@ export const adminBots = {
   'admin.bots.form.systemPromptField': '系统提示词',
   'admin.bots.list.title': 'Bot 列表',
   'admin.bots.list.count': '{count} 个',
+  'admin.bots.list.owner': '属主：{name}',
+  'admin.bots.list.ownerSystem': '平台 / 系统',
   'admin.bots.loading': '加载中…',
   'admin.bots.list.empty': '暂无 Bot，请在上方创建',
   'admin.bots.detail.selectPrompt': '选择左侧 Bot 查看详情、版本与授权',

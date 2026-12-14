@@ -46,6 +46,9 @@ import {useI18n} from '@/i18n/provider'
 import type {FileInfo, KnowledgeBase} from '@/lib/api/types'
 import {toast} from 'sonner'
 
+/** 资料库"加入对话"待发送附件暂存键 */
+const DRIVE_PENDING_ATTACHMENTS_KEY = 'drive_pending_attachments'
+
 export type {LocalScopePrefs}
 
 /** 目录显示名(尾段, 全路径经title提示) */
@@ -161,6 +164,31 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
     const {t} = useI18n()
     // 发送快捷键绑定(与 设置 → 快捷键 同源)
     const shortcutBindings = useShortcutBindings()
+
+    // 资料库"加入对话": 读取待发送附件并监听文件库事件, 发送后由既有附件链路处理
+    useEffect(() => {
+      const append = (file: FileInfo) => {
+        setFiles((current) =>
+          current.some((item) => item.id === file.id) ? current : [...current, file]
+        )
+      }
+      try {
+        const raw = sessionStorage.getItem(DRIVE_PENDING_ATTACHMENTS_KEY)
+        if (raw) {
+          const pending = JSON.parse(raw) as FileInfo[]
+          if (Array.isArray(pending)) pending.forEach(append)
+          sessionStorage.removeItem(DRIVE_PENDING_ATTACHMENTS_KEY)
+        }
+      } catch {
+        sessionStorage.removeItem(DRIVE_PENDING_ATTACHMENTS_KEY)
+      }
+      const handler = (event: Event) => {
+        const file = (event as CustomEvent<FileInfo>).detail
+        if (file?.id) append(file)
+      }
+      window.addEventListener('drive:attach', handler)
+      return () => window.removeEventListener('drive:attach', handler)
+    }, [])
 
     // ========== 会话知识库挂载(自由挂载/取消挂载, 空=全部启用库) ==========
     // 挂载范围由父级传入, 本地乐观更新: 会话详情页保存成功以服务端SSE回推为准,

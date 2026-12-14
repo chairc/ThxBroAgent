@@ -58,6 +58,8 @@ export const adminBots = {
   'admin.bots.form.systemPromptField': 'System prompt',
   'admin.bots.list.title': 'Bots',
   'admin.bots.list.count': '{count} items',
+  'admin.bots.list.owner': 'Owner: {name}',
+  'admin.bots.list.ownerSystem': 'Platform / system',
   'admin.bots.loading': 'Loading…',
   'admin.bots.list.empty': 'No bots yet. Create one above.',
   'admin.bots.detail.selectPrompt': 'Select a bot on the left to view details, versions, and grants',

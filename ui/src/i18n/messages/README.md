@@ -11,7 +11,7 @@
 - 同一域的文案放同域文件，当前域文件：
   - 通用：`common` / `errors` / `nav` / `auth`（含登录、邮箱注册与验证码状态、第三方首登补验证、账号恢复页） / `ui`
   - 会话与项目：`sessions` / `projects` / `chat`（对话核心）/ `chat-shell`（会话外壳、工具与计划面板）/ `tasks`
-  - 业务域：`knowledge` / `automation` / `skills` / `preview` / `services` / `bots` / `memory` / `vnc`
+  - 业务域：`knowledge` / `library`（资料库：文件库、编辑器、共享、配额、外链公开页） / `automation` / `skills` / `preview` / `services` / `bots` / `memory` / `vnc`
   - 设置窗口：`settings`（左下角齿轮入口的导航与六个面板文案）
   - 管理端：`admin-users`（含手动创建用户与待注销账户） / `admin-bots` / `admin-models`（模型供应商与用量报表） / `admin-system` / `admin-integrations` / `admin-skills` / `admin-release`（共用 `admin.*` 前缀）
   - 纯逻辑标签表：`lib`

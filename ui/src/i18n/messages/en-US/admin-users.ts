@@ -7,8 +7,6 @@ export const adminUsers = {
   'admin.users.role.user': 'Standard User',
   'admin.users.roleFilter.all': 'All roles',
   'admin.users.toast.loadFailed': 'Failed to load the user list',
-  'admin.users.toast.roleSetAdmin':
-    'Set "{name}" as Platform Admin. You can bind a managed platform when editing.',
   'admin.users.toast.roleSet': 'Set the role of "{name}" to {role}',
   'admin.users.toast.roleUpdateFailed': 'Failed to update the role',
   'admin.users.toast.userDisabled': 'Disabled "{name}"',
@@ -43,8 +41,6 @@ export const adminUsers = {
   'admin.users.toolbar.a2aFilterFallback': 'A2A filter',
   'admin.users.toolbar.allA2a': 'All A2A',
   'admin.users.toolbar.noPlatformA2a': 'No platform A2A services',
-  'admin.users.toolbar.managedPlatform': 'Managed platform: {name}',
-  'admin.users.toolbar.unbound': 'Unbound',
   'admin.users.toolbar.totalUsers': 'Total {count} users',
   'admin.users.create.open': 'Create user',
   'admin.users.create.title': 'Create user',
@@ -61,6 +57,7 @@ export const adminUsers = {
   'admin.users.table.username': 'Username',
   'admin.users.table.phone': 'Phone',
   'admin.users.table.role': 'Role',
+  'admin.users.table.orgCount': '{count} orgs',
   'admin.users.table.status': 'Status',
   'admin.users.table.createdAt': 'Created',
   'admin.users.table.actions': 'Actions',
@@ -103,8 +100,8 @@ export const adminUsers = {
   'admin.users.perm.updated': 'Updated platform {mode} permissions for "{name}"',
   'admin.users.perm.saveFailed': 'Failed to save permissions',
   'admin.users.perm.title': '{mode} management - {name}',
-  'admin.users.perm.descScoped':
-    'Update the personal MCP key of this user for the "{name}" platform. Service authorization is assigned by a super admin.',
+  'admin.users.perm.descKeysOnly':
+    'Update the personal MCP keys of this user for already-authorized services. Service authorization is assigned by a super admin.',
   'admin.users.perm.descMcp':
     'Assign platform MCP services to this user and configure a personal key. System services are available by default and need no configuration.',
   'admin.users.perm.descMcpPrivileged':
@@ -115,16 +112,12 @@ export const adminUsers = {
     'Super admins have all permissions by default; no separate authorization is needed.',
   'admin.users.perm.privilegedAdmin':
     'Platform admins have all permissions by default; no separate authorization is needed.',
-  'admin.users.perm.scopedNotFound':
-    'Platform service "{name}" not found. Contact a super admin to confirm the configuration.',
   'admin.users.perm.noAssignable': 'No assignable platform {mode} services',
-  'admin.users.perm.scopedUnauthorized':
-    'This user is not yet authorized for platform service "{name}". Ask a super admin to assign authorization before configuring a key.',
   'admin.users.perm.searchPlaceholder': 'Search {mode} services...',
   'admin.users.perm.selectAll': 'Select all',
   'admin.users.perm.clear': 'Clear',
-  'admin.users.perm.scopedHint':
-    'Check states are determined by the authorization assigned by a super admin; only the personal key is updated here',
+  'admin.users.perm.keysOnlyHint':
+    'Authorization is assigned by a super admin; only the personal key is updated here',
   'admin.users.perm.selected': 'Selected {selected} / {total} services',
   'admin.users.perm.filtered': ' (showing {count} results)',
   'admin.users.perm.noMatch': 'No matching {mode} services found',
@@ -152,10 +145,6 @@ export const adminUsers = {
     'Change the display name, phone, email, and avatar. Only changed fields are submitted.',
   'admin.users.edit.roleProtected': 'Protected role, cannot be changed',
   'admin.users.edit.roleReadonly': 'Only a super admin can change it',
-  'admin.users.edit.managedPlatform': 'Managed platform',
-  'admin.users.edit.unboundScope': 'Unbound (no managed scope)',
-  'admin.users.edit.platformAdminHint':
-    'Platform admins can only view users authorized on that platform and update their personal MCP keys',
   'admin.users.edit.displayName': 'Display name',
   'admin.users.edit.displayNamePlaceholder': 'Enter a display name',
   'admin.users.edit.phonePlaceholder': 'Enter a phone number',

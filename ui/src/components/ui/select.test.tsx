@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { Select, SelectContent, SelectItem, SelectTrigger } from './select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './select'
 import { Sheet, SheetContent } from './sheet'
 
 /** 渲染协议下拉框; container=sheet 时放入 Radix Dialog 抽屉内 */
@@ -58,5 +58,36 @@ describe('Select', () => {
     const content = screen.getByText('anthropic').closest('[data-slot="select-content"]')
     expect(content).not.toBeNull()
     expect(content).toHaveStyle({ pointerEvents: 'auto' })
+  })
+
+  it('收起态展示当前取值对应的选项文案', () => {
+    render(
+      <Select value="anthropic" onValueChange={vi.fn()}>
+        <SelectTrigger>
+          <SelectValue placeholder="请选择" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="openai">OpenAI</SelectItem>
+          <SelectItem value="anthropic">Anthropic</SelectItem>
+        </SelectContent>
+      </Select>,
+    )
+
+    expect(screen.getByRole('button').textContent).toContain('Anthropic')
+  })
+
+  it('取值不在选项中时回退占位文案', () => {
+    render(
+      <Select value="unknown" onValueChange={vi.fn()}>
+        <SelectTrigger>
+          <SelectValue placeholder="请选择模型" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="openai">OpenAI</SelectItem>
+        </SelectContent>
+      </Select>,
+    )
+
+    expect(screen.getByRole('button').textContent).toContain('请选择模型')
   })
 })

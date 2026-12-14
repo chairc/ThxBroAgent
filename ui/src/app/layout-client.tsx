@@ -16,7 +16,7 @@ import { LeftPanel } from '@/components/sessions/left-panel'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading, isAdmin } = useAuth()
+  const { isAuthenticated, isLoading, isAdmin, isOrgManager } = useAuth()
   const pathname = usePathname()
   const router = useRouter()
 
@@ -24,8 +24,9 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const isLoginPath = pathname === '/login'
   const isCallbackPath = pathname === '/callback'
   const isPublicPath = isLoginPath || isCallbackPath
-  // 系统管理路径需要管理员权限
+  // 系统管理路径需要平台管理员或至少一个组织的 owner/admin
   const isAdminPath = pathname.startsWith('/admin')
+  const canEnterAdmin = isAdmin || isOrgManager
 
   React.useEffect(() => {
     if (isLoading) return
@@ -33,11 +34,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       router.push('/login')
     } else if (isAuthenticated && isLoginPath) {
       router.push('/')
-    } else if (isAuthenticated && isAdminPath && !isAdmin) {
+    } else if (isAuthenticated && isAdminPath && !canEnterAdmin) {
       // 普通用户访问系统管理页,重定向到首页
       router.push('/')
     }
-  }, [isAuthenticated, isLoading, isPublicPath, isLoginPath, isAdminPath, isAdmin, router])
+  }, [isAuthenticated, isLoading, isPublicPath, isLoginPath, isAdminPath, canEnterAdmin, router])
 
   if (isLoading) {
     return (
@@ -58,7 +59,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     return null
   }
 
-  if (isAuthenticated && isAdminPath && !isAdmin) {
+  if (isAuthenticated && isAdminPath && !canEnterAdmin) {
     return null
   }
 

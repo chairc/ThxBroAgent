@@ -6,6 +6,7 @@
  */
 import {
   Brain,
+  Building2,
   CircleHelp,
   Cpu,
   CreditCard,
@@ -25,6 +26,7 @@ import type { MessageKey } from '@/i18n/types'
 export type SettingsSectionId =
   | 'general'
   | 'profile'
+  | 'organizations'
   | 'plan'
   | 'appearance'
   | 'shortcuts'
@@ -64,6 +66,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     items: [
       { id: 'general', labelKey: 'settings.nav.general', icon: SlidersHorizontal },
       { id: 'profile', labelKey: 'settings.nav.profile', icon: User },
+      { id: 'organizations', labelKey: 'settings.nav.organizations', icon: Building2 },
       { id: 'plan', labelKey: 'settings.nav.plan', icon: CreditCard, comingSoon: true },
       { id: 'appearance', labelKey: 'settings.nav.appearance', icon: Palette },
       { id: 'shortcuts', labelKey: 'settings.nav.shortcuts', icon: Keyboard },

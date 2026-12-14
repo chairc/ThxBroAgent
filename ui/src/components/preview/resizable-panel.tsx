@@ -9,6 +9,8 @@ export type ResizablePanelProps = Readonly<{
   className?: string
   /** 宽度持久化键(不同面板场景可独立记忆宽度) */
   storageKey?: string
+  /** 无本地记忆时的初始宽度(px) */
+  defaultWidth?: number
 }>
 
 const DEFAULT_WIDTH = 600
@@ -34,13 +36,18 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffec
  * - 拖拽停顿超过 WIDTH_SYNC_IDLE_MS 或松开手柄后, 才把最终宽度同步到
  *   React 状态并写入 localStorage
  */
-export function ResizablePanel({ children, className, storageKey = 'preview-panel-width' }: ResizablePanelProps) {
+export function ResizablePanel({
+  children,
+  className,
+  storageKey = 'preview-panel-width',
+  defaultWidth = DEFAULT_WIDTH,
+}: ResizablePanelProps) {
   const { t } = useI18n()
-  const [width, setWidth] = useState(DEFAULT_WIDTH)
+  const [width, setWidth] = useState(defaultWidth)
   const panelRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef(false)
   /** 当前视觉宽度(拖拽中即时生效, 供父组件重渲染后回写 DOM) */
-  const liveWidthRef = useRef(DEFAULT_WIDTH)
+  const liveWidthRef = useRef(defaultWidth)
   /** 待同步到状态的最新宽度(拖拽中只记录, 不触发渲染) */
   const pendingWidthRef = useRef<number | null>(null)
   /** pointermove 按帧合并, 避免高频触发布局 */

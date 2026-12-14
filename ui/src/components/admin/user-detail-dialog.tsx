@@ -1,0 +1,267 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { useI18n } from '@/i18n/provider'
+import { adminApi } from '@/lib/api'
+import type { AdminEffectiveAccess, AdminOrganization, AdminRole, AdminUser } from '@/lib/api/types'
+import { deferTask } from '@/lib/ui/defer'
+import { useAuth } from '@/providers/auth-provider'
+import { roleDisplayName } from './role-label'
+
+/**
+ * 用户详情弹窗
+ *
+ * 只读展示：平台身份、组织内角色、有效权限与有效权益（计划）。
+ * 有效访问仅用于查看，不参与鉴权；可按组织切换预览作用域。
+ */
+export function UserDetailDialog({
+  user,
+  onClose,
+}: {
+  user: AdminUser | null
+  onClose: () => void
+}) {
+  const { t } = useI18n()
+  const { isSuperAdmin } = useAuth()
+  const [organizations, setOrganizations] = useState<AdminOrganization[]>([])
+  const [platformRoles, setPlatformRoles] = useState<AdminRole[]>([])
+  const [orgId, setOrgId] = useState('all')
+  const [access, setAccess] = useState<AdminEffectiveAccess | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [platformRoleIds, setPlatformRoleIds] = useState<string[]>([])
+  const [savingRoles, setSavingRoles] = useState(false)
+
+  const orgNameById = useMemo(
+    () => Object.fromEntries(organizations.map((org) => [org.org_id, org.name])),
+    [organizations],
+  )
+
+  useEffect(() => {
+    if (!user) return
+    deferTask(async () => {
+      try {
+        const [orgData, roleData] = await Promise.all([
+          adminApi.listOrganizations({ page: 1, page_size: 100 }),
+          adminApi.listRoles(null, 'platform'),
+        ])
+        setOrganizations(orgData.organizations)
+        setPlatformRoles(roleData.roles)
+      } catch {
+        setOrganizations([])
+        setPlatformRoles([])
+      }
+    })
+  }, [user])
+
+  const loadAccess = useCallback(async (userId: string, scope: string) => {
+    setLoading(true)
+    setFailed(false)
+    try {
+      const data = await adminApi.getEffectiveAccess(userId, scope === 'all' ? null : scope)
+      setAccess(data)
+      setPlatformRoleIds(
+        data.roles.filter((role) => !role.org_id).map((role) => role.role_id),
+      )
+    } catch {
+      setFailed(true)
+      setAccess(null)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!user) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 关闭弹窗时清空只读预览
+      setAccess(null)
+      setOrgId('all')
+      return
+    }
+    deferTask(() => loadAccess(user.user_id, orgId))
+  }, [user, orgId, loadAccess])
+
+  const savePlatformRoles = async () => {
+    if (!user) return
+    setSavingRoles(true)
+    try {
+      await adminApi.setUserRoles(user.user_id, { org_id: null, role_ids: platformRoleIds })
+      toast.success(t('admin.identity.userDetail.platformRolesSaved'))
+      await loadAccess(user.user_id, orgId)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('admin.identity.roles.saveFailed'))
+    } finally {
+      setSavingRoles(false)
+    }
+  }
+
+  return (
+    <Dialog open={user !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{t('admin.identity.userDetail.title', { name: user?.username ?? '' })}</DialogTitle>
+          <DialogDescription>{t('admin.identity.userDetail.description')}</DialogDescription>
+        </DialogHeader>
+
+        {user && (
+          <div className="space-y-4">
+            <div className="grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <p className="text-xs text-muted-foreground">{t('admin.identity.userDetail.username')}</p>
+                <p className="truncate">{user.username}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">{t('admin.identity.userDetail.platformRole')}</p>
+                <Badge variant="outline">{user.role}</Badge>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">{t('admin.identity.userDetail.email')}</p>
+                <p className="truncate">{user.email || '-'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">{t('admin.identity.userDetail.phone')}</p>
+                <p>{user.phone || '-'}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">{t('admin.identity.userDetail.scope')}</span>
+              <Select value={orgId} onValueChange={setOrgId}>
+                <SelectTrigger className="h-8 w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t('admin.identity.userDetail.scopeAll')}</SelectItem>
+                  {organizations.map((org) => (
+                    <SelectItem key={org.org_id} value={org.org_id}>{org.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {loading ? (
+              <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                {t('admin.identity.loading')}
+              </div>
+            ) : failed ? (
+              <p className="py-4 text-sm text-muted-foreground">{t('admin.identity.userDetail.loadFailed')}</p>
+            ) : access ? (
+              <div className="space-y-3">
+                {isSuperAdmin && (
+                  <section>
+                    <p className="mb-1 text-xs font-medium text-muted-foreground">
+                      {t('admin.identity.userDetail.platformRoles')}
+                    </p>
+                    <div className="flex flex-wrap gap-3 rounded-md border p-2">
+                      {platformRoles.filter((role) => !role.is_system).map((role) => (
+                        <label key={role.role_id} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                          <input
+                            type="checkbox"
+                            className="accent-primary"
+                            checked={platformRoleIds.includes(role.role_id)}
+                            onChange={() => setPlatformRoleIds((current) => (
+                              current.includes(role.role_id)
+                                ? current.filter((id) => id !== role.role_id)
+                                : [...current, role.role_id]
+                            ))}
+                          />
+                          {roleDisplayName(t, role)}
+                        </label>
+                      ))}
+                      <Button size="sm" className="ml-auto" onClick={() => void savePlatformRoles()} disabled={savingRoles}>
+                        {savingRoles ? t('admin.identity.saving') : t('admin.identity.save')}
+                      </Button>
+                    </div>
+                  </section>
+                )}
+
+                <section>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                    {t('admin.identity.userDetail.roles')}
+                  </p>
+                  {access.roles.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">{t('admin.identity.userDetail.rolesEmpty')}</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {access.roles.map((role) => (
+                        <Badge key={`${role.role_id}-${role.org_id ?? 'platform'}`} variant="secondary">
+                          {roleDisplayName(t, {
+                            key: role.key, name: role.name, scope: 'organization',
+                          })}
+                          {role.org_id ? ` · ${orgNameById[role.org_id] ?? role.org_id}` : ` · ${t('admin.identity.userDetail.platformScope')}`}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                    {t('admin.identity.userDetail.permissions', { count: access.permissions.length })}
+                  </p>
+                  {access.permissions.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">{t('admin.identity.userDetail.permissionsEmpty')}</p>
+                  ) : (
+                    <div className="max-h-[140px] overflow-y-auto rounded-md border p-2">
+                      <div className="flex flex-wrap gap-1">
+                        {access.permissions.map((code) => (
+                          <span key={code} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                            {code}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                <section>
+                  <p className="mb-1 text-xs font-medium text-muted-foreground">
+                    {t('admin.identity.userDetail.entitlements')}
+                  </p>
+                  <div className="rounded-md border p-2 text-xs">
+                    <p className="mb-1">
+                      {t('admin.identity.userDetail.plan')}: <span className="font-medium">{access.entitlements.plan_key ?? '-'}</span>
+                      {' · '}
+                      {t('admin.identity.userDetail.source')}: {access.entitlements.source}
+                    </p>
+                    {Object.entries(access.entitlements.values).length === 0 ? (
+                      <p className="text-muted-foreground">{t('admin.identity.userDetail.entitlementsEmpty')}</p>
+                    ) : (
+                      <ul className="grid gap-0.5 sm:grid-cols-2">
+                        {Object.entries(access.entitlements.values).map(([key, value]) => (
+                          <li key={key} className="flex justify-between gap-2">
+                            <span className="truncate font-mono text-[11px] text-muted-foreground">{key}</span>
+                            <span className="shrink-0">{String(value)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </section>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

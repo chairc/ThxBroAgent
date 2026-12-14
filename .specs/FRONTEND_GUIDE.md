@@ -132,6 +132,30 @@
 | POST | `/app-config/a2a-servers/{a2a_id}/delete`       | 删除 A2A 服务     |
 | POST | `/app-config/a2a-servers/{a2a_id}/enabled`      | 更新 A2A 启用状态   |
 
+### 用户与组织（组织 / RBAC / 订阅计划）
+
+> 均需超级管理员；组织与 RBAC 接口受 `GET /app-config/features.org_rbac` 门控，计划接口受 `subscription_plan` 门控；开关关闭时接口返回 404。
+
+| 方法   | 路径                                                    | 说明                       |
+| ---- | ----------------------------------------------------- | ------------------------ |
+| GET  | `/admin/organizations`                                | 组织列表（分页 + 关键词 + 状态）      |
+| POST | `/admin/organizations`                                | 新建组织（自动加入属主并授予 owner）    |
+| PUT  | `/admin/organizations/{org_id}`                       | 改名 / 归档 / 转移属主           |
+| GET  | `/admin/organizations/{org_id}/members`               | 成员列表（含组织内角色）             |
+| POST | `/admin/organizations/{org_id}/members`               | 添加成员并授予组织内角色             |
+| DELETE | `/admin/organizations/{org_id}/members/{user_id}`   | 移除成员（同时撤销组织内角色）         |
+| GET  | `/admin/permissions`                                  | 权限码目录（只读，按分类分组）          |
+| GET  | `/admin/roles?org_id=`                                | 角色列表（空 org_id 返回系统模板）    |
+| POST | `/admin/roles`                                        | 新建组织自定义角色                |
+| PUT  | `/admin/roles/{role_id}`                              | 更新角色（权限码全量覆盖；系统角色只读）    |
+| DELETE | `/admin/roles/{role_id}`                            | 删除组织角色（占用中 409）          |
+| PUT  | `/admin/users/{user_id}/roles`                        | 覆盖用户在指定作用域内的角色授予        |
+| GET  | `/admin/users/{user_id}/effective-access?org_id=`     | 有效权限 + 有效权益（只读预览，不参与鉴权） |
+| GET  | `/admin/plans`                                        | 计划列表 + 权益矩阵              |
+| PUT  | `/admin/plans/{plan_key}`                             | 更新计划与权益（值必须是标量）         |
+| PUT  | `/admin/users/{user_id}/subscription`                 | 分配用户订阅                   |
+| PUT  | `/admin/organizations/{org_id}/subscription`          | 分配组织订阅（解析时优先于用户订阅）      |
+
 ### 文件模块
 
 | 方法   | 路径                          | 说明                        |

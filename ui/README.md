@@ -26,6 +26,8 @@ ui/
 │   │   ├── sessions/           # 兼容路由，重定向到 /
 │   │   ├── tasks/              # 任务账本
 │   │   ├── knowledge/          # 知识库
+│   │   ├── library/            # 资料库（知识库 + 文件库双标签，`LIBRARY_ENABLED` 开启时取代知识库入口）
+│   │   ├── drive/              # 文件库外链公开页 `/drive/public/[token]`
 │   │   ├── memory/             # 用户记忆
 │   │   ├── skills/             # 技能中心
 │   │   ├── bots/               # Bot 管理
@@ -33,7 +35,7 @@ ui/
 │   │   ├── services/           # 用户服务配置
 │   │   └── admin/              # 管理端（用户/权限/内容治理/版本发布）
 │   ├── components/             # 按业务域分组：chat / sessions / projects / tasks /
-│   │                           # knowledge / memory / skills / bots / automation /
+│   │                           # knowledge / library / memory / skills / bots / automation /
 │   │                           # services / admin / preview / vnc / ui / markdown / toggles
 │   │                           # toggles/ 为主题三态、语言切换与界面动效开关（共用偏好控件）
 │   │                           # markdown/ 为统一的 Markdown 渲染组件

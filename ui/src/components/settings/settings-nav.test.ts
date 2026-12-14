@@ -11,7 +11,7 @@ describe('settings-nav', () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe('general')
   })
 
-  it('配置为四组十二项, 其中三项未实现', () => {
+  it('配置为四组十三项, 其中三项未实现', () => {
     expect(SETTINGS_NAV_GROUPS.map((group) => group.key)).toEqual([
       'general',
       'features',
@@ -20,7 +20,7 @@ describe('settings-nav', () => {
     ])
 
     const items = SETTINGS_NAV_GROUPS.flatMap((group) => group.items)
-    expect(items).toHaveLength(12)
+    expect(items).toHaveLength(13)
     expect(items.filter((item) => item.comingSoon).map((item) => item.id)).toEqual([
       'plan',
       'dataManagement',
@@ -51,7 +51,7 @@ describe('settings-nav', () => {
   it('空查询返回全部分组, 且不改动原配置', () => {
     const groups = filterSettingsNav('   ', translate)
 
-    expect(groups.map((group) => group.items.length)).toEqual([5, 4, 2, 1])
+    expect(groups.map((group) => group.items.length)).toEqual([6, 4, 2, 1])
     expect(groups[0].items).not.toBe(SETTINGS_NAV_GROUPS[0].items)
   })
 

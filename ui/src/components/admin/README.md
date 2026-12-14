@@ -1,27 +1,51 @@
 # 管理端组件（admin）
 
 `/admin` 系统管理面板的视图组件集合，由 `system-management-panel.tsx` 按 `?tab=` 懒加载并保活。
+导航由左侧面板的管理台树形结构承担（`admin-nav-tree.tsx`）：一级大类（用户管理 / 技能管理 / Bot 管理 /
+能力接入 / 内容管理 / 资产与配额 / 平台设置），二级为大类内成员视图；成员视图取值即地址栏 `?tab=` 取值，
+旧取值与别名保持可用。
 
 ## 目录内容
 
 | 文件 | 职责 |
 |---|---|
-| `system-management-panel.tsx` | 面板容器：视图切换、懒加载与保活、共享 MCP/A2A 数据 |
+| `system-management-panel.tsx` | 面板内容容器：按 `?tab=` 渲染视图、懒加载与保活、共享 MCP/A2A 数据；视图切换时对内容区播放入场过渡 |
+| `admin-nav-tree.tsx` | 管理台左侧树形导航：大类展开/收起、成员视图切换、当前视图高亮、超长标签悬停滚动；复用 `visibleAdminGroups` 做角色与资料库开关过滤 |
+| `admin-navigation.ts` | 导航模型：大类与成员视图定义、`?tab=` 解析与旧别名、页面权限码过滤（超管全量、平台管理员按权限码、组织管理员仅用户大类）、越权视图回退 |
+| `admin-navigation.test.ts` | 导航模型断言：别名映射、非法值回退、超管过滤、资料库关闭隐藏配额、成员归属完整 |
+| `user-center.tsx` | 用户与组织域外壳：平台模式提供四个分区（用户 / 角色 / 权限 / 组织）并按计划开关追加计划分区；组织 owner/admin 模式只保留四分区、顶部提供组织切换，所有数据限定当前组织 |
+| `user-center.test.tsx` | 外壳断言：默认四分区、计划开关追加计划、组织管理员使用组织用户视图 |
+| `user-center-nav.ts` | 用户域分区模型：取值与 `view` 解析、组织模式过滤与不可见分区回退、旧取值别名 |
+| `user-center-nav.test.ts` | 分区模型断言：非法值回退、组织模式隐藏计划、越权分区收敛 |
+| `org-user-management.tsx` | 组织作用域用户管理：成员列表、搜索、添加普通用户、编辑组织角色、移除成员；与平台用户管理保持同一表格视觉，平台身份恒为普通用户 |
+| `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`，组织模式复用 `adminApi.searchOrganizationCandidates`（只返回尚未加入的普通用户）；服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；选择后只回填用户 ID |
+| `user-organization-panel.tsx` | 组织分区：超管看分页列表、创建、归档、导入导出与成员管理；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑） |
+| `user-role-panel.tsx` | 角色分区：平台模式管理平台级角色（内置三角色 + 自定义，平台管理员只读）；组织模式管理当前组织角色（owner/admin 内置只读，member/reading_member 可配置，自定义角色 CRUD）；权限码矩阵按分类展示 |
+| `user-permission-panel.tsx` | 权限分区：页面访问 / 操作权限两组目录（只读、按分类筛选、可搜索、支持导出）+「分配权限」弹窗（平台或当前组织角色多选权限码）；权限码本身由后端强制，不提供增删改 |
+| `user-plan-panel.tsx` | 计划分区：权益值编辑（按原类型回写）与用户/组织订阅分配 |
+| `user-detail-dialog.tsx` | 用户详情：平台身份、组织内角色、有效权限与有效权益只读预览，可切换组织作用域 |
+| `batch-action-bar.tsx` | 批量操作条：展示选中数量、承载批量动作与清空选择 |
+| `csv-import-dialog.tsx` | 通用 CSV 导入弹窗：模板下载、逐行校验预览、顺序执行与成功/失败汇总 |
+| `permission-category.ts` | 权限分类 → 文案键的显式映射，避免模板字符串拼动态键 |
+| `permission-label.ts` | 内置权限码 → 名称/说明文案键的显式映射；未登记权限码回退后端英文种子 |
+| `role-label.ts` | 角色名称/描述的多语言展示：组织系统模板恒本地化，平台角色仅在仍为默认英文名时本地化，管理员改名后原样展示 |
 | `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式（统一身份认证/手机号密码/邮箱，第三方独立为「其他登录方式」并内嵌平台管理）、注册方式分区（含第三方联系方式策略）、邮箱 SMTP 配置、Agent 配置；开关文案不绑定控件，仅点击开关切换；图片上传使用本地化按钮，避免浏览器原生「选择文件」文案 |
 | `general-config.test.tsx` | 登录配置分区、第三方平台内嵌与“点击文案不切换开关”的行为断言 |
 | `third-party-login.tsx` | 第三方登录平台配置（内嵌于登录配置「其他登录方式」）：CRUD、启停、排序、密钥只写不读、连通性测试 |
-| `user-management.tsx` | 用户管理与超管手动创建用户（密码只写入后端哈希，不发送给用户）；超管可查看待注销账户并撤销注销 |
+| `user-management.tsx` | 平台用户管理：平台管理员/超管可创建、编辑、启停、重置密码与删除用户（超管账户受保护），角色展示名取自平台角色表；支持筛选、批量启停、CSV 导入导出、用户详情（有效权限/权益预览）；工具栏提供通用刷新 |
 | `service-management.tsx` | MCP / A2A 服务管理 |
 | `model-provider.tsx` | 模型供应商入口：直接渲染数据库模型目录（分类/官方/个人/用量） |
 | `model-catalog-admin.tsx` | 模型目录（左侧栏四视图：问题分类模型 / 问答官方模型 / 问答个人模型 / 用量统计）；分类模型固定 fast 角色（关闭思考 + low），未配置时提示主模型派生；官方模型增删改/配额/巡检/默认互斥 + 个人模型只读表与强制停用，右侧编辑抽屉分接入/能力/参数/配额四组 |
 | `model-usage.tsx` | 用量报表：日期范围 + 分组维度（模型/用户/天）+ 柱状图 + 表格 + 前端本地 CSV 导出 |
-| `content-governance.tsx` / `content-review.tsx` | 内容治理与审核 |
+| `content-governance.tsx` / `content-review.tsx` | 内容治理与审核；内容治理顶部分段控件切换记忆 / 技能时，分区内容复用统一入场过渡（动效关闭时瞬时切换） |
+| `content-governance.test.tsx` | 分区切换双状态断言：动效开启播放一次、关闭零调用 |
 | `skill-management.tsx` | 系统技能管理 |
 | `tool-pack-management.tsx` | 工具包管理 |
 | `bot-management.tsx` | Bot 管理 |
 | `desktop-release-manager.tsx` | 桌面端版本管理 |
 | `asset-overview.tsx` / `orphan-assets.tsx` | 资产总览与孤儿资产（超管） |
-| `admin-section-layout.tsx` | 管理端子页面统一布局；左侧标签超长时悬停滚动，避免英文标签溢出按钮 |
+| `drive-quota-admin.tsx` | 资料库配额（超管）：全局默认配额读写（`library_config.default_quota_bytes`）、单用户配额编辑与用量重算 |
+| `admin-section-layout.tsx` | 管理端子页面统一布局；桌面端左侧竖排标签（文字左对齐，超长标签以省略号收尾并悬停显示全称），移动端标签置顶横排、按钮宽度随文字、内容溢出时两侧出现左右滚动按钮；标签切换时对右侧内容区（标题 + 内容）播放与树切换一致的入场过渡（动效关闭时瞬时切换） |
 
 ## 依赖边界
 

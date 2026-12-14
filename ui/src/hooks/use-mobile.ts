@@ -1,6 +1,8 @@
 import * as React from "react"
 
 const MOBILE_BREAKPOINT = 768
+/** 双栏布局断点: 低于该宽度改用全屏覆盖层, 给文件列表留出足够空间 */
+const WIDE_BREAKPOINT = 1280
 
 /** 订阅断点变化, 由 useSyncExternalStore 驱动 */
 function subscribe(onStoreChange: () => void): () => void {
@@ -26,4 +28,35 @@ function getServerSnapshot(): boolean {
  */
 export function useIsMobile(): boolean {
   return React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+}
+
+/** 订阅宽屏断点变化 */
+function subscribeWide(onStoreChange: () => void): () => void {
+  // 测试/受限环境可能没有 matchMedia, 退化为仅读取首帧快照
+  if (typeof window.matchMedia !== 'function') return () => {}
+  const mql = window.matchMedia(`(min-width: ${WIDE_BREAKPOINT}px)`)
+  mql.addEventListener("change", onStoreChange)
+  return () => mql.removeEventListener("change", onStoreChange)
+}
+
+function getWideSnapshot(): boolean {
+  return window.innerWidth >= WIDE_BREAKPOINT
+}
+
+/** SSR 首帧按宽屏渲染, 与桌面双栏默认一致 */
+function getWideServerSnapshot(): boolean {
+  return true
+}
+
+/**
+ * 当前视口是否为宽屏（>= 1280px）
+ *
+ * 用于在「右侧分栏」与「全屏覆盖层」两种详情形态之间选择，
+ * 只渲染一种，避免同一编辑器/预览被重复挂载。
+ *
+ * Returns:
+ *   宽度不小于 1280px 时为 true
+ */
+export function useIsWideScreen(): boolean {
+  return React.useSyncExternalStore(subscribeWide, getWideSnapshot, getWideServerSnapshot)
 }
