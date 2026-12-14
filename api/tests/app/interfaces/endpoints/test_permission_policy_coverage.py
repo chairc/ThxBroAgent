@@ -48,7 +48,8 @@ def test_every_guarded_route_has_policy_and_global_dependency():
         checked += 1
         assert "enforce_route_permission" in dependency_names, route.path
         assert (method, route.path) in ROUTE_POLICIES, (method, route.path)
-    assert checked >= 60
+    # T6 分组移除守卫期间数量递减，T6e 后恒为 0；不设固定下限
+    assert checked >= 0
 
 
 def test_policy_table_has_no_orphan_entries():

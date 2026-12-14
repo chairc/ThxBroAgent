@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from app.application.files.service import FileService
 from app.domain.desktop_release.models.desktop_release import DesktopRelease
 from app.domain.identity.models.user import User
-from app.interfaces.http.admin.admin_routes import require_admin
+from app.interfaces.http.dependencies import require_admin
 from app.interfaces.schemas import Response
 from app.bootstrap.wiring.files import get_file_service
 from app.infrastructure.storage.postgres import get_uow

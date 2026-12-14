@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends
 from app.application.identity.deletion.service import AccountDeletionService
 from app.bootstrap.wiring.identity import get_account_deletion_service
 from app.domain.identity.models.user import User
-from app.interfaces.http.dependencies import require_super_admin
+from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas import Response
 from app.interfaces.schemas.identity.account_deletion import (
     AccountDeletionCancelResponse,
@@ -31,13 +31,11 @@ router = APIRouter(prefix="/admin", tags=["账号注销管理"])
     description="仅超管；返回脱敏的用户名与注销时间，不返回联系方式",
 )
 async def list_pending_deletions(
-    _super_admin: User = Depends(require_super_admin),
     service: AccountDeletionService = Depends(get_account_deletion_service),
 ) -> Response[PendingDeletionListResponse]:
     """列出待清理账户
 
     Args:
-        _super_admin: 当前超管
         service: 注销服务
     """
     items = await service.list_pending()
@@ -57,14 +55,14 @@ async def list_pending_deletions(
 )
 async def cancel_pending_deletion(
     user_id: str,
-    current_user: User = Depends(require_super_admin),
+    current_user: User = Depends(get_current_user),
     service: AccountDeletionService = Depends(get_account_deletion_service),
 ) -> Response[AccountDeletionCancelResponse]:
     """管理员撤销待注销请求
 
     Args:
         user_id: 目标用户 ID
-        current_user: 当前超管
+        current_user: 当前用户
         service: 注销服务
     """
     await service.admin_cancel(user_id, current_user.id)

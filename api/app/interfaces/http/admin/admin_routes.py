@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """系统管理路由 - 用户管理/MCP&A2A配置管理/权限分配
 
-权限分级:
-- 超级管理员(require_super_admin): 全局用户管理(角色/状态/资料/删除/会话)、
-  系统MCP/A2A配置、用户MCP/A2A授权与密钥。
-- 平台管理员(require_admin): 管理全平台数据(用户列表/会话/服务用量),
-  可写范围由权限码决定;用户账号的创建、编辑、启停、改角色、删除仍仅超管。
+权限分级（由 `authz.policy` 路由策略统一判定）:
+- 超管专属路由（`SUPER_ADMIN_ONLY_ROUTES`）：系统 MCP/A2A 配置、用户 A2A 授权、
+  资产总览与孤儿资产、所有权转移、待注销账户处置。
+- 管理端路由：用户列表/会话/服务用量与启停，可写范围由权限码决定；
+  MCP 用户授权对平台管理员只允许维护个人密钥（授权勾选保持现状）。
 """
 import logging
 import os
@@ -51,7 +51,7 @@ from app.interfaces.schemas.base import Response
 from app.interfaces.schemas.sessions.session import ListSessionItem
 from app.bootstrap.wiring.admin import get_admin_service
 from app.bootstrap.wiring.agents import _get_user_mcp_api_key
-from app.interfaces.http.dependencies import require_admin, require_super_admin
+from app.interfaces.http.dependencies import get_current_user
 from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,6 @@ def _parse_a2a_auth_scheme(value: Optional[str]) -> A2AAuthScheme:
 async def create_user(
         request: CreateUserRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminUserItem]:
     """Create a user with the requested role and a hashed initial password."""
     user = await admin_service.create_user(
@@ -107,7 +106,6 @@ async def list_users(
         role: Optional[str] = Query(default=None, description="按角色筛选(super_admin/admin/user)"),
         search: Optional[str] = Query(default=None, description="按用户名/手机号/显示名模糊搜索"),
         admin_service: AdminService = Depends(get_admin_service),
-        _current_user: User = Depends(require_admin),
 ) -> Response[AdminUserListResponse]:
     """分页查询用户列表
 
@@ -138,7 +136,6 @@ async def update_user_role(
         user_id: str,
         request: UpdateUserRoleRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[AdminUserItem]:
     """更新用户角色
 
@@ -159,7 +156,7 @@ async def update_user_status(
         user_id: str,
         request: UpdateUserStatusRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminUserItem]:
     """启用或停用用户
 
@@ -180,7 +177,6 @@ async def update_user_profile(
         user_id: str,
         request: UpdateUserProfileRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[AdminUserItem]:
     """更新用户资料
 
@@ -207,7 +203,6 @@ async def set_user_password(
         user_id: str,
         request: SetUserPasswordRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """设置用户登录密码
 
@@ -227,7 +222,6 @@ async def set_user_password(
 async def get_user_asset_impact(
         user_id: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[AdminAssetImpactResponse]:
     """查询删除用户前的资产影响面
 
@@ -262,7 +256,7 @@ async def delete_user(
             False, description="确认强制处理公开Bot(公开Bot硬阻断放行位,超管权限)",
         ),
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[Optional[Dict]]:
     """删除用户并处置其资产
 
@@ -308,7 +302,6 @@ async def delete_user(
 async def list_user_sessions(
         user_id: str,
         admin_service: AdminService = Depends(get_admin_service),
-        _current_user: User = Depends(require_admin),
 ) -> Response[AdminUserSessionsResponse]:
     """查询指定用户的会话列表
 
@@ -347,13 +340,11 @@ async def list_user_sessions(
 )
 async def list_mcp_servers(
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[AdminMCPServerListResponse]:
     """列出 MCP 服务
 
     Args:
         admin_service: 管理端应用服务（依赖注入）
-        current_user: 当前登录用户（依赖注入）
     """
     servers = await admin_service.list_mcp_servers()
     return Response.success(
@@ -374,13 +365,11 @@ async def list_mcp_servers(
 )
 async def get_mcp_servers_health(
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[AdminMCPServerHealthResponse]:
     """获取 MCP 服务健康状态列表
 
     Args:
         admin_service: 管理端应用服务（依赖注入）
-        current_user: 当前登录用户（依赖注入）
     """
     from app.domain.agents.tools.mcp_registry import get_mcp_connection_registry
 
@@ -406,7 +395,7 @@ async def get_mcp_servers_health(
 async def get_mcp_server_tools(
         server_name: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[Optional[Dict]]:
     # 获取当前管理员的个人MCP密钥(供user_api_key策略服务探测鉴权)
     """探测并列出 MCP 服务可用工具
@@ -428,7 +417,6 @@ async def get_mcp_server_tools(
 async def create_mcp_server(
         request: CreateMCPServerRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[Optional[Dict]]:
     # B模式标准: 鉴权字段不在管理面暴露,按分类派生——
     # platform(业务系统)→user_api_key(管理员在用户分配时配置个人密钥),
@@ -438,7 +426,6 @@ async def create_mcp_server(
     Args:
         request: 请求体
         admin_service: 管理端应用服务（依赖注入）
-        current_user: 当前登录用户（依赖注入）
     """
     is_platform = request.category == "platform"
     config = MCPServerConfig(
@@ -473,7 +460,6 @@ async def update_mcp_server(
         server_name: str,
         request: UpdateMCPServerRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[Optional[Dict]]:
     # 先获取现有配置,再用请求中的非空字段覆盖(全量覆盖语义)
     # B模式标准: 鉴权字段按分类派生(同新增),编辑后与分类保持一致
@@ -515,7 +501,6 @@ async def update_mcp_server(
 async def delete_mcp_server(
         server_name: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[Optional[Dict]]:
     """删除 MCP 服务配置
 
@@ -536,7 +521,6 @@ async def set_mcp_server_enabled(
         server_name: str,
         request: UpdateEnabledRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """启用或停用 MCP 服务
 
@@ -557,13 +541,11 @@ async def set_mcp_server_enabled(
 )
 async def list_a2a_servers(
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[AdminA2AServerListResponse]:
     """列出 A2A 服务
 
     Args:
         admin_service: 管理端应用服务（依赖注入）
-        current_user: 当前登录用户（依赖注入）
     """
     servers = await admin_service.list_a2a_servers()
     return Response.success(
@@ -581,14 +563,12 @@ async def list_a2a_servers(
 async def create_a2a_server(
         request: CreateA2AServerRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[Optional[Dict]]:
     """新增 A2A 服务配置
 
     Args:
         request: 请求体
         admin_service: 管理端应用服务（依赖注入）
-        current_user: 当前登录用户（依赖注入）
     """
     config = A2AServerConfig(
         base_url=request.base_url,
@@ -613,7 +593,6 @@ async def update_a2a_server(
         a2a_id: str,
         request: UpdateA2AServerRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[Optional[Dict]]:
     """更新 A2A 服务配置
 
@@ -647,7 +626,6 @@ async def update_a2a_server(
 async def delete_a2a_server(
         a2a_id: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[Optional[Dict]]:
     """删除 A2A 服务配置
 
@@ -668,7 +646,6 @@ async def set_a2a_server_enabled(
         a2a_id: str,
         request: UpdateEnabledRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """启用或停用 A2A 服务
 
@@ -690,7 +667,6 @@ async def set_a2a_server_enabled(
 async def get_user_mcp_permissions(
         user_id: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
 ) -> Response[UserMcpPermissionsResponse]:
     """查询用户的 MCP 服务权限
 
@@ -719,14 +695,14 @@ async def set_user_mcp_permissions(
         user_id: str,
         request: UpdateUserMcpPermissionsRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[Optional[Dict]]:
     """更新用户的 MCP 服务权限
 
     Args:
         user_id: 用户 ID
     """
-    keys_only = current_user.role == UserRole.ADMIN
+    keys_only = current_user.role != UserRole.SUPER_ADMIN
     await admin_service.set_user_mcp_permissions(
         user_id, request.mcp_server_names,
         api_keys=request.api_keys, keys_only=keys_only,
@@ -743,7 +719,6 @@ async def set_user_mcp_permissions(
 async def get_user_a2a_permissions(
         user_id: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[UserA2aPermissionsResponse]:
     """查询用户的 A2A 服务权限
 
@@ -767,7 +742,6 @@ async def set_user_a2a_permissions(
         user_id: str,
         request: UpdateUserA2aPermissionsRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[Optional[Dict]]:
     """更新用户的 A2A 服务权限
 
@@ -790,14 +764,8 @@ async def set_user_a2a_permissions(
         "effect_warnings为效果声明联动警示(实际分级高于包声明,审批拦截不受影响)"
     ),
 )
-async def list_tool_packs(
-        current_user: User = Depends(require_admin),
-) -> Response[AdminToolPackListResponse]:
-    """列出可用工具包及工具
-
-    Args:
-        current_user: 当前登录用户（依赖注入）
-    """
+async def list_tool_packs() -> Response[AdminToolPackListResponse]:
+    """列出可用工具包及工具"""
     from app.domain.agents.tools.pack_registry import TOOL_PACKS
 
     packs = [
@@ -834,14 +802,8 @@ async def list_tool_packs(
         "TOOL_LOADING_MODE/TOOL_LOADING_GROUPS(默认 full,需重启生效)。"
     ),
 )
-async def get_tool_loading_status(
-        current_user: User = Depends(require_admin),
-) -> Response[AdminToolLoadingStatusResponse]:
-    """查询当前工具加载状态快照
-
-    Args:
-        current_user: 当前登录用户（依赖注入）
-    """
+async def get_tool_loading_status() -> Response[AdminToolLoadingStatusResponse]:
+    """查询当前工具加载状态快照"""
     from app.domain.agents.tools.pack_registry import (
         describe_tool_loading,
         get_latest_tool_loading_snapshot,
@@ -881,7 +843,6 @@ async def list_user_service_usage(
         search: Optional[str] = Query(default=None, description="按服务标识/用户名/显示名/手机号模糊搜索"),
         owner_user_id: Optional[str] = Query(default=None, description="按所有者用户ID精确过滤"),
         admin_service: AdminService = Depends(get_admin_service),
-        _current_user: User = Depends(require_admin),
 ) -> Response[UserServiceUsageResponse]:
     """分页查询用户服务用量
 
@@ -916,7 +877,7 @@ async def set_user_mcp_server_enabled(
         server_id: str,
         request: UpdateEnabledRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminUserServiceEnabledResponse]:
     """启用或停用用户自建 MCP 服务
 
@@ -940,7 +901,7 @@ async def set_user_a2a_server_enabled(
         server_id: str,
         request: UpdateEnabledRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminUserServiceEnabledResponse]:
     """启用或停用用户自建 A2A 服务
 
@@ -965,7 +926,7 @@ async def transfer_bot(
         bot_id: str,
         request: AdminOwnershipTransferRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminOwnershipTransferResponse]:
     """转移 Bot 归属
 
@@ -988,7 +949,7 @@ async def transfer_user_mcp_server(
         server_name: str,
         request: AdminOwnershipTransferRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminOwnershipTransferResponse]:
     """转移用户自建 MCP 服务归属
 
@@ -1011,7 +972,7 @@ async def transfer_user_a2a_server(
         server_id: str,
         request: AdminOwnershipTransferRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminOwnershipTransferResponse]:
     """转移用户自建 A2A 服务归属
 
@@ -1042,7 +1003,6 @@ async def get_asset_overview(
         search: Optional[str] = Query(default=None, description="按用户名/显示名/手机号模糊搜索"),
         role: Optional[str] = Query(default=None, description="按角色过滤(super_admin/admin/user)"),
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[AdminAssetOverviewResponse]:
     """查询资产总览
 
@@ -1069,7 +1029,6 @@ async def get_asset_overview(
 async def list_orphan_assets(
         sample_limit: int = Query(default=20, ge=1, le=100, description="每类样例条数"),
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
 ) -> Response[AdminOrphanAssetsResponse]:
     """列出无归属的孤儿资产
 
@@ -1088,7 +1047,7 @@ async def list_orphan_assets(
 )
 async def archive_orphan_skills(
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminArchiveOrphanSkillsResponse]:
     """归档无归属的孤儿技能
 

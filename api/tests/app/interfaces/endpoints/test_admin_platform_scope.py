@@ -67,7 +67,6 @@ async def test_platform_admin_list_users_returns_whole_platform():
         role="user",
         search="ali",
         admin_service=service,
-        _current_user=_admin_user(),
     )
 
     assert response.msg == "获取用户列表成功"
@@ -82,7 +81,6 @@ async def test_platform_admin_can_view_any_user_sessions():
     response = await admin_routes.list_user_sessions(
         user_id="u2",
         admin_service=service,
-        _current_user=_admin_user(),
     )
 
     assert response.msg == "获取用户会话列表成功"
@@ -126,6 +124,23 @@ async def test_super_admin_mcp_permissions_stay_full_mode():
 
 
 @pytest.mark.asyncio
+async def test_non_super_grantee_mcp_permissions_are_keys_only():
+    """非超管（含被授予动作码的普通用户）只能维护个人密钥，不能改授权勾选"""
+    service = _FakeAdminService()
+    request = UpdateUserMcpPermissionsRequest(mcp_server_names=["maps"])
+    grantee = User(id="u3", username="grantee", role=UserRole.USER)
+
+    await admin_routes.set_user_mcp_permissions(
+        user_id="u2",
+        request=request,
+        admin_service=service,
+        current_user=grantee,
+    )
+
+    assert service.permission_calls == [("u2", ["maps"], None, True)]
+
+
+@pytest.mark.asyncio
 async def test_platform_admin_service_usage_covers_whole_platform():
     """平台管理员服务用量不再附加管理域过滤"""
     service = _FakeAdminService()
@@ -136,7 +151,6 @@ async def test_platform_admin_service_usage_covers_whole_platform():
         search="map",
         owner_user_id="u2",
         admin_service=service,
-        _current_user=_admin_user(),
     )
 
     assert response.data.kind == "mcp"
