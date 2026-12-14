@@ -18,6 +18,7 @@ import { useModelFavorites } from '@/hooks/use-model-favorites'
 import { modelApi } from '@/lib/api'
 import type { ChatModelCatalog, ChatModelOption } from '@/lib/api/types'
 import { MODEL_CATALOG_CHANGED_EVENT } from '@/lib/chat/model-selection'
+import { deferTask } from '@/lib/ui/defer'
 import { cn } from '@/lib/utils'
 
 export type ModelPickerProps = Readonly<{
@@ -65,7 +66,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
   }, [])
 
   useEffect(() => {
-    void load()
+    deferTask(load)
   }, [load])
 
   // 模型目录变更(设置页增删改/启停)或页面重新获得焦点时静默刷新, 无需手动刷新页面

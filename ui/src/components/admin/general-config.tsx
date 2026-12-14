@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import type { ChangeEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,6 +22,7 @@ import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { useAuth } from '@/providers/auth-provider'
 import { useAppSettings } from '@/providers/app-settings-provider'
+import { deferTask } from '@/lib/ui/defer'
 import type { AgentConfig, AuthConfig, EmailConfig } from '@/lib/api/types'
 import type {
   AppHeaderMode,
@@ -232,31 +233,29 @@ export function GeneralConfig() {
     ? activeTab
     : (visibleTabs[0]?.key ?? 'agent')
 
-  const fetchConfig = useCallback(async () => {
-    try {
-      setLoading(true)
-      const data = await configApi.getAgentConfig()
-      setConfig(data || {})
-      // 登录方式/平台品牌/侧边栏显隐仅超级管理员可修改,其他管理员不请求
-      if (isSuperAdmin) {
-        const authData = await configApi.getAuthConfig()
-        if (authData) setAuthConfig(authData)
-        const emailData = await configApi.getEmailConfig()
-        if (emailData) setEmailConfig(emailData)
-        const settings = await systemSettingsApi.getAdmin()
-        if (settings?.effective) setBrand(settings.effective)
-      }
-    } catch {
-      toast.error(t('admin.system.loadFailed'))
-    } finally {
-      setLoading(false)
-    }
-  }, [isSuperAdmin, t])
-
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 初始化加载配置是合法的一次性同步
-    fetchConfig()
-  }, [fetchConfig])
+    // 初始化加载配置：推迟到微任务，避免 effect 内同步 setState
+    deferTask(async () => {
+      try {
+        setLoading(true)
+        const data = await configApi.getAgentConfig()
+        setConfig(data || {})
+        // 登录方式/平台品牌/侧边栏显隐仅超级管理员可修改,其他管理员不请求
+        if (isSuperAdmin) {
+          const authData = await configApi.getAuthConfig()
+          if (authData) setAuthConfig(authData)
+          const emailData = await configApi.getEmailConfig()
+          if (emailData) setEmailConfig(emailData)
+          const settings = await systemSettingsApi.getAdmin()
+          if (settings?.effective) setBrand(settings.effective)
+        }
+      } catch {
+        toast.error(t('admin.system.loadFailed'))
+      } finally {
+        setLoading(false)
+      }
+    })
+  }, [isSuperAdmin, t])
 
   const handleSave = async () => {
     setSaving(true)

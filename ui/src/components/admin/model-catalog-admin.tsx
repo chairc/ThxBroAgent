@@ -7,6 +7,7 @@
  * 官方模型支持配额、健康巡检与默认模型互斥; 密钥只写不读, 列表仅回末四位提示串。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { deferTask } from '@/lib/ui/defer'
 import {
   Activity,
   AlertTriangle,
@@ -268,7 +269,7 @@ export function ModelCatalogAdmin() {
   }, [])
 
   useEffect(() => {
-    void load()
+    deferTask(load)
   }, [load])
 
   const viewTabs = useMemo<AdminSectionTab<AdminView>[]>(

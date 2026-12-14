@@ -7,6 +7,7 @@
  * 用柱状图与表格展示, 并支持前端本地导出 CSV(不做服务端流式导出)。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { deferTask } from '@/lib/ui/defer'
 import { Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -65,7 +66,7 @@ export function ModelUsagePanel() {
   }, [range.from, range.to, groupBy, t])
 
   useEffect(() => {
-    void load()
+    deferTask(load)
   }, [load])
 
   const formatNumber = (value: number) => new Intl.NumberFormat(locale).format(value)

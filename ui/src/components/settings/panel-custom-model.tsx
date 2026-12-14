@@ -8,6 +8,7 @@
  * 模型目录功能未开放时(后端 404)展示加载失败态, 不影响其他设置项。
  */
 import { useCallback, useEffect, useState } from 'react'
+import { deferTask } from '@/lib/ui/defer'
 import type { CSSProperties } from 'react'
 import {
   AlertTriangle,
@@ -252,7 +253,7 @@ export function PanelCustomModel() {
   }, [])
 
   useEffect(() => {
-    void load()
+    deferTask(load)
   }, [load])
 
   const patchForm = (patch: Partial<ModelForm>) => {

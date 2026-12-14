@@ -28,6 +28,7 @@ import {
 } from '@/lib/api/organization'
 import { useAuth } from '@/providers/auth-provider'
 import { cn } from '@/lib/utils'
+import { deferTask } from '@/lib/ui/defer'
 import {
   parseOrganizationView,
   resolveOrganizationView,
@@ -91,7 +92,7 @@ export function OrganizationConsole() {
 
   useEffect(() => {
     if (!enabled) return
-    void load()
+    deferTask(load)
   }, [enabled, load])
 
   const changeView = (next: OrganizationViewKey) => {
@@ -229,7 +230,7 @@ function OrganizationMembers({ orgId }: { orgId: string }) {
   }, [orgId, t])
 
   useEffect(() => {
-    void load()
+    deferTask(load)
   }, [load])
 
   const remove = async () => {
@@ -311,7 +312,7 @@ function OrganizationRoles({ orgId }: { orgId: string }) {
   }, [orgId, t])
 
   useEffect(() => {
-    void load()
+    deferTask(load)
   }, [load])
 
   const remove = async () => {
@@ -390,7 +391,7 @@ function OrganizationPermissions({ orgId }: { orgId: string }) {
   }, [orgId, t])
 
   useEffect(() => {
-    void load()
+    deferTask(load)
   }, [load])
 
   const groups = useMemo(() => {
@@ -451,7 +452,7 @@ function OrganizationAudit({ orgId }: { orgId: string }) {
   }, [orgId, t])
 
   useEffect(() => {
-    void load()
+    deferTask(load)
   }, [load])
 
   if (loading) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
