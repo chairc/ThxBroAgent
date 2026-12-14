@@ -10,6 +10,7 @@ import json
 import logging
 from typing import List, Optional
 
+from app.core.metrics.authz import AUTHZ_SNAPSHOT_CACHE
 from app.domain.ports.storage.authz_snapshot_cache import AuthzSnapshotCache
 from app.infrastructure.storage.redis import get_redis
 
@@ -87,17 +88,22 @@ class RedisAuthzSnapshotCache(AuthzSnapshotCache):
         try:
             raw = await get_redis().client.get(key)
         except Exception as exc:
+            AUTHZ_SNAPSHOT_CACHE.labels(result="read_error").inc()
             _warn_once("read", exc)
             return None
         if raw is None:
+            AUTHZ_SNAPSHOT_CACHE.labels(result="miss").inc()
             return None
         try:
             data = json.loads(raw)
         except (TypeError, ValueError) as exc:
+            AUTHZ_SNAPSHOT_CACHE.labels(result="read_error").inc()
             _warn_once("read", exc)
             return None
         if not isinstance(data, list):
+            AUTHZ_SNAPSHOT_CACHE.labels(result="read_error").inc()
             return None
+        AUTHZ_SNAPSHOT_CACHE.labels(result="hit").inc()
         return [str(item) for item in data]
 
     async def set(
@@ -131,4 +137,5 @@ class RedisAuthzSnapshotCache(AuthzSnapshotCache):
                 ex=_TTL_SECONDS,
             )
         except Exception as exc:
+            AUTHZ_SNAPSHOT_CACHE.labels(result="write_error").inc()
             _warn_once("write", exc)

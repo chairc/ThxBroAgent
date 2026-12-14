@@ -32,7 +32,7 @@ storage/
 | 文件 | 职责 |
 | --- | --- |
 | `async_handle_registry.py` | E3异步工具句柄注册表(Redis): task_id→session_id 绑定与原子认领 |
-| `authz_snapshot_cache.py` | 授权权限快照Redis缓存：键 `authz:v1:{user_id}:v{version}:{scope}:{org_id|none}`，TTL 30 秒；Redis 异常按未命中回源数据库 |
+| `authz_snapshot_cache.py` | 授权权限快照Redis缓存：键 `authz:v1:{user_id}:v{version}:{scope}:{org_id|none}`，TTL 30 秒；Redis 异常按未命中回源数据库；按 hit/miss/读写异常上报 `authz_snapshot_cache_total` |
 | `context_spill_registry.py` | E4 溢出句柄Redis共享登记(跨副本召回兜底) |
 | `distributed_lock.py` | 并发优化: 基于Redis SET NX EX的分布式会话锁 |
 | `distributed_semaphore.py` | T5.1 跨worker分布式信号量(基于Redis ZSet + Lua原子操作) |

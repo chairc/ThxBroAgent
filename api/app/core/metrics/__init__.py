@@ -16,6 +16,10 @@ from app.core.metrics.sse import (
     PUBSUB_POOL_SUBSCRIBERS,
     CACHE_REQUESTS,
 )
+from app.core.metrics.authz import (
+    AUTHZ_SNAPSHOT_CACHE,
+    AUTHZ_PERMISSION_RESOLVE,
+)
 from app.core.metrics.runtime import (
     TASKS_ACTIVE,
     DB_POOL_CHECKED_OUT,

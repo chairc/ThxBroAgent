@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from prometheus_client import REGISTRY
 from starlette.requests import Request
 
 from app.application.identity.authz_snapshot_service import AuthzSnapshotService
@@ -285,6 +286,104 @@ async def test_enforcer_fails_closed_when_database_unavailable_with_cache_on(mon
     with pytest.raises(HTTPException) as error:
         await enforcer.enforce_route_permission(_request())
     assert error.value.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_two_instances_share_versioned_snapshot_and_revocation(monkeypatch):
+    """多实例共享同一 Redis 快照：撤权递增版本后两个实例都不再命中旧码"""
+    monkeypatch.setenv("AUTHZ_REDIS_CACHE_ENABLED", "on")
+    cache = _Cache()
+    instance_a = AuthzSnapshotService(cache=cache)
+    instance_b = AuthzSnapshotService(cache=cache)
+    access = _AccessControl(assignments=[_assignment(["admin.users.read"])])
+
+    first = await instance_a.resolve_scoped_codes(
+        uow=_UoW(access), user=_user(authz_version=1), scope="platform", org_id=None,
+    )
+    second = await instance_b.resolve_scoped_codes(
+        uow=_UoW(access), user=_user(authz_version=1), scope="platform", org_id=None,
+    )
+    assert first == second == ["admin.users.read"]
+
+    # 另一实例完成撤权并递增版本后，两个实例都按新版本回源
+    revoked = _AccessControl(assignments=[])
+    after_a = await instance_a.resolve_scoped_codes(
+        uow=_UoW(revoked), user=_user(authz_version=2), scope="platform", org_id=None,
+    )
+    after_b = await instance_b.resolve_scoped_codes(
+        uow=_UoW(revoked), user=_user(authz_version=2), scope="platform", org_id=None,
+    )
+
+    assert after_a == after_b == []
+    assert ("u1", 1, "platform", None) in cache.values
+    assert ("u1", 2, "platform", None) in cache.values
+
+
+def _metric(name: str, labels: dict) -> float:
+    """读取 Prometheus 计数器当前值（不存在按 0）"""
+    return REGISTRY.get_sample_value(name, labels) or 0.0
+
+
+@pytest.mark.asyncio
+async def test_resolve_metrics_record_database_and_cache_sources(monkeypatch):
+    """解析来源分别计数：未命中回源 database，命中共存 cache"""
+    monkeypatch.setenv("AUTHZ_REDIS_CACHE_ENABLED", "on")
+    cache = _Cache(
+        values={("u1", 2, "platform", None): ["admin.users.read"]},
+    )
+    service = AuthzSnapshotService(cache=cache)
+    access = _AccessControl(assignments=[_assignment(["asset.mcp.read"])])
+
+    db_before = _metric("authz_permission_resolve_total", {"source": "database"})
+    cache_before = _metric("authz_permission_resolve_total", {"source": "cache"})
+
+    await service.resolve_scoped_codes(
+        uow=_UoW(access), user=_user(authz_version=1), scope="platform", org_id=None,
+    )
+    await service.resolve_scoped_codes(
+        uow=_UoW(access), user=_user(authz_version=2), scope="platform", org_id=None,
+    )
+
+    assert _metric("authz_permission_resolve_total", {"source": "database"}) - db_before == 1
+    assert _metric("authz_permission_resolve_total", {"source": "cache"}) - cache_before == 1
+
+
+@pytest.mark.asyncio
+async def test_snapshot_cache_metrics_record_hit_miss_and_errors(monkeypatch):
+    """缓存适配器按 hit / miss / 读写异常分别计数"""
+    fake_redis = _DictRedis()
+    monkeypatch.setattr(
+        cache_module, "get_redis", lambda: SimpleNamespace(client=fake_redis),
+    )
+    cache = RedisAuthzSnapshotCache()
+    miss_before = _metric("authz_snapshot_cache_total", {"result": "miss"})
+    hit_before = _metric("authz_snapshot_cache_total", {"result": "hit"})
+
+    await cache.get(user_id="u1", authz_version=1, scope="platform", org_id=None)
+    await cache.set(
+        user_id="u1", authz_version=1, scope="platform", org_id=None,
+        codes=["asset.mcp.read"],
+    )
+    await cache.get(user_id="u1", authz_version=1, scope="platform", org_id=None)
+
+    assert _metric("authz_snapshot_cache_total", {"result": "miss"}) - miss_before == 1
+    assert _metric("authz_snapshot_cache_total", {"result": "hit"}) - hit_before == 1
+
+    monkeypatch.setattr(
+        cache_module,
+        "get_redis",
+        lambda: SimpleNamespace(client=_BrokenRedisClient()),
+    )
+    read_before = _metric("authz_snapshot_cache_total", {"result": "read_error"})
+    write_before = _metric("authz_snapshot_cache_total", {"result": "write_error"})
+    await cache.get(user_id="u1", authz_version=1, scope="platform", org_id=None)
+    await cache.set(
+        user_id="u1", authz_version=1, scope="platform", org_id=None,
+        codes=["asset.mcp.read"],
+    )
+
+    assert _metric("authz_snapshot_cache_total", {"result": "read_error"}) - read_before == 1
+    assert _metric("authz_snapshot_cache_total", {"result": "write_error"}) - write_before == 1
 
 
 def test_snapshot_key_is_versioned_by_scope_and_org():

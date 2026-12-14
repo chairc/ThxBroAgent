@@ -12,6 +12,7 @@ api 侧 Prometheus 指标定义与观测函数的集中存放位置。按指标�
 ```
 metrics/
 ├── __init__.py          # 统一再导出全部指标与观测函数
+├── authz.py             # 授权权限快照缓存与解析来源
 ├── sse.py               # SSE 连接、PubSub 池、缓存请求
 ├── runtime.py           # 任务数、数据库连接池
 ├── sandbox.py           # 沙箱创建/活跃/休眠/预热池
@@ -31,6 +32,7 @@ metrics/
 
 | 模块 | 主要指标 |
 | --- | --- |
+| `authz.py` | `authz_snapshot_cache_total{result=hit/miss/read_error/write_error}`、`authz_permission_resolve_total{source=cache/database}` |
 | `sse.py` | `sse_active_connections`、`pubsub_pool_*`、`cache_requests_total` |
 | `runtime.py` | `tasks_active`、`db_pool_size`、`db_pool_checked_out` |
 | `sandbox.py` | `sandbox_create_duration_seconds`、`sandbox_active`、`sandbox_hibernated`、`sandbox_pool_warm` |

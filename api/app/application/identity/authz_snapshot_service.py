@@ -10,6 +10,7 @@ Redis 异常由缓存适配器吞掉，最终仍回源数据库；数据库异�
 from typing import List, Optional
 
 from app.core.features import is_authz_redis_cache_enabled
+from app.core.metrics.authz import AUTHZ_PERMISSION_RESOLVE
 from app.domain.identity.models.user import User
 from app.domain.identity.services.access_resolver import resolve_scoped_permission_codes
 from app.domain.ports.storage.authz_snapshot_cache import AuthzSnapshotCache
@@ -55,10 +56,12 @@ class AuthzSnapshotService:
                 org_id=org_id,
             )
             if cached is not None:
+                AUTHZ_PERMISSION_RESOLVE.labels(source="cache").inc()
                 return cached
         codes = await self._load_scoped_codes(
             uow=uow, user=user, scope=scope, org_id=org_id,
         )
+        AUTHZ_PERMISSION_RESOLVE.labels(source="database").inc()
         if cache is not None:
             await cache.set(
                 user_id=user.id,

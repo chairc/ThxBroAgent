@@ -48,7 +48,7 @@ authz_snapshot_service.py
 - `preferences/`：用户个性化偏好（ThxBro 回复语气与人设的读写用例）
 - `access/`：登录后访问摘要（平台/组织权限码、组织列表、当前组织切换）
 - `authz_audit_service.py`：授权审计写入（与业务同事务、best-effort / 强制两档）与按作用域查询
-- `authz_snapshot_service.py`：作用域权限码解析（cache-aside）；`AUTHZ_REDIS_CACHE_ENABLED=on` 时读版本化快照，未命中回源并写入，Redis 异常自动回源
+- `authz_snapshot_service.py`：作用域权限码解析（cache-aside）；`AUTHZ_REDIS_CACHE_ENABLED=on` 时读版本化快照，未命中回源并写入，Redis 异常自动回源；按 `cache` / `database` 来源上报解析计数
 
 ## 依赖
 
