@@ -471,3 +471,46 @@ async def test_non_admin_path_is_not_affected_by_default_deny(monkeypatch):
     monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.USER)))
 
     await enforcer.enforce_route_permission(_unclassified_admin_request("/api/sessions"))
+
+
+@pytest.mark.asyncio
+async def test_platform_admin_cannot_call_super_admin_only_route(monkeypatch):
+    """平台管理员持有同码也不能调用超管专属路由"""
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.ADMIN)))
+    monkeypatch.setattr(
+        enforcer,
+        "get_uow",
+        lambda: (_ for _ in ()).throw(AssertionError("should not query grants")),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(path="/api/admin/mcp-servers", method="POST"),
+        )
+    assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_super_admin_only_route_shadow_only_logs(monkeypatch, caplog):
+    """超管专属路由在 shadow 下只记录"""
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.SHADOW)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.ADMIN)))
+
+    with caplog.at_level(logging.WARNING, logger=enforcer.logger.name):
+        await enforcer.enforce_route_permission(
+            _request(path="/api/admin/mcp-servers", method="POST"),
+        )
+
+    assert any("super_admin_only" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_super_admin_passes_super_admin_only_route(monkeypatch):
+    """超级管理员可调用超管专属路由"""
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.SUPER_ADMIN)))
+
+    await enforcer.enforce_route_permission(
+        _request(path="/api/admin/mcp-servers", method="POST"),
+    )

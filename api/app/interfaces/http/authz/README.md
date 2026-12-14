@@ -18,6 +18,7 @@
 - `PERMISSION_ENFORCE_MODE` 默认 `on`；`off` / `shadow` 保留用于回滚与观察。
 - 先执行仍存在的功能开关守卫（`require_subscription_plan_enabled` / `require_drive_admin_enabled` / `require_bot_registry_enabled`），保留"关闭即 404"。
 - 超管（`users.role=super_admin`）直接放行；平台管理员必须命中平台角色权限码。
+- 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；该集合必须与 `require_super_admin` 守卫覆盖面一致（覆盖测试断言）。
 - 组织作用域优先取路径 `org_id`，其次查询参数，最后请求头 `X-Org-Id`；并校验 active 成员关系。
 - 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
 - 资料库配额管理（`/admin/drive/*`）使用 `admin.drive.read/write`，不复用业务资料库权限码。

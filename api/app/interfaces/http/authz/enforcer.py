@@ -274,6 +274,9 @@ async def enforce_route_permission(connection: HTTPConnection) -> None:
     user = await _load_user(connection)
     if user.role is UserRole.SUPER_ADMIN:
         return
+    if policy.super_admin_only:
+        _deny_or_shadow(mode, connection, policy, user, None, "super_admin_only")
+        return
 
     org_id = _resolve_org_id(connection) if policy.scope == SCOPE_ORGANIZATION else None
     if policy.scope == SCOPE_ORGANIZATION and org_id is None:

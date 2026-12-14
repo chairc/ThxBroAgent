@@ -8,6 +8,7 @@ from app.interfaces.http.authz import policy as policy_module
 from app.interfaces.http.authz.policy import (
     ADMIN_PREFIX_EXEMPTIONS,
     ROUTE_POLICIES,
+    SUPER_ADMIN_ONLY_ROUTES,
     is_admin_prefixed_path,
     resolve_policy,
 )
@@ -136,3 +137,18 @@ def test_admin_drive_routes_use_dedicated_codes():
     assert ROUTE_POLICIES[("GET", "/admin/drive/users")].code == "admin.drive.read"
     assert ROUTE_POLICIES[("PUT", "/admin/drive/users/{user_id}/quota")].code == "admin.drive.write"
     assert ROUTE_POLICIES[("POST", "/admin/drive/users/{user_id}/recompute")].code == "admin.drive.write"
+
+
+def test_super_admin_only_routes_match_legacy_guard():
+    """超管专属策略与旧守卫覆盖面一致，移除守卫后语义不丢失"""
+    guarded: set[tuple[str, str]] = set()
+    for route, method in _http_routes():
+        if "require_super_admin" in _dependency_names(route):
+            guarded.add((method, route.path))
+    assert set(SUPER_ADMIN_ONLY_ROUTES) == guarded
+
+
+def test_super_admin_only_flag_is_applied_to_policies():
+    """策略对象上的 super_admin_only 与常量集合一致"""
+    flagged = {key for key, policy in ROUTE_POLICIES.items() if policy.super_admin_only}
+    assert flagged == set(SUPER_ADMIN_ONLY_ROUTES)

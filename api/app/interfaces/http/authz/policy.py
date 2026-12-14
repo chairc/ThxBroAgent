@@ -12,7 +12,7 @@
 - 管理前缀（`/admin`、`/app-config`）下的路由必须登记策略或显式豁免，
   供"默认拒绝"开关识别未分类路由
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from app.domain.identity.services.access_resolver import (
@@ -47,12 +47,14 @@ class PermissionPolicy:
         scope: 作用域（platform / organization）
         membership: 组织作用域下是否要求 active 成员关系
         deny_status: 缺少权限时的状态码（默认 403；对外接口可设 404）
+        super_admin_only: 是否仅超级管理员可调用（不可委派能力）
     """
 
     code: str
     scope: str = SCOPE_PLATFORM
     membership: bool = True
     deny_status: int = 403
+    super_admin_only: bool = False
 
 
 def _platform(code: str, deny_status: int = 403) -> PermissionPolicy:
@@ -218,6 +220,63 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("GET", "/admin/desktop-releases"): _platform("admin.settings.read"),
     ("POST", "/admin/desktop-releases"): _platform("admin.settings.write"),
     ("DELETE", "/admin/desktop-releases/{release_id}"): _platform("admin.settings.write"),
+}
+
+# 仅超级管理员可调用的不可委派路由：按路由而非权限码声明，因为同一个码
+# （如 `asset.mcp.write`）既有管理员可用路由，也有超管专属路由
+SUPER_ADMIN_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
+    ("POST", "/admin/a2a-servers"),
+    ("PUT", "/admin/a2a-servers/{a2a_id}"),
+    ("DELETE", "/admin/a2a-servers/{a2a_id}"),
+    ("GET", "/admin/assets/overview"),
+    ("GET", "/admin/assets/orphans"),
+    ("POST", "/admin/assets/orphans/skills/archive"),
+    ("POST", "/admin/bots/{bot_id}/transfer"),
+    ("GET", "/admin/drive/users"),
+    ("PUT", "/admin/drive/users/{user_id}/quota"),
+    ("POST", "/admin/drive/users/{user_id}/recompute"),
+    ("PUT", "/admin/email-config"),
+    ("POST", "/admin/email-config/test"),
+    ("GET", "/admin/identity-providers"),
+    ("POST", "/admin/identity-providers"),
+    ("PUT", "/admin/identity-providers/{provider_id}"),
+    ("DELETE", "/admin/identity-providers/{provider_id}"),
+    ("POST", "/admin/identity-providers/{provider_id}/test"),
+    ("POST", "/admin/mcp-servers"),
+    ("PUT", "/admin/mcp-servers/{server_name}"),
+    ("DELETE", "/admin/mcp-servers/{server_name}"),
+    ("GET", "/admin/organizations"),
+    ("POST", "/admin/organizations"),
+    ("PUT", "/admin/organizations/{org_id}/subscription"),
+    ("GET", "/admin/plans"),
+    ("PUT", "/admin/plans/{plan_key}"),
+    ("POST", "/admin/roles"),
+    ("PUT", "/admin/roles/{role_id}"),
+    ("DELETE", "/admin/roles/{role_id}"),
+    ("GET", "/admin/system-settings"),
+    ("PUT", "/admin/system-settings"),
+    ("POST", "/admin/user-services/mcp-servers/{server_name}/transfer"),
+    ("POST", "/admin/user-services/a2a-servers/{server_id}/transfer"),
+    ("GET", "/admin/users/deletion-requests"),
+    ("POST", "/admin/users/{user_id}/cancel-deletion"),
+    ("GET", "/admin/users/{user_id}/a2a-permissions"),
+    ("PUT", "/admin/users/{user_id}/a2a-permissions"),
+    ("PUT", "/admin/users/{user_id}/roles"),
+    ("PUT", "/admin/users/{user_id}/subscription"),
+    ("POST", "/app-config/auth"),
+})
+
+_unregistered_super_admin_routes = SUPER_ADMIN_ONLY_ROUTES - set(ROUTE_POLICIES)
+if _unregistered_super_admin_routes:
+    raise RuntimeError(
+        f"super-admin-only routes missing policy: {sorted(_unregistered_super_admin_routes)}"
+    )
+
+ROUTE_POLICIES = {
+    key: replace(policy, super_admin_only=True)
+    if key in SUPER_ADMIN_ONLY_ROUTES
+    else policy
+    for key, policy in ROUTE_POLICIES.items()
 }
 
 
