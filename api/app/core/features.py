@@ -402,12 +402,10 @@ def is_reply_language_guard_enabled() -> bool:
 class PermissionEnforceMode(str, Enum):
     """权限码执行模式
 
-    OFF: 不参与鉴权，与改动前逐项一致
-    SHADOW: 只记录"本应拒绝"，不改变响应
-    ON: 未命中权限码即拒绝
+    SHADOW: 只记录"本应拒绝"，不改变响应（灰度观察）
+    ON: 未命中权限码即拒绝（默认，fail-closed）
     """
 
-    OFF = "off"
     SHADOW = "shadow"
     ON = "on"
 
@@ -416,9 +414,9 @@ _invalid_permission_mode_warned = False
 
 
 def get_permission_enforce_mode() -> PermissionEnforceMode:
-    """读取接口 RBAC 鉴权模式（缺省 on；非法值按 off 处理，避免误放行）
+    """读取接口 RBAC 鉴权模式（缺省 on；非法值同样按 on 处理）
 
-    新权限系统默认生效；需要回滚时显式设置为 off 即可回到"只保留旧守卫"的行为。
+    `off` 已退役：灰度观察只保留 `shadow`，配置错误一律 fail-closed。
     """
     global _invalid_permission_mode_warned
 
@@ -430,10 +428,10 @@ def get_permission_enforce_mode() -> PermissionEnforceMode:
     except ValueError:
         if not _invalid_permission_mode_warned:
             logger.warning(
-                "invalid PERMISSION_ENFORCE_MODE=%s, fallback to off", raw,
+                "invalid PERMISSION_ENFORCE_MODE=%s, fallback to on", raw,
             )
             _invalid_permission_mode_warned = True
-        return PermissionEnforceMode.OFF
+        return PermissionEnforceMode.ON
 
 
 def is_authz_admin_route_default_deny_enabled() -> bool:

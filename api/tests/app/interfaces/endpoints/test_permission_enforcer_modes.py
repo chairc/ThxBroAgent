@@ -152,20 +152,6 @@ def _async_return(value):
 
 
 @pytest.mark.asyncio
-async def test_off_mode_skips_user_and_database(monkeypatch):
-    """关闭态不解析用户、不查库"""
-    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.OFF)
-
-    async def _boom(*_args, **_kwargs):
-        raise AssertionError("should not be called")
-
-    monkeypatch.setattr(enforcer, "_load_user", _boom)
-    monkeypatch.setattr(enforcer, "get_uow", lambda: _boom())
-
-    await enforcer.enforce_route_permission(_request())
-
-
-@pytest.mark.asyncio
 async def test_route_without_policy_is_ignored(monkeypatch):
     """未登记策略的路由直接放行"""
     monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)

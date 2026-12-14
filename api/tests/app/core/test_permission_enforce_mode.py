@@ -20,10 +20,21 @@ def test_shadow_and_on_are_parsed(monkeypatch):
     assert get_permission_enforce_mode() is PermissionEnforceMode.ON
 
 
-def test_invalid_mode_falls_back_to_off(monkeypatch):
-    """非法取值回落到关闭，避免误开启"""
+def test_invalid_mode_falls_back_to_on(monkeypatch):
+    """非法取值同样按开启处理，配置错误不得 fail-open"""
     monkeypatch.setenv("PERMISSION_ENFORCE_MODE", "yes-please")
-    assert get_permission_enforce_mode() is PermissionEnforceMode.OFF
+    assert get_permission_enforce_mode() is PermissionEnforceMode.ON
+
+
+def test_off_mode_is_retired(monkeypatch):
+    """`off` 已退役，显式设置也按开启处理"""
+    monkeypatch.setenv("PERMISSION_ENFORCE_MODE", "off")
+    assert get_permission_enforce_mode() is PermissionEnforceMode.ON
+
+
+def test_only_shadow_and_on_are_valid_modes():
+    """启动自检口径：只允许 shadow / on，不存在关闭态"""
+    assert {mode.value for mode in PermissionEnforceMode} == {"shadow", "on"}
 
 
 def test_invalid_mode_warns_once(monkeypatch, caplog):
@@ -31,6 +42,6 @@ def test_invalid_mode_warns_once(monkeypatch, caplog):
     monkeypatch.setattr(features, "_invalid_permission_mode_warned", False)
     monkeypatch.setenv("PERMISSION_ENFORCE_MODE", "yes-please")
     caplog.set_level(logging.WARNING, logger=features.__name__)
-    assert get_permission_enforce_mode() is PermissionEnforceMode.OFF
-    assert get_permission_enforce_mode() is PermissionEnforceMode.OFF
+    assert get_permission_enforce_mode() is PermissionEnforceMode.ON
+    assert get_permission_enforce_mode() is PermissionEnforceMode.ON
     assert caplog.text.count("invalid PERMISSION_ENFORCE_MODE") == 1

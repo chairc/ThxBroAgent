@@ -2,13 +2,11 @@
 # -*- coding: utf-8 -*-
 """接口 RBAC 鉴权执行依赖
 
-在现有 `users.role` 守卫之前增加一道权限码校验。本轮采用"双闸门"：
-本依赖只能收紧、不能放宽，旧守卫与端点语义保持不变。
+管理端唯一授权闸门：按路由策略校验权限码、组织作用域与超管专属能力。
 
 灰度:
-- off: 直接返回，不解析用户、不查库
-- shadow: 未通过时记录 would-deny 日志后放行
-- on: 未通过时按策略返回 400/403/404
+- shadow: 未通过时记录 would-deny 日志后放行（观察期）
+- on: 未通过时按策略返回 400/403/404（默认，fail-closed）
 """
 import inspect
 import logging
@@ -216,8 +214,6 @@ async def _enforce_unclassified_admin_route(
     if not is_admin_prefixed_path(path) or is_admin_route_exempt(connection.method, path):
         return
     mode = get_permission_enforce_mode()
-    if mode is PermissionEnforceMode.OFF:
-        return
 
     user = await _load_user(connection)
     if user.role is UserRole.SUPER_ADMIN:
@@ -247,14 +243,14 @@ async def _enforce_unclassified_admin_route(
 async def enforce_route_permission(connection: HTTPConnection) -> None:
     """按策略表校验当前请求的权限码
 
-    作为全局依赖挂载；无策略、关闭态与 WebSocket 请求直接放行，
+    作为全局依赖挂载；无策略与 WebSocket 请求直接放行，
     管理前缀下未登记策略的路由由默认拒绝开关单独处理
 
     Args:
         connection: HTTP 或 WebSocket 连接
 
     Raises:
-        HTTPException: 关闭态以外未通过校验时抛出
+        HTTPException: 未通过策略校验时抛出
     """
     if not isinstance(connection, Request):
         return
@@ -266,8 +262,6 @@ async def enforce_route_permission(connection: HTTPConnection) -> None:
         return
 
     mode = get_permission_enforce_mode()
-    if mode is PermissionEnforceMode.OFF:
-        return
 
     await _run_feature_gates(route)
 

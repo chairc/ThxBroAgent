@@ -15,7 +15,7 @@
 - 策略表路径不含 `/api` 前缀；运行时由 `resolve_policy` 自动剥离。
 - 无策略的路由默认放行；公开路由（auth/status/public/webhook/internal/metrics）不得登记策略。
 - 管理前缀（`/admin/**`、`/app-config/**`）下的路由必须"有策略"或"在 `ADMIN_PREFIX_EXEMPTIONS` 中"；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY` 打开后未分类路由按 403 拒绝（`shadow` 只记 `unregistered_admin_route`），超级管理员与豁免路由不受影响。
-- `PERMISSION_ENFORCE_MODE` 默认 `on`；`off` / `shadow` 保留用于回滚与观察。
+- `PERMISSION_ENFORCE_MODE` 默认 `on`；`shadow` 保留用于灰度观察；`off` 已退役，配置为 `off` 或非法值时按 `on` 处理（fail-closed）。
 - 先执行仍存在的功能开关守卫（`require_subscription_plan_enabled` / `require_drive_admin_enabled` / `require_bot_registry_enabled`），保留"关闭即 404"。
 - 超管（`users.role=super_admin`）直接放行；平台管理员必须命中平台角色权限码。
 - 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；集合与策略标记由覆盖测试断言一致。
