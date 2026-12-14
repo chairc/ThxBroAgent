@@ -193,9 +193,11 @@ const CONFIG_TABS: {
  */
 export function GeneralConfig() {
   const { t } = useI18n()
-  const { user } = useAuth()
+  const { user, can } = useAuth()
   const { refresh: refreshAppSettings } = useAppSettings()
+  // 品牌/导航/登录/邮件均为超管专属写接口；Agent 参数按设置读取码展示
   const isSuperAdmin = user?.role === 'super_admin'
+  const canReadSettings = can('admin.settings.read')
   const [config, setConfig] = useState<AgentConfig>({})
   const [authConfig, setAuthConfig] = useState<AuthConfig>({
     sso_enabled: true,
@@ -223,8 +225,12 @@ export function GeneralConfig() {
   const [savingBrand, setSavingBrand] = useState(false)
   // 左侧标签页: 默认平台品牌, 权限延迟就绪时回退到当前可用标签
   const [activeTab, setActiveTab] = useState<ConfigTabKey>('brand')
-  const visibleTabs = CONFIG_TABS.filter((tab) => isSuperAdmin || tab.key === 'agent')
-  const currentTab = visibleTabs.some((tab) => tab.key === activeTab) ? activeTab : visibleTabs[0].key
+  const visibleTabs = CONFIG_TABS.filter((tab) => (
+    tab.key === 'agent' ? canReadSettings : isSuperAdmin
+  ))
+  const currentTab = visibleTabs.some((tab) => tab.key === activeTab)
+    ? activeTab
+    : (visibleTabs[0]?.key ?? 'agent')
 
   const fetchConfig = useCallback(async () => {
     try {

@@ -55,7 +55,7 @@ const GROUP_ICONS: Record<AdminGroupKey, LucideIcon> = {
  * - 当前视图由 URL 唯一驱动, 切换写入 `replace` 以避免污染浏览历史;
  * - 当前视图所属大类默认展开, URL 变化时自动补展开。
  *
- * 可见性沿用 `visibleAdminGroups`(超管专属视图与资料库开关过滤)。
+ * 可见性沿用 `visibleAdminGroups`(页面权限码 + 资料库开关过滤)。
  * 组件内使用 `useSearchParams`, 调用方必须提供 Suspense 边界。
  */
 export function AdminNavTree() {
@@ -63,19 +63,12 @@ export function AdminNavTree() {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const { user, isAdmin, permissions, isOrgManager } = useAuth()
+  const { can, isOrgManager } = useAuth()
   const libraryEnabled = useUiFeatures().library
-  const isSuperAdmin = user?.role === 'super_admin'
 
   const groups = useMemo(
-    () => visibleAdminGroups({
-      isSuperAdmin,
-      isPlatformAdmin: isAdmin,
-      isOrgManager,
-      libraryEnabled,
-      permissions,
-    }),
-    [isSuperAdmin, isAdmin, isOrgManager, libraryEnabled, permissions]
+    () => visibleAdminGroups({ isOrgManager, libraryEnabled, can }),
+    [isOrgManager, libraryEnabled, can]
   )
   const view = resolveAdminView(parseAdminView(searchParams.get('tab')), groups)
   const activeGroupKey = groups.find((group) =>

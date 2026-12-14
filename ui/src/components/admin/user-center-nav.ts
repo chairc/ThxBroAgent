@@ -34,6 +34,21 @@ export type UserCenterNavItem = Readonly<{
 /** 默认分区（旧书签无 view 时的落点） */
 export const DEFAULT_USER_CENTER_SECTION: UserCenterSection = 'users'
 
+/**
+ * 平台分区 → 页面访问权限码
+ *
+ * 组织管理模式不使用该映射：组织角色/权限由 `org.*` 动作码判定。
+ * 「计划」不对应页面码，按超管专属 + 订阅开关单独控制。
+ */
+export const USER_CENTER_SECTION_PERMISSION_CODES: Readonly<
+  Partial<Record<UserCenterSection, string>>
+> = {
+  users: 'page.admin.users',
+  roles: 'page.admin.roles',
+  permissions: 'page.admin.permissions',
+  organizations: 'page.admin.organizations',
+}
+
 /** 旧版分区取值别名 */
 const LEGACY_SECTIONS: Readonly<Record<string, UserCenterSection>> = {
   members: 'users',

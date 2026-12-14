@@ -45,6 +45,7 @@ import type { AdminMCPServer, McpToolInfo, MCPTransport } from '@/lib/api/types'
 export function McpManagement({ servers, loading, onRefresh }: { servers: AdminMCPServer[]; loading: boolean; onRefresh: () => Promise<void> }) {
   const { user } = useAuth()
   const { t } = useI18n()
+  // 系统 MCP 的新增/编辑/删除为超管专属路由；启停由 asset.mcp.write 判定
   const isSuperAdmin = user?.role === 'super_admin'
   const [searchQuery, setSearchQuery] = useState('')
   const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminMCPServer | null }>({

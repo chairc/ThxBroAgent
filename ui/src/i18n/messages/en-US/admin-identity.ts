@@ -347,6 +347,11 @@ export const adminIdentity = {
   'admin.identity.roles.csvAssignments': 'assignments',
 
   'admin.identity.permissions.categoryAll': 'All categories',
+  'admin.identity.permissions.surfaceAll': 'All surfaces',
+  'admin.identity.permissions.surface.admin': 'Platform admin',
+  'admin.identity.permissions.surface.organization': 'Organization',
+  'admin.identity.permissions.surface.business': 'Business resources',
+  'admin.identity.permissions.surface.retired': 'Retired',
   'admin.identity.permissions.readonlyNote':
     'Permission codes are built-in action capabilities enforced by the backend and cannot be created or deleted. Use "Assign permissions" to grant them per role.',
   'admin.identity.permissions.assign': 'Assign permissions',

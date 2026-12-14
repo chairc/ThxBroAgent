@@ -53,6 +53,7 @@ function a2aDisplayName(server: AdminA2AServer): string {
 export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA2AServer[]; loading: boolean; onRefresh: () => Promise<void> }) {
   const { user } = useAuth()
   const { t } = useI18n()
+  // 系统 A2A 的新增/编辑/删除为超管专属路由；启停由 asset.a2a.write 判定
   const isSuperAdmin = user?.role === 'super_admin'
   const [searchQuery, setSearchQuery] = useState('')
   const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminA2AServer | null }>({

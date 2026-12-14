@@ -25,6 +25,7 @@ vi.mock('@/providers/auth-provider', () => ({
     isSuperAdmin: true,
     isOrgManager: false,
     permissions: [],
+    can: () => true,
   }),
 }))
 

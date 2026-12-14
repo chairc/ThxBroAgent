@@ -166,6 +166,7 @@ export function UserDetailDialog({
               <p className="py-4 text-sm text-muted-foreground">{t('admin.identity.userDetail.loadFailed')}</p>
             ) : access ? (
               <div className="space-y-3">
+                {/* 平台角色授予为超管专属路由（SUPER_ADMIN_ONLY_ROUTES），按身份显隐 */}
                 {isSuperAdmin && (
                   <section>
                     <p className="mb-1 text-xs font-medium text-muted-foreground">

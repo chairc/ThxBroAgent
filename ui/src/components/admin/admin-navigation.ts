@@ -103,9 +103,6 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
 /** 默认视图(无 `?tab=` 或取值非法时回退) */
 export const DEFAULT_ADMIN_VIEW: AdminViewKey = 'users'
 
-/** 仅超级管理员可见的成员视图 */
-export const SUPER_ADMIN_VIEWS: readonly AdminViewKey[] = ['assets', 'orphans', 'drivequota']
-
 /** 成员视图 → 页面访问权限码 */
 export const ADMIN_VIEW_PERMISSION_CODES: Readonly<Record<AdminViewKey, string>> = {
   users: 'page.admin.users',
@@ -158,43 +155,37 @@ export function parseAdminView(tab: string | null): AdminViewKey {
 }
 
 /**
- * 按权限与开关过滤出可见大类
+ * 按页面权限码与开关过滤出可见大类
  *
- * 超管可见全部；平台管理员/普通管理员按页面码过滤；
- * 仅管理组织（非平台管理员/超管）时只保留「用户」大类，由 UserCenter 内部提供四模块。
+ * 可见性只由 `can(page.admin.*)` 与功能开关决定；超级管理员的 `can()` 恒真，
+ * 因此无需再用身份布尔判断。仅管理组织（无任何平台页面码）时保留「用户」大类，
+ * 由 UserCenter 内部提供组织四个模块。
  *
  * Args:
- *   options.isSuperAdmin: 是否超级管理员
- *   options.isPlatformAdmin: 是否平台管理员或超管
  *   options.isOrgManager: 是否至少管理一个组织
  *   options.libraryEnabled: 资料库开关是否开启
- *   options.permissions: 平台作用域权限码
+ *   options.can: 权限码判定函数（平台作用域）
  *
  * Returns:
  *   仅含可见成员的大类列表
  */
 export function visibleAdminGroups(options: {
-  isSuperAdmin: boolean
-  isPlatformAdmin?: boolean
   isOrgManager?: boolean
   libraryEnabled: boolean
-  permissions?: readonly string[]
+  can: (code: string) => boolean
 }): AdminNavGroup[] {
-  if (options.isOrgManager && !options.isPlatformAdmin) {
-    return [ADMIN_NAV_GROUPS[0]]
-  }
-  const permissionSet = new Set(options.permissions ?? [])
   const isVisible = (view: AdminViewKey) => {
-    if (!options.isSuperAdmin && SUPER_ADMIN_VIEWS.includes(view)) return false
     if (!options.libraryEnabled && view === 'drivequota') return false
-    if (options.isSuperAdmin) return true
-    return permissionSet.has(ADMIN_VIEW_PERMISSION_CODES[view])
+    return options.can(ADMIN_VIEW_PERMISSION_CODES[view])
   }
 
-  return ADMIN_NAV_GROUPS.map((group) => ({
+  const groups = ADMIN_NAV_GROUPS.map((group) => ({
     ...group,
     views: group.views.filter((view) => isVisible(view.value)),
   })).filter((group) => group.views.length > 0)
+
+  if (options.isOrgManager && groups.length === 0) return [ADMIN_NAV_GROUPS[0]]
+  return groups
 }
 
 /**

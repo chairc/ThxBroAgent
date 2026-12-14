@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', () => ({ adminApi: mocks }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/providers/auth-provider', () => ({
-  useAuth: () => ({ isSuperAdmin: true, can: () => true }),
+  useAuth: () => ({ can: () => true }),
 }))
 
 const PERMISSION = {
@@ -26,6 +26,7 @@ const PERMISSION = {
   resource: 'org',
   action: 'read',
   category: 'organization',
+  surface: 'organization',
   name: 'View organization',
   description: '',
   is_builtin: true,
@@ -60,6 +61,13 @@ describe('UserPermissionPanel', () => {
     })
     mocks.listRoles.mockResolvedValue({ roles: [PLATFORM_ADMIN_ROLE] })
     mocks.updateRole.mockResolvedValue({})
+  })
+
+  it('按作用面分组展示权限码', async () => {
+    renderPanel()
+
+    expect(await screen.findByText('组织管理')).toBeInTheDocument()
+    expect(screen.getByText('org.read')).toBeInTheDocument()
   })
 
   it('平台管理员角色可在权限管理中勾选并保存', async () => {

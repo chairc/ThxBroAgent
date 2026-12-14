@@ -51,16 +51,10 @@ export function SystemManagementPanel() {
   const searchParams = useSearchParams()
   // URL 的 ?tab= 是当前视图的唯一事实源(取值非法回退默认, 不可见视图回退首个可见成员)。
   // 无本地 view state, 天然支持刷新保持/收藏/前进后退, 也不会出现本地状态与地址栏不一致。
-  const { isAdmin, isSuperAdmin, permissions, isOrgManager } = useAuth()
+  const { isAdmin, isSuperAdmin, can, isOrgManager } = useAuth()
   // 资料库开关关闭时隐藏配额视图, 避免进入必然 404 的面板
   const libraryEnabled = useUiFeatures().library
-  const groups = visibleAdminGroups({
-    isSuperAdmin,
-    isPlatformAdmin: isAdmin,
-    isOrgManager,
-    libraryEnabled,
-    permissions,
-  })
+  const groups = visibleAdminGroups({ isOrgManager, libraryEnabled, can })
   const view = resolveAdminView(parseAdminView(searchParams.get('tab')), groups)
   /** 已挂载的视图集合(懒加载:首次访问才挂载,之后保持) */
   const [mountedViews, setMountedViews] = useState<Set<AdminViewKey>>(() => new Set())

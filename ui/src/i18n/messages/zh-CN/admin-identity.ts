@@ -300,6 +300,11 @@ export const adminIdentity = {
   'admin.identity.roles.csvAssignments': '授予次数',
 
   'admin.identity.permissions.categoryAll': '全部分类',
+  'admin.identity.permissions.surfaceAll': '全部作用面',
+  'admin.identity.permissions.surface.admin': '平台管理',
+  'admin.identity.permissions.surface.organization': '组织管理',
+  'admin.identity.permissions.surface.business': '业务资源',
+  'admin.identity.permissions.surface.retired': '已退役',
   'admin.identity.permissions.readonlyNote': '权限码是后端强制的内置动作能力，不可增删；授予请使用「分配权限」按角色勾选。',
   'admin.identity.permissions.assign': '分配权限',
   'admin.identity.permissions.assignTitle': '为角色分配权限',

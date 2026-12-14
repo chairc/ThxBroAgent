@@ -59,12 +59,12 @@ function renderCategoryLabel(
 /**
  * 角色管理分区
  *
- * - 平台模式：管理平台级角色（内置三角色 + 自定义），超管可写、平台管理员只读。
- * - 组织模式：管理当前组织角色（内置四角色 + 自定义），owner/admin 可写。
+ * - 平台模式：管理平台级角色（内置三角色 + 自定义），写操作需 `admin.roles.write`。
+ * - 组织模式：管理当前组织角色（内置四角色 + 自定义），需 `org.role.manage`。
  */
 export function UserRolePanel({ orgId }: { orgId?: string | null }) {
   const { t } = useI18n()
-  const { isSuperAdmin, can } = useAuth()
+  const { can } = useAuth()
   const [organizations, setOrganizations] = useState<AdminOrganization[]>([])
   const [selectedOrgId, setSelectedOrgId] = useState('')
   const [roles, setRoles] = useState<AdminRole[]>([])
@@ -101,13 +101,12 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     ))
   }, [roles, query, t])
 
-  /** 当前角色是否可写 */
+  /** 当前角色是否可写（超管的 `can()` 恒真） */
   const canWrite = useMemo(() => {
-    if (isSuperAdmin) return true
     if (!selectedRole) return false
     if (selectedRole.scope === 'platform') return can('admin.roles.write')
     return Boolean(scopedOrgId) && can('org.role.manage', scopedOrgId ?? undefined)
-  }, [isSuperAdmin, selectedRole, can, scopedOrgId])
+  }, [selectedRole, can, scopedOrgId])
 
   /** 超级管理员平台角色：恒为全部权限 */
   const isSuperAdminRole = selectedRole?.scope === 'platform' && selectedRole.key === 'super_admin'
@@ -286,8 +285,8 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
 
   const categories = catalog?.categories ?? {}
   const canCreate = roleScope === 'platform'
-    ? isSuperAdmin
-    : Boolean(scopedOrgId) && (isSuperAdmin || can('org.role.manage', scopedOrgId ?? undefined))
+    ? can('admin.roles.write')
+    : Boolean(scopedOrgId) && can('org.role.manage', scopedOrgId ?? undefined)
   const canDelete = Boolean(selectedRole && canWrite && !selectedRole.is_system)
 
   return (

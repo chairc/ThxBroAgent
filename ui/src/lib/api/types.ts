@@ -1946,6 +1946,8 @@ export type AdminPermission = {
   resource: string;
   action: string;
   category: string;
+  /** 作用面（admin / organization / business / retired），旧响应可缺省 */
+  surface?: string;
   name: string;
   description: string;
   is_builtin: boolean;

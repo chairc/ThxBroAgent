@@ -40,6 +40,7 @@ vi.mock('@/providers/auth-provider', () => ({
     isSuperAdmin: mocks.role === 'super_admin',
     isOrgManager: false,
     permissions: mocks.role === 'admin' ? ADMIN_PAGE_PERMISSIONS : [],
+    can: (code: string) => mocks.role === 'super_admin' || ADMIN_PAGE_PERMISSIONS.includes(code),
   }),
 }))
 

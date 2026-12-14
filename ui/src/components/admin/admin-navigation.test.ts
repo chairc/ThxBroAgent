@@ -78,9 +78,16 @@ const PLATFORM_PERMISSIONS = [
   'page.admin.releases',
 ]
 
+/** 构造权限码判定函数 */
+function canFrom(codes: readonly string[]): (code: string) => boolean {
+  return (code) => codes.includes(code)
+}
+
+const allowAll = () => true
+
 describe('visibleAdminGroups', () => {
   it('超管且资料库开启: 七个大类, 资产与配额含三个成员', () => {
-    const groups = visibleAdminGroups({ isSuperAdmin: true, libraryEnabled: true })
+    const groups = visibleAdminGroups({ libraryEnabled: true, can: allowAll })
     expect(groups.map((group) => group.key)).toEqual([
       'users',
       'skills',
@@ -99,10 +106,8 @@ describe('visibleAdminGroups', () => {
 
   it('非超管: 按页面权限码过滤且不展示资产与配额大类', () => {
     const groups = visibleAdminGroups({
-      isSuperAdmin: false,
-      isPlatformAdmin: true,
       libraryEnabled: true,
-      permissions: PLATFORM_PERMISSIONS,
+      can: canFrom(PLATFORM_PERMISSIONS),
     })
     expect(groups.map((group) => group.key)).not.toContain('assets')
     expect(groups).toHaveLength(6)
@@ -110,10 +115,8 @@ describe('visibleAdminGroups', () => {
 
   it('缺少页面权限码的视图不展示', () => {
     const groups = visibleAdminGroups({
-      isSuperAdmin: false,
-      isPlatformAdmin: true,
       libraryEnabled: true,
-      permissions: ['page.admin.users'],
+      can: canFrom(['page.admin.users']),
     })
     expect(groups).toHaveLength(1)
     expect(groups[0].views.map((view) => view.value)).toEqual(['users'])
@@ -121,17 +124,15 @@ describe('visibleAdminGroups', () => {
 
   it('仅组织管理员时只保留用户大类', () => {
     const groups = visibleAdminGroups({
-      isSuperAdmin: false,
-      isPlatformAdmin: false,
       isOrgManager: true,
       libraryEnabled: true,
-      permissions: [],
+      can: () => false,
     })
     expect(groups.map((group) => group.key)).toEqual(['users'])
   })
 
   it('资料库关闭: 仅隐藏配额成员, 资产与配额大类保留其余成员', () => {
-    const groups = visibleAdminGroups({ isSuperAdmin: true, libraryEnabled: false })
+    const groups = visibleAdminGroups({ libraryEnabled: false, can: allowAll })
     const assets = groups.find((group) => group.key === 'assets')
     expect(assets?.views.map((view) => view.value)).toEqual(['assets', 'orphans'])
   })
@@ -139,23 +140,21 @@ describe('visibleAdminGroups', () => {
 
 describe('resolveAdminView', () => {
   it('可见视图原样返回', () => {
-    const groups = visibleAdminGroups({ isSuperAdmin: true, libraryEnabled: true })
+    const groups = visibleAdminGroups({ libraryEnabled: true, can: allowAll })
     expect(resolveAdminView('orphans', groups)).toBe('orphans')
   })
 
   it('非超管访问超管视图回退首个可见成员', () => {
     const groups = visibleAdminGroups({
-      isSuperAdmin: false,
-      isPlatformAdmin: true,
       libraryEnabled: true,
-      permissions: PLATFORM_PERMISSIONS,
+      can: canFrom(PLATFORM_PERMISSIONS),
     })
     expect(resolveAdminView('assets', groups)).toBe('users')
     expect(resolveAdminView('orphans', groups)).toBe('users')
   })
 
   it('资料库关闭时配额视图回退首个可见成员', () => {
-    const groups = visibleAdminGroups({ isSuperAdmin: true, libraryEnabled: false })
+    const groups = visibleAdminGroups({ libraryEnabled: false, can: allowAll })
     expect(resolveAdminView('drivequota', groups)).toBe('users')
   })
 })

@@ -8,6 +8,12 @@ const state = vi.hoisted(() => ({
   isSuperAdmin: true,
   isAdmin: true,
   isOrgManager: false,
+  canCodes: [
+    'page.admin.users',
+    'page.admin.roles',
+    'page.admin.permissions',
+    'page.admin.organizations',
+  ] as string[],
 }))
 
 vi.mock('next/navigation', () => ({
@@ -21,7 +27,7 @@ vi.mock('@/providers/auth-provider', () => ({
     isSuperAdmin: state.isSuperAdmin,
     isAdmin: state.isAdmin,
     isOrgManager: state.isOrgManager,
-    can: () => true,
+    can: (code: string) => state.isSuperAdmin || state.canCodes.includes(code),
     activeOrganization: state.isOrgManager
       ? { org_id: 'org-1', name: 'Design', roles: [] }
       : null,
@@ -110,6 +116,22 @@ describe('UserCenter', () => {
 
     expect(screen.getByRole('navigation')).toBeTruthy()
     expect(screen.getByTestId('org-members-view')).toBeTruthy()
+    expect(screen.queryByTitle('计划')).toBeNull()
+  })
+
+  it('平台管理员按页面码仅展示已授予的分区', () => {
+    state.features = { subscription_plan: true }
+    state.isSuperAdmin = false
+    state.isAdmin = true
+    state.isOrgManager = false
+    state.canCodes = ['page.admin.users', 'page.admin.roles']
+
+    renderCenter()
+
+    expect(screen.getByTitle('用户管理')).toBeTruthy()
+    expect(screen.getByTitle('角色管理')).toBeTruthy()
+    expect(screen.queryByTitle('权限管理')).toBeNull()
+    expect(screen.queryByTitle('组织管理')).toBeNull()
     expect(screen.queryByTitle('计划')).toBeNull()
   })
 })

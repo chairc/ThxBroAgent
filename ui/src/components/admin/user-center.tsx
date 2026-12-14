@@ -26,6 +26,7 @@ import {
   parseUserCenterSection,
   resolveUserCenterSection,
   visibleUserCenterSections,
+  USER_CENTER_SECTION_PERMISSION_CODES,
   type UserCenterSection,
 } from './user-center-nav'
 
@@ -48,7 +49,7 @@ export function UserCenter({
   const searchParams = useSearchParams()
   const features = useUiFeatures()
   const {
-    isAdmin, isSuperAdmin, isOrgManager, managedOrganizations, activeOrganization,
+    isAdmin, isSuperAdmin, can, isOrgManager, managedOrganizations, activeOrganization,
     switchOrganization,
   } = useAuth()
 
@@ -58,12 +59,17 @@ export function UserCenter({
     ?? null
   const scopeOrgId = orgMode ? (activeOrg?.org_id ?? null) : null
 
+  // 平台模式按页面码过滤；组织管理模式由 UserCenter 内部四模块承接
+  // 「组织」与「计划」对应平台超管专属接口，非超管不展示
   const sections = visibleUserCenterSections({
     orgMode,
     subscriptionPlan: features.subscription_plan,
-  }).filter((item) => (
-    item.value !== 'organizations' || isSuperAdmin || orgMode
-  ))
+  }).filter((item) => {
+    if (orgMode) return true
+    if (item.value === 'organizations' || item.value === 'plans') return isSuperAdmin
+    const code = USER_CENTER_SECTION_PERMISSION_CODES[item.value]
+    return code ? can(code) : false
+  })
   const section = resolveUserCenterSection(
     parseUserCenterSection(searchParams.get('view')),
     sections,

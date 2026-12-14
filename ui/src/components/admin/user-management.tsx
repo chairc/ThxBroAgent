@@ -77,6 +77,7 @@ import { useRowSelection } from '@/hooks/use-row-selection'
 import { useRefresh } from '@/hooks/use-refresh'
 import { BatchActionBar } from './batch-action-bar'
 import { CsvImportDialog } from './csv-import-dialog'
+import { PermissionGate } from './permission-gate'
 import { UserDetailDialog } from './user-detail-dialog'
 import { platformRoleName } from './role-label'
 
@@ -126,22 +127,21 @@ const DEFAULT_PAGE_SIZE = 20
  * - 角色筛选(服务端)
  * - 用户名/手机号/显示名搜索(服务端,300ms防抖)
  * - MCP/A2A服务筛选(服务端,仅展示已授权该服务的用户)
- * - 角色编辑(下拉选择/编辑弹窗,仅超管可操作;超管账户受保护不可修改)
+ * - 角色编辑(需 `admin.users.write`;超管账户受保护不可修改)
  * - 启用/禁用切换(超管账户不可禁用;当前登录账户不可禁用自己)
- * - 删除用户(仅超管可操作,超管账户不可删除)
+ * - 删除用户(需 `admin.users.write`;超管账户不可删除)
  * - 查看MCP/A2A授权数量,点击MCP列仅配置MCP权限,点击A2A列仅配置A2A权限
- * - 查看用户全部会话(超管专属,只读列表: 状态/最新消息/未读/自动化标识)
+ * - 查看用户全部会话(需 `admin.users.read`,只读列表: 状态/最新消息/未读/自动化标识)
  */
 export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMCPServer[]; a2aServers: AdminA2AServer[] }) {
   const { t, locale } = useI18n()
   /** 平台角色显示名（角色表可改名，用户列表随之更新） */
   const [platformRoleNames, setPlatformRoleNames] = useState<Record<string, string>>({})
-  /** 当前登录用户: 用于超管判定与「不能操作自己」校验 */
+  /** 当前登录用户: 用于超管专属区块与「不能操作自己」校验 */
   const { user: currentUser, isSuperAdmin, can } = useAuth()
-  /** 平台管理员也拥有用户增删改权限；角色身份变更仍仅超管可操作 */
-  const canWriteUsers = isSuperAdmin || can('admin.users.write')
-  /** 查询条件（角色/MCP/A2A 筛选）按读取权限展示 */
-  const canFilterUsers = isSuperAdmin || can('admin.users.read')
+  /** 用户增删改与筛选均按动作码判定（超管的 `can()` 恒真） */
+  const canWriteUsers = can('admin.users.write')
+  const canFilterUsers = can('admin.users.read')
   /** 平台管理员视角: 仅管理其绑定平台MCP下的授权用户与密钥 */
   const isPlatformAdmin = currentUser?.role === 'admin'
   const [users, setUsers] = useState<AdminUser[]>([])
@@ -886,9 +886,9 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                 </div>
                 {/* 手机号 */}
                 <span className="text-sm text-muted-foreground">{user.phone || '-'}</span>
-                {/* 角色(仅超管可编辑,受保护账户只读;平台管理员附加显示管理域) */}
+                {/* 角色(需 admin.users.write,受保护账户只读;平台管理员附加显示管理域) */}
                 <div>
-                  {isSuperAdmin && !isProtectedUser ? (
+                  {canWriteUsers && !isProtectedUser ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <button className="cursor-pointer outline-none">
@@ -1031,16 +1031,18 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      {canWriteUsers && !isProtectedUser && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 cursor-pointer text-destructive hover:text-destructive"
-                          onClick={() => handleDeleteClick(user)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      )}
+                      <PermissionGate code="admin.users.write">
+                        {!isProtectedUser && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 cursor-pointer text-destructive hover:text-destructive"
+                            onClick={() => handleDeleteClick(user)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </PermissionGate>
                     </>
                   )}
                 </div>

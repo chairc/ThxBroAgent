@@ -49,6 +49,31 @@ function renderCategoryLabel(
   return key ? translate(key) : category
 }
 
+/** 权限码作用面分组顺序 */
+const SURFACE_ORDER = ['admin', 'organization', 'business', 'retired'] as const
+
+/** 作用面 → 文案键 */
+const SURFACE_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
+  admin: 'admin.identity.permissions.surface.admin',
+  organization: 'admin.identity.permissions.surface.organization',
+  business: 'admin.identity.permissions.surface.business',
+  retired: 'admin.identity.permissions.surface.retired',
+}
+
+/** 渲染作用面文案 */
+function renderSurfaceLabel(
+  translate: (key: MessageKey) => string,
+  surface: string,
+): string {
+  const key = SURFACE_LABEL_KEYS[surface]
+  return key ? translate(key) : surface
+}
+
+/** 权限码作用面（缺省按业务资源归类） */
+function surfaceOf(permission: AdminPermission): string {
+  return permission.surface ?? 'business'
+}
+
 /**
  * 权限目录分区
  *
@@ -57,17 +82,19 @@ function renderCategoryLabel(
  */
 export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
   const { t } = useI18n()
-  const { isSuperAdmin, can } = useAuth()
+  const { can } = useAuth()
   const [catalog, setCatalog] = useState<AdminPermissionListData | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
+  const [surface, setSurface] = useState('all')
   const [assignOpen, setAssignOpen] = useState(false)
 
-  const canWrite = isSuperAdmin || (orgId
+  // 分配权限 = 更新角色权限码；平台写入码为 admin.roles.write（超管的 can() 恒真）
+  const canWrite = orgId
     ? can('org.role.manage', orgId)
-    : can('admin.permissions.write'))
+    : can('admin.roles.write')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -91,20 +118,24 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
   const { refreshing, refresh } = useRefresh(load)
 
   const keyword = query.trim().toLowerCase()
-  const categories = Object.entries(catalog?.categories ?? {})
-    .filter(([key]) => category === 'all' || key === category)
-    .map(([key, items]) => ({
-      category: key,
-      items: keyword
-        ? items.filter((item) => (
-          item.code.toLowerCase().includes(keyword)
-          || item.name.toLowerCase().includes(keyword)
-        ))
-        : items,
-    })).filter((group) => group.items.length > 0)
+  /** 按作用面分组，过滤条件同时作用于分类与关键词 */
+  const groups = SURFACE_ORDER
+    .map((surfaceKey) => ({
+      surface: surfaceKey,
+      items: (catalog?.permissions ?? []).filter((item) => (
+        surfaceOf(item) === surfaceKey
+        && (category === 'all' || item.category === category)
+        && (!keyword
+          || item.code.toLowerCase().includes(keyword)
+          || item.name.toLowerCase().includes(keyword))
+      )),
+    }))
+    .filter((group) => (
+      group.items.length > 0 && (surface === 'all' || group.surface === surface)
+    ))
 
   const exportPermissions = () => {
-    const rows: AdminPermission[] = categories.flatMap((group) => group.items)
+    const rows: AdminPermission[] = groups.flatMap((group) => group.items)
     if (rows.length === 0) {
       toast.error(t('admin.identity.export.empty'))
       return
@@ -150,6 +181,17 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
             ))}
           </SelectContent>
         </Select>
+        <Select value={surface} onValueChange={setSurface}>
+          <SelectTrigger className="w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t('admin.identity.permissions.surfaceAll')}</SelectItem>
+            {SURFACE_ORDER.map((key) => (
+              <SelectItem key={key} value={key}>{renderSurfaceLabel(t, key)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button variant="outline" size="sm" onClick={exportPermissions}>
           <Download className="mr-1 h-4 w-4" />
           {t('admin.identity.export')}
@@ -179,7 +221,7 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
       </p>
 
       <RefreshableContent
-        refreshing={refreshing && categories.length > 0}
+        refreshing={refreshing && groups.length > 0}
         className="flex min-h-0 flex-1 flex-col"
         contentClassName="flex min-h-0 flex-1 flex-col"
       >
@@ -190,14 +232,14 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
         </div>
       ) : failed ? (
         <p className="py-10 text-sm text-muted-foreground">{t('admin.identity.loadFailed')}</p>
-      ) : categories.length === 0 ? (
+      ) : groups.length === 0 ? (
         <p className="py-10 text-sm text-muted-foreground">{t('admin.identity.permissions.empty')}</p>
       ) : (
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-          {categories.map((group) => (
-            <section key={group.category} className="rounded-lg border">
+          {groups.map((group) => (
+            <section key={group.surface} className="rounded-lg border">
               <h3 className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
-                {renderCategoryLabel(t, group.category)}
+                {renderSurfaceLabel(t, group.surface)}
               </h3>
               <ul className="divide-y">
                 {group.items.map((permission) => {
@@ -211,6 +253,9 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
                       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                         {text.name}
                         {text.description ? ` · ${text.description}` : ''}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {renderCategoryLabel(t, permission.category)}
                       </span>
                     </li>
                   )

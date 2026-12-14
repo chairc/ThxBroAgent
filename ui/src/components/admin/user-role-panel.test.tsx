@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', () => ({ adminApi: mocks }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/providers/auth-provider', () => ({
-  useAuth: () => ({ isSuperAdmin: true, can: () => true }),
+  useAuth: () => ({ can: () => true }),
 }))
 
 function renderPanel() {
@@ -79,7 +79,9 @@ describe('UserRolePanel', () => {
 
     const checkbox = await screen.findByRole('checkbox', { name: /library\.write/ })
     fireEvent.click(checkbox)
-    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    const saveButton = screen.getByRole('button', { name: '保存' })
+    await waitFor(() => expect(saveButton).not.toBeDisabled())
+    fireEvent.click(saveButton)
 
     await waitFor(() => expect(mocks.updateRole).toHaveBeenCalled())
     const [, payload] = mocks.updateRole.mock.calls[0]

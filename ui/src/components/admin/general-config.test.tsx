@@ -24,7 +24,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('@/providers/auth-provider', () => ({
-  useAuth: () => ({ user: { role: 'super_admin' } }),
+  useAuth: () => ({ user: { role: 'super_admin' }, can: () => true }),
 }))
 
 vi.mock('@/providers/app-settings-provider', () => ({
