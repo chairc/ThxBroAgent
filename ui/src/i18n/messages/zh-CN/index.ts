@@ -25,6 +25,7 @@ import { library } from './library'
 import { libMessages } from './lib'
 import { memory } from './memory'
 import { nav } from './nav'
+import { organization } from './organization'
 import { preview } from './preview'
 import { projects } from './projects'
 import { services } from './services'
@@ -57,6 +58,7 @@ export const messages = {
   ...vnc,
   ...uiMessages,
   ...libMessages,
+  ...organization,
   ...adminUsers,
   ...adminBots,
   ...adminIdentity,

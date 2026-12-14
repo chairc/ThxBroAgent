@@ -1,0 +1,33 @@
+/**
+ * Organization console messages (en-US)
+ */
+export const organization = {
+  'organization.title': 'Organization console',
+  'organization.subtitle': 'A space separate from platform administration: members, roles and permission catalog',
+  'organization.selectOrganization': 'Select organization',
+  'organization.noOrganizations': 'You are not an administrator of any organization',
+  'organization.loadFailed': 'Failed to load organization',
+  'organization.nav.overview': 'Overview',
+  'organization.nav.members': 'Members',
+  'organization.nav.roles': 'Roles',
+  'organization.nav.permissions': 'Permissions',
+  'organization.overview.name': 'Name',
+  'organization.overview.slug': 'Slug',
+  'organization.overview.status': 'Status',
+  'organization.overview.memberCount': 'Members',
+  'organization.overview.plan': 'Plan',
+  'organization.members.empty': 'No members yet',
+  'organization.members.remove': 'Remove member',
+  'organization.members.removeConfirm': 'Remove "{name}" from the organization?',
+  'organization.members.removed': 'Member removed',
+  'organization.roles.empty': 'No custom roles yet',
+  'organization.roles.delete': 'Delete role',
+  'organization.roles.deleteConfirm': 'Delete role "{name}"? Roles still assigned cannot be deleted.',
+  'organization.roles.deleted': 'Role deleted',
+  'organization.roles.permissionCount': '{count} permission codes',
+  'organization.permissions.empty': 'No configurable permissions',
+  'organization.permissions.readonlyNote': 'Organizations can only configure organization-scoped codes issued by the server; platform administration codes are never exposed.',
+  'organization.disabled.title': 'Organization console is disabled',
+  'organization.disabled.description': 'Ask a platform administrator to enable it, or keep using the user and organization sections in system administration.',
+  'organization.backToAdmin': 'Back to system administration',
+}

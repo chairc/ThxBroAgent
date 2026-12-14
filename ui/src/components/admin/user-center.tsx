@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Building2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -58,6 +58,11 @@ export function UserCenter({
     ?? managedOrganizations[0]
     ?? null
   const scopeOrgId = orgMode ? (activeOrg?.org_id ?? null) : null
+
+  // 组织控制台开关开启时，组织管理员跳到独立的 /organization
+  useEffect(() => {
+    if (orgMode && features.organization_console) router.replace('/organization')
+  }, [orgMode, features.organization_console, router])
 
   // 平台模式按页面码过滤；组织管理模式由 UserCenter 内部四模块承接
   // 「组织」与「计划」对应平台超管专属接口，非超管不展示
