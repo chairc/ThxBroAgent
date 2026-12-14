@@ -15,9 +15,10 @@ domain/
 ├── automation/  # 自动化领域包：任务/例程模型、模板渲染与 Webhook 语义过滤。
 ├── bots/  # Bot 注册表、运行时、路由与预算策略的领域模型与端口。
 ├── desktop_release/  # 桌面端发布领域包：发布记录模型与仓储协议。
+├── drive/  # 文件库领域包：树节点、正文、共享、外链、收藏、配额与权限规则。
 ├── experiments/  # 实验分组解析：预算策略 A/B 实验。
 ├── files/  # 文件领域包：模型、仓储端口、交付/媒体协调与展示服务。
-├── identity/  # 身份领域包：用户/OIDC 模型、回调上下文纯函数与用户仓储协议。
+├── identity/  # 身份领域包：用户/组织/角色权限（RBAC）/OIDC 模型、回调上下文纯函数与仓储协议。
 ├── knowledge/  # 知识库领域包：模型、解析、检索策略与仓储协议。
 ├── memory/  # 用户长期记忆领域包：记忆模型、配置与仓储协议。
 ├── observability/  # 可观测性领域包：会话指标采集、持久化与调用画像。
@@ -25,7 +26,8 @@ domain/
 ├── projects/  # 项目领域包：项目模型与仓储协议。
 ├── sessions/  # 会话领域包：模型、事件、生命周期、上下文、投影与仓储协议。
 ├── skills/  # 技能领域包：模型、解析校验、提示词缓存、领域服务与仓储协议。
-└── status/  # 运行状态领域包：健康状态模型。
+├── status/  # 运行状态领域包：健康状态模型。
+└── subscription/  # 订阅域：计划、计划权益与订阅模型、仓储协议与权益解析。
 ```
 
 ## 模块与入口
@@ -47,9 +49,10 @@ domain/
 | [`automation/`](./automation/README.md) | 自动化领域包：任务/例程模型、模板渲染与 Webhook 语义过滤。 |
 | [`bots/`](./bots/README.md) | Bot 注册表、运行时、路由与预算策略的领域模型与端口。 |
 | [`desktop_release/`](./desktop_release/README.md) | 桌面端发布领域包：发布记录模型与仓储协议。 |
+| [`drive/`](./drive/README.md) | 文件库领域包：树节点、正文、共享、外链、收藏、配额与权限规则。 |
 | [`experiments/`](./experiments/README.md) | 实验分组解析：预算策略 A/B 实验。 |
 | [`files/`](./files/README.md) | 文件领域包：模型、仓储端口、交付/媒体协调与展示服务。 |
-| [`identity/`](./identity/README.md) | 身份领域包：用户/OIDC 模型、回调上下文纯函数与用户仓储协议。 |
+| [`identity/`](./identity/README.md) | 身份领域包：用户/组织/角色权限（RBAC）/OIDC 模型、回调上下文纯函数与用户仓储协议。 |
 | [`knowledge/`](./knowledge/README.md) | 知识库领域包：模型、解析、检索策略与仓储协议。 |
 | [`memory/`](./memory/README.md) | 用户长期记忆领域包：记忆模型、配置与仓储协议。 |
 | [`observability/`](./observability/README.md) | 可观测性领域包：会话指标采集、持久化与调用画像。 |
@@ -58,6 +61,7 @@ domain/
 | [`sessions/`](./sessions/README.md) | 会话领域包：模型、事件、生命周期、上下文、投影与仓储协议。 |
 | [`skills/`](./skills/README.md) | 技能领域包：模型、解析校验、提示词缓存、领域服务与仓储协议。 |
 | [`status/`](./status/README.md) | 运行状态领域包：健康状态模型。 |
+| [`subscription/`](./subscription/README.md) | 订阅域：计划、计划权益与订阅模型、仓储协议与权益解析（不产出权限码）。 |
 
 ## 依赖与边界
 

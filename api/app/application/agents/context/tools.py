@@ -3,8 +3,11 @@
 """Agent 工具装配 mixin：MCP/A2A 权限过滤、知识库与本地 Shell 工具、技能加载。"""
 import json
 import logging
+from app.application.drive.service import DriveService
 from app.application.skills.service import SkillCatalogService
+from app.core.features import is_library_agent_tools_enabled
 from app.domain.agents.core.llm_tier_router import resolve_fast_llm
+from app.domain.agents.tools.drive import DriveTool
 from app.domain.agents.tools.knowledge import KnowledgeTool
 from app.domain.agents.tools.local_shell import LocalShellTool
 from app.domain.app_config.models.app_config import A2AConfig, MCPConfig
@@ -208,6 +211,32 @@ class AgentToolAssemblyMixin:
             )
         except Exception as e:
             logger.warning(f"build user[{user_id}] knowledge base tools failed (degraded to no injection): {e}")
+            return None
+
+    async def _build_user_drive_tool(
+            self, user_id: Optional[str], session_id: str,
+    ) -> Optional[DriveTool]:
+        """构建用户级文件库工具(按需注入)
+
+        仅在 `LIBRARY_AGENT_TOOLS_ENABLED` 开启且文件存储可用时注入；
+        读写范围由 DriveService 按用户权限过滤，修改额外要求会话级授权。
+        """
+        if not is_library_agent_tools_enabled() or not user_id:
+            return None
+        file_storage = getattr(self, "_file_storage", None)
+        if file_storage is None:
+            return None
+        try:
+            return DriveTool(
+                drive_service=DriveService(
+                    uow_factory=self._uow_factory,
+                    file_storage=file_storage,
+                ),
+                user_id=user_id,
+                session_id=session_id,
+            )
+        except Exception as e:
+            logger.warning(f"build user[{user_id}] drive tools failed (degraded to no injection): {e}")
             return None
 
     def _build_retrieval_semantics(self) -> tuple:

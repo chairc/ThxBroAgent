@@ -12,6 +12,7 @@ schemas/
 ├── app_config/  # 用户端模型配置 DTO（个人模型/聊天选择器）。
 ├── automation/  # 自动化任务与例程 Schema。
 ├── bots/  # Bot 注册表 Schema。
+├── drive/  # 文件库请求/响应 Schema。
 ├── identity/  # 认证请求/响应 Schema。
 ├── knowledge/  # 知识库请求/响应 Schema。
 ├── memory/  # 用户长期记忆 Schema。
@@ -35,6 +36,7 @@ schemas/
 | [`app_config/`](./app_config/README.md) | 用户端模型配置 DTO（个人模型/聊天选择器）。 |
 | [`automation/`](./automation/README.md) | 自动化任务与例程 Schema。 |
 | [`bots/`](./bots/README.md) | Bot 注册表 Schema。 |
+| [`drive/`](./drive/README.md) | 文件库请求/响应 Schema。 |
 | [`identity/`](./identity/README.md) | 认证请求/响应 Schema。 |
 | [`knowledge/`](./knowledge/README.md) | 知识库请求/响应 Schema。 |
 | [`memory/`](./memory/README.md) | 用户长期记忆 Schema。 |

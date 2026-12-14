@@ -85,6 +85,7 @@ CONFIG_OVERRIDE_ROOTS = frozenset({
     "tool_execution_config",
     "automation_config",
     "auth_config",
+    "library_config",
 })
 
 # 导航显隐默认值(未配置时全部展示, 与改造前行为一致)

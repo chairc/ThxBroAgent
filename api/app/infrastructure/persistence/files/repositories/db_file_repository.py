@@ -6,7 +6,7 @@
 """
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.files.models.file import File
@@ -54,3 +54,13 @@ class DBFileRepository(FileRepository):
 
         # 2.判断文件记录是否存在返回不同的值
         return record.to_domain() if record is not None else None
+
+    async def delete(self, file_id: str) -> None:
+        """按 ID 删除文件元数据
+
+        Args:
+            file_id: 文件 ID
+        """
+        await self.db_session.execute(
+            delete(FileModel).where(FileModel.id == file_id)
+        )

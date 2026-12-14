@@ -18,6 +18,7 @@
 | [`bots/`](./bots/README.md) | 能力型（无门面） | Bot 注册、管理、运行时配置与群聊编排 |
 | [`errors/`](./errors/README.md) | 横切模块 | 应用层业务异常类型，供各层统一捕获与映射 |
 | [`files/`](./files/README.md) | 单服务 | 文件上传、读取、同步与展示用例 |
+| [`drive/`](./drive/README.md) | 单服务 | 文件库树节点、重命名/移动、级联删除与云空间用量 |
 | [`identity/`](./identity/README.md) | 能力型（无门面） | 用户账号、OIDC 单点登录与 MCP 服务级令牌 |
 | [`knowledge/`](./knowledge/README.md) | 单服务 | 知识库文档管理、分块与检索用例 |
 | [`memory/`](./memory/README.md) | 能力型（无门面） | 用户记忆读写与记忆抽取 |

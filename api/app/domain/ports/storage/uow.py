@@ -14,6 +14,9 @@ from app.domain.identity.repositories.identity_provider_repository import Identi
 from app.domain.identity.repositories.user_identity_repository import UserIdentityRepository
 from app.domain.identity.repositories.user_contact_repository import UserContactRepository
 from app.domain.identity.repositories.account_cleanup_repository import AccountCleanupRepository
+from app.domain.identity.repositories.organization_repository import OrganizationRepository
+from app.domain.identity.repositories.access_control_repository import AccessControlRepository
+from app.domain.subscription.repositories.subscription_repository import SubscriptionRepository
 from app.domain.automation.repositories.automation_repository import (
     ScheduledTaskRepository,
     TemplateTaskRepository,
@@ -29,6 +32,7 @@ from app.domain.a2a.repositories.a2a_server_repository import A2AServerRepositor
 from app.domain.admin.repositories.permission_repository import PermissionRepository
 from app.domain.projects.repositories.project_repository import ProjectRepository
 from app.domain.knowledge.repositories.knowledge_repository import KnowledgeRepository
+from app.domain.drive.repositories.drive_repository import DriveRepository
 from app.domain.memory.repositories.user_memory_repository import UserMemoryRepository
 from app.domain.skills.repositories.skill_usage_repository import ISkillUsageRepository
 from app.domain.skills.repositories.skill_catalog_repository import SkillCatalogRepository
@@ -51,6 +55,9 @@ class IUnitOfWork(ABC):
     user_identity: UserIdentityRepository
     user_contact: UserContactRepository
     account_cleanup: AccountCleanupRepository
+    organization: OrganizationRepository
+    access_control: AccessControlRepository
+    subscription: SubscriptionRepository
     scheduled_task: ScheduledTaskRepository
     template_task: TemplateTaskRepository
     task_execution: TaskExecutionRepository
@@ -62,6 +69,7 @@ class IUnitOfWork(ABC):
     permission: PermissionRepository
     project: ProjectRepository
     knowledge: KnowledgeRepository
+    drive: DriveRepository
     user_memory: UserMemoryRepository
     skill_usage: ISkillUsageRepository
     skill_catalog: SkillCatalogRepository

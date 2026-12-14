@@ -17,11 +17,11 @@ tools.py
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `bot.py` | `BotOrchestrationMixin` | Bot 编排 mixin：Bot 运行画像、群聊直呼、身份打标与模型派生 |
-| `tools.py` | `AgentToolAssemblyMixin` | Agent 工具装配 mixin：MCP/A2A 权限过滤、知识库与本地 Shell 工具、技能加载 |
+| `tools.py` | `AgentToolAssemblyMixin` | Agent 工具装配 mixin：MCP/A2A 权限过滤、知识库/文件库与本地 Shell 工具、技能加载 |
 
 ## 依赖
 
-- 跨业务域：`bots`、`errors`、`skills`
+- 跨业务域：`bots`、`errors`、`skills`、`drive`
 - 领域层：是
 - 基础设施：无
 - 核心配置：是

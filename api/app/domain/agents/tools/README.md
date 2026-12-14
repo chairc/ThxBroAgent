@@ -16,6 +16,7 @@ tools/
 ├── budget_tracker.py  # 工具调用预算会话级追踪器
 ├── concurrency.py  # 工具并发分类器 - 工具并行执行:判定工具是否可并行执行
 ├── deep_research.py  # 深度研究工具 - 迭代搜索+正文抓取+LLM洞察抽取+递归跟进
+├── drive.py  # 文件库工具包: 列表/检索/读取/新建/修改(修改需会话级授权)
 ├── file.py  # 文件工具
 ├── knowledge.py  # 知识库工具包: Agent会话内检索用户知识库(FTS关键词召回)
 ├── loading_mode.py  # U7 工具加载模式配置
@@ -58,6 +59,7 @@ tools/
 | `budget_tracker.py` | 工具调用预算会话级追踪器 |
 | `concurrency.py` | 工具并发分类器 - 工具并行执行:判定工具是否可并行执行 |
 | `deep_research.py` | 深度研究工具 - 迭代搜索+正文抓取+LLM洞察抽取+递归跟进 |
+| `drive.py` | 文件库工具包: 列表/检索/读取/新建/修改(修改需会话级授权) |
 | `file.py` | 文件工具 |
 | `knowledge.py` | 知识库工具包: Agent会话内检索用户知识库(FTS关键词召回) |
 | `loading_mode.py` | U7 工具加载模式配置 |

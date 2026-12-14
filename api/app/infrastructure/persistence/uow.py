@@ -19,6 +19,9 @@ from app.infrastructure.persistence.identity.repositories.db_identity_provider_r
 from app.infrastructure.persistence.identity.repositories.db_user_identity_repository import DBUserIdentityRepository
 from app.infrastructure.persistence.identity.repositories.db_user_contact_repository import DBUserContactRepository
 from app.infrastructure.persistence.identity.repositories.db_account_cleanup_repository import DBAccountCleanupRepository
+from app.infrastructure.persistence.identity.repositories.db_organization_repository import DBOrganizationRepository
+from app.infrastructure.persistence.identity.repositories.db_access_control_repository import DBAccessControlRepository
+from app.infrastructure.persistence.subscription.repositories.db_subscription_repository import DBSubscriptionRepository
 from app.infrastructure.persistence.automation.repositories.db_scheduled_task_repository import DBScheduledTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_template_task_repository import DBTemplateTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_task_execution_repository import DBTaskExecutionRepository
@@ -32,6 +35,7 @@ from app.infrastructure.persistence.a2a.repositories.db_a2a_server_repository im
 from app.infrastructure.persistence.admin.repositories.db_permission_repository import DBPermissionRepository
 from app.infrastructure.persistence.projects.repositories.db_project_repository import DBProjectRepository
 from app.infrastructure.persistence.knowledge.repositories.db_knowledge_repository import DBKnowledgeRepository
+from app.infrastructure.persistence.drive.repositories.db_drive_repository import DBDriveRepository
 from app.infrastructure.persistence.memory.repositories.db_user_memory_repository import DBUserMemoryRepository
 from app.infrastructure.persistence.skills.repositories.db_skill_usage_repository import DBSkillUsageRepository
 from app.infrastructure.persistence.skills.repositories.db_skill_catalog_repository import DBSkillCatalogRepository
@@ -77,6 +81,9 @@ class DBUnitOfWork(IUnitOfWork):
         self.user_identity = DBUserIdentityRepository(db_session=self.db_session)
         self.user_contact = DBUserContactRepository(db_session=self.db_session)
         self.account_cleanup = DBAccountCleanupRepository(db_session=self.db_session)
+        self.organization = DBOrganizationRepository(db_session=self.db_session)
+        self.access_control = DBAccessControlRepository(db_session=self.db_session)
+        self.subscription = DBSubscriptionRepository(db_session=self.db_session)
         self.scheduled_task = DBScheduledTaskRepository(db_session=self.db_session)
         self.template_task = DBTemplateTaskRepository(db_session=self.db_session)
         self.task_execution = DBTaskExecutionRepository(db_session=self.db_session)
@@ -88,6 +95,7 @@ class DBUnitOfWork(IUnitOfWork):
         self.permission = DBPermissionRepository(db_session=self.db_session)
         self.project = DBProjectRepository(db_session=self.db_session)
         self.knowledge = DBKnowledgeRepository(db_session=self.db_session)
+        self.drive = DBDriveRepository(db_session=self.db_session)
         self.user_memory = DBUserMemoryRepository(db_session=self.db_session)
         self.skill_usage = DBSkillUsageRepository(db_session=self.db_session)
         self.skill_catalog = DBSkillCatalogRepository(db_session=self.db_session)

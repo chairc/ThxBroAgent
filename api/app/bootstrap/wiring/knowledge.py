@@ -7,10 +7,24 @@
 """
 import logging
 
+from app.application.drive.service import DriveService
 from app.application.knowledge.service import KnowledgeService
+from app.core.features import is_library_enabled
+from app.infrastructure.external.file_storage.factory import get_file_storage
 from app.infrastructure.storage.postgres import get_uow
 
 logger = logging.getLogger(__name__)
+
+
+def _build_quota_service() -> DriveService | None:
+    """资料库启用时构建云空间配额服务(关闭时零依赖注入)"""
+    if not is_library_enabled():
+        return None
+    try:
+        return DriveService(uow_factory=get_uow, file_storage=get_file_storage())
+    except Exception as e:
+        logger.warning(f"Drive quota service assembly failed (knowledge quota disabled): {e}")
+        return None
 
 
 def get_knowledge_service() -> KnowledgeService:
@@ -30,4 +44,8 @@ def get_knowledge_service() -> KnowledgeService:
             default_model=os.environ.get("EMBEDDING_OLLAMA_MODEL", "bge-m3"),
             default_dim=int(os.environ.get("EMBEDDING_DIM", "768")),
         )
-    return KnowledgeService(uow_factory=get_uow, embed_service=embed_service)
+    return KnowledgeService(
+        uow_factory=get_uow,
+        embed_service=embed_service,
+        quota_service=_build_quota_service(),
+    )

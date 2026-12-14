@@ -11,6 +11,59 @@
 from typing import Any, Dict
 
 TOOL_SCHEMA_EN: Dict[str, Dict[str, Any]] = {
+    "list_drive_files": {
+        "description": (
+            "List folders and files in the current user's drive, optionally filtered by "
+            "parent folder, favorites, or files shared with the user. Returns file id, name, "
+            "type, and size."
+        ),
+        "parameters": {
+            "parent_id": "Parent folder id; empty means the drive root",
+            "filter": "Filter scope: all (default) / favorite / shared",
+        },
+    },
+    "search_drive_files": {
+        "description": (
+            "Search file names and text content within the current user's visible drive. "
+            "Use this before reading a file by id."
+        ),
+        "parameters": {
+            "query": "Search query (keywords or a short phrase)",
+            "limit": "Maximum number of results, default 20, max 100",
+        },
+    },
+    "read_drive_file": {
+        "description": (
+            "Read the text content of a drive entry. PDF and Office files return extracted "
+            "text; other binary files return metadata only. Long content is truncated."
+        ),
+        "parameters": {
+            "file_id": "Drive entry id from list_drive_files or search_drive_files",
+        },
+    },
+    "create_drive_file": {
+        "description": (
+            "Create a Markdown, HTML, or TXT file in the drive. If the name has no extension, "
+            "one is appended based on the format. Returns the new file id."
+        ),
+        "parameters": {
+            "name": "File name",
+            "format": "File format: markdown (default) / html / text",
+            "content": "Initial content, empty by default",
+            "parent_id": "Parent folder id; empty means the drive root",
+        },
+    },
+    "update_drive_file": {
+        "description": (
+            "Update the text content of a drive file. The user must first grant agent "
+            "collaboration for this session and file in the drive UI, otherwise the update "
+            "is rejected."
+        ),
+        "parameters": {
+            "file_id": "Text file entry id",
+            "content": "Complete new content",
+        },
+    },
     "call_remote_agent": {
         "description": "Call a remote agent with the given id and query to complete the requested task.",
         "parameters": {

@@ -26,6 +26,10 @@ from app.core.features import (
     is_group_collab_visibility_enabled,
     is_ledger_signals_enabled,
     is_ledger_worker_view_enabled,
+    is_library_agent_tools_enabled,
+    is_library_enabled,
+    is_library_quota_enforce_enabled,
+    is_library_share_link_enabled,
     is_model_chat_selector_enabled,
     is_parallel_dispatch_enabled,
     is_project_memory_enabled,
@@ -36,7 +40,9 @@ from app.core.features import (
     is_session_input_trigger_enabled,
     is_task_ledger_enabled,
     is_task_notes_enabled,
+    is_subscription_plan_enabled,
     is_wait_reason_enabled,
+    get_permission_enforce_mode,
 )
 from app.domain.app_config.models.app_config import AgentConfig, MCPConfig, AuthConfig
 from app.domain.identity.models.user import User
@@ -391,6 +397,15 @@ async def get_ui_features(
         "session_origin_labels": is_session_origin_labels_enabled(),
         # 聊天模型选择器: 关闭时不渲染选择器, 发送请求不带 model_id
         "model_chat_selector": is_model_chat_selector_enabled(),
+        # 资料库-文件库: 默认关闭, 前端据此决定导航与页面入口
+        "library": is_library_enabled(),
+        "library_quota_enforce": is_library_quota_enforce_enabled(),
+        "library_share_link": is_library_share_link_enabled(),
+        "library_agent_tools": is_library_agent_tools_enabled(),
+        # 用户与组织域: 组织与权限由登录后的权限码驱动
+        "subscription_plan": is_subscription_plan_enabled(),
+        # 接口 RBAC 鉴权: off/shadow/on, 默认 on; 前端仅用于展示灰度状态
+        "permission_enforce": get_permission_enforce_mode().value,
         # U7: 仅暴露默认值枚举, 实际生效值由 Bot 版本配置决定
         "tool_loading_default": "full",
     })

@@ -258,6 +258,9 @@ auth_config:
   email_registration_enabled: true
   third_party_registration_enabled: false
   third_party_contact_requirement: none
+library_config:
+  # 资料库默认云空间配额(字节), 0=不限; 单用户覆盖值存 drive_user_quotas
+  default_quota_bytes: 0
 memory_config:
   profile: balanced
   compression_strategy: auto

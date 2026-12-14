@@ -30,6 +30,7 @@ from app.domain.agents.tools.loading_mode import (
 from app.domain.agents.tools.a2a import A2ATool
 from app.domain.agents.tools.base import BaseTool
 from app.domain.agents.tools.browser import BrowserTool
+from app.domain.agents.tools.drive import DriveTool
 from app.domain.agents.tools.file import FileTool
 from app.domain.agents.tools.knowledge import KnowledgeTool
 from app.domain.agents.tools.local_shell import LocalShellTool
@@ -188,6 +189,13 @@ TOOL_PACKS: List[ToolPackDescriptor] = [
         environment=ToolPackEnvironment.CLOUD, declared_effect=ToolEffect.READ,
         optional=True,
         tool_class=SessionRecallTool,
+    ),
+    ToolPackDescriptor(
+        name="drive", display_name="文件库", version="1.0.0",
+        description="文件库列表/检索/读取/新建/修改(修改需用户会话级授权)",
+        environment=ToolPackEnvironment.BOTH, declared_effect=ToolEffect.WRITE,
+        optional=True,
+        tool_class=DriveTool,
     ),
     ToolPackDescriptor(
         name="local_shell", display_name="本机执行", version="1.0.0",

@@ -17,7 +17,6 @@ from app.domain.app_config.models.app_config import (
     MCPTransport,
 )
 from app.infrastructure.persistence.app_config.models.mcp_server import MCPServerModel
-from app.infrastructure.persistence.admin.models.permission import UserMcpPermissionModel
 from app.infrastructure.persistence.identity.models.user import UserModel
 from app.infrastructure.security.credential_cipher import (
     decrypt_secret_payload,
@@ -253,7 +252,6 @@ class DBMCPServerRepository:
             limit: int,
             search: Optional[str] = None,
             owner_user_id: Optional[str] = None,
-            owner_scope_mcp: Optional[str] = None,
     ) -> Tuple[List[OwnedMCPServerEntry], int]:
         """按归属分页查询MCP 服务
 
@@ -262,7 +260,6 @@ class DBMCPServerRepository:
             limit: 返回数量上限
             search: 参数
             owner_user_id: 归属用户 ID
-            owner_scope_mcp: 参数
         """
         base = (
             select(
@@ -273,11 +270,6 @@ class DBMCPServerRepository:
             .join(UserModel, UserModel.id == MCPServerModel.owner_user_id)
             .where(MCPServerModel.owner_user_id.is_not(None))
         )
-        if owner_scope_mcp:
-            base = base.join(
-                UserMcpPermissionModel,
-                UserMcpPermissionModel.user_id == MCPServerModel.owner_user_id,
-            ).where(UserMcpPermissionModel.mcp_server_name == owner_scope_mcp)
         if owner_user_id:
             base = base.where(MCPServerModel.owner_user_id == owner_user_id)
         if search:

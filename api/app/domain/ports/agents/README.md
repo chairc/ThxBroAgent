@@ -7,6 +7,7 @@ Agent 工具（知识库、跨会话召回、技能沉淀、用户长期记忆�
 
 ```
 agents/
+├── drive.py           # DriveAgentPort
 ├── knowledge.py       # KnowledgeRetriever
 ├── session_recall.py  # SessionRecaller、SessionRecallHitView
 ├── skill_catalog.py   # SkillCatalog
@@ -17,6 +18,7 @@ agents/
 
 | 模块 | 契约 | 消费方 |
 | --- | --- | --- |
+| `drive.py` | `DriveAgentPort` | `domain/agents/tools/drive.py` |
 | `knowledge.py` | `KnowledgeRetriever` | `domain/agents/tools/knowledge.py` |
 | `session_recall.py` | `SessionRecaller`、`SessionRecallHitView` | `domain/agents/tools/session_recall.py` |
 | `skill_catalog.py` | `SkillCatalog` | `domain/agents/tools/skill_authoring.py` |

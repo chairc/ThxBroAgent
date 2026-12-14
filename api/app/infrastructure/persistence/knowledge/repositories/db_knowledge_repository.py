@@ -340,6 +340,43 @@ class DBKnowledgeRepository(KnowledgeRepository):
         result = await self.db_session.execute(stmt)
         return int(result.scalar_one())
 
+    async def sum_document_bytes(self, user_id: str) -> int:
+        """统计用户知识库文档原文的 UTF-8 字节数(云空间配额用)
+
+        Args:
+            user_id: 用户 ID
+        """
+        stmt = (
+            select(
+                func.coalesce(
+                    func.sum(func.octet_length(KnowledgeDocumentModel.content)),
+                    0,
+                )
+            )
+            .join(
+                KnowledgeBaseModel,
+                KnowledgeDocumentModel.kb_id == KnowledgeBaseModel.id,
+            )
+            .where(KnowledgeBaseModel.user_id == user_id)
+        )
+        result = await self.db_session.execute(stmt)
+        return int(result.scalar_one() or 0)
+
+    async def sum_kb_document_bytes(self, kb_id: str) -> int:
+        """统计单个知识库文档原文的 UTF-8 字节数(删除知识库扣减配额用)
+
+        Args:
+            kb_id: 知识库 ID
+        """
+        stmt = select(
+            func.coalesce(
+                func.sum(func.octet_length(KnowledgeDocumentModel.content)),
+                0,
+            )
+        ).where(KnowledgeDocumentModel.kb_id == kb_id)
+        result = await self.db_session.execute(stmt)
+        return int(result.scalar_one() or 0)
+
     async def max_chunk_seq(self, document_id: str) -> int:
         """查询文档最大分块序号
 

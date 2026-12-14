@@ -42,6 +42,7 @@ from app.domain.skills.services.skill_service import SkillService
 from app.domain.agents.tools.a2a import A2ATool
 from app.domain.bots.runtime.run_registry import get_bot_run_registry
 from app.domain.bots.routing.role_router import BotRoleRouter
+from app.domain.agents.tools.drive import DriveTool
 from app.domain.agents.tools.knowledge import KnowledgeTool
 from app.domain.agents.tools.local_shell import LocalShellTool
 from app.domain.agents.tools.session_recall import SessionRecallTool
@@ -177,6 +178,7 @@ class AgentTaskRunner(TaskRunner):
             file_sync_worker: Optional[FileSyncWorker] = None,  # 文件同步后台Worker(P1异步化,可选,None时降级同步路径)
             stop_checker: Optional[Callable[[str], Any]] = None,  # 跨副本停止标记检查器(异步,接收session_id返回bool,可选)
             knowledge_tool: Optional["KnowledgeTool"] = None,  # 知识库工具(可选,用户无启用库时为None)
+            drive_tool: Optional["DriveTool"] = None,  # 文件库工具(可选,开关关闭时为None)
             session_recall_tool: Optional["SessionRecallTool"] = None,  # 跨会话召回工具(可选,服务未注入时为None)
             local_shell_tool: Optional["LocalShellTool"] = None,  # 本地节点Shell工具(可选,节点离线时为None)
             prefer_local: bool = False,  # S4本机任务会话: 提示词按目标环境强化本机路由(可选)
@@ -375,6 +377,7 @@ class AgentTaskRunner(TaskRunner):
             file_presentation=file_presentation,  # 文件展示策略服务: 透传(集中化交付物过滤+校验)
             prompt_cache=prompt_cache,  # 会话级提示词缓存: 透传(延迟注入A2A能力摘要)
             knowledge_tool=knowledge_tool,  # 知识库工具: 透传(用户无启用库时为None)
+            drive_tool=drive_tool,  # 文件库工具: 透传(开关关闭时为None)
             session_recall_tool=session_recall_tool,  # 跨会话召回工具: 透传(服务未注入时为None)
             local_shell_tool=local_shell_tool,  # 本地节点Shell工具: 透传(节点离线时为None)
             prefer_local=prefer_local,  # S4本机任务路由: 透传(提示词按目标环境强化)

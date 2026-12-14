@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     oss_presign_expires_seconds: int = 3600
     # 单次上传/下载超时(秒)
     oss_upload_timeout_seconds: int = 120
+    # 资料库-文件库单文件上传上限(字节), 默认 50MB
+    library_max_file_bytes: int = 50 * 1024 * 1024
     # 仅MinIO生效: 首次上传/启动时自动确保桶存在
     oss_auto_create_bucket: bool = True
     # MinIO(S3协议)配置

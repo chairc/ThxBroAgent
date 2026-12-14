@@ -318,6 +318,8 @@ class TaskFactoryMixin:
         user_mcp_config, user_a2a_config = await self._build_user_tool_config(session.user_id)
         # 知识库工具按需注入: 用户无启用库/服务异常时为None(工具与提示词零注入)
         knowledge_tool = await self._build_user_knowledge_tool(session.user_id, session.kb_ids)
+        # 文件库工具按需注入: 开关关闭/存储不可用时为None(工具列表零变化)
+        drive_tool = await self._build_user_drive_tool(session.user_id, session.id)
         # C3检索语义化组件: 三线检索工具共用(LLM轻量重排+扩展词组)
         retrieval_reranker, expansion_groups = self._build_retrieval_semantics()
         # 跨会话召回工具(L3): 检索范围恒为该用户属主历史会话(隔离红线)
@@ -587,6 +589,7 @@ class TaskFactoryMixin:
             file_sync_worker=self._file_sync_worker,  # P1文件异步同步: 后台Worker(可选)
             stop_checker=self._is_stop_requested,  # 跨副本停止感知: runner节流检查停止标记
             knowledge_tool=knowledge_tool,  # 知识库工具(可选,用户无启用库时为None)
+            drive_tool=drive_tool,  # 文件库工具(可选,开关关闭时为None)
             session_recall_tool=session_recall_tool,  # 跨会话召回工具(L3,会话级实例)
             local_shell_tool=local_shell_tool,  # 本地节点Shell工具(可选,节点离线时为None)
             prefer_local=prefer_local,  # S4: 本机任务会话提示词按目标环境强化

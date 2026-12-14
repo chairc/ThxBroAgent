@@ -21,6 +21,7 @@ from app.domain.knowledge.models.knowledge import (
     KnowledgeSearchResult,
 )
 from app.domain.ports.runtime.providers import create_embedding_service
+from app.domain.ports.storage.quota import StorageQuotaPort
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.knowledge.parsing.binary_extractors import (
     MAX_RAW_BYTES,
@@ -65,15 +66,18 @@ class KnowledgeService:
             self,
             uow_factory: Callable[[], IUnitOfWork],
             embed_service: Optional[Any] = None,
+            quota_service: Optional[StorageQuotaPort] = None,
     ) -> None:
         """构造函数，完成知识库服务初始化
 
         Args:
             uow_factory: 工作单元工厂
             embed_service: 嵌入服务(None=向量检索不可用, 回退keyword/fulltext)
+            quota_service: 云空间配额服务(None=不计入资料库配额)
         """
         self._uow_factory = uow_factory
         self._embed_service = embed_service
+        self._quota_service = quota_service
 
     # ==================== 知识库 ====================
 
@@ -263,7 +267,10 @@ class KnowledgeService:
         """
         await self._get_owned_kb(user_id, kb_id)
         async with self._uow_factory() as uow:
+            kb_bytes = await uow.knowledge.sum_kb_document_bytes(kb_id)
             await uow.knowledge.delete_knowledge_base(kb_id)
+        if self._quota_service is not None and kb_bytes > 0:
+            await self._quota_service.add_usage(user_id, -kb_bytes)
         logger.info(f"user[{user_id}] deleted knowledge base[{kb_id}]")
 
     # ==================== 文档 ====================
@@ -304,6 +311,9 @@ class KnowledgeService:
             raise BadRequestError(
                 localized("Document content exceeds the limit ({len}/{MAX_CONTENT_CHARS} characters), please split it before importing", len=len(content), MAX_CONTENT_CHARS=MAX_CONTENT_CHARS)
             )
+        content_bytes = len(content.encode("utf-8"))
+        if self._quota_service is not None:
+            await self._quota_service.ensure_capacity(user_id, content_bytes)
 
         # 3.按知识库配置分段(通用 / 父子分段)
         pieces = self._build_pieces(kb, content)
@@ -341,6 +351,11 @@ class KnowledgeService:
             f"{len(content)} chars/{len(pieces)} chunks "
             f"[index={kb.index_method}, chunking={kb.chunk_mode}]"
         )
+        if self._quota_service is not None:
+            try:
+                await self._quota_service.add_usage(user_id, content_bytes)
+            except Exception as e:
+                logger.warning(f"user[{user_id}] knowledge quota usage update failed: {e}")
         return doc
 
     async def list_documents(self, user_id: str, kb_id: str) -> List[KnowledgeDocument]:
@@ -363,9 +378,12 @@ class KnowledgeService:
             doc_id: 文档 ID
         """
         await self._get_owned_kb(user_id, kb_id)
-        await self._get_owned_document(kb_id, doc_id)
+        doc = await self._get_owned_document(kb_id, doc_id)
+        doc_bytes = len(doc.content.encode("utf-8"))
         async with self._uow_factory() as uow:
             await uow.knowledge.delete_document(doc_id)
+        if self._quota_service is not None and doc_bytes > 0:
+            await self._quota_service.add_usage(user_id, -doc_bytes)
         logger.info(f"user[{user_id}] deleted knowledge base[{kb_id}] document[{doc_id}]")
 
     # ==================== 分块与向量(管理页维护) ====================

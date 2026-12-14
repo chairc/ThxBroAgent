@@ -28,7 +28,7 @@ api/
 ├── app/core/config.py       # 进程级配置（Pydantic Settings）
 ├── config/                  # 运行时配置与实验开关（experiments.yaml）
 ├── scripts/                 # 运维脚本（技能入库、OpenAPI 导出等）
-├── tests/                   # 单元测试（按 app 分层组织）
+├── tests/                   # 单元测试（按 app 分层组织）；tests/integration 为需真实 Postgres 的集成用例
 ├── skills/                  # 技能源文件(仅迁移/回退用; 生产事实来源为数据库)
 ├── config.yaml              # 运行时配置：LLM/Agent/搜索/文件展示/记忆等
 ├── alembic.ini              # Alembic 配置
@@ -268,7 +268,14 @@ pytest tests/app/domain -q               # 指定目录
 pytest tests/app/domain/services/test_prompts.py -q
 ```
 
-测试配置见 `pytest.ini`（单测超时 30 秒）。`tests/conftest.py` 创建 `TestClient` 时不进入 lifespan，避免依赖真实 Postgres/Redis/COS。
+测试配置见 `pytest.ini`（单测超时 30 秒）。默认只收集 `tests/app`，不依赖真实 Postgres/Redis/COS。
+
+需要真实 PostgreSQL 的集成用例放在 `tests/integration/`（不纳入默认收集），按目录 README 提供连接串运行：
+
+```bash
+TEST_POSTGRES_URL="postgresql+asyncpg://postgres:<password>@127.0.0.1:5434/tbdatabase" \
+  pytest tests/integration -q
+```
 
 ## Docker 部署
 

@@ -27,3 +27,11 @@ class FileRepository(Protocol):
             file_id: 参数
         """
         ...
+
+    async def delete(self, file_id: str) -> None:
+        """按 ID 删除文件元数据
+
+        Args:
+            file_id: 文件 ID
+        """
+        ...

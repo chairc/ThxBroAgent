@@ -68,6 +68,7 @@ from app.domain.agents.tools.a2a import A2ATool
 from app.domain.agents.tools.browser import BrowserTool
 from app.domain.agents.tools.budget_tracker import ToolBudgetTracker
 from app.domain.agents.tools.file import FileTool
+from app.domain.agents.tools.drive import DriveTool
 from app.domain.agents.tools.knowledge import KnowledgeTool
 from app.domain.agents.tools.local_shell import LocalShellTool
 from app.domain.agents.tools.session_recall import SessionRecallTool
@@ -244,6 +245,7 @@ class PlannerReActFlow(BaseFlow):
             file_presentation: Optional[FilePresentationService] = None,  # 文件展示策略服务(可选,默认FilePresentationService())
             prompt_cache: Optional["ISessionPromptCache"] = None,  # 会话级提示词缓存(可选,L1内存+L2 Redis)
             knowledge_tool: Optional[KnowledgeTool] = None,  # 知识库工具(可选,用户无启用库时为None)
+            drive_tool: Optional["DriveTool"] = None,  # 文件库工具(可选,开关关闭时为None)
             session_recall_tool: Optional["SessionRecallTool"] = None,  # 跨会话召回工具(可选,服务未注入时为None)
             local_shell_tool: Optional["LocalShellTool"] = None,  # 本地节点Shell工具(可选,节点离线时为None)
             prefer_local: bool = False,  # S4本机任务会话: 执行面提示按目标环境强化(可选)
@@ -393,6 +395,9 @@ class PlannerReActFlow(BaseFlow):
         # 知识库工具按需注册: 用户无启用库时为None, 工具列表与提示词零变化
         if knowledge_tool is not None:
             pack_registry.register("knowledge", knowledge_tool)
+        # 文件库工具按需注册: 开关关闭时为None, 工具列表零变化
+        if drive_tool is not None:
+            pack_registry.register("drive", drive_tool)
         # 跨会话召回工具按需注册: 服务未注入时为None(工具列表零变化)
         if session_recall_tool is not None:
             pack_registry.register("session_recall", session_recall_tool)

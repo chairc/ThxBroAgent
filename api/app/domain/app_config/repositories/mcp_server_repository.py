@@ -105,7 +105,6 @@ class MCPServerRepository(Protocol):
         self, offset: int, limit: int,
         search: Optional[str] = None,
         owner_user_id: Optional[str] = None,
-        owner_scope_mcp: Optional[str] = None,
     ) -> Tuple[List[OwnedMCPServerEntry], int]:
         """按归属分页查询MCP 服务
 
@@ -114,6 +113,5 @@ class MCPServerRepository(Protocol):
             limit: 返回数量上限
             search: 参数
             owner_user_id: 归属用户 ID
-            owner_scope_mcp: 参数
         """
         ...

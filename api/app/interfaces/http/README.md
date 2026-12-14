@@ -1,6 +1,6 @@
 # interfaces/http
 
-HTTP 路由根：18 个业务域路由，由 router.py 聚合到 /api。
+HTTP 路由根：19 个业务域路由，由 router.py 聚合到 /api。
 
 ## 目录结构
 
@@ -8,7 +8,8 @@ HTTP 路由根：18 个业务域路由，由 router.py 聚合到 /api。
 http/
 ├── __init__.py  # 包入口
 ├── dependencies.py  # HTTP 请求级依赖：当前登录用户与角色校验。
-├── router.py  # HTTP 路由聚合（按业务域注册）。
+├── router.py  # HTTP 路由聚合（按业务域注册），挂载全局 RBAC 校验依赖。
+├── authz/  # 接口 RBAC：路由策略表、灰度执行依赖与超管直通。
 ├── a2a/  # A2A 入站协议路由。
 ├── admin/  # 管理端路由：用户/权限/内容治理/系统设置/应用配置/SMTP 邮件/技能。
 ├── app_config/  # 用户端模型配置路由：聊天可用模型与我的模型。
@@ -16,6 +17,7 @@ http/
 ├── bots/  # Bot 注册表与运行时路由。
 ├── connectors/  # 桌面连接器 WSS 接入路由。
 ├── desktop_release/  # 桌面端版本查询与发布管理路由。
+├── drive/  # 文件库路由：文件夹/文件树与云空间用量。
 ├── files/  # 文件上传、元信息与下载路由。
 ├── identity/  # 认证路由：SSO 配置/回调、刷新、登出、当前用户。
 ├── knowledge/  # 知识库路由：库 CRUD、文档导入与检索预览。
@@ -34,12 +36,13 @@ http/
 | 文件 | 职责 |
 | --- | --- |
 | `dependencies.py` | HTTP 请求级依赖：当前登录用户与角色校验。 |
-| `router.py` | HTTP 路由聚合（按业务域注册）。 |
+| `router.py` | HTTP 路由聚合（按业务域注册）；`APIRouter` 级挂载 `enforce_route_permission`。 |
 
 ## 子包
 
 | 子包 | 职责 |
 | --- | --- |
+| [`authz/`](./authz/README.md) | 接口 RBAC 鉴权：策略表、灰度模式、组织作用域与有效权限码校验。 |
 | [`a2a/`](./a2a/README.md) | A2A 入站协议路由。 |
 | [`admin/`](./admin/README.md) | 管理端路由：用户/权限/内容治理/系统设置/应用配置/SMTP 邮件/技能。 |
 | [`app_config/`](./app_config/README.md) | 用户端模型配置路由：聊天可用模型与我的模型。 |
@@ -47,6 +50,7 @@ http/
 | [`bots/`](./bots/README.md) | Bot 注册表与运行时路由。 |
 | [`connectors/`](./connectors/README.md) | 桌面连接器 WSS 接入路由。 |
 | [`desktop_release/`](./desktop_release/README.md) | 桌面端版本查询与发布管理路由。 |
+| [`drive/`](./drive/README.md) | 文件库路由：文件夹/文件树与云空间用量。 |
 | [`files/`](./files/README.md) | 文件上传、元信息与下载路由。 |
 | [`identity/`](./identity/README.md) | 认证路由：SSO 配置/回调、刷新、登出、当前用户。 |
 | [`knowledge/`](./knowledge/README.md) | 知识库路由：库 CRUD、文档导入与检索预览。 |
@@ -62,7 +66,8 @@ http/
 ## 依赖与边界
 
 - 只做协议转换：参数校验 → 调用 `application` 服务 → 统一响应；不写业务规则。
-- 不得直接访问数据库或基础设施客户端；跨层能力经应用服务注入。
+- 跨层能力优先经应用服务注入；`dependencies.py` 与 `authz/` 仅通过 UoW 读取身份/授予数据，不直接拼 SQL。
+- `authz/` 只做准入判断，不替代 `require_admin` / `require_super_admin`；两者是"与"关系，详见该目录 README。
 
 ## 验证
 

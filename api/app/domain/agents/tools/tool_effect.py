@@ -46,6 +46,8 @@ _WRITE_TOOLS = frozenset({
     "skill_save",         # 技能沉淀写入
     "call_remote_agent",  # A2A远端智能体调用(远端副作用不可预知,按写审计)
     "delegate_remote_agents",
+    "create_drive_file",
+    "update_drive_file",
 })
 
 # 只读工具内置清单(显式声明避免误落入默认write;未列出的已知查询工具
@@ -64,6 +66,7 @@ _READ_TOOLS = frozenset({
     "browser_network_requests",
     "message_ask_user", "message_notify_user",
     "local_list_dir", "local_read_file", "local_file_search",
+    "list_drive_files", "search_drive_files", "read_drive_file",
 })
 
 # 内置名→等级映射(初始化一次)

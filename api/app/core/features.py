@@ -306,6 +306,54 @@ def is_quick_start_enabled() -> bool:
     return _is_on("QUICK_START_ENABLED")
 
 
+# ==================== 资料库/文件库开关（默认全关，关闭即现状） ====================
+
+
+def is_library_enabled() -> bool:
+    """资料库-文件库：默认关闭
+
+    关闭时导航仍为“知识库”，`/api/drive/*` 按不存在处理(404)，
+    Agent 不注入文件库工具，既有知识库行为零变化。
+    """
+    return _is_on("LIBRARY_ENABLED")
+
+
+def is_library_quota_enforce_enabled() -> bool:
+    """文件库配额强制：默认关闭
+
+    关闭时只展示用量，不阻断上传/新建；开启后超限返回 409。
+    """
+    return _is_on("LIBRARY_QUOTA_ENFORCE_ENABLED")
+
+
+def is_library_share_link_enabled() -> bool:
+    """文件库外链分享：默认关闭
+
+    关闭时前端不展示外链入口，外链接口按不存在处理。
+    """
+    return _is_on("LIBRARY_SHARE_LINK_ENABLED")
+
+
+def is_library_agent_tools_enabled() -> bool:
+    """文件库 Agent 工具：默认关闭
+
+    关闭时不向 Agent 注入文件库读写工具，工具集合与改动前一致。
+    """
+    return _is_on("LIBRARY_AGENT_TOOLS_ENABLED")
+
+
+# ==================== 用户与组织 RBAC / 订阅计划开关（订阅默认关闭） ====================
+
+
+def is_subscription_plan_enabled() -> bool:
+    """订阅计划：默认关闭
+
+    关闭时计划与订阅接口 404，前端不展示计划视图与计划徽标；
+    开启后计划仅作为配额与能力上限来源，不产出权限码。
+    """
+    return _is_on("SUBSCRIPTION_PLAN_ENABLED")
+
+
 # ==================== 国际化开关（默认开启，显式关闭即回退） ====================
 
 
@@ -337,3 +385,43 @@ def is_reply_language_guard_enabled() -> bool:
     属于行为增强而非展示投影，按执行类开关纪律缺省关闭。
     """
     return _is_on("REPLY_LANGUAGE_GUARD_ENABLED")
+
+
+# ==================== 接口 RBAC 鉴权开关（默认关闭） ====================
+
+
+class PermissionEnforceMode(str, Enum):
+    """权限码执行模式
+
+    OFF: 不参与鉴权，与改动前逐项一致
+    SHADOW: 只记录"本应拒绝"，不改变响应
+    ON: 未命中权限码即拒绝
+    """
+
+    OFF = "off"
+    SHADOW = "shadow"
+    ON = "on"
+
+
+_invalid_permission_mode_warned = False
+
+
+def get_permission_enforce_mode() -> PermissionEnforceMode:
+    """读取接口 RBAC 鉴权模式（缺省 on；非法值按 off 处理，避免误放行）
+
+    新权限系统默认生效；需要回滚时显式设置为 off 即可回到"只保留旧守卫"的行为。
+    """
+    global _invalid_permission_mode_warned
+
+    raw = os.getenv(
+        "PERMISSION_ENFORCE_MODE", PermissionEnforceMode.ON.value,
+    ).strip().lower()
+    try:
+        return PermissionEnforceMode(raw)
+    except ValueError:
+        if not _invalid_permission_mode_warned:
+            logger.warning(
+                "invalid PERMISSION_ENFORCE_MODE=%s, fallback to off", raw,
+            )
+            _invalid_permission_mode_warned = True
+        return PermissionEnforceMode.OFF

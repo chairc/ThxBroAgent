@@ -32,14 +32,14 @@ app/
 │   └── wiring/                 # 按业务域拆分的依赖工厂（单例语义不变）
 │       ├── config.py  skills.py  status.py  files.py  sessions.py
 │       ├── identity.py  admin.py  projects.py  knowledge.py  memory.py
-│       ├── user_services.py  bots.py  a2a.py  agents.py  queue.py
+│       ├── user_services.py  bots.py  a2a.py  agents.py  queue.py  drive.py
 │       └── automation.py
 ├── core/                       # 进程配置、系统设置覆盖、功能开关、指标、安全、时间
 ├── interfaces/                 # 接口层：协议转换，不含业务规则
 │   ├── http/                   # 路由（按业务域分目录）
 │   │   ├── router.py           #   唯一路由聚合入口
 │   │   ├── dependencies.py     #   请求级依赖（当前用户、角色校验）
-│   │   └── <业务域>/           #   sessions/ automation/ admin/ bots/ a2a/ files/ 等 16 个路由域
+│   │   └── <业务域>/           #   sessions/ automation/ admin/ bots/ a2a/ files/ 等 19 个路由域
 │   ├── schemas/<业务域>/       # 请求/响应 DTO、事件→SSE 映射（base.py 为统一响应包装）
 │   ├── middleware/auth.py      # 全局 JWT 认证（与 CORS 一起在 main.py 注册）
 │   └── errors/                 # 统一异常响应
@@ -75,9 +75,9 @@ app/
 
 业务域一览（按层实际存在）：
 
-- `application/`：`sessions`、`agents`、`bots`、`a2a`、`skills`、`memory`、`knowledge`、`automation`、`identity`、`admin`、`files`、`projects`、`user_services`、`status`、`app_config`
-- `domain/`：上述业务域对应的领域模型与规则，另有 `desktop_release`、`observability`、`experiments`
-- `interfaces/http/`：另含 `connectors`、`sandbox`、`desktop_release`
+- `application/`：`sessions`、`agents`、`bots`、`a2a`、`skills`、`memory`、`knowledge`、`drive`、`automation`、`identity`、`admin`、`files`、`projects`、`user_services`、`status`、`app_config`
+- `domain/`：上述业务域对应的领域模型与规则，另有 `drive`、`desktop_release`、`observability`、`experiments`
+- `interfaces/http/`：另含 `connectors`、`sandbox`、`desktop_release`、`drive`
 
 ---
 

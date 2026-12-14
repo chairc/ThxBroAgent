@@ -5,17 +5,22 @@
 本模块只做"路由装配"：把各业务域的路由模块按固定顺序挂到同一个 APIRouter 上。
 路由的 URL、方法、依赖与注册顺序在 202611-api-business-layout 迁移前后保持一致。
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.interfaces.http.a2a import a2a_inbound_routes
+from app.interfaces.http.authz.enforcer import enforce_route_permission
 from app.interfaces.http.admin import (
+    access_routes,
     admin_content_routes,
     admin_deletion_routes,
     admin_routes,
     admin_skill_routes,
     app_config_routes,
+    drive_admin_routes,
     email_config_routes,
     identity_provider_routes,
+    organization_routes,
+    subscription_routes,
     system_settings_routes,
 )
 from app.interfaces.http.app_config import user_model_routes
@@ -29,6 +34,7 @@ from app.interfaces.http.automation import (
 from app.interfaces.http.bots import bot_routes
 from app.interfaces.http.connectors import connector_routes
 from app.interfaces.http.desktop_release import desktop_release_routes
+from app.interfaces.http.drive import drive_routes
 from app.interfaces.http.files import file_routes
 from app.interfaces.http.identity import (
     account_deletion_routes,
@@ -57,7 +63,8 @@ from app.interfaces.http.user_settings import assistant_style_routes
 def create_api_routes() -> APIRouter:
     """创建API路由，涵盖整个项目的所有路由管理"""
     # 1.创建APIRouter实例
-    api_router = APIRouter()
+    # 全局权限校验依赖: 无策略或开关关闭时直接放行, 详见 authz/enforcer.py
+    api_router = APIRouter(dependencies=[Depends(enforce_route_permission)])
 
     # 2.将各个模块添加到api_router中
     api_router.include_router(auth_routes.router)
@@ -104,6 +111,11 @@ def create_api_routes() -> APIRouter:
     api_router.include_router(routine_routes.router)
     # 系统管理模块: 用户管理/MCP&A2A配置管理/权限分配
     api_router.include_router(admin_routes.router)
+    # 系统管理-组织/角色/权限: 组织 owner/admin 与平台管理员按权限码访问
+    api_router.include_router(organization_routes.router)
+    api_router.include_router(access_routes.router)
+    # 系统管理-订阅计划: SUBSCRIPTION_PLAN_ENABLED=off 时全部404
+    api_router.include_router(subscription_routes.router)
     # 管理端内容治理(M3): 用户记忆/技能跨用户总览与处置
     api_router.include_router(admin_content_routes.router)
     api_router.include_router(admin_skill_routes.router)
@@ -116,6 +128,12 @@ def create_api_routes() -> APIRouter:
     api_router.include_router(task_routes.router)
     # 知识库模块: 库CRUD + 文档导入管理 + 检索预览
     api_router.include_router(knowledge_routes.router)
+    # 资料库-文件库: 文件夹/文件树; LIBRARY_ENABLED=off 时全部404
+    api_router.include_router(drive_routes.router)
+    # 资料库外链: 无需登录, 令牌即凭证; 关闭外链开关时全部404
+    api_router.include_router(drive_routes.public_router)
+    # 系统管理-资料库配额: 仅超管; 文件库关闭时全部404
+    api_router.include_router(drive_admin_routes.router)
     # 用户长期记忆模块(轨道三M1/L2): 我的记忆页管理
     api_router.include_router(memory_routes.router)
     # 技能中心(统一技能存储): 列表/版本/安装/收藏/上传/对话提炼

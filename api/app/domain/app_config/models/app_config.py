@@ -804,6 +804,14 @@ class AuthConfig(BaseModel):
         return self
 
 
+class LibraryConfig(BaseModel):
+    """资料库配置。
+
+    `default_quota_bytes` 为 0 表示不限制；单用户覆盖值存 drive_user_quotas。
+    """
+    default_quota_bytes: int = Field(default=0, ge=0)
+
+
 class AppConfig(BaseModel):
     """应用配置信息，包含Agent配置、MCP配置、A2A配置、搜索配置
 
@@ -828,6 +836,8 @@ class AppConfig(BaseModel):
     automation_config: AutomationConfig = Field(default_factory=AutomationConfig)
     # 登录方式配置(SSO/手机号密码开关),默认值保证向后兼容
     auth_config: AuthConfig = Field(default_factory=AuthConfig)
+    # 资料库配置(默认云空间配额),默认值保证向后兼容
+    library_config: LibraryConfig = Field(default_factory=LibraryConfig)
 
     # Pydantic配置，允许传递额外的字段初始化
     model_config = ConfigDict(extra="allow")

@@ -17,13 +17,15 @@ persistence/
 ├── automation/  # 自动化任务持久化适配：ORM 模型与仓储实现。
 ├── bots/  # Bot 注册表持久化适配：ORM 模型与仓储实现。
 ├── desktop_release/  # 桌面端发布记录持久化适配：ORM 模型与仓储实现。
+├── drive/  # 文件库持久化适配：ORM 模型与仓储实现。
 ├── files/  # 文件持久化适配：ORM 模型与仓储实现。
-├── identity/  # 用户持久化适配：ORM 模型与仓储实现。
+├── identity/  # 用户/组织/角色权限持久化适配：ORM 模型与仓储实现。
 ├── knowledge/  # 知识库持久化适配：ORM 模型与仓储实现。
 ├── memory/  # 用户长期记忆持久化适配：ORM 模型与仓储实现。
 ├── projects/  # 项目持久化适配：ORM 模型与仓储实现。
 ├── sessions/  # 会话与事件持久化适配：ORM 模型与仓储实现。
-└── skills/  # 技能与技能中心持久化适配：ORM 模型与仓储实现。
+├── skills/  # 技能与技能中心持久化适配：ORM 模型与仓储实现。
+└── subscription/  # 订阅计划与订阅持久化适配：ORM 模型与仓储实现。
 ```
 
 ## 模块与入口
@@ -32,7 +34,7 @@ persistence/
 | --- | --- |
 | `base.py` | SQLAlchemy 声明基类。 |
 | `models_registry.py` | ORM 模型注册入口。 |
-| `uow.py` | Unit of Work DB 实现，聚合用户、已验证联系方式等事务仓储。 |
+| `uow.py` | Unit of Work DB 实现，聚合用户、组织、角色权限、订阅等事务仓储。 |
 
 ## 子包
 
@@ -45,13 +47,15 @@ persistence/
 | [`automation/`](./automation/README.md) | 自动化任务持久化适配：ORM 模型与仓储实现。 |
 | [`bots/`](./bots/README.md) | Bot 注册表持久化适配：ORM 模型与仓储实现。 |
 | [`desktop_release/`](./desktop_release/README.md) | 桌面端发布记录持久化适配：ORM 模型与仓储实现。 |
+| [`drive/`](./drive/README.md) | 文件库持久化适配：ORM 模型与仓储实现。 |
 | [`files/`](./files/README.md) | 文件持久化适配：ORM 模型与仓储实现。 |
-| [`identity/`](./identity/README.md) | 用户持久化适配：ORM 模型与仓储实现。 |
+| [`identity/`](./identity/README.md) | 用户/组织/角色权限持久化适配：ORM 模型与仓储实现。 |
 | [`knowledge/`](./knowledge/README.md) | 知识库持久化适配：ORM 模型与仓储实现。 |
 | [`memory/`](./memory/README.md) | 用户长期记忆持久化适配：ORM 模型与仓储实现。 |
 | [`projects/`](./projects/README.md) | 项目持久化适配：ORM 模型与仓储实现。 |
 | [`sessions/`](./sessions/README.md) | 会话与事件持久化适配：ORM 模型与仓储实现。 |
 | [`skills/`](./skills/README.md) | 技能与技能中心持久化适配：ORM 模型与仓储实现。 |
+| [`subscription/`](./subscription/README.md) | 订阅计划与订阅持久化适配：ORM 模型与仓储实现。 |
 
 ## 依赖与边界
 
