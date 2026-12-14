@@ -44,7 +44,7 @@ import { playContentEnter } from '@/lib/ui/motion-transition'
  * - 切换离开时通过CSS hidden隐藏而非卸载,避免重复请求
  * - 再次切回时无需重新加载,数据保持不变
  *
- * 仅管理员/超管可访问(路由守卫 + 入口可见性双重控制)
+ * 仅平台管理员/超管可访问(路由守卫 + 入口可见性双重控制); 组织管理员使用 /organization
  */
 export function SystemManagementPanel() {
   const { t } = useI18n()

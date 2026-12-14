@@ -73,15 +73,16 @@ describe('AuthGuard', () => {
     push.mockReset()
     pathname = '/'
     authState = {
-      isAuthenticated: false, isLoading: false, isAdmin: false, isOrgManager: false,
+      isAuthenticated: false,
+      isLoading: false,
+      isAdmin: false,
+      isOrgManager: false,
     }
   })
 
   it('已登录访问 /callback 时不跳转并渲染回调页', async () => {
     pathname = '/callback'
-    authState = {
-      isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: false,
-    }
+    authState = { isAuthenticated: true, isLoading: false, isAdmin: false }
 
     renderGuard()
 
@@ -91,9 +92,7 @@ describe('AuthGuard', () => {
 
   it('已登录访问 /login 时跳转首页', async () => {
     pathname = '/login'
-    authState = {
-      isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: false,
-    }
+    authState = { isAuthenticated: true, isLoading: false, isAdmin: false }
 
     renderGuard()
 
@@ -119,31 +118,21 @@ describe('AuthGuard', () => {
     expect(screen.queryByText(CONTENT)).toBeNull()
   })
 
-  it('组织管理员访问 /admin 时改走独立 /organization', async () => {
+  it('组织管理员访问 /admin 时重定向到 /organization', async () => {
     pathname = '/admin'
     authState = {
       isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: true,
     }
+    window.history.replaceState(null, '', '/admin?tab=users&view=roles')
 
     renderGuard()
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/organization'))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/organization?tab=users&view=roles'))
     expect(screen.queryByText(CONTENT)).toBeNull()
+    window.history.replaceState(null, '', '/')
   })
 
-  it('平台管理员访问 /organization 时回到 /admin', async () => {
-    pathname = '/organization'
-    authState = {
-      isAuthenticated: true, isLoading: false, isAdmin: true, isOrgManager: false,
-    }
-
-    renderGuard()
-
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/admin'))
-    expect(screen.queryByText(CONTENT)).toBeNull()
-  })
-
-  it('组织管理员可进入独立 /organization', async () => {
+  it('组织管理员访问 /organization 时正常渲染', async () => {
     pathname = '/organization'
     authState = {
       isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: true,
@@ -155,7 +144,7 @@ describe('AuthGuard', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
-  it('普通用户访问 /organization 时回首页', async () => {
+  it('普通用户访问 /organization 时跳转首页', async () => {
     pathname = '/organization'
     authState = {
       isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: false,
@@ -165,5 +154,17 @@ describe('AuthGuard', () => {
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
     expect(screen.queryByText(CONTENT)).toBeNull()
+  })
+
+  it('平台管理员访问 /admin 时正常渲染', async () => {
+    pathname = '/admin?tab=users'
+    authState = {
+      isAuthenticated: true, isLoading: false, isAdmin: true, isOrgManager: false,
+    }
+
+    renderGuard()
+
+    await waitFor(() => expect(screen.getByText(CONTENT)).toBeInTheDocument())
+    expect(push).not.toHaveBeenCalled()
   })
 })

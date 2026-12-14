@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect } from 'react'
+import { useCallback } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Building2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -33,8 +33,9 @@ import {
 /**
  * 用户与组织域外壳
  *
- * 平台超管/平台管理员：四模块 + 可选计划；
- * 组织 owner/admin：仅四模块，且所有数据限定当前组织，顶部提供组织切换。
+ * 平台超管/平台管理员（/admin）：四模块 + 可选计划；
+ * 组织 owner/admin（/organization）：仅四模块，且所有数据限定当前组织，顶部提供组织切换。
+ * 组织管理员经 `/organization` 独立路由进入，不再落入 `/admin`。
  */
 export function UserCenter({
   mcpServers,
@@ -58,11 +59,6 @@ export function UserCenter({
     ?? managedOrganizations[0]
     ?? null
   const scopeOrgId = orgMode ? (activeOrg?.org_id ?? null) : null
-
-  // 组织管理员/所有者统一使用独立 /organization，不再停留在平台管理台
-  useEffect(() => {
-    if (orgMode) router.replace('/organization')
-  }, [orgMode, router])
 
   // 平台模式按页面码过滤；组织管理模式由 UserCenter 内部四模块承接
   // 「组织」与「计划」对应平台超管专属接口，非超管不展示

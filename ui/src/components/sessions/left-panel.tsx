@@ -115,21 +115,24 @@ function isEditableTarget(target: EventTarget | null): boolean {
  *  3. 任务: 当前用户的全部对话(选中项目时按项目过滤)
  *  4. 个人信息: 点击左下角弹出菜单(设置/系统管理/登录/退出登录)
  *
- * 进入 `/admin` 时切换为管理台样式: 三段内容替换为系统管理树形导航,
- * 左下角提供「返回前台」按钮并保留用户菜单; 离开后恢复原前台结构。
+ * 进入管理台(`/admin` 或组织管理 `/organization`)时切换为管理台样式:
+ * 三段内容替换为系统管理树形导航, 左下角提供「返回前台」按钮并保留用户菜单;
+ * 离开后恢复原前台结构。平台管理员走 /admin, 组织 owner/admin 走 /organization。
  */
 export function LeftPanel() {
   const router = useRouter()
   const pathname = usePathname()
   const { t } = useI18n()
   const { user, logout, isAdmin, isOrgManager, isAuthenticated } = useAuth()
-  // 管理台模式: 平台管理员或组织 owner/admin 在 /admin 路由下生效, 与路由守卫保持同一判定
+  // 管理入口: 平台管理员进 /admin; 组织 owner/admin 进独立的 /organization (URL 与平台管理区分)
   const canEnterAdmin = isAdmin || isOrgManager
-  const isAdminConsole = pathname.startsWith('/admin') && canEnterAdmin
-  // 组织管理员/所有者的独立管理入口，与平台 /admin 区分
-  const isOrganizationConsole = pathname.startsWith('/organization') && canEnterAdmin
-  const isManagementConsole = isAdminConsole || isOrganizationConsole
-  const managementConsolePath = isAdmin ? '/admin' : '/organization'
+  const isOrgOnlyManager = isOrgManager && !isAdmin
+  const adminHome = isOrgOnlyManager ? '/organization' : '/admin'
+  // 管理台样式: 平台管理员在 /admin, 组织管理员在 /organization, 与路由守卫保持同一判定
+  const isAdminConsole = canEnterAdmin && (
+    pathname.startsWith('/admin')
+    || (isOrgOnlyManager && pathname.startsWith('/organization'))
+  )
   const isSuperAdmin = user?.role === 'super_admin'
   const {
     app_name: appName,
@@ -455,7 +458,7 @@ export function LeftPanel() {
         {/* Logo 位: 后台可切换「Banner 图片」或「图标 + 名称」, 点击回到新建任务页 */}
         {headerMode === 'banner' && (bannerUrl || bannerDarkUrl) ? (
           <Link
-            href={isAdminConsole ? '/admin' : '/'}
+            href={isAdminConsole ? adminHome : '/'}
             title={appName}
             className="flex min-w-0 flex-1 items-center rounded-md px-1 py-0.5 outline-none transition-opacity hover:opacity-80"
           >
@@ -482,7 +485,7 @@ export function LeftPanel() {
           </Link>
         ) : (
           <Link
-            href={isAdminConsole ? '/admin' : '/'}
+            href={isAdminConsole ? adminHome : '/'}
             title={appName}
             className="flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 outline-none transition-opacity hover:opacity-80"
           >
@@ -743,10 +746,10 @@ export function LeftPanel() {
               {t('settings.entry')}
             </DropdownMenuItem>
             {/* 管理台内不再重复展示系统设置入口 */}
-            {canEnterAdmin && !isManagementConsole && (
-              <DropdownMenuItem className="cursor-pointer" onClick={() => router.push(managementConsolePath)}>
+            {canEnterAdmin && !isAdminConsole && (
+              <DropdownMenuItem className="cursor-pointer" onClick={() => router.push(adminHome)}>
                 <Settings2 />
-                {t(isAdmin ? 'nav.menu.systemSettings' : 'organization.title')}
+                {t('nav.menu.systemSettings')}
               </DropdownMenuItem>
             )}
             {/* 外观设置: 与系统设置/登录退出同级的菜单项, 鼠标移入右侧弹出主题与语言子菜单 */}

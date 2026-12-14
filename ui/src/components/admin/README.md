@@ -11,9 +11,9 @@
 |---|---|
 | `system-management-panel.tsx` | 面板内容容器：按 `?tab=` 渲染视图、懒加载与保活、共享 MCP/A2A 数据；视图切换时对内容区播放入场过渡 |
 | `admin-nav-tree.tsx` | 管理台左侧树形导航：大类展开/收起、成员视图切换、当前视图高亮、超长标签悬停滚动；复用 `visibleAdminGroups` 做页面码与资料库开关过滤 |
-| `admin-navigation.ts` | 导航模型：大类与成员视图定义、`?tab=` 解析与旧别名、页面权限码过滤（只依赖 `can(page.admin.*)` 与功能开关，组织管理员回退仅作防御）、越权视图回退 |
+| `admin-navigation.ts` | 导航模型：大类与成员视图定义、`?tab=` 解析与旧别名、页面权限码过滤（只依赖 `can(page.admin.*)` 与功能开关，仅无平台码的组织管理员回退用户大类）、越权视图回退 |
 | `admin-navigation.test.ts` | 导航模型断言：别名映射、非法值回退、页面码过滤、资料库关闭隐藏配额、成员归属完整 |
-| `user-center.tsx` | 用户与组织域外壳：平台模式按 `page.admin.*` 提供四个分区（用户 / 角色 / 权限 / 组织）并按计划开关追加计划分区（组织与计划为超管专属）；组织 owner/admin 不再进入 `/admin`，路由守卫改走 `/organization`，本组件保留组织模式作为兜底并立即重定向 |
+| `user-center.tsx` | 用户与组织域外壳：平台模式按 `page.admin.*` 提供四个分区（用户 / 角色 / 权限 / 组织）并按计划开关追加计划分区（组织与计划为超管专属）；组织 owner/admin 模式只保留四分区、顶部提供组织切换，所有数据限定当前组织（由 `/organization` 路由承载，`organization-entry` 装配） |
 | `user-center.test.tsx` | 外壳断言：默认四分区、计划开关追加计划、页面码裁剪分区、组织管理员使用组织用户视图 |
 | `user-center-nav.ts` | 用户域分区模型：取值与 `view` 解析、组织模式过滤与不可见分区回退、旧取值别名、平台分区 → 页面码映射 |
 | `user-center-nav.test.ts` | 分区模型断言：非法值回退、组织模式隐藏计划、越权分区收敛 |
