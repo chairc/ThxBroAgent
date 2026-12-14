@@ -27,6 +27,10 @@ from app.application.errors.exceptions import (
     NotFoundError,
 )
 from app.core.i18n import localized
+from app.domain.identity.models.permission import (
+    is_organization_configurable_code,
+    resolve_permission_surface,
+)
 from app.domain.identity.models.role import Role
 from app.domain.identity.models.user import User, UserRole
 from app.domain.identity.services.access_resolver import (
@@ -53,6 +57,7 @@ class AccessAdminService(AdminSubService):
                 resource=permission.resource,
                 action=permission.action,
                 category=permission.category,
+                surface=resolve_permission_surface(permission.code),
                 name=permission.name,
                 description=permission.description,
                 is_builtin=permission.is_builtin,
@@ -67,7 +72,7 @@ class AccessAdminService(AdminSubService):
     async def list_organization_permissions(
         self, org_id: str, operator: User,
     ) -> AdminPermissionListResponse:
-        """组织作用域权限目录（成员可读）
+        """组织作用域权限目录（成员可读，仅组织面与业务能力）
 
         Args:
             org_id: 组织 ID
@@ -75,7 +80,26 @@ class AccessAdminService(AdminSubService):
         """
         async with self._uow_factory() as uow:
             await require_organization_access(uow, operator, org_id, "org.read")
-        return await self.list_permissions()
+            permissions = await uow.access_control.list_permissions()
+
+        items = [
+            AdminPermissionItem(
+                code=permission.code,
+                resource=permission.resource,
+                action=permission.action,
+                category=permission.category,
+                surface=resolve_permission_surface(permission.code),
+                name=permission.name,
+                description=permission.description,
+                is_builtin=permission.is_builtin,
+            )
+            for permission in permissions
+            if is_organization_configurable_code(permission.code)
+        ]
+        categories: dict[str, List[AdminPermissionItem]] = {}
+        for item in items:
+            categories.setdefault(item.category, []).append(item)
+        return AdminPermissionListResponse(permissions=items, categories=categories)
 
     async def list_roles(
         self, org_id: Optional[str] = None, scope: str = "organization",
@@ -159,6 +183,7 @@ class AccessAdminService(AdminSubService):
             if any(role.key == normalized_key for role in existing):
                 raise ConflictError(localized("Role [{key}] already exists in this organization", key=normalized_key))
             codes = await self._require_permission_codes(uow, permission_codes or [])
+            self._reject_platform_codes(codes)
             if operator is not None:
                 await ensure_permission_subset(uow, operator, org_id, codes)
 
@@ -230,6 +255,8 @@ class AccessAdminService(AdminSubService):
                 role.permission_codes = await self._require_permission_codes(
                     uow, permission_codes,
                 )
+                if role.scope == "organization":
+                    self._reject_platform_codes(role.permission_codes)
                 if operator is not None and role.scope == "organization":
                     scope_org_id = role.org_id or org_id
                     if scope_org_id:
@@ -430,6 +457,25 @@ class AccessAdminService(AdminSubService):
             permission_codes=list(role.permission_codes),
             assignment_count=assignment_count,
         )
+
+    @staticmethod
+    def _reject_platform_codes(codes: List[str]) -> None:
+        """拒绝组织角色持有平台管理面权限码
+
+        Args:
+            codes: 组织角色权限码
+
+        Raises:
+            BadRequestError: 含 `admin.*` 或 `page.admin.*`
+        """
+        blocked = [code for code in codes if not is_organization_configurable_code(code)]
+        if blocked:
+            raise BadRequestError(
+                localized(
+                    "Permission code [{code}] is not available for organization roles",
+                    code=blocked[0],
+                ),
+            )
 
     @staticmethod
     async def _require_permission_codes(uow, codes: List[str]) -> List[str]:

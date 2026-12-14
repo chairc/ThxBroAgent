@@ -14,8 +14,8 @@ services/
 
 | 文件 | 职责 |
 | --- | --- |
-| `access_resolver.py` | `resolve_effective_permission_codes`：预览用，超级管理员取全量，其余取全部授予的并集 |
-| `access_resolver.py` | `resolve_scoped_permission_codes`：鉴权用，按 `platform` / `organization` 作用域过滤授予，平台作用域不并入组织角色 |
+| `access_resolver.py` | `resolve_effective_permission_codes`：预览用，超级管理员取全量，其余取全部授予的并集；普通用户的 `admin.*` / `page.admin.*` 恒被剔除 |
+| `access_resolver.py` | `resolve_scoped_permission_codes`：鉴权用，按 `platform` / `organization` 作用域过滤授予，平台作用域不并入组织角色；普通用户的平台管理面权限码同样被剔除 |
 | `access_resolver.py` | `resolve_manageable_org_ids`：解析用户以 owner/admin 身份加入的组织集合 |
 
 ## 依赖与边界

@@ -9,12 +9,32 @@
 """
 from typing import Iterable, List, Optional
 
+from app.domain.identity.models.permission import is_platform_privileged_code
 from app.domain.identity.models.role import UserRoleAssignment
 
 SUPER_ADMIN_ROLE = "super_admin"
+USER_ROLE = "user"
 SCOPE_PLATFORM = "platform"
 SCOPE_ORGANIZATION = "organization"
 MANAGER_ROLE_KEYS = frozenset({"owner", "admin"})
+
+
+def _drop_platform_privileged_codes(platform_role: str, codes: Iterable[str]) -> List[str]:
+    """剔除普通用户不应持有的平台管理面权限码
+
+    平台管理员可通过角色授予获得 `page.admin.*` / `admin.*`；
+    普通用户（含组织 owner/admin）即使被误授予也不生效。
+
+    Args:
+        platform_role: 平台身份（super_admin/admin/user）
+        codes: 待过滤的权限码
+
+    Returns:
+        过滤后的权限码（保持原顺序去重后的语义由调用方排序）
+    """
+    if platform_role != USER_ROLE:
+        return list(codes)
+    return [code for code in codes if not is_platform_privileged_code(code)]
 
 
 def resolve_manageable_org_ids(assignments: Iterable[UserRoleAssignment]) -> set[str]:
@@ -55,7 +75,7 @@ def resolve_effective_permission_codes(
     codes: set[str] = set()
     for assignment in assignments:
         codes.update(assignment.role.permission_codes)
-    return sorted(codes)
+    return sorted(_drop_platform_privileged_codes(platform_role, codes))
 
 
 def resolve_scoped_permission_codes(
@@ -91,4 +111,4 @@ def resolve_scoped_permission_codes(
             codes.update(assignment.role.permission_codes)
         elif scope == SCOPE_ORGANIZATION and org_id is not None and assignment.org_id == org_id:
             codes.update(assignment.role.permission_codes)
-    return sorted(codes)
+    return sorted(_drop_platform_privileged_codes(platform_role, codes))

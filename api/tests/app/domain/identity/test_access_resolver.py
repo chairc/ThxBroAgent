@@ -60,6 +60,40 @@ def test_empty_assignments_return_empty_list():
     assert resolve_effective_permission_codes("user", []) == []
 
 
+def test_regular_user_never_keeps_platform_privileged_codes():
+    """普通用户即使被误授予平台管理码也不生效"""
+    codes = resolve_effective_permission_codes(
+        "user",
+        [
+            _assignment(["admin.users.write", "page.admin.users", "org.read"]),
+        ],
+    )
+    assert codes == ["org.read"]
+
+
+def test_platform_admin_keeps_granted_page_codes():
+    """平台管理员保留超管授予的页面码"""
+    codes = resolve_scoped_permission_codes(
+        "admin",
+        [],
+        [_assignment(["page.admin.roles", "admin.roles.read"])],
+        scope=SCOPE_PLATFORM,
+    )
+    assert codes == ["admin.roles.read", "page.admin.roles"]
+
+
+def test_organization_scope_strips_platform_codes_for_regular_user():
+    """组织作用域下普通用户不并入平台管理码"""
+    codes = resolve_scoped_permission_codes(
+        "user",
+        [],
+        [_assignment(["admin.roles.read", "org.role.manage"], org_id="org-1", key="owner")],
+        org_id="org-1",
+        scope=SCOPE_ORGANIZATION,
+    )
+    assert codes == ["org.role.manage"]
+
+
 def test_scoped_platform_includes_platform_role_and_platform_grants():
     """平台作用域并入平台角色码与平台级授予"""
     codes = resolve_scoped_permission_codes(

@@ -624,3 +624,73 @@ async def test_non_member_cannot_list_org_members():
             org.org_id, operator=uow.user.users["u3"],
         )
     assert error.value.__class__.__name__ == "ForbiddenError"
+
+
+@pytest.mark.asyncio
+async def test_organization_permission_catalog_excludes_platform_codes():
+    """组织权限目录只返回组织面与业务能力码"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            *_permissions(),
+            Permission(
+                code="page.admin.users", resource="page.admin.users",
+                action="view", category="page",
+            ),
+            Permission(
+                code="page.organization.members", resource="page.organization.members",
+                action="view", category="page",
+            ),
+        ],
+        roles=_system_roles(),
+    )
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+
+    response = await _access_service(uow).list_organization_permissions(
+        org.org_id, uow.user.users["u1"],
+    )
+    codes = {item.code for item in response.permissions}
+
+    assert "page.organization.members" in codes
+    assert "library.read" in codes
+    assert not [code for code in codes if code.startswith(("admin.", "page.admin."))]
+
+
+@pytest.mark.asyncio
+async def test_organization_role_rejects_platform_permission_codes():
+    """组织角色不允许持有平台管理面权限码"""
+    uow = FakeUow(users=_users(), permissions=_permissions(), roles=_system_roles())
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+
+    with pytest.raises(BadRequestError):
+        await _access_service(uow).create_role(
+            org_id=org.org_id,
+            key="auditor",
+            name="Auditor",
+            permission_codes=["admin.users.write"],
+        )
+
+
+@pytest.mark.asyncio
+async def test_platform_permission_item_carries_surface():
+    """平台权限目录为每个码标注作用面"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            Permission(code="admin.users.write", resource="admin.users", action="write", category="admin"),
+            Permission(code="org.read", resource="org", action="read", category="organization"),
+            Permission(code="library.read", resource="library", action="read", category="library"),
+        ],
+        roles=_system_roles(),
+    )
+
+    response = await _access_service(uow).list_permissions()
+    surfaces = {item.code: item.surface for item in response.permissions}
+
+    assert surfaces["admin.users.write"] == "admin"
+    assert surfaces["org.read"] == "organization"
+    assert surfaces["library.read"] == "business"

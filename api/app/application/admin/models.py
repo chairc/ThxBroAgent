@@ -560,6 +560,7 @@ class AdminPermissionItem(BaseModel):
     resource: str = Field(..., description="资源")
     action: str = Field(..., description="动作")
     category: str = Field(..., description="分类")
+    surface: str = Field("", description="作用面：admin / organization / business")
     name: str = Field("", description="名称")
     description: str = Field("", description="说明")
     is_builtin: bool = Field(True, description="是否内置")
