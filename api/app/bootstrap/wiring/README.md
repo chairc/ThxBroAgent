@@ -15,6 +15,7 @@ wiring/
 ├── config.py  # 应用配置与文件配置仓库的装配（config.yaml + DB 覆盖）。
 ├── drive.py  # 文件库域服务装配。
 ├── files.py  # 文件服务与文件同步后台 Worker 的装配。
+├── organization.py  # 组织控制台服务装配。
 ├── identity.py  # 身份域装配：用户、OIDC、第三方登录、注册挑战与用户偏好服务。
 ├── knowledge.py  # 知识库域服务装配（含可选向量检索）。
 ├── memory.py  # 用户长期记忆域服务装配。
@@ -40,6 +41,7 @@ wiring/
 | `config.py` | 应用配置与文件配置仓库的装配（config.yaml + DB 覆盖）。 |
 | `drive.py` | 文件库域服务装配。 |
 | `files.py` | 文件服务与文件同步后台 Worker 的装配。 |
+| `organization.py` | 组织控制台服务装配（复用组织/访问子服务）。 |
 | `identity.py` | 身份域装配：用户、OIDC、第三方登录、注册挑战与用户偏好（助理风格设置）服务。 |
 | `knowledge.py` | 知识库域服务装配（含可选向量检索与资料库配额联动）。 |
 | `memory.py` | 用户长期记忆域服务装配。 |

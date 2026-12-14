@@ -31,6 +31,7 @@ from app.core.features import (
     is_library_quota_enforce_enabled,
     is_library_share_link_enabled,
     is_model_chat_selector_enabled,
+    is_organization_console_enabled,
     is_parallel_dispatch_enabled,
     is_project_memory_enabled,
     is_queued_execution_enabled,
@@ -388,6 +389,8 @@ async def get_ui_features(
         "library_agent_tools": is_library_agent_tools_enabled(),
         # 用户与组织域: 组织与权限由登录后的权限码驱动
         "subscription_plan": is_subscription_plan_enabled(),
+        # 组织控制台: 关闭时前端保持 /admin?tab=users, 不展示 /organization 入口
+        "organization_console": is_organization_console_enabled(),
         # 接口 RBAC 鉴权: off/shadow/on, 默认 on; 前端仅用于展示灰度状态
         "permission_enforce": get_permission_enforce_mode().value,
         # U7: 仅暴露默认值枚举, 实际生效值由 Bot 版本配置决定

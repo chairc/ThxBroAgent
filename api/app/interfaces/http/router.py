@@ -35,6 +35,7 @@ from app.interfaces.http.bots import bot_routes
 from app.interfaces.http.connectors import connector_routes
 from app.interfaces.http.desktop_release import desktop_release_routes
 from app.interfaces.http.drive import drive_routes
+from app.interfaces.http.organization import router as organization_console_routes
 from app.interfaces.http.files import file_routes
 from app.interfaces.http.identity import (
     account_deletion_routes,
@@ -113,6 +114,7 @@ def create_api_routes() -> APIRouter:
     api_router.include_router(admin_routes.router)
     # 系统管理-组织/角色/权限: 组织 owner/admin 与平台管理员按权限码访问
     api_router.include_router(organization_routes.router)
+    api_router.include_router(organization_console_routes.router)
     api_router.include_router(access_routes.router)
     # 系统管理-订阅计划: SUBSCRIPTION_PLAN_ENABLED=off 时全部404
     api_router.include_router(subscription_routes.router)

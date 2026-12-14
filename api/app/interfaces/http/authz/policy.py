@@ -37,6 +37,11 @@ ADMIN_PREFIX_EXEMPTIONS: frozenset[tuple[str, str]] = frozenset({
 
 _ADMIN_PATH_PREFIXES = ("/admin/", "/app-config/")
 
+# 组织控制台自助路由：无目标组织可解析，登录即可；服务端只返回可管理组织
+ORGANIZATION_SELF_SERVICE_ROUTES: frozenset[tuple[str, str]] = frozenset({
+    ("GET", "/organization/organizations"),
+})
+
 
 @dataclass(frozen=True)
 class PermissionPolicy:
@@ -144,6 +149,20 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("PUT", "/admin/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("DELETE", "/admin/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("GET", "/admin/organizations/{org_id}/permissions"): _organization("org.read"),
+
+    # ==================== 组织控制台（独立前缀） ====================
+    ("GET", "/organization/organizations/{org_id}"): _organization("org.read"),
+    ("PUT", "/organization/organizations/{org_id}"): _organization("org.write"),
+    ("GET", "/organization/organizations/{org_id}/members"): _organization("org.read"),
+    ("POST", "/organization/organizations/{org_id}/members"): _organization("org.member.invite"),
+    ("PUT", "/organization/organizations/{org_id}/members/{user_id}"): _organization("org.user.write"),
+    ("DELETE", "/organization/organizations/{org_id}/members/{user_id}"): _organization("org.member.remove"),
+    ("GET", "/organization/organizations/{org_id}/candidates"): _organization("org.member.invite"),
+    ("GET", "/organization/organizations/{org_id}/permissions"): _organization("org.read"),
+    ("GET", "/organization/organizations/{org_id}/roles"): _organization("org.read"),
+    ("POST", "/organization/organizations/{org_id}/roles"): _organization("org.role.manage"),
+    ("PUT", "/organization/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
+    ("DELETE", "/organization/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("GET", "/admin/permissions"): _platform("admin.permissions.read"),
     ("GET", "/admin/roles"): _platform("admin.roles.read"),
     ("POST", "/admin/roles"): _platform("admin.roles.write"),

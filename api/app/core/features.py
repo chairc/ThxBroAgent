@@ -354,6 +354,15 @@ def is_subscription_plan_enabled() -> bool:
     return _is_on("SUBSCRIPTION_PLAN_ENABLED")
 
 
+def is_organization_console_enabled() -> bool:
+    """组织控制台：默认关闭
+
+    `ORGANIZATION_CONSOLE_ENABLED=on` 时开放 `/api/organization/**` 独立控制台；
+    关闭时该前缀下全部接口按不存在处理(404)，前端保持现有 `/admin?tab=users`。
+    """
+    return _is_on("ORGANIZATION_CONSOLE_ENABLED")
+
+
 # ==================== 国际化开关（默认开启，显式关闭即回退） ====================
 
 

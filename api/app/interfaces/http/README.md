@@ -55,6 +55,7 @@ http/
 | [`identity/`](./identity/README.md) | 认证路由：SSO 配置/回调、刷新、登出、当前用户。 |
 | [`knowledge/`](./knowledge/README.md) | 知识库路由：库 CRUD、文档导入与检索预览。 |
 | [`memory/`](./memory/README.md) | 用户长期记忆路由。 |
+| [`organization/`](./organization/README.md) | 组织控制台路由：独立的 `/api/organization/**` 契约与组织作用域策略。 |
 | [`projects/`](./projects/README.md) | 项目路由：项目 CRUD 与会话归属调整。 |
 | [`sandbox/`](./sandbox/README.md) | 沙箱内部异步回调路由。 |
 | [`sessions/`](./sessions/README.md) | 会话路由：CRUD/聊天 SSE/文件/Shell/VNC/排队/任务账本。 |

@@ -22,6 +22,7 @@
 | [`identity/`](./identity/README.md) | 能力型（无门面） | 用户账号、OIDC 单点登录与 MCP 服务级令牌 |
 | [`knowledge/`](./knowledge/README.md) | 单服务 | 知识库文档管理、分块与检索用例 |
 | [`memory/`](./memory/README.md) | 能力型（无门面） | 用户记忆读写与记忆抽取 |
+| [`organization/`](./organization/README.md) | 单服务 | 组织控制台用例：组织信息、成员、组织角色与组织权限目录（独立于 admin） |
 | [`projects/`](./projects/README.md) | 单服务 | 项目空间管理用例 |
 | [`sessions/`](./sessions/README.md) | 能力型（无门面） | 会话生命周期、派生、召回、唤醒、任务台账与 Worker 会话 |
 | [`skills/`](./skills/README.md) | 单服务 | 技能目录、Skill 包管理与提示词注入 |
