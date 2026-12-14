@@ -1,19 +1,23 @@
 # interfaces/http/admin
 
-管理端路由：用户/权限/内容治理/系统设置/应用配置/技能。
+管理端路由：用户/组织与 RBAC/订阅计划/权限/内容治理/系统设置/应用配置/技能。
 
 ## 目录结构
 
 ```text
 admin/
 ├── __init__.py  # 包入口
+├── access_routes.py  # 角色与权限路由：权限目录/角色 CRUD/用户角色授予/有效访问预览
 ├── admin_content_routes.py  # 管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置
 ├── admin_deletion_routes.py  # 待注销账户列表与恢复期撤销(超管)
 ├── admin_routes.py  # 系统管理路由 - 用户管理（含超管手动创建）/MCP&A2A配置管理/权限分配
 ├── admin_skill_routes.py  # 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计
 ├── app_config_routes.py  # 应用配置管理路由（含登录注册策略、MCP/A2A 与模型目录）
+├── drive_admin_routes.py  # 系统管理-资料库配额：用户用量/配额/重算
 ├── email_config_routes.py  # SMTP 配置与超管已验证邮箱测试邮件
 ├── identity_provider_routes.py  # 第三方登录平台配置(超管)
+├── organization_routes.py  # 组织管理路由：组织 CRUD 与成员增删
+├── subscription_routes.py  # 订阅计划路由：计划列表/更新与用户、组织订阅分配
 └── system_settings_routes.py  # 系统设置路由
 ```
 
@@ -21,19 +25,25 @@ admin/
 
 | 文件 | 职责 |
 | --- | --- |
+| `access_routes.py` | 平台角色/权限目录与组织作用域角色配置：平台管理员只读、超管可写；组织 owner/admin 通过 `/organizations/{org_id}/roles|permissions` 自助管理 |
 | `admin_content_routes.py` | 管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置 |
 | `admin_deletion_routes.py` | 待注销账户脱敏列表与恢复期撤销；审计不记录目标联系方式。 |
-| `admin_routes.py` | 系统管理路由 - 用户管理与超管创建用户/MCP&A2A配置管理/权限分配 |
+| `admin_routes.py` | 系统管理路由 - 用户管理与平台管理员创建用户/MCP&A2A配置管理/权限分配；平台管理员拥有用户增删改权限，超管账户受保护 |
 | `admin_skill_routes.py` | 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计 |
 | `app_config_routes.py` | 应用配置管理路由，校验注册渠道通知能力已就绪后才允许启用；`/models*` 为模型目录 CRUD/用量/审计，`/models/classification` 读写问题分类模型（fast 角色），`POST /models/{id}/probe` 立即巡检并回写健康状态。 |
+| `drive_admin_routes.py` | 资料库配额管理（超管）：用户用量/配额列表、单用户配额设置与用量重算。 |
 | `email_config_routes.py` | SMTP 配置读写与超管专用测试邮件路由，密钥不回显。 |
 | `identity_provider_routes.py` | 第三方登录平台 CRUD/启停/删除保护/连通性测试（超管） |
+| `organization_routes.py` | 平台组织目录（超管）与组织作用域自助接口（owner/admin）：组织详情/成员与组织用户增删改/普通用户候选搜索/我的组织 |
+| `subscription_routes.py` | 计划列表/更新、用户与组织订阅分配，受 `SUBSCRIPTION_PLAN_ENABLED` 保护（关闭时 404） |
 | `system_settings_routes.py` | 系统设置路由 |
 
 ## 依赖与边界
 
 - 只做协议转换：参数校验 → 调用 `application` 服务 → 统一响应；不写业务规则。
 - 不得直接访问数据库或基础设施客户端；跨层能力经应用服务注入。
+- 管理端接口统一受 [`authz/`](../authz/README.md) 的路由策略校验；平台作用域与组织作用域分别按权限码判定，组织路由额外校验 active 成员关系。
+- 新增管理路由必须同步登记 `authz/policy.py`，否则覆盖测试失败。
 
 ## 验证
 

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 
 from app.application.app_config.service import AppConfigService
 from app.application.admin.settings.email_service import EmailConfigurationService
+from app.application.identity.access.service import OrganizationAccess, UserAccess, UserAccessService
 from app.application.identity.registration.service import RegistrationService
 from app.application.identity.oidc.service import OidcLoginService
 from app.application.identity.third_party.service import ThirdPartyLoginService
@@ -18,6 +19,7 @@ from app.bootstrap.wiring.config import get_email_configuration_service
 from app.bootstrap.wiring.identity import (
     get_oidc_login_service,
     get_third_party_login_service,
+    get_user_access_service,
     get_user_service,
     get_registration_service,
 )
@@ -33,6 +35,8 @@ from app.interfaces.schemas.identity.auth import (
     RegistrationRequest, EmailLoginRequest,
     RefreshTokenRequest, RefreshTokenResponse,
     SSOConfigResponse, UserResponse,
+    SetActiveOrganizationRequest, UserAccessResponse,
+    UserOrganizationAccessResponse, UserOrganizationRoleResponse,
 )
 from app.interfaces.schemas.identity.third_party import (
     LoginMethodsResponse,
@@ -365,11 +369,12 @@ async def refresh_token(
     path="/me",
     response_model=Response[UserResponse],
     summary="获取当前用户信息",
-    description="根据JWT令牌获取当前登录用户信息",
+    description="根据JWT令牌获取当前登录用户信息，并返回平台权限码与已加入组织摘要",
 )
 async def get_current_user_info(
     current_user_id: str = Depends(get_current_user_id),
     user_service: UserService = Depends(get_user_service),
+    access_service: UserAccessService = Depends(get_user_access_service),
     locale: str = Depends(get_request_locale),
 ) -> Response[UserResponse]:
     """获取当前用户信息
@@ -377,6 +382,7 @@ async def get_current_user_info(
     Args:
         current_user_id: 当前用户 ID
         user_service: 用户服务
+        access_service: 访问摘要服务
         locale: 请求语言
     """
     user = await user_service.get_user_by_id(current_user_id)
@@ -385,14 +391,103 @@ async def get_current_user_info(
     # 用户已被禁用: 返回401触发前端令牌刷新→刷新失败→强制登出流程
     if not user.is_active:
         raise HTTPException(status_code=401, detail="The user has been disabled, please contact an administrator")
+    access = await access_service.get_access(user.id)
     return Response.success(
         msg="获取用户信息成功",
         data=UserResponse(
             user_id=user.id, username=user.username, phone=user.phone,
             role=user.role.value, is_active=user.is_active,
-            managed_mcp_server=user.managed_mcp_server,
             display_name=user.display_name, avatar=user.avatar,
             email=user.email,
             created_at=user.created_at.isoformat() if user.created_at else None,
+            permissions=access.platform_permissions,
+            organizations=[
+                _organization_access_response(item)
+                for item in access.organizations
+            ],
+            active_org_id=access.active_org_id,
         ),
+    )
+
+
+@router.get(
+    path="/organizations",
+    response_model=Response[list[UserOrganizationAccessResponse]],
+    summary="获取当前用户已加入组织",
+    description="返回用户在哪些组织内、拥有哪些组织角色与组织作用域权限码",
+)
+async def list_my_organizations(
+    current_user_id: str = Depends(get_current_user_id),
+    access_service: UserAccessService = Depends(get_user_access_service),
+) -> Response[list[UserOrganizationAccessResponse]]:
+    """查询当前用户已加入组织
+
+    Args:
+        current_user_id: 当前用户 ID
+        access_service: 访问摘要服务
+    """
+    organizations = await access_service.list_organizations(current_user_id)
+    return Response.success(
+        data=[_organization_access_response(item) for item in organizations],
+    )
+
+
+@router.put(
+    path="/active-organization",
+    response_model=Response[UserAccessResponse],
+    summary="切换当前组织",
+    description="持久化当前组织选择；目标组织必须是当前用户的有效成员",
+)
+async def set_active_organization(
+    request: SetActiveOrganizationRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    access_service: UserAccessService = Depends(get_user_access_service),
+) -> Response[UserAccessResponse]:
+    """切换当前组织
+
+    Args:
+        request: 切换请求
+        current_user_id: 当前用户 ID
+        access_service: 访问摘要服务
+    """
+    access = await access_service.set_active_organization(current_user_id, request.org_id)
+    return Response.success(
+        msg="Active organization updated",
+        data=_user_access_response(access),
+    )
+
+
+def _organization_access_response(access: OrganizationAccess) -> UserOrganizationAccessResponse:
+    """把组织访问摘要转换为接口响应
+
+    Args:
+        access: 组织访问摘要
+    """
+    return UserOrganizationAccessResponse(
+        org_id=access.org_id,
+        name=access.name,
+        slug=access.slug,
+        status=access.status,
+        roles=[
+            UserOrganizationRoleResponse(role_id=role.role_id, key=role.key, name=role.name)
+            for role in access.roles
+        ],
+        permissions=access.permissions,
+        is_owner=access.is_owner,
+        is_manager=access.is_manager,
+    )
+
+
+def _user_access_response(access: UserAccess) -> UserAccessResponse:
+    """把用户访问摘要转换为接口响应
+
+    Args:
+        access: 用户访问摘要
+    """
+    return UserAccessResponse(
+        permissions=access.platform_permissions,
+        organizations=[
+            _organization_access_response(item) for item in access.organizations
+        ],
+        active_org_id=access.active_org_id,
     )

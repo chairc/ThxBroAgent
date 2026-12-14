@@ -14,7 +14,8 @@
 - `use`：可见 + 创建会话运行（消耗预算）；
 - `manage`：可见 + 改配置/发版/授权，**不包含 `use`**；
 - owner 与 ACL manage 拥有配置管理权；管理员不再隐式拥有他人 Bot
-  的配置管理权，只能停用/归档（`can_admin_operate`）。
+  的配置管理权，只能停用/归档（`can_admin_operate`）；
+- 管理员对他人 Bot 仍可只读查看详情与版本列表（与目录 `view` 语义一致）。
 
 开关语义：读接口随 `BOT_REGISTRY_MODE`（off=404）；写接口额外要求
 `BOT_REGISTRY_MODE=on`（shadow/off 下写操作被拒绝）。
@@ -276,7 +277,9 @@ class BotManagementService:
             if bot is None:
                 raise NotFoundError("Bot not found")
             grants = await uow.bot.list_grants(bot_id)
-            if not can_view_bot(bot, user.id, _role_value(user), grants):
+            if not is_admin(user) and not can_view_bot(
+                    bot, user.id, _role_value(user), grants,
+            ):
                 raise ForbiddenError(
                     "You cannot access this Bot: the owner needs to grant you view permission (role/team sharing or an individual grant); to transfer ownership, contact a super administrator"
                 )

@@ -15,7 +15,7 @@ exceptions.py
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
-| `exceptions.py` | `AppException`、`BadRequestError`、`ForbiddenError`、`BotUnavailableError`、`AssetDeletionBlockedError`、`TooManyRequestsError`、`ModelNotConfiguredError`(46001)、`ModelNotAccessibleError`(46003)、`ModelQuotaExceededError`(46002)、`ServiceUnavailableError`；再导出领域层的 `NotFoundError`、`ValidationError`、`ServerRequestsError` | 应用层异常定义 |
+| `exceptions.py` | `AppException`、`BadRequestError`、`ForbiddenError`、`BotUnavailableError`、`AssetDeletionBlockedError`、`TooManyRequestsError`、`PayloadTooLargeError`(413)、`ModelNotConfiguredError`(46001)、`ModelNotAccessibleError`(46003)、`ModelQuotaExceededError`(46002)、`ServiceUnavailableError`；再导出领域层的 `NotFoundError`、`ValidationError`、`ServerRequestsError` | 应用层异常定义 |
 
 ## 依赖
 

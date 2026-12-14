@@ -34,22 +34,21 @@ class PermissionAdminService(AdminSubService):
         user_id: str,
         mcp_server_names: List[str],
         api_keys: Optional[Dict[str, str]] = None,
-        actor_scope: Optional[str] = None,
+        keys_only: bool = False,
     ) -> None:
         """设置用户MCP权限(全量覆盖)并增量更新个人密钥(B模式)
 
         api_keys语义(write-only): 非空值=设置/更新,空串=清除,未出现的键保持不变;
         密钥键必须属于已授权服务列表,防止为未授权服务残留凭证。
 
-        :param actor_scope: 平台管理员管理域约束(超管传None走全量模式):
-            指定服务名时进入受限模式——授权勾选保持现状(忽略mcp_server_names),
-            api_keys仅生效scope键(静默忽略越权部分),且scope须在用户现有授权内。
+        :param keys_only: 平台管理员模式: 不改变授权勾选(忽略mcp_server_names),
+            仅更新该用户已授权服务的个人密钥,未授权服务的密钥键静默忽略。
 
         Args:
             user_id: 用户 ID
             mcp_server_names: MCP 服务端名称列表
             api_keys: API 密钥
-            actor_scope: 操作者范围
+            keys_only: 是否仅更新已授权服务的密钥
         """
         async with self._uow_factory() as uow:
             # 校验用户存在
@@ -57,20 +56,18 @@ class PermissionAdminService(AdminSubService):
             if not user:
                 raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
 
-            if actor_scope is not None:
-                # 平台管理员受限模式: 授权保持现状,仅处理scope服务的密钥
+            if keys_only:
+                # 平台管理员: 授权保持现状,仅处理已授权服务的密钥
                 current = await uow.permission.get_user_mcp_permissions(user_id)
-                if actor_scope not in current:
-                    raise BadRequestError(
-                        localized("The user is not authorized for platform service [{actor_scope}], a super administrator must assign it first", actor_scope=actor_scope)
-                    )
-                key_value = (api_keys or {}).get(actor_scope)
-                if key_value:
-                    await uow.permission.upsert_user_mcp_api_key(
-                        user_id, actor_scope, key_value
-                    )
-                elif key_value is not None:
-                    await uow.permission.delete_user_mcp_api_key(user_id, actor_scope)
+                for server_name, key_value in (api_keys or {}).items():
+                    if server_name not in current:
+                        continue
+                    if key_value:
+                        await uow.permission.upsert_user_mcp_api_key(
+                            user_id, server_name, key_value
+                        )
+                    else:
+                        await uow.permission.delete_user_mcp_api_key(user_id, server_name)
             else:
                 # 超管全量模式: 覆盖授权并增量更新密钥
                 # 校验MCP服务存在且为platform类型

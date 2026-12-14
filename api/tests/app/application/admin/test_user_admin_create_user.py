@@ -10,9 +10,10 @@ from app.domain.identity.models.user import User, UserRole
 
 
 class FakeUow:
-    def __init__(self, users=None) -> None:
+    def __init__(self, users=None, platform_roles=None) -> None:
         self.users = users or []
         self.contacts = []
+        self.platform_roles = platform_roles or []
         self.user = SimpleNamespace(
             get_by_username=self.get_by_username,
             get_by_phone=self.get_by_phone,
@@ -25,6 +26,11 @@ class FakeUow:
             save=self.save_contact,
             delete_by_user_and_channel=self.delete_contact_by_user_and_channel,
         )
+        self.access_control = SimpleNamespace(list_platform_roles=self.list_platform_roles)
+
+    async def list_platform_roles(self):
+        """平台角色列表（默认无平台角色记录，回退内置文案）"""
+        return self.platform_roles
 
     async def __aenter__(self):
         return self
@@ -109,6 +115,18 @@ async def test_profile_email_update_keeps_verified_contact_in_sync():
 
     assert user.email is None
     assert uow.contacts == []
+
+
+@pytest.mark.asyncio
+async def test_created_user_role_name_comes_from_platform_role_table():
+    """新建用户返回的角色显示名取自平台角色表，缺失时由前端回退内置文案"""
+    uow = FakeUow(platform_roles=[SimpleNamespace(key="user", name="Member")])
+
+    result = await _service(uow).create_user(
+        "alice", "correct horse battery", email="alice@example.test",
+    )
+
+    assert result.role_name == "Member"
 
 
 @pytest.mark.asyncio

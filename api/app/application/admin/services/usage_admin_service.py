@@ -24,7 +24,6 @@ class UsageAdminService(AdminSubService):
             page_size: int = 20,
             search: Optional[str] = None,
             owner_user_id: Optional[str] = None,
-            owner_scope_mcp: Optional[str] = None,
     ) -> Tuple[List[UserServiceUsageItem], PaginationMeta]:
         """分页查看用户自建MCP/A2A服务及调用健康
 
@@ -37,7 +36,6 @@ class UsageAdminService(AdminSubService):
             page_size: 每页数量
             search: 搜索
             owner_user_id: 所有者用户 ID
-            owner_scope_mcp: 仅所有者范围的 MCP
         """
         if kind not in ("mcp", "a2a"):
             raise BadRequestError("Unsupported query type, only mcp/a2a are supported")
@@ -48,7 +46,7 @@ class UsageAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             if kind == "mcp":
                 entries, total = await uow.mcp_server.get_owned_paginated(
-                    offset, page_size, search, owner_user_id, owner_scope_mcp,
+                    offset, page_size, search, owner_user_id,
                 )
                 from app.domain.agents.tools.mcp_registry import get_mcp_connection_registry
 

@@ -1,0 +1,127 @@
+# -*- coding: utf-8 -*-
+"""有效权限解析纯函数测试。"""
+from app.domain.identity.models.role import Role, UserRoleAssignment
+from app.domain.identity.services.access_resolver import (
+    SCOPE_ORGANIZATION,
+    SCOPE_PLATFORM,
+    resolve_effective_permission_codes,
+    resolve_scoped_permission_codes,
+)
+
+
+def _assignment(codes, org_id=None, key="member") -> UserRoleAssignment:
+    """构造一条角色授予
+
+    Args:
+        codes: 角色权限码
+        org_id: 组织 ID
+        key: 角色标识
+    """
+    return UserRoleAssignment(
+        role=Role(key=key, name=key, permission_codes=list(codes)),
+        org_id=org_id,
+    )
+
+
+def test_union_is_deduplicated_and_sorted():
+    """多个角色的权限码并集去重并排序"""
+    codes = resolve_effective_permission_codes(
+        "user",
+        [
+            _assignment(["library.write", "org.read"]),
+            _assignment(["org.read", "asset.bot.read"], org_id="org-1", key="viewer"),
+        ],
+    )
+    assert codes == ["asset.bot.read", "library.write", "org.read"]
+
+
+def test_super_admin_gets_all_codes():
+    """超级管理员拥有全量权限码"""
+    codes = resolve_effective_permission_codes(
+        "super_admin",
+        [],
+        ["org.read", "admin.users.write", "library.read"],
+    )
+    assert codes == ["admin.users.write", "library.read", "org.read"]
+
+
+def test_super_admin_without_catalog_falls_back_to_union():
+    """未提供全量目录时按角色并集返回，避免伪造成全量"""
+    codes = resolve_effective_permission_codes(
+        "super_admin",
+        [_assignment(["org.read"])],
+        None,
+    )
+    assert codes == ["org.read"]
+
+
+def test_empty_assignments_return_empty_list():
+    """无授予时返回空列表"""
+    assert resolve_effective_permission_codes("user", []) == []
+
+
+def test_scoped_platform_includes_platform_role_and_platform_grants():
+    """平台作用域并入平台角色码与平台级授予"""
+    codes = resolve_scoped_permission_codes(
+        "admin",
+        ["admin.users.read"],
+        [
+            _assignment(["asset.mcp.read"], org_id=None, key="member"),
+            _assignment(["org.member.remove"], org_id="org-1", key="owner"),
+        ],
+        scope=SCOPE_PLATFORM,
+    )
+    assert codes == ["admin.users.read", "asset.mcp.read"]
+
+
+def test_scoped_platform_ignores_org_assignments():
+    """平台作用域不得被组织内角色放大"""
+    codes = resolve_scoped_permission_codes(
+        "user",
+        [],
+        [_assignment(["org.member.remove"], org_id="org-1", key="owner")],
+        scope=SCOPE_PLATFORM,
+    )
+    assert codes == []
+
+
+def test_scoped_organization_includes_target_org_only():
+    """组织作用域并入平台级授予与目标组织授予，忽略其他组织"""
+    codes = resolve_scoped_permission_codes(
+        "user",
+        [],
+        [
+            _assignment(["org.read"], org_id=None, key="viewer"),
+            _assignment(["org.role.manage"], org_id="org-1", key="admin"),
+            _assignment(["billing.plan.manage"], org_id="org-2", key="owner"),
+        ],
+        org_id="org-1",
+        scope=SCOPE_ORGANIZATION,
+    )
+    assert codes == ["org.read", "org.role.manage"]
+
+
+def test_scoped_organization_without_org_id_only_uses_platform_scope():
+    """未提供组织时仅保留平台级授予"""
+    codes = resolve_scoped_permission_codes(
+        "user",
+        ["asset.a2a.read"],
+        [
+            _assignment(["org.read"], org_id=None, key="viewer"),
+            _assignment(["org.role.manage"], org_id="org-1", key="admin"),
+        ],
+        org_id=None,
+        scope=SCOPE_ORGANIZATION,
+    )
+    assert codes == ["asset.a2a.read", "org.read"]
+
+
+def test_scoped_super_admin_gets_all_codes():
+    """超级管理员按全量目录返回"""
+    codes = resolve_scoped_permission_codes(
+        "super_admin",
+        [],
+        [],
+        all_permission_codes=["org.read", "admin.users.write"],
+    )
+    assert codes == ["admin.users.write", "org.read"]

@@ -21,6 +21,8 @@ __all__ = [
     "ValidationError",
     "AssetDeletionBlockedError",
     "TooManyRequestsError",
+    "PayloadTooLargeError",
+    "QuotaExceededError",
     "ModelNotConfiguredError",
     "ModelNotAccessibleError",
     "ModelQuotaExceededError",
@@ -96,6 +98,20 @@ class TooManyRequestsError(AppException):
 
     def __init__(self, msg: str = "请求过多，触发限流，请稍后重试"):
         super().__init__(status_code=429, code=429, msg=msg)
+
+
+class PayloadTooLargeError(AppException):
+    """上传内容超过大小上限错误(413)"""
+
+    def __init__(self, msg: str = "The uploaded file is too large"):
+        super().__init__(status_code=413, code=413, msg=msg)
+
+
+class QuotaExceededError(AppException):
+    """云空间配额不足错误(409)"""
+
+    def __init__(self, msg: str = "Storage quota exceeded"):
+        super().__init__(status_code=409, code=409, msg=msg)
 
 
 class ModelNotConfiguredError(AppException):

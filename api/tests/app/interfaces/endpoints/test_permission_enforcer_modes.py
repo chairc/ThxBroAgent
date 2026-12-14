@@ -1,0 +1,388 @@
+# -*- coding: utf-8 -*-
+"""接口 RBAC 鉴权执行依赖测试。"""
+import logging
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+from starlette.requests import Request
+
+from app.core.features import PermissionEnforceMode
+from app.domain.identity.models.organization import (
+    OrganizationMember,
+    OrganizationMemberStatus,
+)
+from app.domain.identity.models.role import Role, UserRoleAssignment
+from app.domain.identity.models.user import User, UserRole
+from app.interfaces.http.authz import enforcer
+from app.interfaces.http.authz.policy import PermissionPolicy
+from app.interfaces.http.router import create_api_routes
+
+
+@pytest.fixture(autouse=True)
+def _reset_shadow_logs():
+    """每个用例重置 shadow 去重集合"""
+    enforcer._shadow_logged.clear()
+    yield
+    enforcer._shadow_logged.clear()
+
+
+def _request(
+        path: str = "/api/admin/users",
+        method: str = "GET",
+        path_params: dict | None = None,
+        query: str = "",
+        headers: dict | None = None,
+) -> Request:
+    """构造最小可用 HTTP 请求
+
+    Args:
+        path: 请求路径
+        method: HTTP 方法
+        path_params: 路径参数
+        query: 查询串
+        headers: 请求头
+    """
+    raw_headers = [
+        (key.lower().encode(), value.encode())
+        for key, value in (headers or {}).items()
+    ]
+    scope = {
+        "type": "http",
+        "http_version": "1.1",
+        "method": method,
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "scheme": "http",
+        "query_string": query.encode(),
+        "headers": raw_headers,
+        "client": ("test", 50000),
+        "server": ("test", 80),
+        "path_params": path_params or {},
+        "route": SimpleNamespace(path_format=path.removeprefix("/api")),
+    }
+    request = Request(scope)
+    request.state.user_id = "u1"
+    return request
+
+
+def _user(role: UserRole = UserRole.ADMIN, user_id: str = "u1") -> User:
+    """构造用户"""
+    return User(id=user_id, username="tester", role=role)
+
+
+def _assignment(codes: list[str], org_id: str | None = None, key: str = "member") -> UserRoleAssignment:
+    """构造角色授予"""
+    return UserRoleAssignment(
+        role=Role(key=key, name=key, permission_codes=list(codes)),
+        org_id=org_id,
+    )
+
+
+def _platform_role(codes: list[str], role: UserRole = UserRole.ADMIN) -> Role:
+    """构造平台角色记录"""
+    return Role(key=role.value, name=role.value, scope="platform", permission_codes=list(codes))
+
+
+class _FakeUoW:
+    """最小 UoW 替身"""
+
+    def __init__(
+            self,
+            assignments: list[UserRoleAssignment] | None = None,
+            platform_roles: list[Role] | None = None,
+            member: OrganizationMember | None = None,
+            fail: bool = False,
+    ) -> None:
+        self._assignments = assignments or []
+        self._platform_roles = platform_roles or []
+        self._member = member
+        self._fail = fail
+        self.access_control = SimpleNamespace(
+            list_user_assignments=self._list_assignments,
+            list_platform_roles=self._list_platform_roles,
+        )
+        self.organization = SimpleNamespace(get_member=self._get_member)
+
+    async def _list_assignments(self, _user_id: str):
+        return self._assignments
+
+    async def _list_platform_roles(self):
+        return self._platform_roles
+
+    async def _get_member(self, _org_id: str, _user_id: str):
+        return self._member
+
+    async def __aenter__(self):
+        if self._fail:
+            raise RuntimeError("db down")
+        return self
+
+    async def __aexit__(self, *_args):
+        return False
+
+
+def _patch(
+        monkeypatch,
+        *,
+        mode: PermissionEnforceMode,
+        user: User,
+        uow: _FakeUoW | None = None,
+) -> None:
+    """统一替换模式、用户与 UoW
+
+    Args:
+        monkeypatch: pytest monkeypatch
+        mode: 灰度模式
+        user: 当前用户
+        uow: UoW 替身
+    """
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: mode)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(user))
+    if uow is not None:
+        monkeypatch.setattr(enforcer, "get_uow", lambda: uow)
+
+
+def _async_return(value):
+    """构造返回固定值的异步函数"""
+    async def _inner(*_args, **_kwargs):
+        return value
+    return _inner
+
+
+@pytest.mark.asyncio
+async def test_off_mode_skips_user_and_database(monkeypatch):
+    """关闭态不解析用户、不查库"""
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.OFF)
+
+    async def _boom(*_args, **_kwargs):
+        raise AssertionError("should not be called")
+
+    monkeypatch.setattr(enforcer, "_load_user", _boom)
+    monkeypatch.setattr(enforcer, "get_uow", lambda: _boom())
+
+    await enforcer.enforce_route_permission(_request())
+
+
+@pytest.mark.asyncio
+async def test_route_without_policy_is_ignored(monkeypatch):
+    """未登记策略的路由直接放行"""
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+
+    async def _boom(*_args, **_kwargs):
+        raise AssertionError("should not be called")
+
+    monkeypatch.setattr(enforcer, "_load_user", _boom)
+
+    await enforcer.enforce_route_permission(_request(path="/api/app-config/features"))
+
+
+@pytest.mark.asyncio
+async def test_super_admin_bypasses_permission_checks(monkeypatch):
+    """超级管理员直接放行，不查授予表"""
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.SUPER_ADMIN)))
+    monkeypatch.setattr(
+        enforcer,
+        "get_uow",
+        lambda: (_ for _ in ()).throw(AssertionError("should not query")),
+    )
+
+    await enforcer.enforce_route_permission(_request())
+
+
+@pytest.mark.asyncio
+async def test_allowed_code_passes(monkeypatch):
+    """平台角色拥有所需权限码时放行"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[_platform_role(["admin.users.read"])]),
+    )
+
+    await enforcer.enforce_route_permission(_request())
+
+
+@pytest.mark.asyncio
+async def test_on_mode_denies_missing_code(monkeypatch):
+    """开启态缺少权限码返回 403"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[_platform_role(["asset.mcp.read"])]),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(_request())
+    assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_shadow_mode_logs_and_allows(monkeypatch, caplog):
+    """影子模式记录 would-deny 但不拒绝"""
+    caplog.set_level(logging.WARNING, logger=enforcer.__name__)
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.SHADOW,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[_platform_role(["asset.mcp.read"])]),
+    )
+
+    await enforcer.enforce_route_permission(_request())
+    assert "permission shadow deny" in caplog.text
+    assert "required=admin.users.read" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_org_scope_is_required(monkeypatch):
+    """组织策略缺少组织作用域返回 400"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.USER),
+        uow=_FakeUoW(),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(path="/api/admin/organizations/{org_id}/members"),
+        )
+    assert error.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_org_scope_from_header_and_membership(monkeypatch):
+    """请求头可提供组织作用域，并通过成员校验"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.USER),
+        uow=_FakeUoW(
+            member=OrganizationMember(
+                org_id="org-1",
+                user_id="u1",
+                status=OrganizationMemberStatus.ACTIVE,
+            ),
+            assignments=[_assignment(["org.read"], org_id="org-1", key="viewer")],
+            platform_roles=[_platform_role([], UserRole.USER)],
+        ),
+    )
+
+    await enforcer.enforce_route_permission(
+        _request(
+            path="/api/admin/organizations/{org_id}/members",
+            headers={"X-Org-Id": "org-1"},
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_org_scope_ignores_other_org_grants(monkeypatch):
+    """目标组织之外的授予不参与计算"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.USER),
+        uow=_FakeUoW(
+            member=OrganizationMember(
+                org_id="org-1",
+                user_id="u1",
+                status=OrganizationMemberStatus.ACTIVE,
+            ),
+            assignments=[_assignment(["org.read"], org_id="org-2", key="viewer")],
+            platform_roles=[_platform_role([], UserRole.USER)],
+        ),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(
+                path="/api/admin/organizations/{org_id}/members",
+                headers={"X-Org-Id": "org-1"},
+            ),
+        )
+    assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_non_member_is_denied(monkeypatch):
+    """非组织成员即使有码也拒绝"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.USER),
+        uow=_FakeUoW(
+            assignments=[_assignment(["org.read"], org_id="org-1", key="viewer")],
+            platform_roles=[_platform_role([], UserRole.USER)],
+        ),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(
+                path="/api/admin/organizations/{org_id}/members",
+                headers={"X-Org-Id": "org-1"},
+            ),
+        )
+    assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_policy_can_declare_404(monkeypatch):
+    """策略声明 404 时按 404 隐藏存在性"""
+    monkeypatch.setattr(
+        enforcer,
+        "resolve_policy",
+        lambda *_args: PermissionPolicy("org.read", deny_status=404),
+    )
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.USER),
+        uow=_FakeUoW(platform_roles=[_platform_role([], UserRole.USER)]),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(_request())
+    assert error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_feature_gate_keeps_404_before_permission_check(monkeypatch):
+    """功能开关关闭时先返回 404，不泄露路由存在性"""
+    monkeypatch.delenv("SUBSCRIPTION_PLAN_ENABLED", raising=False)
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+
+    async def _boom(*_args, **_kwargs):
+        raise AssertionError("should not load user")
+
+    monkeypatch.setattr(enforcer, "_load_user", _boom)
+    route = next(
+        item for item in create_api_routes().routes
+        if item.path == "/admin/organizations/{org_id}/subscription"
+        and "PUT" in getattr(item, "methods", set())
+    )
+    request = _request(path="/api/admin/organizations/{org_id}/subscription", method="PUT")
+    request.scope["route"] = route
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(request)
+    assert error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_internal_error_fails_closed(monkeypatch):
+    """权限查询异常返回 503"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(fail=True),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(_request())
+    assert error.value.status_code == 503

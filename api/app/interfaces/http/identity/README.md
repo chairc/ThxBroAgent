@@ -1,6 +1,6 @@
 # interfaces/http/identity
 
-认证路由：SSO 配置/回调、刷新、登出、当前用户、邮箱验证码注册、邮箱密码登录、注册方式查询、第三方登录与绑定、自助注销与恢复。
+认证路由：SSO 配置/回调、刷新、登出、当前用户（含权限码与组织摘要）、组织切换、邮箱验证码注册、邮箱密码登录、注册方式查询、第三方登录与绑定、自助注销与恢复。
 
 ## 目录结构
 
@@ -16,7 +16,7 @@ identity/
 
 | 文件 | 职责 |
 | --- | --- |
-| `auth_routes.py` | 认证路由 - SSO配置/回调、刷新、登出、当前用户、邮箱验证码注册与邮箱密码登录；仅公开已配置可用的注册渠道。 |
+| `auth_routes.py` | 认证路由 - SSO配置/回调、刷新、登出、当前用户（含平台权限码与组织摘要）、邮箱验证码注册与邮箱密码登录、`/auth/organizations` 与 `/auth/active-organization` 组织切换；仅公开已配置可用的注册渠道。 |
 | `third_party_routes.py` | `/auth/third-party/{code}/authorize`、`/callback`、`/registration/challenges`、`/{code}/complete-registration`、`/bindings`、`DELETE /bindings/{id}` |
 | `account_deletion_routes.py` | `GET /auth/account-deletion/impact`、`POST /challenges`、`POST /auth/account-deletion`、`POST /recovery-challenges`、`POST /cancel`；恢复入口公开但必须先完成一次性再验证。 |
 

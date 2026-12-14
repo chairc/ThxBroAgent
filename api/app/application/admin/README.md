@@ -1,6 +1,6 @@
 # admin
 
-系统管理用例：用户、资产处置、MCP/A2A、权限、用量与系统设置
+系统管理用例：用户、组织与 RBAC、订阅计划、资产处置、MCP/A2A、权限、用量与系统设置
 
 > 目录形态：资源型｜规范：[APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md)
 
@@ -14,9 +14,12 @@ service.py
 services/
     __init__.py
     a2a_admin_service.py
+    access_admin_service.py
     asset_admin_service.py
     mcp_admin_service.py
+    organization_admin_service.py
     permission_admin_service.py
+    subscription_admin_service.py
     identity_provider_admin_service.py
     usage_admin_service.py
     user_admin_service.py
@@ -29,11 +32,14 @@ settings/
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
-| `base.py` | `AdminSubService` | 管理端子服务基类：共享 UoW 工厂、提示词缓存与 logger |
-| `models.py` | `AdminUserItem`、`PaginationMeta`、`AdminUserListResponse`、`UpdateUserRoleRequest`、`UpdateUserStatusRequest`、`SetUserPasswordRequest`、`UpdateUserProfileRequest`、`AdminUserSessionsResponse` 等 42 个 | 管理端请求/响应 DTO |
-| `service.py` | `AdminService` | 系统管理门面 - 按资源组合用户创建/用户管理、资产/MCP/A2A/权限/用量子服务 |
+| `base.py` | `AdminSubService`、`parse_iso_datetime`、`iso_utc` | 管理端子服务基类：共享 UoW 工厂、提示词缓存、logger 与时间序列化工具 |
+| `models.py` | `AdminUserItem`、`AdminOrganizationItem`、`AdminRoleItem`、`AdminPermissionListResponse`、`AdminEffectiveAccessResponse`、`AdminPlanItem`、`AdminSubscriptionItem` 等 | 管理端请求/响应 DTO |
+| `service.py` | `AdminService` | 系统管理门面 - 按资源组合用户/组织/RBAC/计划/资产/MCP/A2A/权限/用量子服务 |
 
-- `services/`：按资源拆分的七个管理端子服务，由 AdminService 门面装配（含第三方登录平台配置）
+- `services/`：按资源拆分的十个管理端子服务，由 AdminService 门面装配（含第三方登录平台配置）
+- `services/organization_admin_service.py`：组织 CRUD、成员增删、组织订阅
+- `services/access_admin_service.py`：角色 CRUD、权限码目录、角色授予与有效访问预览（只读）；`list_roles(scope)` 区分组织角色与平台身份角色（平台角色可改名并分配权限，超级管理员恒为全部权限且不可修改，平台角色不可删除）
+- `services/subscription_admin_service.py`：计划读取/更新与用户订阅分配
 - `settings/`：系统设置覆盖项的读写与公开只读视图
 
 ## 依赖
@@ -45,7 +51,7 @@ settings/
 
 ## 使用方
 
-`app/bootstrap/wiring/admin.py`、`app/bootstrap/wiring/config.py`、`app/interfaces/http/admin/admin_routes.py`、`app/interfaces/http/admin/identity_provider_routes.py`、`app/interfaces/http/admin/system_settings_routes.py`、`app/interfaces/schemas/admin/admin.py`、`app/interfaces/schemas/admin/identity_provider.py`
+`app/bootstrap/wiring/admin.py`、`app/bootstrap/wiring/config.py`、`app/interfaces/http/admin/admin_routes.py`、`app/interfaces/http/admin/organization_routes.py`、`app/interfaces/http/admin/access_routes.py`、`app/interfaces/http/admin/subscription_routes.py`、`app/interfaces/http/admin/identity_provider_routes.py`、`app/interfaces/http/admin/system_settings_routes.py`、`app/interfaces/schemas/admin/admin.py`、`app/interfaces/schemas/admin/identity.py`、`app/interfaces/schemas/admin/identity_provider.py`
 
 ## 扩展指引
 

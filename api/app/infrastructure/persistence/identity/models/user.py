@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import String, Boolean, DateTime, Integer, text
+from sqlalchemy import String, Boolean, DateTime, Integer, ForeignKey, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -54,10 +54,6 @@ class UserModel(Base):
     deletion_cleanup_attempts: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0"),
     )
-    # 平台管理员管理域: 绑定的平台MCP服务名(仅role=admin有效)
-    managed_mcp_server: Mapped[str | None] = mapped_column(
-        String(255), nullable=True,
-    )
     # SSO集成字段: OIDC统一身份认证返回的用户信息
     sso_user_id: Mapped[str | None] = mapped_column(
         String(255), nullable=True, index=True,
@@ -74,6 +70,9 @@ class UserModel(Base):
     # 助理风格与人设设置(JSONB覆盖项, 缺键按默认值回落)
     assistant_style: Mapped[Any] = mapped_column(
         JSONB, nullable=False, server_default=text("'{}'::jsonb"), default=dict,
+    )
+    active_org_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True,
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False,
@@ -105,12 +104,12 @@ class UserModel(Base):
             deletion_original_active=user.deletion_original_active,
             deletion_cleanup_claimed_at=user.deletion_cleanup_claimed_at,
             deletion_cleanup_attempts=user.deletion_cleanup_attempts,
-            managed_mcp_server=user.managed_mcp_server,
             sso_user_id=user.sso_user_id,
             display_name=user.display_name,
             avatar=user.avatar,
             email=user.email,
             assistant_style=user.assistant_style or {},
+            active_org_id=user.active_org_id,
             updated_at=user.updated_at,
             created_at=user.created_at,
         )
@@ -132,12 +131,12 @@ class UserModel(Base):
             deletion_original_active=self.deletion_original_active,
             deletion_cleanup_claimed_at=self.deletion_cleanup_claimed_at,
             deletion_cleanup_attempts=self.deletion_cleanup_attempts,
-            managed_mcp_server=self.managed_mcp_server,
             sso_user_id=self.sso_user_id,
             display_name=self.display_name,
             avatar=self.avatar,
             email=self.email,
             assistant_style=self.assistant_style or {},
+            active_org_id=self.active_org_id,
             updated_at=self.updated_at,
             created_at=self.created_at,
         )

@@ -30,6 +30,9 @@ user/
 preferences/
     __init__.py
     service.py
+access/
+    __init__.py
+    service.py
 ```
 
 ## 模块与入口
@@ -41,6 +44,7 @@ preferences/
 - `token/`：MCP 服务级令牌
 - `user/`：用户账号与认证
 - `preferences/`：用户个性化偏好（ThxBro 回复语气与人设的读写用例）
+- `access/`：登录后访问摘要（平台/组织权限码、组织列表、当前组织切换）
 
 ## 依赖
 

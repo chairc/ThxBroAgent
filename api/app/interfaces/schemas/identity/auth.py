@@ -97,6 +97,41 @@ class RefreshTokenResponse(BaseModel):
     token_type: str = Field(default="bearer", description="令牌类型")
 
 
+class UserOrganizationRoleResponse(BaseModel):
+    """用户在某组织内的角色摘要"""
+
+    role_id: str = Field(..., description="角色ID")
+    key: str = Field(..., description="角色标识")
+    name: str = Field(..., description="角色名称")
+
+
+class UserOrganizationAccessResponse(BaseModel):
+    """用户已加入组织的访问摘要"""
+
+    org_id: str = Field(..., description="组织ID")
+    name: str = Field(..., description="组织名称")
+    slug: str = Field(..., description="组织标识")
+    status: str = Field(..., description="组织状态")
+    roles: List[UserOrganizationRoleResponse] = Field(default_factory=list)
+    permissions: List[str] = Field(default_factory=list, description="组织作用域有效权限码")
+    is_owner: bool = Field(False, description="是否为组织所有者")
+    is_manager: bool = Field(False, description="是否可管理该组织(owner/admin)")
+
+
+class UserAccessResponse(BaseModel):
+    """用户访问摘要（平台权限码 + 组织列表）"""
+
+    permissions: List[str] = Field(default_factory=list, description="平台作用域有效权限码")
+    organizations: List[UserOrganizationAccessResponse] = Field(default_factory=list)
+    active_org_id: Optional[str] = Field(None, description="当前选中的组织ID")
+
+
+class SetActiveOrganizationRequest(BaseModel):
+    """切换当前组织请求"""
+
+    org_id: Optional[str] = Field(None, description="目标组织ID(NULL=平台作用域)")
+
+
 class UserResponse(BaseModel):
     """用户信息响应"""
     user_id: str = Field(..., description="用户ID")
@@ -104,8 +139,12 @@ class UserResponse(BaseModel):
     phone: str = Field(default="", description="手机号")
     role: str = Field(..., description="用户角色")
     is_active: bool = Field(..., description="是否激活")
-    managed_mcp_server: Optional[str] = Field(None, description="平台管理员绑定的平台MCP服务名(仅admin角色)")
     display_name: Optional[str] = Field(None, description="显示名称")
     avatar: Optional[str] = Field(None, description="头像URL")
     email: Optional[str] = Field(None, description="邮箱")
     created_at: Optional[str] = Field(None, description="创建时间")
+    permissions: List[str] = Field(default_factory=list, description="平台作用域有效权限码")
+    organizations: List[UserOrganizationAccessResponse] = Field(
+        default_factory=list, description="已加入组织摘要",
+    )
+    active_org_id: Optional[str] = Field(None, description="当前选中的组织ID")

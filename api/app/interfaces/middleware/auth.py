@@ -70,6 +70,9 @@ _PUBLIC_PATH_PREFIXES = (
     "/api/internal/sandbox/callback",
     # Q4事件触发: 外部系统webhook入口(自身HMAC签名鉴权, 无需JWT)
     "/api/automation/webhook",
+    # 资料库外链: 令牌本身即凭证, 路由层校验有效期/密码并按令牌+IP限流;
+    # LIBRARY_ENABLED 或 LIBRARY_SHARE_LINK_ENABLED 关闭时路由统一404
+    "/api/drive/public/",
     # U5: A2A 入站协议(自身 Bearer/API Key/HMAC 鉴权, 无需JWT;
     # 开关 A2A_INBOUND_MODE=off 时路由层统一 404, 不会在此泄露 Bot 信息)
     "/api/a2a/bots",

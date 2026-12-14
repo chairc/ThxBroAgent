@@ -8,6 +8,16 @@
 - USER: 普通用户(仅可使用已授权的MCP/A2A)
 """
 from app.application.admin.models import AdminA2AServerItem, AdminArchiveOrphanSkillsResponse, AdminAssetImpactResponse, AdminAssetOverviewResponse, AdminMCPServerItem, AdminOrphanAssetsResponse, AdminOwnershipTransferResponse, AdminUserItem, AdminUserServiceEnabledResponse, PaginationMeta, UserServiceUsageItem
+from app.application.admin.models import (
+    AdminEffectiveAccessResponse,
+    AdminOrgMemberItem,
+    AdminOrganizationItem,
+    AdminOrgUserCandidate,
+    AdminPermissionListResponse,
+    AdminPlanItem,
+    AdminRoleItem,
+    AdminSubscriptionItem,
+)
 from app.domain.app_config.models.app_config import A2AConfig, A2AServerConfig, MCPConfig, MCPServerConfig
 from app.domain.identity.models.user import User
 from app.domain.ports.storage.session_prompt_cache import ISessionPromptCache
@@ -21,6 +31,9 @@ from app.application.admin.services.mcp_admin_service import MCPAdminService
 from app.application.admin.services.a2a_admin_service import A2AAdminService
 from app.application.admin.services.permission_admin_service import PermissionAdminService
 from app.application.admin.services.usage_admin_service import UsageAdminService
+from app.application.admin.services.organization_admin_service import OrganizationAdminService
+from app.application.admin.services.access_admin_service import AccessAdminService
+from app.application.admin.services.subscription_admin_service import SubscriptionAdminService
 
 class AdminService:
     """系统管理服务"""
@@ -39,6 +52,9 @@ class AdminService:
         self._a2a = A2AAdminService(uow_factory, prompt_cache)
         self._permissions = PermissionAdminService(uow_factory, prompt_cache)
         self._usage = UsageAdminService(uow_factory, prompt_cache)
+        self._organizations = OrganizationAdminService(uow_factory, prompt_cache)
+        self._access = AccessAdminService(uow_factory, prompt_cache)
+        self._plans = SubscriptionAdminService(uow_factory, prompt_cache)
 
     async def create_user(
         self, username: str, password: str, phone: str = "", email: str = "", role: str = "user",
@@ -58,10 +74,9 @@ class AdminService:
 
     async def update_user_role(
         self, user_id: str, role: str,
-        managed_mcp_server: Optional[str] = None,
     ) -> AdminUserItem:
         """委托至 UserAdminService。"""
-        return await self._users.update_user_role(user_id=user_id, role=role, managed_mcp_server=managed_mcp_server)
+        return await self._users.update_user_role(user_id=user_id, role=role)
 
     async def update_user_status(
         self, user_id: str, is_active: bool, operator_id: Optional[str] = None,
@@ -95,10 +110,10 @@ class AdminService:
         return await self._users.delete_user(user_id=user_id, confirm_user_id=confirm_user_id, archive_assets=archive_assets, revoke_inbound=revoke_inbound, force_public=force_public, operator_id=operator_id)
 
     async def list_user_sessions(
-        self, user_id: str, actor_scope: Optional[str] = None,
+        self, user_id: str,
     ) -> List[Session]:
         """委托至 UserAdminService。"""
-        return await self._users.list_user_sessions(user_id=user_id, actor_scope=actor_scope)
+        return await self._users.list_user_sessions(user_id=user_id)
 
     async def get_user_asset_impact(self, user_id: str) -> AdminAssetImpactResponse:
         """委托至 AssetAdminService。"""
@@ -201,10 +216,10 @@ class AdminService:
         user_id: str,
         mcp_server_names: List[str],
         api_keys: Optional[Dict[str, str]] = None,
-        actor_scope: Optional[str] = None,
+        keys_only: bool = False,
     ) -> None:
         """委托至 PermissionAdminService。"""
-        return await self._permissions.set_user_mcp_permissions(user_id=user_id, mcp_server_names=mcp_server_names, api_keys=api_keys, actor_scope=actor_scope)
+        return await self._permissions.set_user_mcp_permissions(user_id=user_id, mcp_server_names=mcp_server_names, api_keys=api_keys, keys_only=keys_only)
 
     async def get_user_a2a_permissions(self, user_id: str) -> List[str]:
         """委托至 PermissionAdminService。"""
@@ -229,10 +244,9 @@ class AdminService:
             page_size: int = 20,
             search: Optional[str] = None,
             owner_user_id: Optional[str] = None,
-            owner_scope_mcp: Optional[str] = None,
     ) -> Tuple[List[UserServiceUsageItem], PaginationMeta]:
         """委托至 UsageAdminService。"""
-        return await self._usage.list_user_service_usage(kind=kind, page=page, page_size=page_size, search=search, owner_user_id=owner_user_id, owner_scope_mcp=owner_scope_mcp)
+        return await self._usage.list_user_service_usage(kind=kind, page=page, page_size=page_size, search=search, owner_user_id=owner_user_id)
 
     async def set_user_mcp_server_enabled(
             self, server_name: str, enabled: bool, operator_id: Optional[str] = None,
@@ -245,3 +259,198 @@ class AdminService:
     ) -> AdminUserServiceEnabledResponse:
         """委托至 UsageAdminService。"""
         return await self._usage.set_user_a2a_server_enabled(server_id=server_id, enabled=enabled, operator_id=operator_id)
+
+    # ==================== 组织 / 角色 / 权限 / 计划 ====================
+
+    async def list_organizations(
+            self, page: int = 1, page_size: int = 20,
+            search: Optional[str] = None, status: Optional[str] = None,
+    ) -> Tuple[List[AdminOrganizationItem], PaginationMeta]:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.list_organizations(
+            page=page, page_size=page_size, search=search, status=status,
+        )
+
+    async def create_organization(
+            self, slug: str, name: str, description: str = "",
+            owner_user_id: str = "", plan_key: Optional[str] = None,
+            operator_id: Optional[str] = None,
+    ) -> AdminOrganizationItem:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.create_organization(
+            slug=slug, name=name, description=description,
+            owner_user_id=owner_user_id, plan_key=plan_key, operator_id=operator_id,
+        )
+
+    async def update_organization(
+            self, org_id: str, name: Optional[str] = None,
+            description: Optional[str] = None, status: Optional[str] = None,
+            owner_user_id: Optional[str] = None,
+            operator: Optional[User] = None,
+    ) -> AdminOrganizationItem:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.update_organization(
+            org_id=org_id, name=name, description=description,
+            status=status, owner_user_id=owner_user_id, operator=operator,
+        )
+
+    async def list_organization_members(
+            self, org_id: str, operator: Optional[User] = None,
+    ) -> List[AdminOrgMemberItem]:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.list_members(org_id=org_id, operator=operator)
+
+    async def add_organization_member(
+            self, org_id: str, user_id: str, role_ids: List[str],
+            operator_id: Optional[str] = None,
+            operator: Optional[User] = None,
+    ) -> AdminOrgMemberItem:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.add_member(
+            org_id=org_id, user_id=user_id, role_ids=role_ids,
+            operator_id=operator_id, operator=operator,
+        )
+
+    async def remove_organization_member(
+            self, org_id: str, user_id: str,
+            operator: Optional[User] = None,
+    ) -> None:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.remove_member(
+            org_id=org_id, user_id=user_id, operator=operator,
+        )
+
+    async def get_organization(
+            self, org_id: str, operator: User,
+    ) -> AdminOrganizationItem:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.get_organization(org_id=org_id, operator=operator)
+
+    async def list_my_organizations(self, operator: User) -> List[AdminOrganizationItem]:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.list_my_organizations(operator=operator)
+
+    async def update_organization_member_roles(
+            self, org_id: str, user_id: str, role_ids: List[str], operator: User,
+    ) -> AdminOrgMemberItem:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.update_member_roles(
+            org_id=org_id, user_id=user_id, role_ids=role_ids, operator=operator,
+        )
+
+    async def search_organization_candidates(
+            self, org_id: str, operator: User,
+            search: Optional[str] = None, page: int = 1, page_size: int = 20,
+    ) -> Tuple[List[AdminOrgUserCandidate], PaginationMeta]:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.search_candidates(
+            org_id=org_id, operator=operator,
+            search=search, page=page, page_size=page_size,
+        )
+
+    async def assign_organization_subscription(
+            self, org_id: str, plan_key: str,
+            current_period_end: Optional[str] = None,
+            operator_id: Optional[str] = None,
+    ) -> AdminSubscriptionItem:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.assign_subscription(
+            org_id=org_id, plan_key=plan_key,
+            current_period_end=current_period_end, operator_id=operator_id,
+        )
+
+    async def list_permissions(self) -> AdminPermissionListResponse:
+        """委托至 AccessAdminService。"""
+        return await self._access.list_permissions()
+
+    async def list_organization_permissions(
+            self, org_id: str, operator: User,
+    ) -> AdminPermissionListResponse:
+        """委托至 AccessAdminService。"""
+        return await self._access.list_organization_permissions(
+            org_id=org_id, operator=operator,
+        )
+
+    async def list_roles(
+            self, org_id: Optional[str] = None, scope: str = "organization",
+            operator: Optional[User] = None,
+    ) -> List[AdminRoleItem]:
+        """委托至 AccessAdminService。"""
+        return await self._access.list_roles(org_id=org_id, scope=scope, operator=operator)
+
+    async def create_role(
+            self, org_id: Optional[str], key: str, name: str,
+            description: str = "", permission_codes: Optional[List[str]] = None,
+            operator: Optional[User] = None,
+    ) -> AdminRoleItem:
+        """委托至 AccessAdminService。"""
+        return await self._access.create_role(
+            org_id=org_id, key=key, name=name,
+            description=description, permission_codes=permission_codes,
+            operator=operator,
+        )
+
+    async def update_role(
+            self, role_id: str, name: Optional[str] = None,
+            description: Optional[str] = None,
+            permission_codes: Optional[List[str]] = None,
+            org_id: Optional[str] = None,
+            operator: Optional[User] = None,
+    ) -> AdminRoleItem:
+        """委托至 AccessAdminService。"""
+        return await self._access.update_role(
+            role_id=role_id, name=name, description=description,
+            permission_codes=permission_codes, org_id=org_id, operator=operator,
+        )
+
+    async def delete_role(
+            self, role_id: str, org_id: Optional[str] = None,
+            operator: Optional[User] = None,
+    ) -> None:
+        """委托至 AccessAdminService。"""
+        return await self._access.delete_role(
+            role_id=role_id, org_id=org_id, operator=operator,
+        )
+
+    async def set_user_roles(
+            self, user_id: str, org_id: Optional[str],
+            role_ids: List[str], operator_id: Optional[str] = None,
+            operator: Optional[User] = None,
+    ) -> AdminEffectiveAccessResponse:
+        """委托至 AccessAdminService。"""
+        return await self._access.set_user_roles(
+            user_id=user_id, org_id=org_id, role_ids=role_ids,
+            operator_id=operator_id, operator=operator,
+        )
+
+    async def get_user_effective_access(
+            self, user_id: str, org_id: Optional[str] = None,
+    ) -> AdminEffectiveAccessResponse:
+        """委托至 AccessAdminService。"""
+        return await self._access.get_effective_access(user_id=user_id, org_id=org_id)
+
+    async def list_plans(self) -> List[AdminPlanItem]:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.list_plans()
+
+    async def update_plan(
+            self, plan_key: str, name: Optional[str] = None,
+            description: Optional[str] = None, is_public: Optional[bool] = None,
+            entitlements: Optional[Dict[str, Any]] = None,
+    ) -> AdminPlanItem:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.update_plan(
+            plan_key=plan_key, name=name, description=description,
+            is_public=is_public, entitlements=entitlements,
+        )
+
+    async def assign_user_subscription(
+            self, user_id: str, plan_key: str,
+            current_period_end: Optional[str] = None,
+            operator_id: Optional[str] = None,
+    ) -> AdminSubscriptionItem:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.assign_user_subscription(
+            user_id=user_id, plan_key=plan_key,
+            current_period_end=current_period_end, operator_id=operator_id,
+        )

@@ -1,0 +1,626 @@
+# -*- coding: utf-8 -*-
+"""组织 / 角色 / 权限 / 订阅应用服务测试（内存假 UoW）。"""
+import pytest
+
+from app.application.admin.services.access_admin_service import AccessAdminService
+from app.application.admin.services.organization_admin_service import OrganizationAdminService
+from app.application.admin.services.subscription_admin_service import SubscriptionAdminService
+from app.application.errors.exceptions import BadRequestError, ConflictError
+from app.domain.identity.models.permission import Permission
+from app.domain.identity.models.role import Role, UserRoleAssignment, UserRoleGrant
+from app.domain.identity.models.user import User, UserRole
+from app.domain.subscription.models.plan import Plan, SubscriptionStatus
+
+
+class FakeUserRepository:
+    """用户仓储：按 ID 查询与按平台身份计数"""
+
+    def __init__(self, users) -> None:
+        self.users = {user.id: user for user in users}
+
+    async def get_by_id(self, user_id):
+        """按 ID 查询用户"""
+        return self.users.get(user_id)
+
+    async def list_by_role(self, role):
+        """按平台身份（users.role）查询用户"""
+        return [user for user in self.users.values() if user.role.value == role]
+
+
+class FakeOrganizationRepository:
+    """组织仓储（内存）"""
+
+    def __init__(self) -> None:
+        self.orgs = {}
+        self.members = []
+
+    async def save(self, organization):
+        """保存组织"""
+        self.orgs[organization.id] = organization
+
+    async def get_by_id(self, org_id):
+        """按 ID 查询组织"""
+        return self.orgs.get(org_id)
+
+    async def get_by_slug(self, slug):
+        """按 slug 查询组织"""
+        return next((org for org in self.orgs.values() if org.slug == slug), None)
+
+    async def list_paginated(self, offset, limit, search=None, status=None):
+        """分页查询组织"""
+        values = list(self.orgs.values())
+        return values[offset:offset + limit], len(values)
+
+    async def list_by_user(self, user_id):
+        """查询用户所属组织"""
+        org_ids = {member.org_id for member in self.members if member.user_id == user_id}
+        return [org for org_id, org in self.orgs.items() if org_id in org_ids]
+
+    async def list_members(self, org_id):
+        """查询组织成员"""
+        return [member for member in self.members if member.org_id == org_id]
+
+    async def get_member(self, org_id, user_id):
+        """查询单个成员关系"""
+        return next(
+            (member for member in self.members
+             if member.org_id == org_id and member.user_id == user_id),
+            None,
+        )
+
+    async def add_member(self, member):
+        """新增成员关系"""
+        self.members.append(member)
+
+    async def remove_member(self, org_id, user_id):
+        """移除成员关系"""
+        self.members = [
+            member for member in self.members
+            if not (member.org_id == org_id and member.user_id == user_id)
+        ]
+
+    async def count_members(self, org_id):
+        """统计组织成员数"""
+        return len([member for member in self.members if member.org_id == org_id])
+
+    async def count_members_by_org_ids(self, org_ids):
+        """批量统计组织成员数"""
+        return {
+            org_id: len([member for member in self.members if member.org_id == org_id])
+            for org_id in org_ids
+        }
+
+    async def count_members_by_user_ids(self, user_ids):
+        """批量统计用户所属组织数"""
+        return {
+            user_id: len([member for member in self.members if member.user_id == user_id])
+            for user_id in user_ids
+        }
+
+    async def count_by_status(self, status):
+        """按状态统计组织数"""
+        return len([org for org in self.orgs.values() if org.status.value == status])
+
+
+class FakeAccessControlRepository:
+    """角色与权限仓储（内存）"""
+
+    def __init__(self, permissions=None, roles=None) -> None:
+        self.permissions = list(permissions or [])
+        self.roles = {role.id: role for role in (roles or [])}
+        self.grants = []
+
+    async def list_permissions(self):
+        """查询全部权限码"""
+        return sorted(self.permissions, key=lambda item: (item.category, item.code))
+
+    async def list_roles(self, org_id, include_system=True):
+        """查询组织角色"""
+        values = [
+            role for role in self.roles.values()
+            if role.scope == "organization"
+        ]
+        if org_id is None:
+            values = [role for role in values if role.org_id is None]
+        elif include_system:
+            values = [role for role in values if role.org_id in (org_id, None)]
+        else:
+            values = [role for role in values if role.org_id == org_id]
+        return sorted(values, key=lambda role: (not role.is_system, role.key))
+
+    async def list_platform_roles(self):
+        """查询平台身份角色"""
+        values = [role for role in self.roles.values() if role.scope == "platform"]
+        return sorted(values, key=lambda role: role.key)
+
+    async def get_role(self, role_id):
+        """按 ID 查询角色"""
+        return self.roles.get(role_id)
+
+    async def save_role(self, role):
+        """保存角色"""
+        self.roles[role.id] = role
+
+    async def delete_role(self, role_id):
+        """删除角色"""
+        self.roles.pop(role_id, None)
+
+    async def set_user_roles(self, user_id, org_id, role_ids, granted_by=None):
+        """全量覆盖用户角色授予"""
+        self.grants = [
+            grant for grant in self.grants
+            if not (grant[0] == user_id and grant[2] == org_id)
+        ]
+        for role_id in role_ids:
+            self.grants.append((user_id, role_id, org_id))
+
+    async def list_user_assignments(self, user_id):
+        """查询用户角色授予"""
+        return [
+            UserRoleAssignment(role=self.roles[role_id], org_id=org_id)
+            for grant_user, role_id, org_id in self.grants
+            if grant_user == user_id
+        ]
+
+    async def list_grants_by_org(self, org_id):
+        """查询组织内角色授予"""
+        return [
+            UserRoleGrant(user_id=user_id, role_id=role_id, org_id=grant_org)
+            for user_id, role_id, grant_org in self.grants
+            if grant_org == org_id
+        ]
+
+    async def list_permission_codes_for_user(self, user_id):
+        """查询用户权限码"""
+        codes = set()
+        for grant_user, role_id, _org_id in self.grants:
+            if grant_user == user_id and role_id in self.roles:
+                codes.update(self.roles[role_id].permission_codes)
+        return sorted(codes)
+
+    async def count_role_assignments(self, role_id):
+        """统计角色被授予次数"""
+        return len([grant for grant in self.grants if grant[1] == role_id])
+
+    async def list_assigned_role_ids(self, user_id, org_id):
+        """查询作用域内已授予角色"""
+        return [
+            role_id for grant_user, role_id, grant_org in self.grants
+            if grant_user == user_id and grant_org == org_id
+        ]
+
+
+class FakeSubscriptionRepository:
+    """订阅仓储（内存）"""
+
+    def __init__(self, plans=None) -> None:
+        self.plans = {plan.key: plan for plan in (plans or [])}
+        self.subscriptions = []
+
+    async def list_plans(self):
+        """查询全部计划"""
+        return sorted(self.plans.values(), key=lambda plan: plan.rank)
+
+    async def get_plan(self, plan_key):
+        """按 key 查询计划"""
+        return self.plans.get(plan_key)
+
+    async def get_default_plan(self):
+        """查询默认计划"""
+        return next((plan for plan in self.plans.values() if plan.is_default), None)
+
+    async def save_plan(self, plan):
+        """保存计划"""
+        self.plans[plan.key] = plan
+
+    async def get_active_subscription(self, subject_type, subject_id):
+        """查询生效订阅"""
+        return next(
+            (subscription for subscription in self.subscriptions
+             if subscription.subject_type.value == subject_type
+             and subscription.subject_id == subject_id
+             and subscription.status is SubscriptionStatus.ACTIVE),
+            None,
+        )
+
+    async def list_active_plan_keys(self, subject_type, subject_ids):
+        """批量查询生效计划"""
+        return {
+            subscription.subject_id: subscription.plan_key
+            for subscription in self.subscriptions
+            if subscription.subject_type.value == subject_type
+            and subscription.subject_id in subject_ids
+            and subscription.status is SubscriptionStatus.ACTIVE
+        }
+
+    async def save_subscription(self, subscription):
+        """保存订阅"""
+        for existing in self.subscriptions:
+            if (
+                existing.subject_type is subscription.subject_type
+                and existing.subject_id == subscription.subject_id
+                and existing.status is SubscriptionStatus.ACTIVE
+            ):
+                existing.status = SubscriptionStatus.CANCELED
+        self.subscriptions.append(subscription)
+
+
+class FakeUow:
+    """内存工作单元"""
+
+    def __init__(self, users=None, permissions=None, roles=None, plans=None) -> None:
+        self.user = FakeUserRepository(users or [])
+        self.organization = FakeOrganizationRepository()
+        self.access_control = FakeAccessControlRepository(permissions, roles)
+        self.subscription = FakeSubscriptionRepository(plans)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def commit(self):
+        """提交（内存实现无需处理）"""
+
+    async def rollback(self):
+        """回滚（内存实现无需处理）"""
+
+
+def _permissions():
+    """内置权限码样本"""
+    return [
+        Permission(code="org.read", resource="org", action="read", category="organization"),
+        Permission(code="org.member.remove", resource="org", action="member.remove", category="organization"),
+        Permission(code="library.read", resource="library", action="read", category="library"),
+        Permission(code="admin.users.write", resource="admin.users", action="write", category="admin"),
+    ]
+
+
+def _system_roles():
+    """系统内置角色样本"""
+    return [
+        Role(
+            id="role-owner", key="owner", name="Owner", is_system=True,
+            permission_codes=["org.read", "org.member.remove"],
+        ),
+        Role(
+            id="role-viewer", key="viewer", name="Viewer", is_system=True,
+            permission_codes=["org.read"],
+        ),
+    ]
+
+
+def _plans():
+    """计划样本"""
+    return [
+        Plan(key="free", name="Free", rank=0, is_default=True, entitlements={"storage.bytes": 1}),
+        Plan(key="pro", name="Pro", rank=10, entitlements={"storage.bytes": 2}),
+    ]
+
+
+def _platform_roles():
+    """平台身份角色样本（key 与 users.role 对应）"""
+    return [
+        Role(
+            id="role-platform-user", key="user", name="Member",
+            scope="platform", is_system=True,
+        ),
+        Role(
+            id="role-platform-super_admin", key="super_admin", name="Super Admin",
+            scope="platform", is_system=True,
+        ),
+    ]
+
+
+def _users():
+    """用户样本（普通用户 + 超管）"""
+    return [
+        User(id="u1", username="alice", phone="", role=UserRole.USER),
+        User(id="u2", username="root", phone="", role=UserRole.SUPER_ADMIN),
+        User(id="u3", username="bob", phone="", role=UserRole.USER),
+    ]
+
+
+def _uow():
+    """构造带默认样本的假 UoW"""
+    return FakeUow(users=_users(), permissions=_permissions(), roles=_system_roles(), plans=_plans())
+
+
+def _org_service(uow):
+    return OrganizationAdminService(lambda: uow, None)
+
+
+def _access_service(uow):
+    return AccessAdminService(lambda: uow, None)
+
+
+@pytest.mark.asyncio
+async def test_create_organization_adds_owner_member_and_role():
+    """新建组织自动加入属主并授予 owner 角色"""
+    uow = _uow()
+
+    item = await _org_service(uow).create_organization(
+        slug="design", name="Design Center", owner_user_id="u1",
+    )
+
+    assert item.slug == "design"
+    assert item.member_count == 1
+    assert [member.user_id for member in uow.organization.members] == ["u1"]
+    assert uow.access_control.grants == [("u1", "role-owner", item.org_id)]
+
+
+@pytest.mark.asyncio
+async def test_create_organization_rejects_duplicate_slug_and_missing_owner():
+    """重复 slug 与不存在的属主都会被拒绝"""
+    uow = _uow()
+    service = _org_service(uow)
+    await service.create_organization(slug="design", name="Design", owner_user_id="u1")
+
+    with pytest.raises(ConflictError):
+        await service.create_organization(slug="design", name="Other", owner_user_id="u1")
+    with pytest.raises(BadRequestError):
+        await service.create_organization(slug="other", name="Other", owner_user_id="ghost")
+
+
+@pytest.mark.asyncio
+async def test_add_member_rejects_duplicate_membership():
+    """同一用户不能重复加入同一组织"""
+    uow = _uow()
+    item = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+
+    with pytest.raises(ConflictError):
+        await _org_service(uow).add_member(item.org_id, "u1", ["role-viewer"])
+
+
+@pytest.mark.asyncio
+async def test_remove_member_rejects_owner_and_revokes_roles():
+    """属主不可移除；普通成员移除后角色被撤销"""
+    uow = _uow()
+    item = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    await _org_service(uow).add_member(item.org_id, "u3", ["role-viewer"])
+
+    with pytest.raises(BadRequestError):
+        await _org_service(uow).remove_member(item.org_id, "u1")
+
+    await _org_service(uow).remove_member(item.org_id, "u3")
+
+    assert [member.user_id for member in uow.organization.members] == ["u1"]
+    assert uow.access_control.grants == [("u1", "role-owner", item.org_id)]
+
+
+@pytest.mark.asyncio
+async def test_system_roles_are_read_only():
+    """系统内置角色不可更新或删除"""
+    uow = _uow()
+    with pytest.raises(BadRequestError):
+        await _access_service(uow).update_role("role-owner", name="Renamed")
+    with pytest.raises(BadRequestError):
+        await _access_service(uow).delete_role("role-owner")
+
+
+@pytest.mark.asyncio
+async def test_role_in_use_cannot_be_deleted():
+    """仍被授予的组织角色不可删除"""
+    uow = _uow()
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    role = await _access_service(uow).create_role(
+        org_id=org.org_id, key="reviewer", name="Reviewer",
+        permission_codes=["org.read"],
+    )
+    await _access_service(uow).set_user_roles("u1", org.org_id, ["role-owner", role.role_id])
+
+    with pytest.raises(ConflictError):
+        await _access_service(uow).delete_role(role.role_id)
+
+
+@pytest.mark.asyncio
+async def test_effective_access_keeps_permissions_and_entitlements_separate():
+    """计划权益不进入权限码；组织订阅优先于默认计划"""
+    uow = _uow()
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1", plan_key="pro",
+    )
+
+    access = await _access_service(uow).get_effective_access("u1", org.org_id)
+
+    assert access.permissions == ["org.member.remove", "org.read"]
+    assert "storage.bytes" not in access.permissions
+    assert access.entitlements.plan_key == "pro"
+    assert access.entitlements.source == "org"
+    assert access.entitlements.values["storage.bytes"] == 2
+
+
+@pytest.mark.asyncio
+async def test_super_admin_effective_access_includes_all_codes():
+    """超级管理员的有效权限为全量权限码"""
+    uow = _uow()
+
+    access = await _access_service(uow).get_effective_access("u2")
+
+    assert access.permissions == sorted(item.code for item in _permissions())
+
+
+@pytest.mark.asyncio
+async def test_granting_org_roles_requires_membership():
+    """非成员不能被授予组织内角色"""
+    uow = _uow()
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+
+    with pytest.raises(BadRequestError):
+        await _access_service(uow).set_user_roles("u2", org.org_id, ["role-viewer"])
+
+
+@pytest.mark.asyncio
+async def test_plan_entitlement_rejects_non_scalar_values():
+    """权益值必须是标量，避免把结构塞进配额"""
+    uow = _uow()
+
+    with pytest.raises(BadRequestError):
+        await SubscriptionAdminService(lambda: uow, None).update_plan(
+            "pro", entitlements={"storage.bytes": [1, 2]},
+        )
+
+
+@pytest.mark.asyncio
+async def test_platform_roles_are_listed_separately_from_organization_roles():
+    """平台身份角色与组织角色分源；平台角色按 users.role 统计人数"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=_permissions(),
+        roles=[*_system_roles(), *_platform_roles()],
+    )
+    service = _access_service(uow)
+
+    platform_items = await service.list_roles(scope="platform")
+    org_items = await service.list_roles(None)
+
+    assert [item.key for item in platform_items] == ["super_admin", "user"]
+    assert all(item.scope == "platform" for item in platform_items)
+    assert [item.assignment_count for item in platform_items] == [1, 2]
+    assert [item.key for item in org_items] == ["owner", "viewer"]
+    assert all(item.scope == "organization" for item in org_items)
+
+
+@pytest.mark.asyncio
+async def test_platform_role_permissions_are_editable_except_super_admin():
+    """平台角色可分配权限；超级管理员恒为全部权限，不可修改；平台角色不可删除"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=_permissions(),
+        roles=[*_system_roles(), *_platform_roles()],
+    )
+    service = _access_service(uow)
+
+    renamed = await service.update_role("role-platform-user", name="Member Plus")
+    updated = await service.update_role("role-platform-user", permission_codes=["org.read"])
+
+    assert renamed.name == "Member Plus"
+    assert updated.permission_codes == ["org.read"]
+    assert uow.access_control.roles["role-platform-user"].permission_codes == ["org.read"]
+
+    with pytest.raises(BadRequestError):
+        await service.update_role("role-platform-super_admin", permission_codes=["org.read"])
+    with pytest.raises(BadRequestError):
+        await service.delete_role("role-platform-user")
+
+
+@pytest.mark.asyncio
+async def test_effective_access_includes_platform_role_permissions():
+    """平台角色勾选的权限计入有效访问（超管仍为全量权限）"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=_permissions(),
+        roles=[*_system_roles(), *_platform_roles()],
+    )
+    service = _access_service(uow)
+    await service.update_role("role-platform-user", permission_codes=["library.read"])
+
+    access = await service.get_effective_access("u1")
+
+    assert access.permissions == ["library.read"]
+
+
+@pytest.mark.asyncio
+async def test_platform_custom_role_crud():
+    """平台自定义角色可创建、改名与删除；删除后不可再查询"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=_permissions(),
+        roles=[*_system_roles(), *_platform_roles()],
+    )
+    service = _access_service(uow)
+
+    role = await service.create_role(
+        org_id=None, key="auditor", name="Auditor",
+        permission_codes=["library.read"],
+    )
+
+    assert role.scope == "platform"
+    assert role.permission_codes == ["library.read"]
+    assert any(item.key == "auditor" for item in uow.access_control.roles.values())
+
+    renamed = await service.update_role(role.role_id, name="Auditor Plus")
+    assert renamed.name == "Auditor Plus"
+
+    await service.delete_role(role.role_id)
+    assert role.role_id not in uow.access_control.roles
+
+
+@pytest.mark.asyncio
+async def test_builtin_platform_roles_cannot_be_granted():
+    """平台内置三角色与用户类型绑定，不可作为额外角色授予"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=_permissions(),
+        roles=[*_system_roles(), *_platform_roles()],
+    )
+
+    with pytest.raises(BadRequestError):
+        await _access_service(uow).set_user_roles("u1", None, ["role-platform-user"])
+
+
+@pytest.mark.asyncio
+async def test_org_admin_cannot_grant_permissions_they_do_not_own():
+    """组织管理员不能授予超出自身有效权限的角色"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=_permissions(),
+        roles=[
+            Role(
+                id="role-org-admin", key="admin", name="Admin", is_system=True,
+                permission_codes=["org.read", "org.member.invite"],
+            ),
+            Role(
+                id="role-privileged", key="privileged", name="Privileged",
+                permission_codes=["admin.users.write"],
+            ),
+        ],
+    )
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    uow.access_control.grants = [
+        ("u1", "role-org-admin", org.org_id),
+    ]
+
+    with pytest.raises(Exception) as error:
+        await _org_service(uow).add_member(
+            org.org_id, "u3", ["role-privileged"], operator=uow.user.users["u1"],
+        )
+    assert error.value.__class__.__name__ == "ForbiddenError"
+
+
+@pytest.mark.asyncio
+async def test_only_standard_users_can_join_organization():
+    """平台管理员/超管不能作为组织成员被加入"""
+    uow = _uow()
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+
+    with pytest.raises(BadRequestError):
+        await _org_service(uow).add_member(org.org_id, "u2", ["role-viewer"])
+
+
+@pytest.mark.asyncio
+async def test_non_member_cannot_list_org_members():
+    """非组织成员无法读取组织成员"""
+    uow = _uow()
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+
+    with pytest.raises(Exception) as error:
+        await _org_service(uow).list_members(
+            org.org_id, operator=uow.user.users["u3"],
+        )
+    assert error.value.__class__.__name__ == "ForbiddenError"

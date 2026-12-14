@@ -1,0 +1,37 @@
+# interfaces/http/authz
+
+管理端接口的 RBAC 鉴权执行层。把"HTTP 方法 + 路径模板"映射到权限码，
+在路由守卫之前执行；平台作用域与组织作用域分别计算有效权限。
+
+## 目录内容
+
+| 文件 | 职责 |
+| --- | --- |
+| `policy.py` | `PermissionPolicy` 与 `ROUTE_POLICIES` 策略表；`resolve_policy` 按方法与路由模板查表 |
+| `enforcer.py` | `enforce_route_permission` 全局依赖：灰度、超管直通、组织作用域、成员校验、有效权限码计算 |
+
+## 关键约定
+
+- 策略表路径不含 `/api` 前缀；运行时由 `resolve_policy` 自动剥离。
+- 无策略的路由直接放行；公开路由（auth/status/public/webhook/internal/metrics）不得登记策略。
+- `PERMISSION_ENFORCE_MODE` 默认 `on`；`off` / `shadow` 保留用于回滚与观察。
+- 先执行仍存在的功能开关守卫（`require_subscription_plan_enabled` / `require_drive_admin_enabled` / `require_bot_registry_enabled`），保留"关闭即 404"。
+- 超管（`users.role=super_admin`）直接放行；平台管理员必须命中平台角色权限码。
+- 组织作用域优先取路径 `org_id`，其次查询参数，最后请求头 `X-Org-Id`；并校验 active 成员关系。
+- 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
+- 403 不回显所需权限码；日志记录 `required` 与 `reason`。
+- 新增管理路由必须同步登记策略；`tests/app/interfaces/endpoints/test_permission_policy_coverage.py` 会断言覆盖。
+
+## 依赖与边界
+
+- 只依赖 `core`、`domain` 与既有 UoW/依赖；不直接访问数据库会话或外部客户端。
+- 与 `require_admin` / `require_super_admin` 并存：旧守卫表达平台身份，本层表达动作许可；组织路由改由组织权限码 + 成员关系校验。
+- 不在此层做业务归属判断（本人资源、组织资产归属仍由应用服务负责）。
+
+## 验证
+
+```bash
+cd api
+python -m pytest tests/app/interfaces/endpoints/test_permission_policy_coverage.py -q
+python -m pytest tests/app/interfaces/endpoints/test_permission_enforcer_modes.py -q
+```

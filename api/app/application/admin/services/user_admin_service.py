@@ -21,7 +21,9 @@ from sqlalchemy.exc import IntegrityError
 from typing import Callable, Dict, List, Optional, Tuple
 from app.application.admin.base import AdminSubService, logger
 from app.application.admin.services.asset_admin_service import AssetAdminService
+from app.core.features import is_subscription_plan_enabled
 from app.core.i18n import localized
+from app.domain.subscription.models.plan import SubscriptionSubjectType
 
 
 class UserAdminService(AdminSubService):
@@ -86,7 +88,8 @@ class UserAdminService(AdminSubService):
                     normalized_value=normalized_email,
                     verified_at=datetime.now(timezone.utc),
                 ))
-        return self._user_to_item(user)
+            role_names = await self._platform_role_names(uow)
+        return self._user_to_item(user, role_names)
 
     async def list_users(
         self, page: int = 1, page_size: int = 20,
@@ -121,12 +124,23 @@ class UserAdminService(AdminSubService):
             user_ids = [u.id for u in users]
             mcp_perms = await uow.permission.get_bulk_mcp_permissions(user_ids)
             a2a_perms = await uow.permission.get_bulk_a2a_permissions(user_ids)
+            # 组织与计划为增量字段
+            org_counts: Dict[str, int] = await uow.organization.count_members_by_user_ids(user_ids)
+            plan_keys: Dict[str, str] = {}
+            if is_subscription_plan_enabled():
+                plan_keys = await uow.subscription.list_active_plan_keys(
+                    SubscriptionSubjectType.USER.value, user_ids,
+                )
+            # 角色显示名来自角色表（平台角色可改名），users.role 仍是唯一判定值
+            role_names = await self._platform_role_names(uow)
 
         items = []
         for u in users:
-            item = self._user_to_item(u)
+            item = self._user_to_item(u, role_names)
             item.mcp_count = len(mcp_perms.get(u.id, []))
             item.a2a_count = len(a2a_perms.get(u.id, []))
+            item.org_count = org_counts.get(u.id, 0)
+            item.plan_key = plan_keys.get(u.id)
             items.append(item)
 
         total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0
@@ -137,17 +151,12 @@ class UserAdminService(AdminSubService):
 
     async def update_user_role(
         self, user_id: str, role: str,
-        managed_mcp_server: Optional[str] = None,
     ) -> AdminUserItem:
         """更新用户角色(超管不可被修改)
-
-        :param managed_mcp_server: 平台管理员绑定管理域(role=admin时生效):
-            非空=绑定该platform分类服务,空/None=清除绑定;role=user时强制清除
 
         Args:
             user_id: 用户 ID
             role: 角色
-            managed_mcp_server: 托管的 MCP 服务端
         """
         if role not in (UserRole.ADMIN.value, UserRole.USER.value):
             raise BadRequestError(localized("Invalid role: {role}, only admin/user are supported", role=role))
@@ -158,21 +167,10 @@ class UserAdminService(AdminSubService):
                 raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             self._check_super_admin_protection(user)
             user.role = UserRole(role)
-            if role == UserRole.ADMIN.value and managed_mcp_server:
-                cfg = await uow.mcp_server.get_by_name(managed_mcp_server)
-                if not cfg:
-                    raise BadRequestError(localized("MCP service [{managed_mcp_server}] not found", managed_mcp_server=managed_mcp_server))
-                if cfg.category != "platform":
-                    raise BadRequestError(
-                        localized("MCP service [{managed_mcp_server}] is not a platform service and cannot be bound to a platform administrator", managed_mcp_server=managed_mcp_server)
-                    )
-                user.managed_mcp_server = managed_mcp_server
-            else:
-                # role=user或未指定管理域: 清除绑定
-                user.managed_mcp_server = None
             await uow.user.save(user)
+            role_names = await self._platform_role_names(uow)
 
-        return self._user_to_item(user)
+        return self._user_to_item(user, role_names)
 
     async def update_user_status(
         self, user_id: str, is_active: bool, operator_id: Optional[str] = None,
@@ -362,33 +360,36 @@ class UserAdminService(AdminSubService):
         return disposed
 
     async def list_user_sessions(
-        self, user_id: str, actor_scope: Optional[str] = None,
+        self, user_id: str,
     ) -> List[Session]:
         """获取指定用户的任务会话列表(超管/平台管理员用户管理页查看)
 
         复用session仓库get_all_by_user(DB级user_id过滤+轻量列,含空会话过滤),
         与用户自身会话列表口径一致;仅展示列表信息,不含events/files大字段。
 
-        :param actor_scope: 平台管理员管理域约束(超管传None): 非空时
-            目标用户须已授权该平台服务,否则拒绝(只能查看本平台用户会话)。
-
         Args:
             user_id: 用户 ID
-            actor_scope: 操作者范围
         """
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
                 raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
-            if actor_scope is not None:
-                authorized = await uow.permission.get_user_mcp_permissions(user_id)
-                if actor_scope not in authorized:
-                    raise BadRequestError(
-                        localized("The user is not authorized for platform service [{actor_scope}] and their sessions cannot be viewed", actor_scope=actor_scope)
-                    )
             return await uow.session.get_all_by_user(user_id)
 
     # ==================== 内部工具方法 ====================
+
+    @staticmethod
+    async def _platform_role_names(uow) -> Dict[str, str]:
+        """读取平台角色显示名映射
+
+        Args:
+            uow: 工作单元
+
+        Returns:
+            角色 key → 显示名（角色表缺失时为空字典，前端回退内置文案）
+        """
+        roles = await uow.access_control.list_platform_roles()
+        return {role.key: role.name for role in roles}
 
     @staticmethod
     def _check_super_admin_protection(user: User) -> None:
@@ -398,15 +399,20 @@ class UserAdminService(AdminSubService):
             raise BadRequestError("Super administrator accounts cannot be modified or deleted")
 
     @staticmethod
-    def _user_to_item(user: User) -> AdminUserItem:
-        """User领域模型转管理端列表项"""
+    def _user_to_item(user: User, role_names: Optional[Dict[str, str]] = None) -> AdminUserItem:
+        """User领域模型转管理端列表项
+
+        Args:
+            user: 用户领域模型
+            role_names: 平台角色显示名映射（key → name），可空
+        """
         return AdminUserItem(
             user_id=user.id,
             username=user.username,
             phone=user.phone,
             role=user.role.value,
+            role_name=(role_names or {}).get(user.role.value),
             is_active=user.is_active,
-            managed_mcp_server=user.managed_mcp_server,
             display_name=user.display_name,
             avatar=user.avatar,
             email=user.email,

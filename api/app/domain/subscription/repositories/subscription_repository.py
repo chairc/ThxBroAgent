@@ -1,0 +1,67 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""订阅计划与订阅仓储端口。
+
+计划读取面向管理端与权益解析；订阅写入只允许"同一主体一条 active"。
+"""
+from typing import Dict, List, Optional, Protocol
+
+from app.domain.subscription.models.plan import Plan, Subscription
+
+
+class SubscriptionRepository(Protocol):
+    """订阅仓储协议"""
+
+    async def list_plans(self) -> List[Plan]:
+        """查询全部计划（含权益，按 rank 升序）"""
+        ...
+
+    async def get_plan(self, plan_key: str) -> Optional[Plan]:
+        """按 key 查询计划（含权益）
+
+        Args:
+            plan_key: 计划标识
+        """
+        ...
+
+    async def get_default_plan(self) -> Optional[Plan]:
+        """查询默认计划（is_default=true）"""
+        ...
+
+    async def save_plan(self, plan: Plan) -> None:
+        """保存计划（不存在则新建，权益全量覆盖）
+
+        Args:
+            plan: 计划对象
+        """
+        ...
+
+    async def get_active_subscription(
+        self, subject_type: str, subject_id: str,
+    ) -> Optional[Subscription]:
+        """查询主体当前生效订阅
+
+        Args:
+            subject_type: 主体类型（user/org）
+            subject_id: 主体 ID
+        """
+        ...
+
+    async def list_active_plan_keys(
+        self, subject_type: str, subject_ids: List[str],
+    ) -> Dict[str, str]:
+        """批量查询主体的生效计划
+
+        Args:
+            subject_type: 主体类型（user/org）
+            subject_ids: 主体 ID 列表
+        """
+        ...
+
+    async def save_subscription(self, subscription: Subscription) -> None:
+        """保存订阅（同主体旧 active 记录置为 canceled）
+
+        Args:
+            subscription: 订阅对象
+        """
+        ...

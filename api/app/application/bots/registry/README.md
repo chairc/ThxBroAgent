@@ -15,7 +15,7 @@ service.py
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
-| `service.py` | `BotRegistryService`；函数：`is_admin`、`can_view_bot`、`can_use_bot`、`can_manage_bot`、`can_admin_operate_bot`、`build_shadow_diff` | Bot 注册表只读目录服务（U1） |
+| `service.py` | `BotRegistryService`；函数：`is_admin`、`can_view_bot`、`can_use_bot`、`can_manage_bot`、`can_admin_operate_bot`、`build_shadow_diff` | Bot 注册表只读目录服务（U1）；目录与详情补充属主展示字段 |
 
 ## 依赖
 

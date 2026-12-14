@@ -7,7 +7,7 @@
 - 详情：不可见返回 403，不存在返回 404；
 - 影子 diff：对比 legacy 回填结果与现有 A2A 配置，输出结构化差异。
 """
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from app.application.errors.exceptions import ForbiddenError, NotFoundError
 from app.domain.bots.models.bot import (
@@ -243,8 +243,12 @@ class BotRegistryService:
                 include_archived=include_archived,
             )
             grants_by_bot = await uow.bot.list_grants_for_bots([bot.id for bot in bots])
+            owners = await self._load_owners(uow, bots)
         return [
-            self._decorate(bot, user, grants_by_bot.get(bot.id, []))
+            self._decorate(
+                bot, user, grants_by_bot.get(bot.id, []),
+                owners.get(bot.owner_user_id or ""),
+            )
             for bot in bots
         ]
 
@@ -260,13 +264,17 @@ class BotRegistryService:
             if bot is None:
                 raise NotFoundError("Bot not found")
             grants = await uow.bot.list_grants(bot_id)
+            owner = (
+                await uow.user.get_by_id(bot.owner_user_id)
+                if bot.owner_user_id else None
+            )
         if not is_admin(user) and not can_view_bot(
                 bot, user.id, _role_value(user), grants,
         ):
             raise ForbiddenError(
                 "You cannot access this Bot: the owner needs to grant you view permission (role/team sharing or an individual grant); to transfer ownership, contact a super administrator"
             )
-        return self._decorate(bot, user, grants)
+        return self._decorate(bot, user, grants, owner)
 
     async def shadow_diff(self) -> ShadowDiffReport:
         """生成 legacy 回填等价性报告"""
@@ -276,12 +284,31 @@ class BotRegistryService:
         return build_shadow_diff(servers, bots)
 
     @staticmethod
+    async def _load_owners(uow, bots: List[BotDescriptor]) -> Dict[str, User]:
+        """按去重后的归属用户 ID 加载属主，供目录展示归属人
+
+        Args:
+            uow: 工作单元
+            bots: 当前批次 Bot
+
+        Returns:
+            dict: 用户 ID 到用户对象的映射；已删除的属主不出现
+        """
+        owners: Dict[str, User] = {}
+        for owner_id in {bot.owner_user_id for bot in bots if bot.owner_user_id}:
+            owner = await uow.user.get_by_id(owner_id)
+            if owner is not None:
+                owners[owner_id] = owner
+        return owners
+
+    @staticmethod
     def _decorate(
             bot: BotDescriptor,
             user: User,
             grants: Optional[List[BotAclGrant]] = None,
+            owner: Optional[User] = None,
     ) -> BotDescriptor:
-        """补充当前用户的管理/治理权限标记
+        """补充当前用户的管理/治理权限标记与属主展示字段
 
         - can_manage：owner 或 ACL manage（管理员不再隐式拥有）；
         - can_admin_operate：仅管理员，用于停用/归档等治理动作。
@@ -291,6 +318,8 @@ class BotRegistryService:
                 bot, user.id, _role_value(user), grants,
             ),
             "can_admin_operate": can_admin_operate_bot(bot, user),
+            "owner_username": owner.username if owner else None,
+            "owner_display_name": owner.display_name if owner else None,
         })
 
 

@@ -75,6 +75,8 @@ class BotDescriptor(BaseModel):
     description: str = ""
     avatar_url: Optional[str] = None
     owner_user_id: Optional[str] = None
+    owner_username: Optional[str] = None
+    owner_display_name: Optional[str] = None
     transport: BotTransport
     a2a_server_id: Optional[str] = None
     visibility: BotVisibility

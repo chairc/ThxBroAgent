@@ -5,8 +5,8 @@
 权限分级:
 - 超级管理员(require_super_admin): 全局用户管理(角色/状态/资料/删除/会话)、
   系统MCP/A2A配置、用户MCP/A2A授权与密钥。
-- 平台管理员(require_admin): 仅其绑定平台MCP(managed_mcp_server)管理域内——
-  查看该平台授权用户列表、更新该平台服务个人密钥(授权勾选保持现状)。
+- 平台管理员(require_admin): 管理全平台数据(用户列表/会话/服务用量),
+  可写范围由权限码决定;用户账号的创建、编辑、启停、改角色、删除仍仅超管。
 """
 import logging
 import os
@@ -45,7 +45,7 @@ from app.interfaces.schemas.admin.admin import (
     UserA2aPermissionsResponse, UpdateUserA2aPermissionsRequest,
     AdminToolPackListResponse, AdminToolPackItem, AdminToolPackToolItem,
     AdminToolLoadingStatusResponse,
-    PaginationMeta, UserServiceUsageResponse,
+    UserServiceUsageResponse,
 )
 from app.interfaces.schemas.base import Response
 from app.interfaces.schemas.sessions.session import ListSessionItem
@@ -75,13 +75,13 @@ def _parse_a2a_auth_scheme(value: Optional[str]) -> A2AAuthScheme:
 @router.post(
     path="/users",
     response_model=Response[AdminUserItem],
-    summary="手动创建用户(超级管理员)",
+    summary="手动创建用户(平台管理员)",
     description="创建普通用户或管理员；密码只用于写入，不会返回",
 )
 async def create_user(
         request: CreateUserRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        _super_admin: User = Depends(require_super_admin),
+        _admin: User = Depends(require_admin),
 ) -> Response[AdminUserItem]:
     """Create a user with the requested role and a hashed initial password."""
     user = await admin_service.create_user(
@@ -107,9 +107,8 @@ async def list_users(
         role: Optional[str] = Query(default=None, description="按角色筛选(super_admin/admin/user)"),
         search: Optional[str] = Query(default=None, description="按用户名/手机号/显示名模糊搜索"),
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        _current_user: User = Depends(require_admin),
 ) -> Response[AdminUserListResponse]:
-    # 平台管理员管理域收敛: 仅可见其绑定平台MCP下的授权用户(未绑定则空列表)
     """分页查询用户列表
 
     Args:
@@ -120,18 +119,6 @@ async def list_users(
         role: 按角色筛选：super_admin/admin/user
         search: 按用户名/手机号/显示名模糊搜索
     """
-    if current_user.role == UserRole.ADMIN:
-        scope = current_user.managed_mcp_server
-        if not scope:
-            return Response.success(
-                msg="平台管理员未绑定管理平台,请联系超级管理员配置",
-                data=AdminUserListResponse(
-                    users=[],
-                    pagination=PaginationMeta(page=page, page_size=page_size, total=0, total_pages=0),
-                ),
-            )
-        mcp_server = scope
-        a2a_server = None
     users, pagination = await admin_service.list_users(
         page, page_size, mcp_server, a2a_server, role, search,
     )
@@ -145,22 +132,20 @@ async def list_users(
     path="/users/{user_id}/role",
     response_model=Response[AdminUserItem],
     summary="更新用户角色",
-    description="更新用户角色(admin/user)及平台管理员绑定管理域,超级管理员不可被修改,仅超级管理员可操作",
+    description="更新用户角色(admin/user),超级管理员不可被修改",
 )
 async def update_user_role(
         user_id: str,
         request: UpdateUserRoleRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(require_admin),
 ) -> Response[AdminUserItem]:
     """更新用户角色
 
     Args:
         user_id: 用户 ID
     """
-    user = await admin_service.update_user_role(
-        user_id, request.role, managed_mcp_server=request.managed_mcp_server,
-    )
+    user = await admin_service.update_user_role(user_id, request.role)
     return Response.success(msg="更新用户角色成功", data=user)
 
 
@@ -168,13 +153,13 @@ async def update_user_role(
     path="/users/{user_id}/status",
     response_model=Response[AdminUserItem],
     summary="启用/禁用用户",
-    description="启用或禁用用户,超级管理员不可被禁用,管理员不可禁用自己,仅超级管理员可操作",
+    description="启用或禁用用户,超级管理员不可被禁用,管理员不可禁用自己",
 )
 async def update_user_status(
         user_id: str,
         request: UpdateUserStatusRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(require_admin),
 ) -> Response[AdminUserItem]:
     """启用或停用用户
 
@@ -189,13 +174,13 @@ async def update_user_status(
     path="/users/{user_id}/profile",
     response_model=Response[AdminUserItem],
     summary="更新用户基本信息",
-    description="更新用户显示名称/手机号/邮箱/头像(支持部分更新,仅传需要修改的字段),仅超级管理员可操作",
+    description="更新用户显示名称/手机号/邮箱/头像(支持部分更新,仅传需要修改的字段)",
 )
 async def update_user_profile(
         user_id: str,
         request: UpdateUserProfileRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(require_admin),
 ) -> Response[AdminUserItem]:
     """更新用户资料
 
@@ -216,13 +201,13 @@ async def update_user_profile(
     path="/users/{user_id}/password",
     response_model=Response[Optional[Dict]],
     summary="设置/重置用户登录密码",
-    description="设置或重置用户的手机号+密码登录密码(8-64位),仅超级管理员可操作",
+    description="设置或重置用户的手机号+密码登录密码(8-64位)",
 )
 async def set_user_password(
         user_id: str,
         request: SetUserPasswordRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """设置用户登录密码
 
@@ -237,13 +222,12 @@ async def set_user_password(
     path="/users/{user_id}/asset-impact",
     response_model=Response[AdminAssetImpactResponse],
     summary="用户资产影响预检",
-    description="盘查用户自建Bot/MCP/A2A/技能/入站凭证/会话影响面(删除前预检,只读);"
-                "仅超级管理员可操作",
+    description="盘查用户自建Bot/MCP/A2A/技能/入站凭证/会话影响面(删除前预检,只读)",
 )
 async def get_user_asset_impact(
         user_id: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(require_admin),
 ) -> Response[AdminAssetImpactResponse]:
     """查询删除用户前的资产影响面
 
@@ -258,7 +242,7 @@ async def get_user_asset_impact(
     path="/users/{user_id}",
     response_model=Response[Optional[Dict]],
     summary="删除用户",
-    description="删除用户(仅超级管理员可操作,超级管理员账户不可删除);"
+    description="删除用户(超级管理员账户不可删除);"
                 "用户存在资产时需显式confirm_user_id,公开Bot/活跃入站凭证需额外放行位",
 )
 async def delete_user(
@@ -278,7 +262,7 @@ async def delete_user(
             False, description="确认强制处理公开Bot(公开Bot硬阻断放行位,超管权限)",
         ),
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """删除用户并处置其资产
 
@@ -319,29 +303,19 @@ async def delete_user(
     path="/users/{user_id}/sessions",
     response_model=Response[AdminUserSessionsResponse],
     summary="获取用户会话列表",
-    description="查看指定用户的全部任务会话(仅列表信息,不含事件详情);"
-                "平台管理员仅可查看其绑定平台授权用户的会话",
+    description="查看指定用户的全部任务会话(仅列表信息,不含事件详情)",
 )
 async def list_user_sessions(
         user_id: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        _current_user: User = Depends(require_admin),
 ) -> Response[AdminUserSessionsResponse]:
-    # 平台管理员管理域约束: 仅可查看其绑定平台授权用户的会话
     """查询指定用户的会话列表
 
     Args:
         user_id: 用户 ID
     """
-    actor_scope = None
-    if current_user.role == UserRole.ADMIN:
-        actor_scope = current_user.managed_mcp_server
-        if not actor_scope:
-            raise HTTPException(
-                status_code=403,
-                detail="Your platform administrator account is not bound to an admin platform, please contact a super administrator to configure it",
-            )
-    sessions = await admin_service.list_user_sessions(user_id, actor_scope=actor_scope)
+    sessions = await admin_service.list_user_sessions(user_id)
     return Response.success(
         msg="获取用户会话列表成功",
         data=AdminUserSessionsResponse(
@@ -739,7 +713,7 @@ async def get_user_mcp_permissions(
     response_model=Response[Optional[Dict]],
     summary="设置用户MCP权限",
     description="批量设置用户平台MCP权限(全量覆盖),可同时增量更新各服务个人密钥(非空=设置,空串=清除);"
-                "平台管理员仅可更新其绑定平台服务的密钥(授权勾选保持现状)",
+                "平台管理员仅可更新用户已授权服务的个人密钥(授权勾选保持现状)",
 )
 async def set_user_mcp_permissions(
         user_id: str,
@@ -747,23 +721,15 @@ async def set_user_mcp_permissions(
         admin_service: AdminService = Depends(get_admin_service),
         current_user: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
-    # 平台管理员管理域约束: 仅能更新其绑定平台服务的密钥
     """更新用户的 MCP 服务权限
 
     Args:
         user_id: 用户 ID
     """
-    actor_scope = None
-    if current_user.role == UserRole.ADMIN:
-        actor_scope = current_user.managed_mcp_server
-        if not actor_scope:
-            raise HTTPException(
-                status_code=403,
-                detail="Your platform administrator account is not bound to an admin platform, please contact a super administrator to configure it",
-            )
+    keys_only = current_user.role == UserRole.ADMIN
     await admin_service.set_user_mcp_permissions(
         user_id, request.mcp_server_names,
-        api_keys=request.api_keys, actor_scope=actor_scope,
+        api_keys=request.api_keys, keys_only=keys_only,
     )
     return Response.success(msg="设置用户MCP权限成功")
 
@@ -905,7 +871,7 @@ async def get_tool_loading_status(
     summary="用户服务使用情况",
     description=(
         "分页查看用户自建MCP/A2A服务(谁配置了哪些服务、启用状态、最近调用与失败)。"
-        "platform管理员仅可见其绑定平台授权用户的数据;MCP调用指标为本副本口径。"
+        "MCP调用指标为本副本口径。"
     ),
 )
 async def list_user_service_usage(
@@ -915,9 +881,8 @@ async def list_user_service_usage(
         search: Optional[str] = Query(default=None, description="按服务标识/用户名/显示名/手机号模糊搜索"),
         owner_user_id: Optional[str] = Query(default=None, description="按所有者用户ID精确过滤"),
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        _current_user: User = Depends(require_admin),
 ) -> Response[UserServiceUsageResponse]:
-    # 平台管理员管理域收敛: 仅可见其绑定平台授权用户的自建服务
     """分页查询用户服务用量
 
     Args:
@@ -927,21 +892,12 @@ async def list_user_service_usage(
         search: 模糊搜索
         owner_user_id: 按归属用户筛选
     """
-    owner_scope_mcp = None
-    if current_user.role == UserRole.ADMIN:
-        owner_scope_mcp = current_user.managed_mcp_server
-        if not owner_scope_mcp:
-            raise HTTPException(
-                status_code=403,
-                detail="Your platform administrator account is not bound to an admin platform, please contact a super administrator to configure it",
-            )
     items, pagination = await admin_service.list_user_service_usage(
         kind=kind,
         page=page,
         page_size=page_size,
         search=search,
         owner_user_id=owner_user_id,
-        owner_scope_mcp=owner_scope_mcp,
     )
     return Response.success(
         msg="获取用户服务使用情况成功",

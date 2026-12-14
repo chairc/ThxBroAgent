@@ -19,6 +19,14 @@ from app.infrastructure.persistence.automation.models.automation import (
     TaskExecutionModel,
     TemplateTaskModel,
 )
+from app.infrastructure.persistence.drive.models.drive import (
+    DriveEntryModel,
+    DriveFavoriteModel,
+    DriveQuotaModel,
+    DriveShareLinkModel,
+    DriveShareModel,
+    DriveUsageModel,
+)
 from app.infrastructure.persistence.files.models.file import FileModel
 from app.infrastructure.persistence.identity.models.user import UserModel
 from app.infrastructure.persistence.knowledge.models.knowledge import KnowledgeBaseModel
@@ -88,8 +96,11 @@ class DBAccountCleanupRepository:
         ids = set(archived_ids or ())
         for files in result.scalars().all():
             ids.update(str(f["id"]) for f in files or [] if isinstance(f, dict) and f.get("id"))
-        if not ids:
-            return []
+        # 文件库中的二进制对象不在会话快照里，按属主并入候选
+        drive_ids = select(DriveEntryModel.file_id).where(
+            DriveEntryModel.owner_id == user_id,
+            DriveEntryModel.file_id.is_not(None),
+        )
 
         # 必须由文件表解析真实对象键，不能用会话快照中的过期路径。
         file_ref = func.jsonb_build_object("id", FileModel.id)
@@ -120,7 +131,8 @@ class DBAccountCleanupRepository:
             another_file.key == FileModel.key,
         )
         stmt = select(FileModel.id, FileModel.key).where(
-            FileModel.id.in_(ids), ~other_session.exists(), ~other_event.exists(), ~same_key.exists(),
+            or_(FileModel.id.in_(ids), FileModel.id.in_(drive_ids)),
+            ~other_session.exists(), ~other_event.exists(), ~same_key.exists(),
         )
         for model, column in (
             (ScheduledTaskModel, ScheduledTaskModel.attachments),
@@ -180,6 +192,44 @@ class DBAccountCleanupRepository:
         await self._session.execute(
             delete(KnowledgeBaseModel).where(KnowledgeBaseModel.user_id == user_id),
         )
+
+        # 文件库：本人节点级联清理正文/共享/外链/收藏，再清理本人对他人节点的共享、收藏与配额
+        own_entries = select(DriveEntryModel.id).where(DriveEntryModel.owner_id == user_id)
+        await self._session.execute(
+            delete(DriveFavoriteModel).where(
+                or_(
+                    DriveFavoriteModel.user_id == user_id,
+                    DriveFavoriteModel.entry_id.in_(own_entries),
+                ),
+            ),
+        )
+        await self._session.execute(
+            delete(DriveShareModel).where(
+                or_(
+                    DriveShareModel.grantee_user_id == user_id,
+                    DriveShareModel.created_by == user_id,
+                    DriveShareModel.entry_id.in_(own_entries),
+                ),
+            ),
+        )
+        await self._session.execute(
+            delete(DriveShareLinkModel).where(
+                or_(
+                    DriveShareLinkModel.created_by == user_id,
+                    DriveShareLinkModel.entry_id.in_(own_entries),
+                ),
+            ),
+        )
+        await self._session.execute(
+            delete(DriveEntryModel).where(DriveEntryModel.owner_id == user_id),
+        )
+        await self._session.execute(
+            delete(DriveUsageModel).where(DriveUsageModel.user_id == user_id),
+        )
+        await self._session.execute(
+            delete(DriveQuotaModel).where(DriveQuotaModel.user_id == user_id),
+        )
+
         await self._session.execute(
             delete(ProjectModel).where(ProjectModel.user_id == user_id),
         )

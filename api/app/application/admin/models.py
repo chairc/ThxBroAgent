@@ -4,7 +4,7 @@
 
 集中定义用户管理、资产处置、MCP/A2A 配置、工具包与权限授予等管理接口的数据结构，由 interfaces/schemas 重导出给路由使用。
 """
-from typing import Optional, List, Dict
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -19,14 +19,16 @@ class AdminUserItem(BaseModel):
     username: str = Field(..., description="用户名")
     phone: str = Field(default="", description="手机号")
     role: str = Field(..., description="用户角色(super_admin/admin/user)")
+    role_name: Optional[str] = Field(None, description="角色显示名(来自角色表,可改名)")
     is_active: bool = Field(..., description="是否启用")
-    managed_mcp_server: Optional[str] = Field(None, description="平台管理员绑定的平台MCP服务名(仅admin角色)")
     display_name: Optional[str] = Field(None, description="显示名称")
     avatar: Optional[str] = Field(None, description="头像URL")
     email: Optional[str] = Field(None, description="邮箱")
     created_at: Optional[str] = Field(None, description="创建时间")
     mcp_count: int = Field(default=0, description="已授权平台MCP数量")
     a2a_count: int = Field(default=0, description="已授权平台A2A数量")
+    org_count: int = Field(default=0, description="所属组织数量(组织/RBAC 开启后返回)")
+    plan_key: Optional[str] = Field(None, description="生效订阅计划(订阅计划开启后返回)")
 
 
 class PaginationMeta(BaseModel):
@@ -46,9 +48,6 @@ class AdminUserListResponse(BaseModel):
 class UpdateUserRoleRequest(BaseModel):
     """更新用户角色请求"""
     role: str = Field(..., description="新角色(admin/user)")
-    managed_mcp_server: Optional[str] = Field(
-        None, description="平台管理员绑定的平台MCP服务名(role=admin时生效,None/空串=清除绑定,须为platform分类服务)",
-    )
 
 
 class UpdateUserStatusRequest(BaseModel):
@@ -484,3 +483,230 @@ class AdminUserServiceEnabledResponse(BaseModel):
     name: Optional[str] = Field(None, description="可读名称")
     enabled: bool = Field(..., description="启停状态")
     owner_user_id: str = Field(..., description="所有者用户ID")
+
+
+# ==================== 组织 / 角色 / 权限 / 计划 ====================
+
+
+class AdminOrganizationItem(BaseModel):
+    """管理端组织列表项"""
+    org_id: str = Field(..., description="组织ID")
+    slug: str = Field(..., description="组织唯一标识")
+    name: str = Field(..., description="组织名称")
+    description: str = Field("", description="组织描述")
+    owner_user_id: str = Field(..., description="属主用户ID")
+    owner_username: Optional[str] = Field(None, description="属主用户名")
+    status: str = Field(..., description="组织状态(active/archived)")
+    member_count: int = Field(0, description="成员数")
+    plan_key: Optional[str] = Field(None, description="组织订阅计划(无订阅为null)")
+    created_at: Optional[str] = Field(None, description="创建时间")
+
+
+class AdminOrganizationListResponse(BaseModel):
+    """组织列表响应(分页)"""
+    organizations: List[AdminOrganizationItem] = Field(default_factory=list)
+    pagination: PaginationMeta
+
+
+class AdminOrganizationRoleBrief(BaseModel):
+    """组织内角色摘要"""
+    role_id: str = Field(..., description="角色ID")
+    key: str = Field(..., description="角色标识")
+    name: str = Field(..., description="角色名称")
+
+
+class AdminOrgMemberItem(BaseModel):
+    """组织成员列表项"""
+    user_id: str = Field(..., description="用户ID")
+    username: str = Field(..., description="用户名")
+    display_name: Optional[str] = Field(None, description="显示名称")
+    email: Optional[str] = Field(None, description="邮箱")
+    platform_role: str = Field(..., description="平台身份(super_admin/admin/user)")
+    member_status: str = Field(..., description="成员状态(active/suspended)")
+    role_ids: List[str] = Field(default_factory=list, description="组织内角色ID列表")
+    roles: List[AdminOrganizationRoleBrief] = Field(
+        default_factory=list, description="组织内角色摘要",
+    )
+    joined_at: Optional[str] = Field(None, description="加入时间")
+
+
+class AdminOrgMemberListResponse(BaseModel):
+    """组织成员列表响应"""
+    org_id: str = Field(..., description="组织ID")
+    members: List[AdminOrgMemberItem] = Field(default_factory=list)
+
+
+class AdminRoleItem(BaseModel):
+    """角色列表项"""
+    role_id: str = Field(..., description="角色ID")
+    org_id: Optional[str] = Field(None, description="所属组织(NULL=系统内置)")
+    key: str = Field(..., description="角色标识")
+    name: str = Field(..., description="角色名称")
+    description: str = Field("", description="角色描述")
+    is_system: bool = Field(False, description="是否系统内置(只读)")
+    scope: str = Field("organization", description="作用域(platform/organization)")
+    permission_codes: List[str] = Field(default_factory=list, description="权限码列表")
+    assignment_count: int = Field(0, description="被授予次数")
+
+
+class AdminRoleListResponse(BaseModel):
+    """角色列表响应"""
+    roles: List[AdminRoleItem] = Field(default_factory=list)
+
+
+class AdminPermissionItem(BaseModel):
+    """权限码目录项"""
+    code: str = Field(..., description="权限码")
+    resource: str = Field(..., description="资源")
+    action: str = Field(..., description="动作")
+    category: str = Field(..., description="分类")
+    name: str = Field("", description="名称")
+    description: str = Field("", description="说明")
+    is_builtin: bool = Field(True, description="是否内置")
+
+
+class AdminPermissionListResponse(BaseModel):
+    """权限码目录响应(按分类分组)"""
+    permissions: List[AdminPermissionItem] = Field(default_factory=list)
+    categories: Dict[str, List[AdminPermissionItem]] = Field(
+        default_factory=dict, description="分类 → 权限码",
+    )
+
+
+class AdminEffectiveRoleItem(BaseModel):
+    """有效访问预览中的角色项"""
+    role_id: str = Field(..., description="角色ID")
+    key: str = Field(..., description="角色标识")
+    name: str = Field(..., description="角色名称")
+    org_id: Optional[str] = Field(None, description="授予作用域(NULL=平台级)")
+
+
+class AdminEffectiveEntitlements(BaseModel):
+    """有效权益(与权限分区返回)"""
+    plan_key: Optional[str] = Field(None, description="生效计划标识")
+    source: str = Field("none", description="生效来源(org/user/default/none)")
+    values: Dict[str, Any] = Field(default_factory=dict, description="权益键值表")
+
+
+class AdminEffectiveAccessResponse(BaseModel):
+    """有效访问预览(只读,不参与鉴权)"""
+    user_id: str = Field(..., description="用户ID")
+    username: str = Field(..., description="用户名")
+    platform_role: str = Field(..., description="平台身份")
+    org_id: Optional[str] = Field(None, description="预览作用域组织ID")
+    roles: List[AdminEffectiveRoleItem] = Field(default_factory=list)
+    permissions: List[str] = Field(default_factory=list, description="有效权限码")
+    entitlements: AdminEffectiveEntitlements = Field(
+        default_factory=AdminEffectiveEntitlements,
+    )
+
+
+class AdminPlanItem(BaseModel):
+    """订阅计划项"""
+    key: str = Field(..., description="计划标识")
+    name: str = Field(..., description="计划名称")
+    rank: int = Field(0, description="档位排序")
+    description: str = Field("", description="计划描述")
+    is_default: bool = Field(False, description="是否默认计划")
+    is_public: bool = Field(True, description="是否对外可见")
+    status: str = Field("active", description="计划状态")
+    entitlements: Dict[str, Any] = Field(default_factory=dict, description="权益键值表")
+
+
+class AdminPlanListResponse(BaseModel):
+    """订阅计划列表响应"""
+    plans: List[AdminPlanItem] = Field(default_factory=list)
+
+
+class AdminSubscriptionItem(BaseModel):
+    """订阅项"""
+    subject_type: str = Field(..., description="主体类型(user/org)")
+    subject_id: str = Field(..., description="主体ID")
+    plan_key: str = Field(..., description="计划标识")
+    status: str = Field(..., description="订阅状态")
+    started_at: Optional[str] = Field(None, description="开始时间")
+    current_period_end: Optional[str] = Field(None, description="当前周期结束时间")
+
+
+class CreateOrganizationRequest(BaseModel):
+    """新建组织请求"""
+    slug: str = Field(..., min_length=2, max_length=64, description="组织唯一标识")
+    name: str = Field(..., min_length=1, max_length=128, description="组织名称")
+    description: str = Field("", max_length=1000, description="组织描述")
+    owner_user_id: str = Field(..., min_length=1, description="属主用户ID")
+    plan_key: Optional[str] = Field(None, description="初始订阅计划(可空)")
+
+
+class UpdateOrganizationRequest(BaseModel):
+    """更新组织请求(部分更新)"""
+    name: Optional[str] = Field(None, min_length=1, max_length=128)
+    description: Optional[str] = Field(None, max_length=1000)
+    status: Optional[str] = Field(None, description="组织状态(active/archived)")
+    owner_user_id: Optional[str] = Field(None, description="新属主用户ID")
+
+
+class AddOrganizationMemberRequest(BaseModel):
+    """添加组织成员请求"""
+    user_id: str = Field(..., min_length=1, description="用户ID")
+    role_ids: List[str] = Field(default_factory=list, description="组织内角色ID列表")
+
+
+class UpdateOrganizationMemberRolesRequest(BaseModel):
+    """覆盖组织成员角色请求"""
+    role_ids: List[str] = Field(default_factory=list, description="组织内角色ID列表")
+
+
+class AdminOrgUserCandidate(BaseModel):
+    """可加入组织的普通用户候选"""
+    user_id: str = Field(..., description="用户ID")
+    username: str = Field(..., description="用户名")
+    display_name: Optional[str] = Field(None, description="显示名称")
+    email: Optional[str] = Field(None, description="邮箱")
+
+
+class AdminOrgUserCandidateListResponse(BaseModel):
+    """可加入组织的普通用户候选列表"""
+    users: List[AdminOrgUserCandidate] = Field(default_factory=list)
+    pagination: PaginationMeta
+
+
+class UpdateUserRolesRequest(BaseModel):
+    """全量覆盖用户角色授予请求"""
+    org_id: Optional[str] = Field(None, description="组织ID(NULL=平台级)")
+    role_ids: List[str] = Field(default_factory=list, description="角色ID列表")
+
+
+class CreateRoleRequest(BaseModel):
+    """新建角色请求（org_id 为空表示平台级角色）"""
+    org_id: Optional[str] = Field(None, description="所属组织ID(NULL=平台级角色)")
+    key: str = Field(..., min_length=2, max_length=64, description="角色标识")
+    name: str = Field(..., min_length=1, max_length=128, description="角色名称")
+    description: str = Field("", max_length=1000)
+    permission_codes: List[str] = Field(default_factory=list, description="权限码列表")
+
+
+class UpdateRoleRequest(BaseModel):
+    """更新角色请求(部分更新)"""
+    name: Optional[str] = Field(None, min_length=1, max_length=128)
+    description: Optional[str] = Field(None, max_length=1000)
+    permission_codes: Optional[List[str]] = Field(
+        None, description="权限码列表(全量覆盖,None=保持不变)",
+    )
+
+
+class UpdatePlanRequest(BaseModel):
+    """更新计划请求(部分更新)"""
+    name: Optional[str] = Field(None, min_length=1, max_length=64)
+    description: Optional[str] = Field(None, max_length=1000)
+    is_public: Optional[bool] = None
+    entitlements: Optional[Dict[str, Any]] = Field(
+        None, description="权益键值表(全量覆盖,None=保持不变)",
+    )
+
+
+class AssignSubscriptionRequest(BaseModel):
+    """分配/变更订阅请求"""
+    plan_key: str = Field(..., min_length=1, description="计划标识")
+    current_period_end: Optional[str] = Field(
+        None, description="当前周期结束时间(ISO8601,可空)",
+    )

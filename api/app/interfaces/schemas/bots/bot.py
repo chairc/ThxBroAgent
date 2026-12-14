@@ -16,6 +16,8 @@ class BotItem(BaseModel):
     description: str = Field("", description="简介")
     avatar_url: Optional[str] = Field(None, description="头像")
     owner_user_id: Optional[str] = Field(None, description="归属用户")
+    owner_username: Optional[str] = Field(None, description="归属用户名")
+    owner_display_name: Optional[str] = Field(None, description="归属用户显示名")
     transport: str = Field(..., description="承载方式(local/remote_a2a)")
     a2a_server_id: Optional[str] = Field(None, description="远端传输绑定")
     visibility: str = Field(..., description="可见性(private/team/public)")

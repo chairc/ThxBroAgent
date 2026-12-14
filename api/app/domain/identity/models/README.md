@@ -9,6 +9,9 @@ models/
 ├── __init__.py  # 包入口
 ├── assistant_style.py  # 助理回复语气与人设模型
 ├── oidc.py  # OIDC 用户信息与令牌模型
+├── organization.py  # 组织与组织成员模型
+├── permission.py  # 权限码模型
+├── role.py  # 角色、用户角色授予与授予聚合模型
 ├── third_party.py  # 第三方平台配置、外部资料与绑定模型
 ├── user_contact.py  # 已验证手机号/邮箱模型
 └── user.py  # 用户领域模型
@@ -20,6 +23,9 @@ models/
 | --- | --- |
 | `assistant_style.py` | `AssistantTone` / `AssistantPersonaPreset` / `AssistantStyle`，以及读侧归一化 `normalize_assistant_style`、`is_blank_style`、`sanitize_persona_text` |
 | `oidc.py` | OIDC 用户信息与令牌模型 |
+| `organization.py` | `Organization` / `OrganizationMember` 及状态枚举：成员身份与组织内角色分离 |
+| `permission.py` | `Permission` 与分类枚举：动作级权限码，不直接授予用户 |
+| `role.py` | `Role`（权限码集合）/ `UserRoleGrant` / `UserRoleAssignment`：`user_roles` 是授予的唯一权威源 |
 | `third_party.py` | `IdentityProvider` / `ExternalProfile` / `UserIdentity` / `OAuthTokenResult` / `ThirdPartyIntent` |
 | `user_contact.py` | 已验证手机号/邮箱及其规范化值、地区和验证时间 |
 | `user.py` | 用户领域模型及认证版本、注销生命周期、恢复状态与清理租约字段 |
