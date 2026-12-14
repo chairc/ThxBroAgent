@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""资料库-文件库开关关闭态测试。"""
+"""资料库-文件库开关默认值与关闭态测试。"""
 import pytest
 from fastapi import HTTPException
 
@@ -17,13 +17,15 @@ from app.interfaces.http.router import create_api_routes
 from app.interfaces.middleware.auth import _PUBLIC_PATH_PREFIXES
 
 
-def test_library_flag_defaults_off(monkeypatch):
+def test_library_flag_defaults_on_and_off_override(monkeypatch):
     monkeypatch.delenv("LIBRARY_ENABLED", raising=False)
+    assert is_library_enabled() is True
+    monkeypatch.setenv("LIBRARY_ENABLED", "off")
     assert is_library_enabled() is False
 
 
 def test_library_guard_returns_404_when_off(monkeypatch):
-    monkeypatch.delenv("LIBRARY_ENABLED", raising=False)
+    monkeypatch.setenv("LIBRARY_ENABLED", "off")
     with pytest.raises(HTTPException) as error:
         require_library_enabled()
     assert error.value.status_code == 404
@@ -56,16 +58,27 @@ def test_public_drive_path_is_auth_whitelisted():
     assert "/api/drive/public/" in _PUBLIC_PATH_PREFIXES
 
 
-def test_agent_tools_flag_defaults_off(monkeypatch):
+def test_agent_tools_flag_defaults_on_and_off_override(monkeypatch):
     monkeypatch.delenv("LIBRARY_AGENT_TOOLS_ENABLED", raising=False)
+    assert is_library_agent_tools_enabled() is True
+    monkeypatch.setenv("LIBRARY_AGENT_TOOLS_ENABLED", "off")
     assert is_library_agent_tools_enabled() is False
 
 
 @pytest.mark.asyncio
 async def test_ui_features_exposes_library_flag(monkeypatch):
     monkeypatch.delenv("LIBRARY_ENABLED", raising=False)
+    monkeypatch.delenv("LIBRARY_QUOTA_ENFORCE_ENABLED", raising=False)
+    monkeypatch.delenv("LIBRARY_AGENT_TOOLS_ENABLED", raising=False)
+    response = await get_ui_features(_user=object())
+    assert response.data["library"] is True
+    assert response.data["library_quota_enforce"] is True
+    assert response.data["library_share_link"] is False
+    assert response.data["library_agent_tools"] is True
+
+    for key in ("LIBRARY_ENABLED", "LIBRARY_QUOTA_ENFORCE_ENABLED", "LIBRARY_AGENT_TOOLS_ENABLED"):
+        monkeypatch.setenv(key, "off")
     response = await get_ui_features(_user=object())
     assert response.data["library"] is False
     assert response.data["library_quota_enforce"] is False
-    assert response.data["library_share_link"] is False
     assert response.data["library_agent_tools"] is False

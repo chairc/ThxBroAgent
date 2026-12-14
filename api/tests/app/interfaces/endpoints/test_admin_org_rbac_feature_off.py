@@ -36,15 +36,17 @@ def _dependency_names(route) -> set[str]:
     return names
 
 
-def test_flag_default_off(monkeypatch):
-    """订阅计划开关默认关闭"""
+def test_flag_defaults_on_and_off_override(monkeypatch):
+    """订阅计划开关默认开启，可显式关闭"""
     monkeypatch.delenv("SUBSCRIPTION_PLAN_ENABLED", raising=False)
+    assert is_subscription_plan_enabled() is True
+    monkeypatch.setenv("SUBSCRIPTION_PLAN_ENABLED", "off")
     assert is_subscription_plan_enabled() is False
 
 
 def test_guard_returns_404_when_off(monkeypatch):
     """关闭时守卫返回 404（接口按不存在处理）"""
-    monkeypatch.delenv("SUBSCRIPTION_PLAN_ENABLED", raising=False)
+    monkeypatch.setenv("SUBSCRIPTION_PLAN_ENABLED", "off")
     with pytest.raises(HTTPException) as plan_error:
         require_subscription_plan_enabled()
     assert plan_error.value.status_code == 404
@@ -96,8 +98,12 @@ def test_new_routes_carry_feature_guards():
 
 @pytest.mark.asyncio
 async def test_ui_features_exposes_new_flags(monkeypatch):
-    """功能开关快照暴露订阅计划字段且默认 false"""
+    """功能开关快照暴露订阅计划字段，默认 true，显式关闭后为 false"""
     monkeypatch.delenv("SUBSCRIPTION_PLAN_ENABLED", raising=False)
+    response = await get_ui_features(_user=object())
+    assert response.data["subscription_plan"] is True
+
+    monkeypatch.setenv("SUBSCRIPTION_PLAN_ENABLED", "off")
     response = await get_ui_features(_user=object())
     assert response.data["subscription_plan"] is False
 

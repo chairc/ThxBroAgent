@@ -306,24 +306,25 @@ def is_quick_start_enabled() -> bool:
     return _is_on("QUICK_START_ENABLED")
 
 
-# ==================== 资料库/文件库开关（默认全关，关闭即现状） ====================
+# ==================== 资料库/文件库开关（默认全开，显式关闭即回退现状） ====================
 
 
 def is_library_enabled() -> bool:
-    """资料库-文件库：默认关闭
+    """资料库-文件库：默认开启
 
-    关闭时导航仍为“知识库”，`/api/drive/*` 按不存在处理(404)，
-    Agent 不注入文件库工具，既有知识库行为零变化。
+    `LIBRARY_ENABLED=off` 时回退现状：导航仍为“知识库”，`/api/drive/*`
+    按不存在处理(404)，Agent 不注入文件库工具，既有知识库行为零变化。
     """
-    return _is_on("LIBRARY_ENABLED")
+    return _is_on("LIBRARY_ENABLED", default=True)
 
 
 def is_library_quota_enforce_enabled() -> bool:
-    """文件库配额强制：默认关闭
+    """文件库配额强制：默认开启
 
-    关闭时只展示用量，不阻断上传/新建；开启后超限返回 409。
+    默认超限返回 409 并阻断上传/新建；`LIBRARY_QUOTA_ENFORCE_ENABLED=off`
+    时只展示用量，不阻断写入。
     """
-    return _is_on("LIBRARY_QUOTA_ENFORCE_ENABLED")
+    return _is_on("LIBRARY_QUOTA_ENFORCE_ENABLED", default=True)
 
 
 def is_library_share_link_enabled() -> bool:
@@ -335,33 +336,33 @@ def is_library_share_link_enabled() -> bool:
 
 
 def is_library_agent_tools_enabled() -> bool:
-    """文件库 Agent 工具：默认关闭
+    """文件库 Agent 工具：默认开启
 
-    关闭时不向 Agent 注入文件库读写工具，工具集合与改动前一致。
+    `LIBRARY_AGENT_TOOLS_ENABLED=off` 时不向 Agent 注入文件库读写工具，
+    工具集合与改动前一致。
     """
-    return _is_on("LIBRARY_AGENT_TOOLS_ENABLED")
+    return _is_on("LIBRARY_AGENT_TOOLS_ENABLED", default=True)
 
 
-# ==================== 用户与组织 RBAC / 订阅计划开关（订阅默认关闭） ====================
+# ==================== 用户与组织 RBAC / 订阅计划开关（订阅默认开启） ====================
 
 
 def is_subscription_plan_enabled() -> bool:
-    """订阅计划：默认关闭
+    """订阅计划：默认开启
 
-    关闭时计划与订阅接口 404，前端不展示计划视图与计划徽标；
-    开启后计划仅作为配额与能力上限来源，不产出权限码。
+    `SUBSCRIPTION_PLAN_ENABLED=off` 时计划与订阅接口 404，前端不展示
+    计划视图与计划徽标；开启后计划仅作为配额与能力上限来源，不产出权限码。
     """
-    return _is_on("SUBSCRIPTION_PLAN_ENABLED")
+    return _is_on("SUBSCRIPTION_PLAN_ENABLED", default=True)
 
 
 def is_organization_console_enabled() -> bool:
-    """组织控制台：默认开启
+    """组织控制台：默认关闭
 
-    `/api/organization/**` 是组织 owner/admin 的独立管理入口；显式设置
-    `ORGANIZATION_CONSOLE_ENABLED=off` 时该前缀全部按不存在处理(404)，
-    前端 `/organization` 展示未启用说明。
+    `ORGANIZATION_CONSOLE_ENABLED=on` 时开放 `/api/organization/**` 独立控制台；
+    关闭时该前缀下全部接口按不存在处理(404)，前端保持现有 `/admin?tab=users`。
     """
-    return _is_on("ORGANIZATION_CONSOLE_ENABLED", default=True)
+    return _is_on("ORGANIZATION_CONSOLE_ENABLED")
 
 
 def is_authz_audit_required() -> bool:

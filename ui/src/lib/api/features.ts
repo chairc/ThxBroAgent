@@ -85,13 +85,13 @@ export const DEFAULT_UI_FEATURES: UiFeatures = {
   quick_start: false,
   session_origin_labels: true,
   model_chat_selector: true,
-  library: false,
-  library_quota_enforce: false,
+  library: true,
+  library_quota_enforce: true,
   library_share_link: false,
-  library_agent_tools: false,
-  // 用户与组织域：组织与权限默认生效
-  subscription_plan: false,
-  organization_console: true,
+  library_agent_tools: true,
+  // 用户与组织域：组织与权限默认生效，订阅计划默认展示
+  subscription_plan: true,
+  organization_console: false,
   tool_loading_default: "full",
 };
 

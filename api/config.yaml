@@ -1,5 +1,5 @@
 agent_config:
-  max_iterations: 300
+  max_iterations: 500
   max_retries: 3
   max_search_results: 10
   session_timeout_seconds: 14400
@@ -259,7 +259,6 @@ auth_config:
   third_party_registration_enabled: false
   third_party_contact_requirement: none
 library_config:
-  # 资料库默认云空间配额(字节), 0=不限; 单用户覆盖值存 drive_user_quotas
   default_quota_bytes: 0
 memory_config:
   profile: balanced
