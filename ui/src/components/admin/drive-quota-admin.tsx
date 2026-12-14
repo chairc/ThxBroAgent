@@ -7,23 +7,24 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useI18n } from '@/i18n/provider'
+import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import { driveApi } from '@/lib/api/drive'
-import { systemSettingsApi } from '@/lib/api/system-settings'
 import type { AdminDriveUserQuota } from '@/lib/api/types'
 import { cn, formatFileSize } from '@/lib/utils'
-
-/** 默认配额覆盖键(0 表示不限) */
-const DEFAULT_QUOTA_KEY = 'library_config.default_quota_bytes'
 
 /**
  * 资料库配额管理
  *
- * 超管可设置全局默认配额、查看每个用户的已用空间、设置配额并重算用量。
+ * 查看配额需 `admin.drive.read`，编辑配额与重算用量需 `admin.drive.write`；
+ * 包含全局默认配额与单用户配额。
  */
 export function DriveQuotaAdmin() {
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
+  const { can } = useAuth()
+  const canRead = can('admin.drive.read')
+  const canWrite = can('admin.drive.write')
   const [users, setUsers] = useState<AdminDriveUserQuota[]>([])
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
@@ -50,18 +51,23 @@ export function DriveQuotaAdmin() {
   }, [])
 
   useEffect(() => {
+    if (!canRead) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 无查看权限时结束加载态
+      setLoading(false)
+      return
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 进入视图时加载用户配额列表
     void load('')
-  }, [load])
+  }, [canRead, load])
 
   useEffect(() => {
+    if (!canRead) return
     let alive = true
-    systemSettingsApi
-      .getAdmin()
-      .then((view) => {
+    driveApi
+      .getDefaultQuota()
+      .then((data) => {
         if (!alive) return
-        const value = view.overrides[DEFAULT_QUOTA_KEY]
-        setDefaultQuota(value === undefined || value === null ? '' : String(value))
+        setDefaultQuota(data.quota_bytes === null ? '' : String(data.quota_bytes))
       })
       .catch(() => {
         if (alive) setDefaultQuota('')
@@ -69,18 +75,18 @@ export function DriveQuotaAdmin() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [canRead])
 
   /** 保存全局默认配额: 空值表示清除覆盖, 回退到 config.yaml */
   const saveDefaultQuota = async () => {
+    if (!canWrite) return
     const trimmed = defaultQuota.trim()
     const value = trimmed === '' ? null : Number(trimmed)
     if (value !== null && (!Number.isFinite(value) || value < 0)) return
     setSavingDefault(true)
     try {
-      const view = await systemSettingsApi.update({ [DEFAULT_QUOTA_KEY]: value })
-      const saved = view.overrides[DEFAULT_QUOTA_KEY]
-      setDefaultQuota(saved === undefined || saved === null ? '' : String(saved))
+      const saved = await driveApi.setDefaultQuota(value)
+      setDefaultQuota(saved.quota_bytes === null ? '' : String(saved.quota_bytes))
       toast.success(t('library.admin.defaultQuotaSaved'))
     } catch (error) {
       toast.error(
@@ -94,6 +100,7 @@ export function DriveQuotaAdmin() {
   }
 
   const saveQuota = async (user: AdminDriveUserQuota) => {
+    if (!canWrite) return
     const value = Number(draft[user.user_id] ?? user.quota_bytes)
     if (!Number.isFinite(value) || value < 0) return
     setBusyId(user.user_id)
@@ -113,6 +120,7 @@ export function DriveQuotaAdmin() {
   }
 
   const recompute = async (user: AdminDriveUserQuota) => {
+    if (!canWrite) return
     setBusyId(user.user_id)
     try {
       await driveApi.recomputeUserUsage(user.user_id)
@@ -129,11 +137,30 @@ export function DriveQuotaAdmin() {
     }
   }
 
+  if (!canRead) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{t('library.admin.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('library.admin.description')}</p>
+        </div>
+        <p className="text-sm text-muted-foreground">{t('library.admin.noReadPermission')}</p>
+      </div>
+    )
+  }
+
+  const rowGridClass = canWrite
+    ? 'grid-cols-[1.4fr_1fr_1fr_0.7fr_auto]'
+    : 'grid-cols-[1.4fr_1fr_1fr_0.7fr]'
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div>
         <h2 className="text-lg font-semibold">{t('library.admin.title')}</h2>
         <p className="text-sm text-muted-foreground">{t('library.admin.description')}</p>
+        {!canWrite && (
+          <p className="mt-1 text-xs text-muted-foreground">{t('library.admin.readonlyHint')}</p>
+        )}
       </div>
 
       <section className="flex flex-wrap items-end gap-3 rounded-md border bg-muted/20 p-3">
@@ -144,6 +171,7 @@ export function DriveQuotaAdmin() {
             type="number"
             min={0}
             value={defaultQuota}
+            disabled={!canWrite}
             onChange={(event) => setDefaultQuota(event.target.value)}
             placeholder="0"
             className="h-8 w-48"
@@ -152,15 +180,17 @@ export function DriveQuotaAdmin() {
         <p className="min-w-56 flex-1 text-xs text-muted-foreground">
           {t('library.admin.defaultQuotaHint')}
         </p>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={savingDefault}
-          onClick={() => void saveDefaultQuota()}
-        >
-          <Save className="size-3.5" />
-          {t('library.admin.save')}
-        </Button>
+        {canWrite && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={savingDefault}
+            onClick={() => void saveDefaultQuota()}
+          >
+            <Save className="size-3.5" />
+            {t('library.admin.save')}
+          </Button>
+        )}
       </section>
 
       <div className="flex items-center gap-2">
@@ -182,12 +212,17 @@ export function DriveQuotaAdmin() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto rounded-md border">
-        <div className="grid grid-cols-[1.4fr_1fr_1fr_0.7fr_auto] gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">
+        <div
+          className={cn(
+            'grid gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground',
+            rowGridClass
+          )}
+        >
           <span>{t('library.admin.user')}</span>
           <span>{t('library.admin.used')}</span>
           <span>{t('library.admin.quota')}</span>
           <span>{t('library.admin.files')}</span>
-          <span />
+          {canWrite && <span />}
         </div>
         {loading && (
           <p className="px-3 py-6 text-sm text-muted-foreground">{t('library.common.loading')}</p>
@@ -207,7 +242,8 @@ export function DriveQuotaAdmin() {
             <div
               key={user.user_id}
               className={cn(
-                'grid grid-cols-[1.4fr_1fr_1fr_0.7fr_auto] items-center gap-2 border-b px-3 py-2 text-sm last:border-b-0',
+                'grid items-center gap-2 border-b px-3 py-2 text-sm last:border-b-0',
+                rowGridClass,
                 motionEnabled && 'motion-list-item'
               )}
               style={
@@ -223,37 +259,43 @@ export function DriveQuotaAdmin() {
                 </p>
               </div>
               <span className="text-muted-foreground">{formatFileSize(user.used_bytes)}</span>
-              <Input
-                type="number"
-                min={0}
-                value={draft[user.user_id] ?? String(user.quota_bytes)}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, [user.user_id]: event.target.value }))
-                }
-                className="h-8"
-                aria-label={t('library.admin.quota')}
-              />
+              {canWrite ? (
+                <Input
+                  type="number"
+                  min={0}
+                  value={draft[user.user_id] ?? String(user.quota_bytes)}
+                  onChange={(event) =>
+                    setDraft((current) => ({ ...current, [user.user_id]: event.target.value }))
+                  }
+                  className="h-8"
+                  aria-label={t('library.admin.quota')}
+                />
+              ) : (
+                <span className="text-muted-foreground">{user.quota_bytes}</span>
+              )}
               <span className="text-muted-foreground">{user.file_count}</span>
-              <div className="flex items-center gap-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busyId === user.user_id}
-                  onClick={() => void saveQuota(user)}
-                >
-                  <Save className="size-3.5" />
-                  {t('library.admin.save')}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busyId === user.user_id}
-                  onClick={() => void recompute(user)}
-                >
-                  <RefreshCw className="size-3.5" />
-                  {t('library.admin.recompute')}
-                </Button>
-              </div>
+              {canWrite && (
+                <div className="flex items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busyId === user.user_id}
+                    onClick={() => void saveQuota(user)}
+                  >
+                    <Save className="size-3.5" />
+                    {t('library.admin.save')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busyId === user.user_id}
+                    onClick={() => void recompute(user)}
+                  >
+                    <RefreshCw className="size-3.5" />
+                    {t('library.admin.recompute')}
+                  </Button>
+                </div>
+              )}
             </div>
           ))}
       </div>

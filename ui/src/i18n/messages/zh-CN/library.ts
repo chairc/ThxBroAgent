@@ -89,6 +89,8 @@ export const library = {
   'library.confirm.delete': '确认删除“{name}”？文件夹将连同内容一起删除。',
   'library.admin.title': '资料库配额',
   'library.admin.description': '设置单用户云空间配额并重算用量',
+  'library.admin.noReadPermission': '您没有查看云盘配额的权限。',
+  'library.admin.readonlyHint': '只读模式：可查看配额，无编辑权限。',
   'library.admin.searchPlaceholder': '搜索用户',
   'library.admin.user': '用户',
   'library.admin.used': '已用',

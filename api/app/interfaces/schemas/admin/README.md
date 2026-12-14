@@ -9,7 +9,7 @@ admin/
 ├── __init__.py  # 包入口
 ├── admin.py  # 管理端 HTTP DTO（含超管创建用户请求；响应多由 application/admin/models.py 定义）。
 ├── app_config.py  # 管理端配置 DTO。
-├── drive_quota.py  # 资料库用户用量与配额 DTO。
+├── drive_quota.py  # 资料库默认配额与用户用量配额 DTO。
 ├── identity_provider.py  # 第三方登录平台配置 DTO
 ├── identity.py  # 组织/角色/权限/计划 DTO（重导出 application/admin/models.py）
 ├── llm_model.py  # 管理端模型目录 DTO（官方/个人模型、探活请求）
@@ -23,7 +23,7 @@ admin/
 | --- | --- |
 | `admin.py` | 管理端 HTTP DTO，含超管创建用户请求。 |
 | `app_config.py` | 管理端配置 DTO。 |
-| `drive_quota.py` | 资料库用户用量与配额 DTO（列表、配额设置、重算）。 |
+| `drive_quota.py` | 资料库配额 DTO（默认配额读写、用户用量/配额列表、单用户配额设置、重算）。 |
 | `identity_provider.py` | 第三方登录平台配置 DTO（secret 只写不读） |
 | `identity.py` | 组织/角色/权限/计划请求与响应 DTO 的统一出口（实体定义在 `application/admin/models.py`） |
 | `llm_model.py` | 管理端模型目录 DTO（列表项、创建更新请求、探活请求、问题分类模型响应，密钥仅回提示串）。 |

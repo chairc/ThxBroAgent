@@ -163,4 +163,14 @@ export const driveApi = {
     post<{ user_id: string; used_bytes: number }>(
       `/admin/drive/users/${encodeURIComponent(userId)}/recompute`
     ),
+
+  getDefaultQuota: (): Promise<{ quota_bytes: number | null }> =>
+    get<{ quota_bytes: number | null }>("/admin/drive/default-quota"),
+
+  setDefaultQuota: (
+    quotaBytes: number | null
+  ): Promise<{ quota_bytes: number | null }> =>
+    put<{ quota_bytes: number | null }>("/admin/drive/default-quota", {
+      quota_bytes: quotaBytes,
+    }),
 };

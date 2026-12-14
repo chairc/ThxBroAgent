@@ -3,14 +3,16 @@
 """管理端资料库配额路由。
 
 路由前缀: /admin/drive, tags=["系统管理-资料库配额"]
-鉴权: 路由策略 admin.drive.read / admin.drive.write（超管专属）；
+鉴权: 路由策略 admin.drive.read / admin.drive.write（平台管理员按码访问，超管直通）；
 `LIBRARY_ENABLED=off` 时按不存在处理(404)。
 """
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.application.admin.settings.service import SystemSettingsService
 from app.application.drive.service import DriveService
+from app.bootstrap.wiring.config import get_system_settings_service
 from app.bootstrap.wiring.drive import get_drive_service
 from app.core.features import is_library_enabled
 from app.core.i18n import localized
@@ -18,6 +20,8 @@ from app.domain.identity.models.user import User
 from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas import Response
 from app.interfaces.schemas.admin.drive_quota import (
+    AdminDriveDefaultQuotaResponse,
+    AdminDriveDefaultQuotaUpdateRequest,
     AdminDriveQuotaUpdateRequest,
     AdminDriveQuotaUpdateResponse,
     AdminDriveRecomputeResponse,
@@ -26,6 +30,28 @@ from app.interfaces.schemas.admin.drive_quota import (
 )
 
 logger = logging.getLogger(__name__)
+
+# 全局默认配额复用系统设置覆盖键，只允许经由本路由读写该单个键
+_DEFAULT_QUOTA_KEY = "library_config.default_quota_bytes"
+
+
+def _extract_default_quota(overrides: dict) -> int | None:
+    """从系统设置覆盖项中提取默认配额
+
+    Args:
+        overrides: 系统设置覆盖项
+
+    Returns:
+        默认配额字节数；未配置或值非法时返回 None
+    """
+    value = overrides.get(_DEFAULT_QUOTA_KEY)
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed >= 0 else None
 
 
 def require_drive_admin_enabled() -> None:
@@ -42,6 +68,56 @@ router = APIRouter(
     tags=["系统管理-资料库配额"],
     dependencies=[Depends(require_drive_admin_enabled)],
 )
+
+
+@router.get(
+    path="/default-quota",
+    response_model=Response[AdminDriveDefaultQuotaResponse],
+    summary="查看全局默认云空间配额",
+)
+async def get_default_quota(
+        settings_service: SystemSettingsService = Depends(get_system_settings_service),
+) -> Response[AdminDriveDefaultQuotaResponse]:
+    """查看全局默认配额
+
+    Args:
+        settings_service: 系统设置服务
+    """
+    view = await settings_service.get_admin_settings()
+    return Response.success(
+        data=AdminDriveDefaultQuotaResponse(
+            quota_bytes=_extract_default_quota(view["overrides"]),
+        )
+    )
+
+
+@router.put(
+    path="/default-quota",
+    response_model=Response[AdminDriveDefaultQuotaResponse],
+    summary="设置全局默认云空间配额",
+)
+async def update_default_quota(
+        request: AdminDriveDefaultQuotaUpdateRequest,
+        current_user: User = Depends(get_current_user),
+        settings_service: SystemSettingsService = Depends(get_system_settings_service),
+) -> Response[AdminDriveDefaultQuotaResponse]:
+    """设置全局默认配额
+
+    Args:
+        request: 请求对象(空值清除覆盖)
+        current_user: 当前用户
+        settings_service: 系统设置服务
+    """
+    updated = await settings_service.update_settings(
+        {_DEFAULT_QUOTA_KEY: request.quota_bytes},
+        updated_by=current_user.id,
+    )
+    return Response.success(
+        msg="默认配额已更新",
+        data=AdminDriveDefaultQuotaResponse(
+            quota_bytes=_extract_default_quota(updated["overrides"]),
+        ),
+    )
 
 
 @router.get(

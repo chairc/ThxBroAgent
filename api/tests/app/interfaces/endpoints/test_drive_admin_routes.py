@@ -6,11 +6,16 @@ import pytest
 
 from app.domain.drive.models.drive import DriveQuota, DriveUsage
 from app.interfaces.http.admin.drive_admin_routes import (
+    get_default_quota,
     list_user_quotas,
     recompute_user_usage,
+    update_default_quota,
     update_user_quota,
 )
-from app.interfaces.schemas.admin.drive_quota import AdminDriveQuotaUpdateRequest
+from app.interfaces.schemas.admin.drive_quota import (
+    AdminDriveDefaultQuotaUpdateRequest,
+    AdminDriveQuotaUpdateRequest,
+)
 
 
 class _FakeDriveService:
@@ -70,3 +75,53 @@ async def test_update_and_recompute_routes():
     assert updated.data.quota_bytes == 2048
     assert recomputed.data.used_bytes == 42
     assert service.calls == [("set", "u1", 2048, "admin-1"), ("recompute", "u1")]
+
+
+class _FakeSettingsService:
+    """系统设置服务替身: 只保留默认配额覆盖键"""
+
+    def __init__(self, overrides=None) -> None:
+        self.overrides = dict(overrides or {})
+        self.calls = []
+
+    async def get_admin_settings(self):
+        return {"overrides": dict(self.overrides), "effective": {}}
+
+    async def update_settings(self, values, updated_by):
+        self.calls.append((dict(values), updated_by))
+        for key, value in values.items():
+            if value is None:
+                self.overrides.pop(key, None)
+            else:
+                self.overrides[key] = value
+        return {"overrides": dict(self.overrides), "effective": {}}
+
+
+@pytest.mark.asyncio
+async def test_default_quota_routes():
+    settings = _FakeSettingsService({
+        "library_config.default_quota_bytes": 512,
+        "app_name": "ThxBro",
+    })
+    admin = SimpleNamespace(id="admin-1")
+
+    fetched = await get_default_quota(settings_service=settings)
+    assert fetched.data.quota_bytes == 512
+
+    updated = await update_default_quota(
+        AdminDriveDefaultQuotaUpdateRequest(quota_bytes=2048),
+        current_user=admin,
+        settings_service=settings,
+    )
+    assert updated.data.quota_bytes == 2048
+    assert settings.calls == [
+        ({"library_config.default_quota_bytes": 2048}, "admin-1"),
+    ]
+
+    cleared = await update_default_quota(
+        AdminDriveDefaultQuotaUpdateRequest(quota_bytes=None),
+        current_user=admin,
+        settings_service=settings,
+    )
+    assert cleared.data.quota_bytes is None
+    assert "app_name" in settings.overrides

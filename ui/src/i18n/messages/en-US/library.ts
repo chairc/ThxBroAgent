@@ -89,6 +89,8 @@ export const library = {
   'library.confirm.delete': 'Delete "{name}"? Folders are deleted with all contents.',
   'library.admin.title': 'Library quota',
   'library.admin.description': 'Set per-user storage quota and recompute usage',
+  'library.admin.noReadPermission': 'You do not have permission to view drive quotas.',
+  'library.admin.readonlyHint': 'Read-only: you can view quotas but cannot edit them.',
   'library.admin.searchPlaceholder': 'Search users',
   'library.admin.user': 'User',
   'library.admin.used': 'Used',

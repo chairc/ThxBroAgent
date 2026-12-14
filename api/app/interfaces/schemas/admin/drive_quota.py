@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """管理端资料库配额 Schema。"""
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -37,3 +37,20 @@ class AdminDriveRecomputeResponse(BaseModel):
     """重算用量响应"""
     user_id: str = Field(..., description="用户 ID")
     used_bytes: int = Field(default=0, description="重算后的已用字节数")
+
+
+class AdminDriveDefaultQuotaResponse(BaseModel):
+    """全局默认配额响应"""
+    quota_bytes: Optional[int] = Field(
+        default=None,
+        description="默认配额字节数；null 表示未设置覆盖，回退到配置文件",
+    )
+
+
+class AdminDriveDefaultQuotaUpdateRequest(BaseModel):
+    """设置全局默认配额请求(空值表示清除覆盖，回退到配置文件)"""
+    quota_bytes: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description="默认配额字节数(0=不限)；null 表示清除覆盖",
+    )
