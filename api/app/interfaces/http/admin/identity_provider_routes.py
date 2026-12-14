@@ -9,8 +9,6 @@ from app.application.admin.services.identity_provider_admin_service import (
     IdentityProviderAdminService,
 )
 from app.bootstrap.wiring.admin import get_identity_provider_admin_service
-from app.domain.identity.models.user import User
-from app.interfaces.http.dependencies import require_super_admin
 from app.interfaces.schemas import Response
 from app.interfaces.schemas.admin.identity_provider import (
     CreateIdentityProviderRequest,
@@ -32,13 +30,11 @@ admin_router = APIRouter(prefix="/admin/identity-providers", tags=["管理端-�
     description="仅超级管理员可访问；secret 只返回是否已配置，不回显明文",
 )
 async def list_identity_providers(
-    _: User = Depends(require_super_admin),
     service: IdentityProviderAdminService = Depends(get_identity_provider_admin_service),
 ) -> Response[ListIdentityProvidersResponse]:
     """查询全部平台配置
 
     Args:
-        _: 超管依赖
         service: 平台配置管理服务
     """
     providers = await service.list_providers()
@@ -59,14 +55,12 @@ async def list_identity_providers(
 )
 async def create_identity_provider(
     request: CreateIdentityProviderRequest,
-    _: User = Depends(require_super_admin),
     service: IdentityProviderAdminService = Depends(get_identity_provider_admin_service),
 ) -> Response[IdentityProviderItem]:
     """新建平台配置
 
     Args:
         request: 创建参数
-        _: 超管依赖
         service: 平台配置管理服务
     """
     provider = await service.create_provider(request.model_dump())
@@ -82,7 +76,6 @@ async def create_identity_provider(
 async def update_identity_provider(
     provider_id: str,
     request: UpdateIdentityProviderRequest,
-    _: User = Depends(require_super_admin),
     service: IdentityProviderAdminService = Depends(get_identity_provider_admin_service),
 ) -> Response[IdentityProviderItem]:
     """更新平台配置
@@ -90,7 +83,6 @@ async def update_identity_provider(
     Args:
         provider_id: 配置主键
         request: 更新参数
-        _: 超管依赖
         service: 平台配置管理服务
     """
     provider = await service.update_provider(provider_id, request.model_dump())
@@ -105,14 +97,12 @@ async def update_identity_provider(
 )
 async def delete_identity_provider(
     provider_id: str,
-    _: User = Depends(require_super_admin),
     service: IdentityProviderAdminService = Depends(get_identity_provider_admin_service),
 ) -> Response[DeleteIdentityProviderResponse]:
     """删除平台配置
 
     Args:
         provider_id: 配置主键
-        _: 超管依赖
         service: 平台配置管理服务
     """
     await service.delete_provider(provider_id)
@@ -130,14 +120,12 @@ async def delete_identity_provider(
 )
 async def test_identity_provider(
     provider_id: str,
-    _: User = Depends(require_super_admin),
     service: IdentityProviderAdminService = Depends(get_identity_provider_admin_service),
 ) -> Response[TestIdentityProviderResponse]:
     """测试平台连通性
 
     Args:
         provider_id: 配置主键
-        _: 超管依赖
         service: 平台配置管理服务
     """
     result = await service.test_provider(provider_id)

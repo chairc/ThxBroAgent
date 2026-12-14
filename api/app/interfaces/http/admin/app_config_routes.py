@@ -48,7 +48,7 @@ from app.domain.app_config.models.app_config import AgentConfig, MCPConfig, Auth
 from app.domain.identity.models.user import User
 from app.application.errors.exceptions import BadRequestError
 from app.application.admin.settings.email_service import EmailConfigurationService
-from app.interfaces.http.dependencies import get_current_user, require_admin, require_super_admin
+from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas.admin.app_config import (
     ListMCPServerResponse,
     ListA2AServerResponse,
@@ -87,13 +87,11 @@ router = APIRouter(prefix="/app-config", tags=["设置模块"])
 )
 async def get_agent_config(
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AgentConfig]:
     """读取 Agent 通用配置
 
     Args:
         app_config_service: 接口参数
-        _admin: 当前管理员用户（依赖注入）
     """
     agent_config = await app_config_service.get_agent_config()
     return Response.success(data=agent_config.model_dump())
@@ -108,7 +106,6 @@ async def get_agent_config(
 async def update_agent_config(
         new_agent_config: AgentConfig,
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AgentConfig]:
     """更新 Agent 通用配置
 
@@ -130,13 +127,11 @@ async def update_agent_config(
 )
 async def get_auth_config(
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AuthConfig]:
     """读取认证配置
 
     Args:
         app_config_service: 接口参数
-        _admin: 当前管理员用户（依赖注入）
     """
     auth_config = await app_config_service.get_auth_config()
     return Response.success(data=auth_config.model_dump())
@@ -152,7 +147,6 @@ async def update_auth_config(
         new_auth_config: AuthConfig,
         app_config_service: AppConfigService = Depends(get_app_config_service),
         email_config_service: EmailConfigurationService = Depends(get_email_configuration_service),
-        _super_admin: User = Depends(require_super_admin),
 ) -> Response[AuthConfig]:
     """更新认证配置
 
@@ -183,13 +177,11 @@ async def update_auth_config(
 )
 async def get_mcp_servers(
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[ListMCPServerResponse]:
     """读取 MCP 服务配置
 
     Args:
         app_config_service: 接口参数
-        _admin: 当前管理员用户（依赖注入）
     """
     mcp_servers = await app_config_service.get_mcp_servers()
     return Response.success(
@@ -207,7 +199,6 @@ async def get_mcp_servers(
 async def create_mcp_servers(
         mcp_config: MCPConfig,
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """新增 MCP 服务配置
 
@@ -227,7 +218,6 @@ async def create_mcp_servers(
 async def delete_mcp_server(
         server_name: str,
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """删除 MCP 服务配置
 
@@ -248,7 +238,6 @@ async def set_mcp_server_enabled(
         server_name: str,
         enabled: bool = Body(..., embed=True),
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """启用或停用 MCP 服务
 
@@ -268,13 +257,11 @@ async def set_mcp_server_enabled(
 )
 async def get_a2a_servers(
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[ListA2AServerResponse]:
     """读取 A2A 服务配置
 
     Args:
         app_config_service: 接口参数
-        _admin: 当前管理员用户（依赖注入）
     """
     a2a_servers = await app_config_service.get_a2a_servers()
     return Response.success(
@@ -292,7 +279,6 @@ async def get_a2a_servers(
 async def create_a2a_server(
         base_url: str = Body(..., embed=True),
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """新增 A2A 服务配置
 
@@ -312,7 +298,6 @@ async def create_a2a_server(
 async def delete_a2a_server(
         a2a_id: str,
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """删除 A2A 服务配置
 
@@ -333,7 +318,6 @@ async def set_a2a_server_enabled(
         a2a_id: str,
         enabled: bool = Body(..., embed=True),
         app_config_service: AppConfigService = Depends(get_app_config_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """启用或停用 A2A 服务
 
@@ -423,14 +407,12 @@ async def get_ui_features(
 async def list_llm_models(
         scope: Literal["all", "official", "personal"] = "all",
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminLLMModelListResponse]:
     """读取模型目录
 
     Args:
         scope: 过滤范围
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     entries = await service.list_models(scope)
     return Response.success(data=AdminLLMModelListResponse(
@@ -447,14 +429,12 @@ async def list_llm_models(
 async def create_llm_model(
         request: LLMModelUpsertRequest,
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminLLMModelItem]:
     """新增官方模型
 
     Args:
         request: 模型配置
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     model = await service.create_official(request.to_domain())
     return Response.success(
@@ -471,13 +451,11 @@ async def create_llm_model(
 )
 async def get_classification_model(
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[ClassificationModelResponse]:
     """读取问题分类模型
 
     Args:
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     model = await service.get_classification_model()
     return Response.success(data=ClassificationModelResponse(
@@ -494,14 +472,12 @@ async def get_classification_model(
 async def save_classification_model(
         request: LLMModelUpsertRequest,
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminLLMModelItem]:
     """新建或更新问题分类模型
 
     Args:
         request: 模型配置（api_key 留空表示保持原密钥）
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     model = await service.save_classification_model(request.to_domain())
     return Response.success(
@@ -518,13 +494,11 @@ async def save_classification_model(
 )
 async def delete_classification_model(
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """删除问题分类模型
 
     Args:
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     await service.delete_classification_model()
     return Response.success(msg="Classification model reset")
@@ -540,7 +514,6 @@ async def update_llm_model(
         model_id: str,
         request: LLMModelUpsertRequest,
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminLLMModelItem]:
     """更新官方模型
 
@@ -548,7 +521,6 @@ async def update_llm_model(
         model_id: 模型 ID
         request: 模型配置
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     model = await service.update_official(model_id, request.to_domain())
     return Response.success(
@@ -566,14 +538,12 @@ async def update_llm_model(
 async def delete_llm_model(
         model_id: str,
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """删除模型
 
     Args:
         model_id: 模型 ID
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     await service.delete_model(model_id)
     return Response.success(msg="Model deleted")
@@ -589,7 +559,6 @@ async def set_llm_model_enabled(
         model_id: str,
         request: LLMModelEnabledRequest,
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """启停模型
 
@@ -597,7 +566,6 @@ async def set_llm_model_enabled(
         model_id: 模型 ID
         request: 启停请求
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     await service.set_enabled(model_id, request.enabled)
     return Response.success(msg="Model updated")
@@ -612,14 +580,12 @@ async def set_llm_model_enabled(
 async def set_llm_model_default(
         model_id: str,
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[Optional[Dict]]:
     """设为默认模型
 
     Args:
         model_id: 模型 ID
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     await service.set_default(model_id)
     return Response.success(msg="Default model updated")
@@ -634,14 +600,12 @@ async def set_llm_model_default(
 async def test_llm_model(
         request: ModelTestRequest,
         service: ModelCatalogService = Depends(get_model_catalog_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[ModelProbeResult]:
     """探活模型配置
 
     Args:
         request: 探活配置
         service: 模型目录服务
-        _admin: 当前管理员用户（依赖注入）
     """
     result = await service.probe_with_saved_key(request.to_domain(), request.model_id)
     return Response.success(data=result)
@@ -656,14 +620,12 @@ async def test_llm_model(
 async def probe_llm_model(
         model_id: str,
         health_service: ModelHealthService = Depends(get_model_health_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[ModelProbeResult]:
     """立即巡检并回写健康状态
 
     Args:
         model_id: 模型 ID
         health_service: 健康巡检服务
-        _admin: 当前管理员用户（依赖注入）
     """
     result = await health_service.probe_model(model_id)
     return Response.success(data=result)
@@ -680,7 +642,6 @@ async def get_model_usage(
         to_date: date = Query(alias="to"),
         group_by: Literal["model", "user", "day"] = "model",
         service: ModelUsageService = Depends(get_model_usage_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminModelUsageResponse]:
     """读取模型用量聚合
 
@@ -689,7 +650,6 @@ async def get_model_usage(
         to_date: 结束日期（含）
         group_by: 分组维度
         service: 用量服务
-        _admin: 当前管理员用户（依赖注入）
     """
     if from_date > to_date:
         raise BadRequestError("from must not be later than to")
@@ -716,7 +676,6 @@ async def list_model_audit(
         page: int = Query(default=1, ge=1),
         page_size: int = Query(default=20, ge=1, le=200),
         service: ModelUsageService = Depends(get_model_usage_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminModelAuditListResponse]:
     """分页读取调用审计
 
@@ -728,7 +687,6 @@ async def list_model_audit(
         page: 页码（从 1 开始）
         page_size: 每页条数
         service: 用量服务
-        _admin: 当前管理员用户（依赖注入）
     """
     items, total = await service.list_audit(
         from_dt, to_dt, model_id, user_id,

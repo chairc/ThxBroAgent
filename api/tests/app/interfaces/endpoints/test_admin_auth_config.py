@@ -42,7 +42,7 @@ async def test_update_rejects_unavailable_registration_channels(config, message)
     service = FakeAppConfigService()
 
     with pytest.raises(BadRequestError) as error:
-        await update_auth_config(config, service, FakeEmailConfigService(), _super_admin=object())
+        await update_auth_config(config, service, FakeEmailConfigService())
 
     assert message in error.value.msg
     assert service.updated is None

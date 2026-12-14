@@ -8,7 +8,8 @@
   (AuthMiddleware白名单放行, 见 interfaces/middleware/auth.py; 白名单路径为
   /api/desktop/latest-release, 该子路由挂在无鉴权router下而非admin_router)
 
-鉴权: 管理端端点 Depends(require_admin); latest-release免鉴权
+鉴权: 管理端端点由路由策略 admin.settings.read/write 判定（超管专属）;
+latest-release 免鉴权
 (未登录的桌面端也需引导升级, 且响应仅含版本元信息无敏感数据)。
 """
 import logging
@@ -19,8 +20,6 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 
 from app.application.files.service import FileService
 from app.domain.desktop_release.models.desktop_release import DesktopRelease
-from app.domain.identity.models.user import User
-from app.interfaces.http.dependencies import require_admin
 from app.interfaces.schemas import Response
 from app.bootstrap.wiring.files import get_file_service
 from app.infrastructure.storage.postgres import get_uow
@@ -94,7 +93,6 @@ async def upload_desktop_release(
         file: UploadFile = File(..., description="EXE安装包(.exe)"),
         version: str = Form(..., description="版本号(x.y.z, 与安装包一致)"),
         notes: str = Form("", description="发布说明(升级引导时展示给用户)"),
-        _admin: User = Depends(require_admin),
         file_service: FileService = Depends(get_file_service),
 ):
     """上传安装包并登记发布记录(版本号唯一, 格式/扩展名前置校验)
@@ -103,7 +101,6 @@ async def upload_desktop_release(
         file: 文件对象
         version: 版本号
         notes: 备注
-        _admin: 管理员对象
         file_service: 文件服务
     """
     version = version.strip()
@@ -151,13 +148,11 @@ async def upload_desktop_release(
 
 @admin_router.get(path="", summary="发布历史列表(发布时间倒序)")
 async def list_desktop_releases(
-        _admin: User = Depends(require_admin),
         file_service: FileService = Depends(get_file_service),
 ):
     """列出桌面端发布包
 
     Args:
-        _admin: 管理员对象
         file_service: 文件服务(用于生成预签名下载URL)
     """
     async with get_uow() as uow:
@@ -167,15 +162,11 @@ async def list_desktop_releases(
 
 
 @admin_router.delete(path="/{release_id}", summary="删除发布记录(不删对象存储安装包)")
-async def delete_desktop_release(
-        release_id: str,
-        _admin: User = Depends(require_admin),
-):
+async def delete_desktop_release(release_id: str):
     """删除桌面端发布包
 
     Args:
         release_id: 发布包 ID
-        _admin: 管理员对象
     """
     async with get_uow() as uow:
         existing = await uow.desktop_release.get_by_id(release_id)
