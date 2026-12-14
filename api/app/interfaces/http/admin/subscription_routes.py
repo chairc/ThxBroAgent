@@ -20,8 +20,8 @@ from app.application.admin.service import AdminService
 from app.bootstrap.wiring.admin import get_admin_service
 from app.domain.identity.models.user import User
 from app.interfaces.http.dependencies import (
+    get_current_user,
     require_subscription_plan_enabled,
-    require_super_admin,
 )
 from app.interfaces.schemas.base import Response
 
@@ -39,14 +39,12 @@ router = APIRouter(prefix="/admin", tags=["系统管理"])
 async def list_plans(
         _flag: None = Depends(require_subscription_plan_enabled),
         admin_service: AdminService = Depends(get_admin_service),
-        _super_admin: User = Depends(require_super_admin),
 ) -> Response[AdminPlanListResponse]:
     """查询订阅计划列表
 
     Args:
         _flag: 开关守卫
         admin_service: 管理服务
-        _super_admin: 当前超级管理员
     """
     plans = await admin_service.list_plans()
     return Response.success(data=AdminPlanListResponse(plans=plans))
@@ -63,7 +61,6 @@ async def update_plan(
         request: UpdatePlanRequest,
         _flag: None = Depends(require_subscription_plan_enabled),
         admin_service: AdminService = Depends(get_admin_service),
-        _super_admin: User = Depends(require_super_admin),
 ) -> Response[AdminPlanItem]:
     """更新订阅计划
 
@@ -72,7 +69,6 @@ async def update_plan(
         request: 更新请求
         _flag: 开关守卫
         admin_service: 管理服务
-        _super_admin: 当前超级管理员
     """
     plan = await admin_service.update_plan(
         plan_key=plan_key,
@@ -95,7 +91,7 @@ async def assign_user_subscription(
         request: AssignSubscriptionRequest,
         _flag: None = Depends(require_subscription_plan_enabled),
         admin_service: AdminService = Depends(get_admin_service),
-        _super_admin: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminSubscriptionItem]:
     """分配用户订阅
 
@@ -104,13 +100,13 @@ async def assign_user_subscription(
         request: 订阅请求
         _flag: 开关守卫
         admin_service: 管理服务
-        _super_admin: 当前超级管理员
+        current_user: 当前用户
     """
     subscription = await admin_service.assign_user_subscription(
         user_id=user_id,
         plan_key=request.plan_key,
         current_period_end=request.current_period_end,
-        operator_id=_super_admin.id,
+        operator_id=current_user.id,
     )
     return Response.success(data=subscription, msg="Subscription updated")
 
@@ -126,7 +122,7 @@ async def assign_organization_subscription(
         request: AssignSubscriptionRequest,
         _flag: None = Depends(require_subscription_plan_enabled),
         admin_service: AdminService = Depends(get_admin_service),
-        _super_admin: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminSubscriptionItem]:
     """分配组织订阅
 
@@ -135,12 +131,12 @@ async def assign_organization_subscription(
         request: 订阅请求
         _flag: 开关守卫
         admin_service: 管理服务
-        _super_admin: 当前超级管理员
+        current_user: 当前用户
     """
     subscription = await admin_service.assign_organization_subscription(
         org_id=org_id,
         plan_key=request.plan_key,
         current_period_end=request.current_period_end,
-        operator_id=_super_admin.id,
+        operator_id=current_user.id,
     )
     return Response.success(data=subscription, msg="Subscription updated")

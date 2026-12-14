@@ -23,11 +23,7 @@ from app.application.admin.models import (
 from app.application.admin.service import AdminService
 from app.bootstrap.wiring.admin import get_admin_service
 from app.domain.identity.models.user import User
-from app.interfaces.http.dependencies import (
-    get_current_user,
-    require_admin,
-    require_super_admin,
-)
+from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas.base import Response
 
 logger = logging.getLogger(__name__)
@@ -43,13 +39,11 @@ router = APIRouter(prefix="/admin", tags=["系统管理"])
 )
 async def list_permissions(
         admin_service: AdminService = Depends(get_admin_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminPermissionListResponse]:
     """查询权限码目录
 
     Args:
         admin_service: 管理服务
-        _admin: 当前平台管理员或超管
     """
     return Response.success(data=await admin_service.list_permissions())
 
@@ -64,7 +58,7 @@ async def list_roles(
         org_id: Optional[str] = Query(default=None, description="组织 ID（空=系统内置）"),
         scope: str = Query(default="organization", description="作用域(organization/platform)"),
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminRoleListResponse]:
     """查询角色列表
 
@@ -72,7 +66,7 @@ async def list_roles(
         org_id: 组织 ID
         scope: 作用域（organization=组织角色与模板；platform=平台身份角色）
         admin_service: 管理服务
-        current_user: 当前平台管理员或超管
+        current_user: 当前用户
     """
     roles = await admin_service.list_roles(
         org_id=org_id, scope=scope, operator=current_user,
@@ -89,14 +83,14 @@ async def list_roles(
 async def create_role(
         request: CreateRoleRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminRoleItem]:
     """新建角色
 
     Args:
         request: 新建请求
         admin_service: 管理服务
-        current_user: 当前超级管理员
+        current_user: 当前用户
     """
     role = await admin_service.create_role(
         org_id=request.org_id,
@@ -119,7 +113,7 @@ async def update_role(
         role_id: str,
         request: UpdateRoleRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminRoleItem]:
     """更新角色
 
@@ -127,7 +121,7 @@ async def update_role(
         role_id: 角色 ID
         request: 更新请求
         admin_service: 管理服务
-        current_user: 当前超级管理员
+        current_user: 当前用户
     """
     role = await admin_service.update_role(
         role_id=role_id,
@@ -148,14 +142,14 @@ async def update_role(
 async def delete_role(
         role_id: str,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[dict]:
     """删除角色
 
     Args:
         role_id: 角色 ID
         admin_service: 管理服务
-        current_user: 当前超级管理员
+        current_user: 当前用户
     """
     await admin_service.delete_role(role_id=role_id, operator=current_user)
     return Response.success(msg="Role deleted")
@@ -171,7 +165,7 @@ async def set_user_roles(
         user_id: str,
         request: UpdateUserRolesRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminEffectiveAccessResponse]:
     """覆盖用户角色授予
 
@@ -179,7 +173,7 @@ async def set_user_roles(
         user_id: 用户 ID
         request: 授予请求
         admin_service: 管理服务
-        current_user: 当前超级管理员
+        current_user: 当前用户
     """
     access = await admin_service.set_user_roles(
         user_id=user_id,
@@ -201,7 +195,6 @@ async def get_user_effective_access(
         user_id: str,
         org_id: Optional[str] = Query(default=None, description="预览作用域组织 ID"),
         admin_service: AdminService = Depends(get_admin_service),
-        _admin: User = Depends(require_admin),
 ) -> Response[AdminEffectiveAccessResponse]:
     """查询用户有效访问
 
@@ -209,7 +202,6 @@ async def get_user_effective_access(
         user_id: 用户 ID
         org_id: 组织 ID
         admin_service: 管理服务
-        _admin: 当前平台管理员或超管
     """
     access = await admin_service.get_user_effective_access(user_id=user_id, org_id=org_id)
     return Response.success(data=access)

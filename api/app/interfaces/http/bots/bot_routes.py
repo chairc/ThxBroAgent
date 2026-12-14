@@ -56,7 +56,7 @@ from app.interfaces.schemas.bots.bot import (
 from app.bootstrap.wiring.a2a import get_a2a_inbound_service
 from app.bootstrap.wiring.bots import get_bot_group_service, get_bot_management_service, get_bot_registry_service, get_bot_runtime_service
 from app.bootstrap.wiring.config import get_app_config_service
-from app.interfaces.http.dependencies import get_current_user, require_admin
+from app.interfaces.http.dependencies import get_current_user
 from app.core.config import get_settings
 
 router = APIRouter(prefix="/bots", tags=["Bot注册表"])
@@ -154,13 +154,11 @@ async def get_bot_runtime_defaults(
     dependencies=[Depends(require_bot_registry_enabled)],
 )
 async def get_shadow_diff(
-        _: User = Depends(require_admin),
         service: BotRegistryService = Depends(get_bot_registry_service),
 ) -> Response[ShadowDiffResponse]:
     """获取影子差异
 
     Args:
-        _: 参数
         service: 服务对象
     """
     report = await service.shadow_diff()

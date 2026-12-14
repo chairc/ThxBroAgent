@@ -24,10 +24,7 @@ from app.application.admin.models import (
 from app.application.admin.service import AdminService
 from app.bootstrap.wiring.admin import get_admin_service
 from app.domain.identity.models.user import User
-from app.interfaces.http.dependencies import (
-    get_current_user,
-    require_super_admin,
-)
+from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas.base import Response
 
 logger = logging.getLogger(__name__)
@@ -47,7 +44,6 @@ async def list_organizations(
         search: Optional[str] = Query(default=None, description="名称或 slug 关键词"),
         status: Optional[str] = Query(default=None, description="组织状态(active/archived)"),
         admin_service: AdminService = Depends(get_admin_service),
-        _super_admin: User = Depends(require_super_admin),
 ) -> Response[AdminOrganizationListResponse]:
     """分页查询组织
 
@@ -57,7 +53,6 @@ async def list_organizations(
         search: 关键词
         status: 组织状态
         admin_service: 管理服务
-        _super_admin: 当前超级管理员
     """
     organizations, pagination = await admin_service.list_organizations(
         page=page, page_size=page_size, search=search, status=status,
@@ -76,14 +71,14 @@ async def list_organizations(
 async def create_organization(
         request: CreateOrganizationRequest,
         admin_service: AdminService = Depends(get_admin_service),
-        _super_admin: User = Depends(require_super_admin),
+        current_user: User = Depends(get_current_user),
 ) -> Response[AdminOrganizationItem]:
     """新建组织
 
     Args:
         request: 新建请求
         admin_service: 管理服务
-        _super_admin: 当前超级管理员
+        current_user: 当前用户
     """
     organization = await admin_service.create_organization(
         slug=request.slug,
@@ -91,7 +86,7 @@ async def create_organization(
         description=request.description,
         owner_user_id=request.owner_user_id,
         plan_key=request.plan_key,
-        operator_id=_super_admin.id,
+        operator_id=current_user.id,
     )
     return Response.success(data=organization, msg="Organization created")
 
