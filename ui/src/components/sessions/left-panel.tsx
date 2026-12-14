@@ -746,7 +746,7 @@ export function LeftPanel() {
             {canEnterAdmin && !isManagementConsole && (
               <DropdownMenuItem className="cursor-pointer" onClick={() => router.push(managementConsolePath)}>
                 <Settings2 />
-                {t('nav.menu.systemSettings')}
+                {t(isAdmin ? 'nav.menu.systemSettings' : 'organization.title')}
               </DropdownMenuItem>
             )}
             {/* 外观设置: 与系统设置/登录退出同级的菜单项, 鼠标移入右侧弹出主题与语言子菜单 */}

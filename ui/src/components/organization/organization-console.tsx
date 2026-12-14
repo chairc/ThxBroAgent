@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Building2, Loader2, Trash2 } from 'lucide-react'
+import { ArrowLeft, Building2, Loader2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -118,12 +118,20 @@ export function OrganizationConsole() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-6">
-      <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-lg font-semibold">
-          <Building2 className="h-5 w-5 text-muted-foreground" aria-hidden />
-          {t('organization.title')}
-        </h1>
-        <p className="text-sm text-muted-foreground">{t('organization.subtitle')}</p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="flex items-center gap-2 text-lg font-semibold">
+            <Building2 className="h-5 w-5 text-muted-foreground" aria-hidden />
+            {t('organization.title')}
+          </h1>
+          <p className="text-sm text-muted-foreground">{t('organization.subtitle')}</p>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/">
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            {t('organization.backToChat')}
+          </Link>
+        </Button>
       </header>
 
       {loading ? (

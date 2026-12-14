@@ -4,6 +4,7 @@
 export const organization = {
   'organization.title': '组织控制台',
   'organization.subtitle': '独立于平台管理端的组织空间：成员、角色与权限目录',
+  'organization.backToChat': '返回前台',
   'organization.selectOrganization': '选择组织',
   'organization.noOrganizations': '你还不是任何组织的管理员',
   'organization.loadFailed': '加载组织信息失败',

@@ -186,4 +186,11 @@ describe('OrganizationConsole', () => {
     expect(await screen.findByText('组织控制台未启用')).toBeInTheDocument()
     expect(mocks.get).not.toHaveBeenCalled()
   })
+
+  it('提供返回前台的独立入口', async () => {
+    renderConsole()
+
+    const link = await screen.findByRole('link', { name: /返回前台/ })
+    expect(link).toHaveAttribute('href', '/')
+  })
 })

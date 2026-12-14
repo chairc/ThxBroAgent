@@ -83,9 +83,15 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   // SSO集成: 登录页和回调页不显示侧边栏
   const isAuthPage = pathname === '/login' || pathname === '/callback'
+  // 组织控制台是独立管理页: 不渲染会话侧栏，保持与平台管理台一致的全屏管理布局
+  const isOrganizationConsole = pathname.startsWith('/organization')
 
   if (isAuthPage) {
     return <>{children}</>
+  }
+
+  if (isOrganizationConsole) {
+    return <div className="h-full overflow-hidden bg-background">{children}</div>
   }
 
   return (
