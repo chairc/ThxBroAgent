@@ -67,7 +67,6 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
   const [createOpen, setCreateOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [membersTarget, setMembersTarget] = useState<AdminOrganization | null>(null)
-  const [editTarget, setEditTarget] = useState<AdminOrganization | null>(null)
   const [archiveTarget, setArchiveTarget] = useState<AdminOrganization | null>(null)
   const [archiving, setArchiving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<AdminOrganization | null>(null)
@@ -363,18 +362,6 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8"
-                      aria-label={t('admin.identity.org.editTitle')}
-                      title={t('admin.identity.org.editTitle')}
-                      onClick={() => setEditTarget(org)}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                  )}
-                  {readOnly ? null : (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
                       aria-label={org.status === 'active'
                         ? t('admin.identity.org.statusArchived')
                         : t('admin.identity.org.statusActive')}
@@ -494,12 +481,6 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
         canTransferOwner={!readOnly}
         onClose={() => setMembersTarget(null)}
         onChanged={() => void load(page)}
-      />
-
-      <EditOrganizationDialog
-        organization={editTarget}
-        onClose={() => setEditTarget(null)}
-        onSaved={() => void load(page)}
       />
 
       <ConfirmDialog
@@ -690,161 +671,9 @@ function CreateOrganizationDialog({
   )
 }
 
-/**
- * 编辑组织弹窗：标识、名称、描述与计划
- *
- * 描述类字段走 `PUT /admin/organizations/{org_id}`；计划属订阅语义，变更时
- * 调用组织订阅端点（接口层按 `org.plan.manage` 判定）。
- */
-function EditOrganizationDialog({
-  organization,
-  onClose,
-  onSaved,
-}: {
-  organization: AdminOrganization | null
-  onClose: () => void
-  onSaved: () => void
-}) {
-  const { t } = useI18n()
-  const features = useUiFeatures()
-  const [slug, setSlug] = useState('')
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [planKey, setPlanKey] = useState('')
-  const [plans, setPlans] = useState<{ key: string; name: string }[]>([])
-  const [submitting, setSubmitting] = useState(false)
-  const [errors, setErrors] = useState<Record<string, string>>({})
-
-  useEffect(() => {
-    if (!organization) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 打开弹窗时用当前组织值初始化表单
-    setSlug(organization.slug)
-    setName(organization.name)
-    setDescription(organization.description ?? '')
-    setPlanKey(organization.plan_key ?? '')
-    setErrors({})
-  }, [organization])
-
-  useEffect(() => {
-    if (!organization || !features.subscription_plan) return
-    adminApi.listPlans()
-      .then((data) => setPlans(data.plans.map((plan) => ({ key: plan.key, name: plan.name }))))
-      .catch(() => setPlans([]))
-  }, [organization, features.subscription_plan])
-
-  const validate = (): Record<string, string> => {
-    const next: Record<string, string> = {}
-    const normalizedSlug = slug.trim().toLowerCase()
-    if (!normalizedSlug) next.slug = t('admin.identity.org.importMissing', { field: t('admin.identity.org.slug') })
-    else if (!SLUG_PATTERN.test(normalizedSlug)) next.slug = t('admin.identity.org.importInvalidSlug')
-    if (!name.trim()) next.name = t('admin.identity.org.importMissing', { field: t('admin.identity.org.name') })
-    return next
-  }
-
-  const submit = async () => {
-    if (!organization) return
-    const nextErrors = validate()
-    setErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) return
-    setSubmitting(true)
-    try {
-      const normalizedSlug = slug.trim().toLowerCase()
-      const normalizedDescription = description.trim()
-      const profileChanged = normalizedSlug !== organization.slug
-        || name.trim() !== organization.name
-        || normalizedDescription !== (organization.description ?? '')
-      if (profileChanged) {
-        await adminApi.updateOrganization(organization.org_id, {
-          slug: normalizedSlug,
-          name: name.trim(),
-          description: normalizedDescription,
-        })
-      }
-      if (planKey && planKey !== (organization.plan_key ?? '')) {
-        await adminApi.assignOrganizationSubscription(organization.org_id, { plan_key: planKey })
-      }
-      toast.success(t('admin.identity.org.editSuccess'))
-      onClose()
-      onSaved()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('admin.identity.org.editFailed'))
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  return (
-    <Dialog open={organization !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('admin.identity.org.editTitle')}</DialogTitle>
-          <DialogDescription>{t('admin.identity.org.editDescription')}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="org-edit-slug">{t('admin.identity.org.slug')}</Label>
-            <Input
-              id="org-edit-slug"
-              value={slug}
-              aria-invalid={Boolean(errors.slug)}
-              onChange={(event) => setSlug(event.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">{t('admin.identity.org.slugHint')}</p>
-            {errors.slug && <p className="text-xs text-destructive">{errors.slug}</p>}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="org-edit-name">{t('admin.identity.org.name')}</Label>
-            <Input
-              id="org-edit-name"
-              value={name}
-              aria-invalid={Boolean(errors.name)}
-              onChange={(event) => setName(event.target.value)}
-            />
-            {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="org-edit-desc">{t('admin.identity.org.descriptionField')}</Label>
-            <Input
-              id="org-edit-desc"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-          {features.subscription_plan && (
-            <div className="space-y-1.5">
-              <Label>{t('admin.identity.org.plan')}</Label>
-              <Select
-                value={planKey || 'none'}
-                onValueChange={(value) => setPlanKey(value === 'none' ? '' : value)}
-              >
-                <SelectTrigger disabled={plans.length === 0}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">{t('admin.identity.org.planNone')}</SelectItem>
-                  {plans.map((plan) => (
-                    <SelectItem key={plan.key} value={plan.key}>{plan.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {t('admin.identity.cancel')}
-          </Button>
-          <Button onClick={() => void submit()} disabled={submitting}>
-            {submitting ? t('admin.identity.saving') : t('admin.identity.save')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 /** 组织详情与成员查看/管理弹窗；readOnly 时仅查看成员与角色；canTransferOwner 时超管可转移属主 */
-function OrganizationMembersDialog({  organization,
+function OrganizationMembersDialog({
+  organization,
   readOnly = false,
   ownerUserId = null,
   canTransferOwner = false,

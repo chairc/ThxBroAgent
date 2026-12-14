@@ -4,7 +4,6 @@
 export const organization = {
   'organization.title': 'Organization console',
   'organization.subtitle': 'A space separate from platform administration: members, roles and permission catalog',
-  'organization.backToChat': 'Back to workspace',
   'organization.selectOrganization': 'Select organization',
   'organization.noOrganizations': 'You are not an administrator of any organization',
   'organization.loadFailed': 'Failed to load organization',
@@ -35,6 +34,6 @@ export const organization = {
   'organization.audit.action': 'Action',
   'organization.audit.target': 'Target',
   'organization.disabled.title': 'Organization console is disabled',
-  'organization.disabled.description': 'Ask a platform administrator to enable the organization console.',
-  'organization.backHome': 'Back to home',
+  'organization.disabled.description': 'Ask a platform administrator to enable it, or keep using the user and organization sections in system administration.',
+  'organization.backToAdmin': 'Back to system administration',
 }

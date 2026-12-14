@@ -92,26 +92,6 @@ async def create_organization(
 
 
 @router.get(
-    path="/my-organizations",
-    response_model=Response[list[AdminOrganizationItem]],
-    summary="我管理的组织",
-    description="返回当前用户以 owner/admin 身份加入的组织；普通成员不会出现在列表中",
-)
-async def list_my_organizations(
-        admin_service: AdminService = Depends(get_admin_service),
-        current_user: User = Depends(get_current_user),
-) -> Response[list[AdminOrganizationItem]]:
-    """查询当前用户可管理的组织
-
-    Args:
-        admin_service: 管理服务
-        current_user: 当前用户
-    """
-    items = await admin_service.list_my_organizations(operator=current_user)
-    return Response.success(data=items)
-
-
-@router.get(
     path="/organizations/{org_id}",
     response_model=Response[AdminOrganizationItem],
     summary="组织详情(组织作用域)",
@@ -159,7 +139,6 @@ async def update_organization(
         description=request.description,
         status=request.status,
         owner_user_id=request.owner_user_id,
-        slug=request.slug,
         operator=current_user,
     )
     return Response.success(data=organization, msg="Organization updated")

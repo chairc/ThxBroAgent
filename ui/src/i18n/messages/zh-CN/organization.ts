@@ -4,7 +4,6 @@
 export const organization = {
   'organization.title': '组织控制台',
   'organization.subtitle': '独立于平台管理端的组织空间：成员、角色与权限目录',
-  'organization.backToChat': '返回前台',
   'organization.selectOrganization': '选择组织',
   'organization.noOrganizations': '你还不是任何组织的管理员',
   'organization.loadFailed': '加载组织信息失败',
@@ -35,6 +34,6 @@ export const organization = {
   'organization.audit.action': '动作',
   'organization.audit.target': '目标',
   'organization.disabled.title': '组织控制台未启用',
-  'organization.disabled.description': '请联系平台管理员开启组织控制台。',
-  'organization.backHome': '返回首页',
+  'organization.disabled.description': '请联系平台管理员开启组织控制台，或继续使用系统管理中的用户与组织分区。',
+  'organization.backToAdmin': '返回系统管理',
 }

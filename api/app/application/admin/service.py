@@ -286,13 +286,12 @@ class AdminService:
             self, org_id: str, name: Optional[str] = None,
             description: Optional[str] = None, status: Optional[str] = None,
             owner_user_id: Optional[str] = None,
-            slug: Optional[str] = None,
             operator: Optional[User] = None,
     ) -> AdminOrganizationItem:
         """委托至 OrganizationAdminService。"""
         return await self._organizations.update_organization(
             org_id=org_id, name=name, description=description,
-            status=status, owner_user_id=owner_user_id, slug=slug, operator=operator,
+            status=status, owner_user_id=owner_user_id, operator=operator,
         )
 
     async def delete_organization(
@@ -332,10 +331,6 @@ class AdminService:
     ) -> AdminOrganizationItem:
         """委托至 OrganizationAdminService。"""
         return await self._organizations.get_organization(org_id=org_id, operator=operator)
-
-    async def list_my_organizations(self, operator: User) -> List[AdminOrganizationItem]:
-        """委托至 OrganizationAdminService。"""
-        return await self._organizations.list_my_organizations(operator=operator)
 
     async def update_organization_member_roles(
             self, org_id: str, user_id: str, role_ids: List[str], operator: User,

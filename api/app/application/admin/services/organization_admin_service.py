@@ -155,7 +155,6 @@ class OrganizationAdminService(AdminSubService):
         description: Optional[str] = None,
         status: Optional[str] = None,
         owner_user_id: Optional[str] = None,
-        slug: Optional[str] = None,
         operator: Optional[User] = None,
     ) -> AdminOrganizationItem:
         """更新组织基本信息
@@ -166,7 +165,6 @@ class OrganizationAdminService(AdminSubService):
             description: 组织描述
             status: 组织状态
             owner_user_id: 新属主用户 ID
-            slug: 组织唯一标识
             operator: 操作者；传入时校验组织作用域权限
         """
         async with self._uow_factory() as uow:
@@ -178,19 +176,6 @@ class OrganizationAdminService(AdminSubService):
                 organization = await uow.organization.get_by_id(org_id)
             if not organization:
                 raise NotFoundError(localized("Organization [{org_id}] not found", org_id=org_id))
-            if slug is not None:
-                normalized_slug = slug.strip().lower()
-                if not _SLUG_PATTERN.match(normalized_slug):
-                    raise BadRequestError(
-                        "Slug must be 2-64 characters of lowercase letters, digits or hyphens",
-                    )
-                if normalized_slug != organization.slug:
-                    existing = await uow.organization.get_by_slug(normalized_slug)
-                    if existing is not None and existing.id != org_id:
-                        raise ConflictError(localized(
-                            "Organization slug [{slug}] already exists", slug=normalized_slug,
-                        ))
-                    organization.slug = normalized_slug
             if name is not None:
                 normalized_name = name.strip()
                 if not normalized_name:

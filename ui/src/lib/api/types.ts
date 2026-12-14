@@ -2023,7 +2023,6 @@ export type CreateOrganizationParams = {
 
 /** 更新组织参数(部分更新) */
 export type UpdateOrganizationParams = {
-  slug?: string;
   name?: string;
   description?: string;
   status?: AdminOrganizationStatus;
