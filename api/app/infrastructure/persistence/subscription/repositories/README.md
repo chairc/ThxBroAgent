@@ -14,7 +14,7 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
-| `db_subscription_repository.py` | `DBSubscriptionRepository`：计划列表/详情/默认计划、保存计划（权益全量覆盖）、生效订阅查询与批量查询、保存订阅（先把同主体旧 active 置 canceled） |
+| `db_subscription_repository.py` | `DBSubscriptionRepository`：计划列表/详情/默认计划、保存计划（权益全量覆盖）、生效订阅查询与批量查询、保存订阅（先把同主体旧 active 置 canceled）、按主体删除全部订阅 |
 
 ## 依赖与边界
 

@@ -23,7 +23,7 @@ repositories/
 | `access_control_repository.py` | 权限码目录、角色 CRUD、用户角色全量授予、有效权限码查询与角色持有者查询；与服务授权仓储 `domain/admin/repositories/permission_repository.py` 职责不同 |
 | `account_cleanup_repository.py` | 到期账户租约领取、会话文件清点、按依赖顺序清理个人数据与释放租约 |
 | `identity_provider_repository.py` | 第三方平台配置读写端口 |
-| `organization_repository.py` | 组织分页检索、成员关系增删与成员数批量统计端口 |
+| `organization_repository.py` | 组织分页检索、成员关系增删、成员数批量统计与按 ID 删除端口（删除组织时成员/组织角色/授权由数据库级联清理） |
 | `user_contact_repository.py` | 已验证联系方式的保存、所有者查询、按渠道删除与整体删除端口 |
 | `user_identity_repository.py` | 第三方绑定命中、列表、计数与解绑端口 |
 | `user_repository.py` | 用户仓储端口，含用户名/手机号/邮箱冲突检查、角色查询、待注销查询与授权快照版本递增。 |

@@ -417,6 +417,7 @@
     "Only a super administrator can delete platform roles": "只有超级管理员可以删除平台角色",
     "Only a super administrator can edit platform roles": "只有超级管理员可以编辑平台角色",
     "Only the organization owner can transfer ownership": "只有组织所有者可以转移所有权",
+    "Only super admins can delete organizations": "只有超级管理员可以删除组织",
     "Role [{key}] already exists": "角色[{key}]已存在",
     "You are not an active member of this organization": "你不是该组织的有效成员",
     "You cannot grant permissions you do not own": "不能授予超出自身权限的权限码",

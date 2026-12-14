@@ -221,6 +221,42 @@ class OrganizationAdminService(AdminSubService):
             owner_username=owner_username,
         )
 
+    async def delete_organization(self, org_id: str, operator: User) -> None:
+        """删除组织及其组织内授权数据
+
+        仅超级管理员可调用；成员、组织角色与角色授予由数据库级联清理，
+        组织订阅显式删除，成员授权快照版本递增使旧缓存失效。
+
+        Args:
+            org_id: 组织 ID
+            operator: 操作者；必须为超级管理员
+        """
+        if operator.role is not UserRole.SUPER_ADMIN:
+            raise ForbiddenError(localized("Only super admins can delete organizations"))
+
+        async with self._uow_factory() as uow:
+            organization = await uow.organization.get_by_id(org_id)
+            if not organization:
+                raise NotFoundError(localized("Organization [{org_id}] not found", org_id=org_id))
+            members = await uow.organization.list_members(org_id)
+            member_ids = [member.user_id for member in members]
+
+            await uow.organization.delete(org_id)
+            await uow.subscription.delete_by_subject(
+                SubscriptionSubjectType.ORG.value, org_id,
+            )
+            if member_ids:
+                await uow.user.bump_authz_version(member_ids)
+            await record_authz_event(
+                uow,
+                action="organization.delete",
+                target_type="organization",
+                operator=operator,
+                org_id=org_id,
+                target_id=org_id,
+                detail={"name": organization.name, "member_count": len(member_ids)},
+            )
+
     async def list_members(
         self, org_id: str, operator: Optional[User] = None,
     ) -> List[AdminOrgMemberItem]:

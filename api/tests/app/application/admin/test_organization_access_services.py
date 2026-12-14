@@ -5,7 +5,12 @@ import pytest
 from app.application.admin.services.access_admin_service import AccessAdminService
 from app.application.admin.services.organization_admin_service import OrganizationAdminService
 from app.application.admin.services.subscription_admin_service import SubscriptionAdminService
-from app.application.errors.exceptions import BadRequestError, ConflictError
+from app.application.errors.exceptions import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+)
 from app.domain.identity.models.permission import Permission
 from app.domain.identity.models.role import Role, UserRoleAssignment, UserRoleGrant
 from app.domain.identity.models.user import User, UserRole
@@ -50,6 +55,13 @@ class FakeOrganizationRepository:
     async def get_by_slug(self, slug):
         """按 slug 查询组织"""
         return next((org for org in self.orgs.values() if org.slug == slug), None)
+
+    async def delete(self, org_id):
+        """删除组织（内存假实现同步移除成员，模拟数据库级联）"""
+        existed = self.orgs.pop(org_id, None) is not None
+        if existed:
+            self.members = [member for member in self.members if member.org_id != org_id]
+        return existed
 
     async def list_paginated(self, offset, limit, search=None, status=None):
         """分页查询组织"""
@@ -253,6 +265,16 @@ class FakeSubscriptionRepository:
                 existing.status = SubscriptionStatus.CANCELED
         self.subscriptions.append(subscription)
 
+    async def delete_by_subject(self, subject_type, subject_id):
+        """删除主体全部订阅"""
+        self.subscriptions = [
+            subscription for subscription in self.subscriptions
+            if not (
+                subscription.subject_type.value == subject_type
+                and subscription.subject_id == subject_id
+            )
+        ]
+
 
 class FakeUow:
     """内存工作单元"""
@@ -383,6 +405,46 @@ async def test_add_member_rejects_duplicate_membership():
 
     with pytest.raises(ConflictError):
         await _org_service(uow).add_member(item.org_id, "u1", ["role-viewer"])
+
+
+@pytest.mark.asyncio
+async def test_delete_organization_clears_org_subscription_and_bumps_members():
+    """超管删除组织：组织与订阅被清理，成员授权版本递增"""
+    uow = _uow()
+    service = _org_service(uow)
+    item = await service.create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    await service.add_member(item.org_id, "u3", ["role-viewer"])
+    await service.assign_subscription(item.org_id, "pro")
+    uow.user.bumped.clear()
+
+    await service.delete_organization(item.org_id, User(id="root2", username="root2", role=UserRole.SUPER_ADMIN))
+
+    assert item.org_id not in uow.organization.orgs
+    assert uow.organization.members == []
+    assert uow.subscription.subscriptions == []
+    assert sorted(uow.user.bumped) == ["u1", "u3"]
+
+
+@pytest.mark.asyncio
+async def test_delete_organization_requires_super_admin():
+    """删除组织仅超管可调用；组织不存在时 404"""
+    uow = _uow()
+    service = _org_service(uow)
+    item = await service.create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+
+    with pytest.raises(ForbiddenError):
+        await service.delete_organization(
+            item.org_id, User(id="pa", username="pa", role=UserRole.ADMIN),
+        )
+    with pytest.raises(NotFoundError):
+        await service.delete_organization(
+            "org-missing", User(id="root2", username="root2", role=UserRole.SUPER_ADMIN),
+        )
+    assert item.org_id in uow.organization.orgs
 
 
 @pytest.mark.asyncio

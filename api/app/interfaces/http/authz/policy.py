@@ -157,6 +157,7 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     # 组织列表与只读查看路由：平台管理员持页面码可跨组织查看；写操作仍限超管/组织管理员
     ("GET", "/admin/organizations"): _platform("admin.users.read"),
     ("POST", "/admin/organizations"): _platform("admin.users.write"),
+    ("DELETE", "/admin/organizations/{org_id}"): _platform("admin.users.write"),
     ("GET", "/admin/organizations/{org_id}"): _organization_readable("org.read"),
     ("PUT", "/admin/organizations/{org_id}"): _organization("org.write"),
     ("GET", "/admin/organizations/{org_id}/members"): _organization_readable("org.read"),
@@ -290,6 +291,7 @@ SUPER_ADMIN_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("PUT", "/admin/mcp-servers/{server_name}"),
     ("DELETE", "/admin/mcp-servers/{server_name}"),
     ("POST", "/admin/organizations"),
+    ("DELETE", "/admin/organizations/{org_id}"),
     ("PUT", "/admin/organizations/{org_id}/subscription"),
     ("GET", "/admin/plans"),
     ("PUT", "/admin/plans/{plan_key}"),

@@ -441,6 +441,23 @@ async def test_platform_admin_still_denied_on_org_writes(monkeypatch):
     assert error.value.status_code == 403
 
 
+@pytest.mark.asyncio
+async def test_delete_organization_is_super_admin_only(monkeypatch):
+    """删除组织为超管专属；平台管理员即使持 admin.users.write 也被拒绝"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.ADMIN),
+        uow=_FakeUoW(),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(path="/api/admin/organizations/{org_id}", method="DELETE"),
+        )
+    assert error.value.status_code == 403
+
+
 def _unclassified_admin_request(path: str = "/api/admin/unknown-feature", method: str = "GET") -> Request:
     """构造未登记策略的管理前缀请求
 

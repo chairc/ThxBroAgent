@@ -174,6 +174,20 @@ class DBSubscriptionRepository(SubscriptionRepository):
         record.status = subscription.status.value
         record.current_period_end = subscription.current_period_end
 
+    async def delete_by_subject(self, subject_type: str, subject_id: str) -> None:
+        """删除主体的全部订阅记录（含历史；用于主体被删除时清理）
+
+        Args:
+            subject_type: 主体类型（user/org）
+            subject_id: 主体 ID
+        """
+        await self.db_session.execute(
+            delete(SubscriptionModel).where(
+                SubscriptionModel.subject_type == subject_type,
+                SubscriptionModel.subject_id == subject_id,
+            ),
+        )
+
     async def _entitlement_map(self, plan_keys: List[str]) -> Dict[str, Dict[str, Any]]:
         """批量查询计划权益
 

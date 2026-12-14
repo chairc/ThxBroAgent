@@ -65,3 +65,12 @@ class SubscriptionRepository(Protocol):
             subscription: 订阅对象
         """
         ...
+
+    async def delete_by_subject(self, subject_type: str, subject_id: str) -> None:
+        """删除主体的全部订阅记录（含历史；用于主体被删除时清理）
+
+        Args:
+            subject_type: 主体类型（user/org）
+            subject_id: 主体 ID
+        """
+        ...

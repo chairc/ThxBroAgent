@@ -164,6 +164,28 @@ async def update_organization(
     return Response.success(data=organization, msg="Organization updated")
 
 
+@router.delete(
+    path="/organizations/{org_id}",
+    response_model=Response[dict],
+    summary="删除组织(超级管理员)",
+    description="删除组织并级联清理成员、组织角色与授权，同时清理组织订阅；不可恢复",
+)
+async def delete_organization(
+        org_id: str,
+        admin_service: AdminService = Depends(get_admin_service),
+        current_user: User = Depends(get_current_user),
+) -> Response[dict]:
+    """删除组织
+
+    Args:
+        org_id: 组织 ID
+        admin_service: 管理服务
+        current_user: 当前用户
+    """
+    await admin_service.delete_organization(org_id=org_id, operator=current_user)
+    return Response.success(msg="Organization deleted")
+
+
 @router.get(
     path="/organizations/{org_id}/members",
     response_model=Response[AdminOrgMemberListResponse],

@@ -294,6 +294,12 @@ class AdminService:
             status=status, owner_user_id=owner_user_id, operator=operator,
         )
 
+    async def delete_organization(
+            self, org_id: str, operator: User,
+    ) -> None:
+        """委托至 OrganizationAdminService。"""
+        return await self._organizations.delete_organization(org_id=org_id, operator=operator)
+
     async def list_organization_members(
             self, org_id: str, operator: Optional[User] = None,
     ) -> List[AdminOrgMemberItem]:

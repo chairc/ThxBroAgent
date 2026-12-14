@@ -102,6 +102,20 @@ class DBOrganizationRepository(OrganizationRepository):
         records = (await self.db_session.execute(stmt)).scalars().all()
         return [record.to_domain() for record in records], total
 
+    async def delete(self, org_id: str) -> bool:
+        """删除组织（成员/组织角色/授权由数据库级联清理）
+
+        Args:
+            org_id: 组织 ID
+
+        Returns:
+            是否删除了组织；组织不存在时返回 False
+        """
+        result = await self.db_session.execute(
+            delete(OrganizationModel).where(OrganizationModel.id == org_id),
+        )
+        return bool(result.rowcount)
+
     async def list_by_user(self, user_id: str) -> List[Organization]:
         """查询用户所属组织
 

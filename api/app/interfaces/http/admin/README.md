@@ -36,7 +36,7 @@ admin/
 | `drive_admin_routes.py` | 资料库配额管理（超管）：用户用量/配额列表、单用户配额设置与用量重算。 |
 | `email_config_routes.py` | SMTP 配置读写与超管专用测试邮件路由，密钥不回显。 |
 | `identity_provider_routes.py` | 第三方登录平台 CRUD/启停/删除保护/连通性测试（超管） |
-| `organization_routes.py` | 平台组织目录（超管）与组织作用域自助接口（owner/admin）：组织详情/成员与组织用户增删改/普通用户候选搜索/我的组织 |
+| `organization_routes.py` | 平台组织目录（超管）与组织作用域自助接口（owner/admin）：组织详情/成员与组织用户增删改/普通用户候选搜索/我的组织/删除组织（超管专属） |
 | `subscription_routes.py` | 计划列表/更新、用户与组织订阅分配，受 `SUBSCRIPTION_PLAN_ENABLED` 保护（关闭时 404） |
 | `system_settings_routes.py` | 系统设置路由 |
 
