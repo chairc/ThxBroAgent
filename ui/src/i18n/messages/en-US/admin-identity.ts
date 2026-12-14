@@ -131,6 +131,8 @@ export const adminIdentity = {
     'Platform roles describe what that platform identity can do. You can assign permissions here; super administrators always have every permission.',
   'admin.identity.roles.superAdminAllPermissions':
     'Super administrators always have every permission and cannot be modified.',
+  'admin.identity.roles.systemNameReadonlyHint':
+    'Built-in role names are read-only; permissions can be configured.',
   'admin.identity.roles.deleteSuccess': 'Role deleted',
   'admin.identity.roles.deleteFailed': 'Failed to delete the role',
   'admin.identity.roles.deleteConfirmTitle': 'Delete role',

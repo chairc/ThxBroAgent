@@ -26,7 +26,7 @@ admin/
 
 | 文件 | 职责 |
 | --- | --- |
-| `access_routes.py` | 平台角色/权限目录与组织作用域角色配置：平台管理员只读、超管可写；组织 owner/admin 通过 `/organizations/{org_id}/roles|permissions` 自助管理 |
+| `access_routes.py` | 平台角色/权限目录与组织作用域角色配置：平台管理员只读、超管可写；组织 owner/admin 通过 `/organizations/{org_id}/roles|permissions` 自助管理（内置角色名称只读、权限可配置） |
 | `admin_content_routes.py` | 管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置 |
 | `admin_deletion_routes.py` | 待注销账户脱敏列表与恢复期撤销；审计不记录目标联系方式。 |
 | `admin_routes.py` | 系统管理路由 - 用户管理与平台管理员创建用户/MCP&A2A配置管理/权限分配；平台管理员拥有用户增删改权限，超管账户受保护 |

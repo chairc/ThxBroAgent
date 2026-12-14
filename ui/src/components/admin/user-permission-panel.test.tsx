@@ -55,12 +55,24 @@ const PLATFORM_ADMIN_ROLE = {
   assignment_count: 0,
 }
 
-function renderPanel() {
+function renderPanel(orgId?: string) {
   return render(
     <I18nProvider initialLocale="zh-CN">
-      <UserPermissionPanel />
+      <UserPermissionPanel orgId={orgId} />
     </I18nProvider>,
   )
+}
+
+const ORG_OWNER_ROLE = {
+  role_id: 'role-owner',
+  org_id: null,
+  key: 'owner',
+  name: 'Owner',
+  description: '',
+  is_system: true,
+  scope: 'organization' as const,
+  permission_codes: [],
+  assignment_count: 1,
 }
 
 describe('UserPermissionPanel', () => {
@@ -111,5 +123,29 @@ describe('UserPermissionPanel', () => {
       PLATFORM_ADMIN_ROLE.role_id,
       { permission_codes: [PERMISSION.code] },
     )
+  })
+
+  it('组织内置 owner 角色可分配权限', async () => {
+    mocks.listOrganizationPermissions.mockResolvedValue({
+      permissions: [PERMISSION],
+      categories: { organization: [PERMISSION] },
+    })
+    mocks.listOrganizationRoles.mockResolvedValue({ roles: [ORG_OWNER_ROLE] })
+    mocks.updateOrganizationRole.mockResolvedValue(ORG_OWNER_ROLE)
+
+    renderPanel('org-1')
+
+    fireEvent.click(await screen.findByRole('button', { name: /分配权限/ }))
+
+    const checkbox = await screen.findByRole('checkbox')
+    await waitFor(() => expect(checkbox).not.toBeDisabled())
+    fireEvent.click(checkbox)
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(mocks.updateOrganizationRole).toHaveBeenCalledWith(
+      'org-1',
+      ORG_OWNER_ROLE.role_id,
+      { permission_codes: [PERMISSION.code] },
+    ))
   })
 })

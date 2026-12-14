@@ -118,6 +118,7 @@ export const adminIdentity = {
   'admin.identity.roles.readonlyHint': '内置角色只读',
   'admin.identity.roles.platformReadonlyHint': '平台角色代表该平台身份的能力集合，可直接勾选权限；超级管理员恒为全部权限。',
   'admin.identity.roles.superAdminAllPermissions': '超级管理员默认拥有全部权限，不可修改。',
+  'admin.identity.roles.systemNameReadonlyHint': '内置角色名称只读，权限可配置。',
   'admin.identity.roles.deleteSuccess': '角色已删除',
   'admin.identity.roles.deleteFailed': '删除角色失败',
   'admin.identity.roles.deleteConfirmTitle': '删除角色',

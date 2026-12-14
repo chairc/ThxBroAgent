@@ -258,8 +258,8 @@ class AccessAdminService(AdminSubService):
                         uow, operator, role.org_id, "org.role.manage",
                     )
                 if role.is_system:
-                    if role.key in {"owner", "admin"}:
-                        raise BadRequestError("System roles are read-only")
+                    # 内置角色名称与描述固定；权限码可配置（owner/admin 亦适用），
+                    # 仍受平台码过滤与操作者权限子集限制
                     if name is not None or description is not None:
                         raise BadRequestError("System role names are read-only")
             if name is not None:

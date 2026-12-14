@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   updateRole: vi.fn(),
   createRole: vi.fn(),
   deleteRole: vi.fn(),
+  listOrganizationPermissions: vi.fn(),
+  listOrganizationRoles: vi.fn(),
+  updateOrganizationRole: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -21,12 +24,39 @@ vi.mock('@/providers/auth-provider', () => ({
   useAuth: () => ({ can: () => true }),
 }))
 
-function renderPanel() {
+function renderPanel(orgId?: string) {
   return render(
     <I18nProvider initialLocale="zh-CN">
-      <UserRolePanel />
+      <UserRolePanel orgId={orgId} />
     </I18nProvider>,
   )
+}
+
+const ORG_CATALOG = {
+  permissions: [
+    { code: 'org.read', resource: 'org', action: 'read', category: 'organization', surface: 'organization', name: 'View', description: '', is_builtin: true },
+    { code: 'asset.skill.write', resource: 'asset.skill', action: 'write', category: 'asset', surface: 'business', name: 'Edit', description: '', is_builtin: true },
+  ],
+  categories: {
+    organization: [
+      { code: 'org.read', resource: 'org', action: 'read', category: 'organization', surface: 'organization', name: 'View', description: '', is_builtin: true },
+    ],
+    asset: [
+      { code: 'asset.skill.write', resource: 'asset.skill', action: 'write', category: 'asset', surface: 'business', name: 'Edit', description: '', is_builtin: true },
+    ],
+  },
+}
+
+const OWNER_ROLE = {
+  role_id: 'role-owner',
+  org_id: null,
+  key: 'owner',
+  name: 'Owner',
+  description: '',
+  is_system: true,
+  scope: 'organization' as const,
+  permission_codes: ['org.read'],
+  assignment_count: 1,
 }
 
 describe('UserRolePanel', () => {
@@ -72,6 +102,9 @@ describe('UserRolePanel', () => {
       }],
     })
     mocks.updateRole.mockResolvedValue({})
+    mocks.listOrganizationPermissions.mockResolvedValue(ORG_CATALOG)
+    mocks.listOrganizationRoles.mockResolvedValue({ roles: [OWNER_ROLE] })
+    mocks.updateOrganizationRole.mockResolvedValue(OWNER_ROLE)
   })
 
   it('勾选权限后保存会全量提交权限码', async () => {
@@ -86,5 +119,23 @@ describe('UserRolePanel', () => {
     await waitFor(() => expect(mocks.updateRole).toHaveBeenCalled())
     const [, payload] = mocks.updateRole.mock.calls[0]
     expect(payload.permission_codes).toEqual(['org.read', 'asset.skill.write'])
+  })
+
+  it('组织内置 owner 角色可配置权限，名称仍只读', async () => {
+    renderPanel('org-1')
+
+    const checkbox = await screen.findByRole('checkbox', { name: /asset\.skill\.write/ })
+    await waitFor(() => expect(checkbox).not.toBeDisabled())
+    expect(screen.getByLabelText('名称')).toBeDisabled()
+    expect(screen.getByText('内置角色名称只读，权限可配置。')).toBeInTheDocument()
+
+    fireEvent.click(checkbox)
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(mocks.updateOrganizationRole).toHaveBeenCalledWith(
+      'org-1',
+      OWNER_ROLE.role_id,
+      { permission_codes: ['org.read', 'asset.skill.write'] },
+    ))
   })
 })

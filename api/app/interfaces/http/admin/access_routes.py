@@ -289,7 +289,7 @@ async def create_organization_role(
     path="/organizations/{org_id}/roles/{role_id}",
     response_model=Response[AdminRoleItem],
     summary="更新组织角色",
-    description="内置 owner/admin 只读；member/reading_member 可配置权限；自定义角色可改名与配置权限",
+    description="内置角色名称只读、权限可配置（owner/admin 亦可）；自定义角色可改名与配置权限",
 )
 async def update_organization_role(
         org_id: str,

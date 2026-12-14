@@ -342,15 +342,10 @@ function AssignPermissionDialog({
   }, [open, scopeOrgId])
 
   const selectedRole = roles.find((role) => role.role_id === roleId) ?? null
-  /** 组织内置 owner/admin 与平台 super_admin 只读；其余角色可配置权限 */
-  const readOnly = Boolean(selectedRole && (
-    (selectedRole.scope === 'platform' && selectedRole.key === 'super_admin')
-    || (
-      selectedRole.scope === 'organization'
-      && selectedRole.is_system
-      && ['owner', 'admin'].includes(selectedRole.key)
-    )
-  ))
+  /** 平台 super_admin 恒为全部权限、只读；组织内置角色名称只读但权限可配置 */
+  const readOnly = Boolean(
+    selectedRole && selectedRole.scope === 'platform' && selectedRole.key === 'super_admin',
+  )
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 选中角色变化时同步权限草稿

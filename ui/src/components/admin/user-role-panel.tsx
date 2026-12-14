@@ -44,8 +44,6 @@ import { permissionText } from './permission-label'
 import { roleDisplayDescription, roleDisplayName } from './role-label'
 
 const ROLE_KEY_PATTERN = /^[a-z][a-z0-9-]{1,63}$/
-/** 组织内置角色中不允许被修改权限的两个角色 */
-const PROTECTED_ORG_ROLE_KEYS = new Set(['owner', 'admin'])
 
 /** 渲染权限分类文案 */
 function renderCategoryLabel(
@@ -110,15 +108,13 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
 
   /** 超级管理员平台角色：恒为全部权限 */
   const isSuperAdminRole = selectedRole?.scope === 'platform' && selectedRole.key === 'super_admin'
-  /** 组织内置 owner/admin：权限只读 */
-  const isProtectedOrgRole = selectedRole?.scope === 'organization'
-    && selectedRole.is_system
-    && PROTECTED_ORG_ROLE_KEYS.has(selectedRole.key)
+  /** 组织内置角色：名称只读、权限可配置 */
+  const isBuiltinOrgRole = selectedRole?.scope === 'organization' && selectedRole.is_system
   const nameReadOnly = !canWrite || Boolean(
     selectedRole?.is_system
     && (selectedRole.scope !== 'platform' || selectedRole.key === 'super_admin'),
   )
-  const codesReadOnly = !canWrite || isSuperAdminRole || Boolean(isProtectedOrgRole)
+  const codesReadOnly = !canWrite || isSuperAdminRole
   const checkedCodes = useMemo(
     () => (isSuperAdminRole
       ? (catalog?.permissions ?? []).map((item) => item.code)
@@ -433,9 +429,9 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
                   <p className="text-xs text-muted-foreground">
                     {t('admin.identity.roles.superAdminAllPermissions')}
                   </p>
-                ) : isProtectedOrgRole ? (
+                ) : isBuiltinOrgRole ? (
                   <p className="text-xs text-muted-foreground">
-                    {t('admin.identity.roles.readonlyHint')}
+                    {t('admin.identity.roles.systemNameReadonlyHint')}
                   </p>
                 ) : null}
 
