@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""迁移 0015 / 0016 数据变更契约测试。
+"""迁移 0015 / 0016 / 0019 数据变更契约测试。
 
 迁移脚本不在应用包内，无法随应用测试自然导入；这里按文件加载并以记录型
-连接断言 upgrade / downgrade 对目录、模板与退役码的实际数据操作，防止
-后续改动迁移脚本时静默破坏组织模板或退役码收敛。
+连接断言 upgrade / downgrade 对目录、模板、退役码与组织属主修复的实际数据
+操作，防止后续改动迁移脚本时静默破坏组织模板、退役码收敛或属主约束。
 """
 import importlib.util
 from pathlib import Path
@@ -72,6 +72,49 @@ def _load(name: str, filename: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+class _OrgOwnerBind(_RecordingBind):
+    """0019 数据驱动替身：模拟管理员属主组织、成员与用户角色
+
+    Attributes:
+        offenders: 属主为管理员/超管的组织 (org_id, owner_user_id) 列表
+        members: org_id → [(user_id, status, role, joined_at)] 成员表
+        user_roles: (user_id, org_id) 已授予角色集合（用于断言删除）
+    """
+
+    def __init__(self, offenders, members) -> None:
+        super().__init__()
+        self.offenders = list(offenders)
+        self.members = {org_id: list(rows) for org_id, rows in members.items()}
+        self.user_roles = set()
+
+    def execute(self, statement, params=None):
+        sql = str(statement)
+        values = dict(params or {})
+        self.calls.append((sql, values))
+        if "key = 'owner'" in sql:
+            return _Result(scalar_value="role-owner")
+        if sql.startswith("SELECT o.id, o.owner_user_id FROM organizations"):
+            return _Result(values=self.offenders)
+        if sql.startswith("SELECT m.user_id FROM organization_members"):
+            candidates = [
+                (joined_at, user_id)
+                for user_id, status, role, joined_at in self.members.get(values["org_id"], [])
+                if status == "active" and role == "user" and user_id != values["old_owner"]
+            ]
+            return _Result(scalar_value=min(candidates)[1] if candidates else None)
+        if sql.startswith("SELECT user_id FROM organization_members"):
+            return _Result(
+                values=[(row[0],) for row in self.members.get(values["org_id"], [])],
+            )
+        if sql.startswith("DELETE FROM user_roles"):
+            self.user_roles.discard((values.get("user_id"), values.get("org_id")))
+            return _Result()
+        if sql.startswith("INSERT INTO user_roles"):
+            self.user_roles.add((values["user_id"], values["org_id"]))
+            return _Result()
+        return _Result()
 
 
 def _run(module, monkeypatch, action: str) -> _RecordingBind:
@@ -169,3 +212,82 @@ def test_drive_code_migration_retires_and_restores_library_codes(monkeypatch):
     assert {"library.read", "library.write"} <= set(
         upgrade_bind.params_for("INSERT INTO permissions", "code"),
     )
+
+
+def test_org_owner_migration_transfers_to_earliest_regular_member(monkeypatch):
+    """0019：管理员属主的组织转移给最早加入的普通用户成员，原属主退出组织"""
+    module = _load("migration_0019", "0019orgownerfix_transfer_admin_owned_orgs.py")
+    bind = _OrgOwnerBind(
+        offenders=[("org-a", "admin-1")],
+        members={
+            # bob 更早加入，应被选为新属主
+            "org-a": [
+                ("bob", "active", "user", "2026-01-02"),
+                ("alice", "active", "user", "2026-03-01"),
+                ("admin-1", "active", "admin", "2026-01-01"),
+            ],
+        },
+    )
+    monkeypatch.setattr(module.op, "get_bind", lambda: bind)
+
+    module.upgrade()
+
+    owner_updates = bind.params_for("UPDATE organizations SET owner_user_id", "owner")
+    assert owner_updates == ["bob"]
+    owner_grants = [
+        params for sql, params in bind.calls
+        if sql.startswith("INSERT INTO user_roles")
+    ]
+    assert {"user_id": "bob", "org_id": "org-a"} in [
+        {key: params[key] for key in ("user_id", "org_id")} for params in owner_grants
+    ]
+    removed_owner_roles = bind.params_for(
+        "DELETE FROM user_roles WHERE user_id = :user_id "
+        "AND org_id = :org_id AND role_id = :role_id", "user_id",
+    )
+    assert removed_owner_roles == ["admin-1"]
+    removed_memberships = bind.params_for(
+        "DELETE FROM organization_members "
+        "WHERE org_id = :org_id AND user_id = :user_id", "user_id",
+    )
+    assert removed_memberships == ["admin-1"]
+    assert set(bind.params_for(
+        "UPDATE users SET authz_version = authz_version + 1", "user_id",
+    )) == {"admin-1", "bob"}
+    assert not bind.params_for("DELETE FROM organizations", "org_id")
+    assert not bind.params_for("DELETE FROM subscriptions", "org_id")
+
+
+def test_org_owner_migration_deletes_org_without_regular_member(monkeypatch):
+    """0019：无普通用户成员可接手时删除组织并清理订阅"""
+    module = _load("migration_0019", "0019orgownerfix_transfer_admin_owned_orgs.py")
+    bind = _OrgOwnerBind(
+        offenders=[("org-b", "super-1")],
+        members={
+            "org-b": [
+                ("super-1", "active", "super_admin", "2026-01-01"),
+                ("admin-2", "active", "admin", "2026-02-01"),
+            ],
+        },
+    )
+    monkeypatch.setattr(module.op, "get_bind", lambda: bind)
+
+    module.upgrade()
+
+    assert bind.params_for("DELETE FROM organizations", "org_id") == ["org-b"]
+    assert bind.params_for("DELETE FROM subscriptions", "org_id") == ["org-b"]
+    assert not bind.params_for("UPDATE organizations SET owner_user_id", "owner")
+    assert set(bind.params_for(
+        "UPDATE users SET authz_version = authz_version + 1", "user_id",
+    )) == {"admin-2", "super-1"}
+
+
+def test_org_owner_migration_downgrade_is_noop(monkeypatch):
+    """0019 downgrade：数据修复不可逆，空操作"""
+    module = _load("migration_0019", "0019orgownerfix_transfer_admin_owned_orgs.py")
+    bind = _OrgOwnerBind(offenders=[("org-a", "admin-1")], members={})
+    monkeypatch.setattr(module.op, "get_bind", lambda: bind)
+
+    module.downgrade()
+
+    assert bind.calls == []
