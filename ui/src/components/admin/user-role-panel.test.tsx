@@ -47,14 +47,14 @@ describe('UserRolePanel', () => {
     mocks.listPermissions.mockResolvedValue({
       permissions: [
         { code: 'org.read', resource: 'org', action: 'read', category: 'organization', name: 'View', description: '', is_builtin: true },
-        { code: 'library.write', resource: 'library', action: 'write', category: 'library', name: 'Edit', description: '', is_builtin: true },
+        { code: 'asset.skill.write', resource: 'asset.skill', action: 'write', category: 'asset', name: 'Edit', description: '', is_builtin: true },
       ],
       categories: {
         organization: [
           { code: 'org.read', resource: 'org', action: 'read', category: 'organization', name: 'View', description: '', is_builtin: true },
         ],
-        library: [
-          { code: 'library.write', resource: 'library', action: 'write', category: 'library', name: 'Edit', description: '', is_builtin: true },
+        asset: [
+          { code: 'asset.skill.write', resource: 'asset.skill', action: 'write', category: 'asset', name: 'Edit', description: '', is_builtin: true },
         ],
       },
     })
@@ -77,7 +77,7 @@ describe('UserRolePanel', () => {
   it('勾选权限后保存会全量提交权限码', async () => {
     renderPanel()
 
-    const checkbox = await screen.findByRole('checkbox', { name: /library\.write/ })
+    const checkbox = await screen.findByRole('checkbox', { name: /asset\.skill\.write/ })
     fireEvent.click(checkbox)
     const saveButton = screen.getByRole('button', { name: '保存' })
     await waitFor(() => expect(saveButton).not.toBeDisabled())
@@ -85,6 +85,6 @@ describe('UserRolePanel', () => {
 
     await waitFor(() => expect(mocks.updateRole).toHaveBeenCalled())
     const [, payload] = mocks.updateRole.mock.calls[0]
-    expect(payload.permission_codes).toEqual(['org.read', 'library.write'])
+    expect(payload.permission_codes).toEqual(['org.read', 'asset.skill.write'])
   })
 })

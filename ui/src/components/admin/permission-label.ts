@@ -37,14 +37,6 @@ export const PERMISSION_TEXT_KEYS: Readonly<
     'admin.identity.permissions.item.asset.bot.read.name',
     'admin.identity.permissions.item.asset.bot.read.description',
   ],
-  'asset.bot.write': [
-    'admin.identity.permissions.item.asset.bot.write.name',
-    'admin.identity.permissions.item.asset.bot.write.description',
-  ],
-  'asset.bot.publish': [
-    'admin.identity.permissions.item.asset.bot.publish.name',
-    'admin.identity.permissions.item.asset.bot.publish.description',
-  ],
   'asset.mcp.read': [
     'admin.identity.permissions.item.asset.mcp.read.name',
     'admin.identity.permissions.item.asset.mcp.read.description',
@@ -68,26 +60,6 @@ export const PERMISSION_TEXT_KEYS: Readonly<
   'asset.skill.write': [
     'admin.identity.permissions.item.asset.skill.write.name',
     'admin.identity.permissions.item.asset.skill.write.description',
-  ],
-  'library.read': [
-    'admin.identity.permissions.item.library.read.name',
-    'admin.identity.permissions.item.library.read.description',
-  ],
-  'library.write': [
-    'admin.identity.permissions.item.library.write.name',
-    'admin.identity.permissions.item.library.write.description',
-  ],
-  'library.share': [
-    'admin.identity.permissions.item.library.share.name',
-    'admin.identity.permissions.item.library.share.description',
-  ],
-  'session.create': [
-    'admin.identity.permissions.item.session.create.name',
-    'admin.identity.permissions.item.session.create.description',
-  ],
-  'session.manage': [
-    'admin.identity.permissions.item.session.manage.name',
-    'admin.identity.permissions.item.session.manage.description',
   ],
   'admin.users.read': [
     'admin.identity.permissions.item.admin.users.read.name',
