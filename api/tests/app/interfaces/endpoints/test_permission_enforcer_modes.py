@@ -353,7 +353,7 @@ async def test_policy_can_declare_404(monkeypatch):
 @pytest.mark.asyncio
 async def test_feature_gate_keeps_404_before_permission_check(monkeypatch):
     """功能开关关闭时先返回 404，不泄露路由存在性"""
-    monkeypatch.delenv("SUBSCRIPTION_PLAN_ENABLED", raising=False)
+    monkeypatch.setenv("SUBSCRIPTION_PLAN_ENABLED", "off")
     monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
 
     async def _boom(*_args, **_kwargs):
@@ -386,3 +386,88 @@ async def test_internal_error_fails_closed(monkeypatch):
     with pytest.raises(HTTPException) as error:
         await enforcer.enforce_route_permission(_request())
     assert error.value.status_code == 503
+
+
+def _unclassified_admin_request(path: str = "/api/admin/unknown-feature", method: str = "GET") -> Request:
+    """构造未登记策略的管理前缀请求
+
+    Args:
+        path: 请求路径
+        method: HTTP 方法
+    """
+    return _request(path=path, method=method)
+
+
+@pytest.mark.asyncio
+async def test_unclassified_admin_route_passes_when_default_deny_off(monkeypatch):
+    """默认拒绝关闭时，未登记的管理路由保持放行"""
+    monkeypatch.delenv("AUTHZ_ADMIN_ROUTE_DEFAULT_DENY", raising=False)
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+
+    async def _boom(*_args, **_kwargs):
+        raise AssertionError("should not load user")
+
+    monkeypatch.setattr(enforcer, "_load_user", _boom)
+
+    await enforcer.enforce_route_permission(_unclassified_admin_request())
+
+
+@pytest.mark.asyncio
+async def test_unclassified_admin_route_denied_when_default_deny_on(monkeypatch):
+    """默认拒绝开启时，未登记的管理路由返回 403"""
+    monkeypatch.setenv("AUTHZ_ADMIN_ROUTE_DEFAULT_DENY", "on")
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.ADMIN)))
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(_unclassified_admin_request())
+    assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_unclassified_admin_route_shadow_only_logs(monkeypatch, caplog):
+    """shadow 模式只记录不改变响应"""
+    monkeypatch.setenv("AUTHZ_ADMIN_ROUTE_DEFAULT_DENY", "on")
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.SHADOW)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.ADMIN)))
+
+    with caplog.at_level(logging.WARNING, logger=enforcer.logger.name):
+        await enforcer.enforce_route_permission(_unclassified_admin_request())
+
+    assert any("unregistered_admin_route" in record.getMessage() for record in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_exempted_admin_route_passes_with_default_deny_on(monkeypatch):
+    """豁免清单内的用户自助路由不受默认拒绝影响"""
+    monkeypatch.setenv("AUTHZ_ADMIN_ROUTE_DEFAULT_DENY", "on")
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+
+    async def _boom(*_args, **_kwargs):
+        raise AssertionError("should not load user")
+
+    monkeypatch.setattr(enforcer, "_load_user", _boom)
+
+    await enforcer.enforce_route_permission(
+        _unclassified_admin_request("/api/app-config/my-models"),
+    )
+
+
+@pytest.mark.asyncio
+async def test_super_admin_passes_unclassified_admin_route(monkeypatch):
+    """超级管理员不受管理前缀默认拒绝影响"""
+    monkeypatch.setenv("AUTHZ_ADMIN_ROUTE_DEFAULT_DENY", "on")
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.SUPER_ADMIN)))
+
+    await enforcer.enforce_route_permission(_unclassified_admin_request())
+
+
+@pytest.mark.asyncio
+async def test_non_admin_path_is_not_affected_by_default_deny(monkeypatch):
+    """非管理前缀的未登记路由不受默认拒绝影响"""
+    monkeypatch.setenv("AUTHZ_ADMIN_ROUTE_DEFAULT_DENY", "on")
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.USER)))
+
+    await enforcer.enforce_route_permission(_unclassified_admin_request("/api/sessions"))

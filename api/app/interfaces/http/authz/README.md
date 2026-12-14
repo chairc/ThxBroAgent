@@ -7,18 +7,20 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `policy.py` | `PermissionPolicy` 与 `ROUTE_POLICIES` 策略表；`resolve_policy` 按方法与路由模板查表 |
-| `enforcer.py` | `enforce_route_permission` 全局依赖：灰度、超管直通、组织作用域、成员校验、有效权限码计算 |
+| `policy.py` | `PermissionPolicy` 与 `ROUTE_POLICIES` 策略表；`resolve_policy` 按方法与路由模板查表；`ADMIN_PREFIX_EXEMPTIONS` 声明管理前缀下的用户自助路由；`is_admin_prefixed_path` / `is_admin_route_exempt` 供默认拒绝判定 |
+| `enforcer.py` | `enforce_route_permission` 全局依赖：灰度、超管直通、组织作用域、成员校验、有效权限码计算；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY=on` 时拒绝管理前缀下未分类路由 |
 
 ## 关键约定
 
 - 策略表路径不含 `/api` 前缀；运行时由 `resolve_policy` 自动剥离。
-- 无策略的路由直接放行；公开路由（auth/status/public/webhook/internal/metrics）不得登记策略。
+- 无策略的路由默认放行；公开路由（auth/status/public/webhook/internal/metrics）不得登记策略。
+- 管理前缀（`/admin/**`、`/app-config/**`）下的路由必须"有策略"或"在 `ADMIN_PREFIX_EXEMPTIONS` 中"；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY` 打开后未分类路由按 403 拒绝（`shadow` 只记 `unregistered_admin_route`），超级管理员与豁免路由不受影响。
 - `PERMISSION_ENFORCE_MODE` 默认 `on`；`off` / `shadow` 保留用于回滚与观察。
 - 先执行仍存在的功能开关守卫（`require_subscription_plan_enabled` / `require_drive_admin_enabled` / `require_bot_registry_enabled`），保留"关闭即 404"。
 - 超管（`users.role=super_admin`）直接放行；平台管理员必须命中平台角色权限码。
 - 组织作用域优先取路径 `org_id`，其次查询参数，最后请求头 `X-Org-Id`；并校验 active 成员关系。
 - 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
+- 资料库配额管理（`/admin/drive/*`）使用 `admin.drive.read/write`，不复用业务资料库权限码。
 - 403 不回显所需权限码；日志记录 `required` 与 `reason`。
 - 新增管理路由必须同步登记策略；`tests/app/interfaces/endpoints/test_permission_policy_coverage.py` 会断言覆盖。
 

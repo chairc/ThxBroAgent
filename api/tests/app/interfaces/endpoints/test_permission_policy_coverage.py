@@ -5,7 +5,12 @@ import pathlib
 from types import SimpleNamespace
 
 from app.interfaces.http.authz import policy as policy_module
-from app.interfaces.http.authz.policy import ROUTE_POLICIES, resolve_policy
+from app.interfaces.http.authz.policy import (
+    ADMIN_PREFIX_EXEMPTIONS,
+    ROUTE_POLICIES,
+    is_admin_prefixed_path,
+    resolve_policy,
+)
 from app.interfaces.http.router import create_api_routes
 
 _GUARD_NAMES = {"require_admin", "require_super_admin"}
@@ -103,3 +108,31 @@ def test_resolve_policy_returns_none_for_unknown_or_missing_route():
     """未登记与无路由时不返回策略"""
     assert resolve_policy("GET", SimpleNamespace(path_format="/app-config/features")) is None
     assert resolve_policy("GET", None) is None
+
+
+def test_every_admin_prefixed_route_is_classified():
+    """管理前缀下的每条路由都必须有策略或显式豁免"""
+    unclassified: list[tuple[str, str]] = []
+    for route, method in _http_routes():
+        path = route.path
+        if not is_admin_prefixed_path(path):
+            continue
+        if (method, path) in ROUTE_POLICIES:
+            continue
+        if (method, path) in ADMIN_PREFIX_EXEMPTIONS:
+            continue
+        unclassified.append((method, path))
+    assert unclassified == []
+
+
+def test_admin_prefix_exemptions_point_to_real_routes():
+    """豁免清单不得包含不存在的路由"""
+    registered = {(method, route.path) for route, method in _http_routes()}
+    assert not set(ADMIN_PREFIX_EXEMPTIONS) - registered
+
+
+def test_admin_drive_routes_use_dedicated_codes():
+    """资料库配额管理不复用业务资料库权限码"""
+    assert ROUTE_POLICIES[("GET", "/admin/drive/users")].code == "admin.drive.read"
+    assert ROUTE_POLICIES[("PUT", "/admin/drive/users/{user_id}/quota")].code == "admin.drive.write"
+    assert ROUTE_POLICIES[("POST", "/admin/drive/users/{user_id}/recompute")].code == "admin.drive.write"

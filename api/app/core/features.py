@@ -425,3 +425,13 @@ def get_permission_enforce_mode() -> PermissionEnforceMode:
             )
             _invalid_permission_mode_warned = True
         return PermissionEnforceMode.OFF
+
+
+def is_authz_admin_route_default_deny_enabled() -> bool:
+    """管理前缀路由默认拒绝：默认关闭
+
+    `AUTHZ_ADMIN_ROUTE_DEFAULT_DENY=on` 时，`/admin/**` 与 `/app-config/**`
+    下未登记策略且不在豁免清单内的路由按未授权拒绝；关闭时保持
+    "未登记策略即放行"的现状。仅服务端生效，不影响前端渲染。
+    """
+    return _is_on("AUTHZ_ADMIN_ROUTE_DEFAULT_DENY")

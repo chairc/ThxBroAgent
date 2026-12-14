@@ -20,6 +20,7 @@ from starlette.requests import HTTPConnection, Request
 from app.core.features import (
     PermissionEnforceMode,
     get_permission_enforce_mode,
+    is_authz_admin_route_default_deny_enabled,
 )
 from app.core.i18n import localized
 from app.domain.identity.models.organization import OrganizationMemberStatus
@@ -29,7 +30,13 @@ from app.domain.identity.services.access_resolver import (
     resolve_scoped_permission_codes,
 )
 from app.infrastructure.storage.postgres import get_uow
-from app.interfaces.http.authz.policy import PermissionPolicy, resolve_policy
+from app.interfaces.http.authz.policy import (
+    PermissionPolicy,
+    is_admin_prefixed_path,
+    is_admin_route_exempt,
+    resolve_policy,
+    resolve_route_path,
+)
 from app.interfaces.http.dependencies import get_current_user
 
 logger = logging.getLogger(__name__)
@@ -188,10 +195,60 @@ async def _load_user(request: Request) -> User:
     return await get_current_user(request, user_id)
 
 
+async def _enforce_unclassified_admin_route(
+        connection: Request, route: object,
+) -> None:
+    """管理前缀下未登记策略的路由：按开关默认拒绝
+
+    仅当 `AUTHZ_ADMIN_ROUTE_DEFAULT_DENY` 开启时生效；豁免清单内的用户自助
+    路由与超级管理员不受影响。关闭时保持"未登记即放行"的现状。
+
+    Args:
+        connection: 当前请求
+        route: 命中的路由对象
+
+    Raises:
+        HTTPException: 未分类管理路由在开启态被拒绝时抛出
+    """
+    if not is_authz_admin_route_default_deny_enabled():
+        return
+    path = resolve_route_path(route)
+    if not is_admin_prefixed_path(path) or is_admin_route_exempt(connection.method, path):
+        return
+    mode = get_permission_enforce_mode()
+    if mode is PermissionEnforceMode.OFF:
+        return
+
+    user = await _load_user(connection)
+    if user.role is UserRole.SUPER_ADMIN:
+        return
+    if mode is PermissionEnforceMode.SHADOW:
+        logger.warning(
+            "permission shadow deny: user=%s role=%s method=%s path=%s reason=unregistered_admin_route",
+            user.id,
+            user.role.value,
+            connection.method,
+            path,
+        )
+        return
+    logger.warning(
+        "permission denied: user=%s role=%s method=%s path=%s reason=unregistered_admin_route",
+        user.id,
+        user.role.value,
+        connection.method,
+        path,
+    )
+    raise HTTPException(
+        status_code=403,
+        detail=localized(_DENIED_MESSAGE),
+    )
+
+
 async def enforce_route_permission(connection: HTTPConnection) -> None:
     """按策略表校验当前请求的权限码
 
-    作为全局依赖挂载；无策略、关闭态与 WebSocket 请求直接放行
+    作为全局依赖挂载；无策略、关闭态与 WebSocket 请求直接放行，
+    管理前缀下未登记策略的路由由默认拒绝开关单独处理
 
     Args:
         connection: HTTP 或 WebSocket 连接
@@ -205,6 +262,7 @@ async def enforce_route_permission(connection: HTTPConnection) -> None:
     route = connection.scope.get("route")
     policy = resolve_policy(connection.method, route)
     if policy is None:
+        await _enforce_unclassified_admin_route(connection, route)
         return
 
     mode = get_permission_enforce_mode()

@@ -3,13 +3,14 @@
 """接口权限策略表
 
 把"HTTP 方法 + 路径模板"映射到 RBAC 权限码与作用域。策略表只描述
-"动作许可"，不替代 `users.role` 旧守卫：本轮两者是"与"关系，且集中在此处
-便于审计与覆盖测试。
+"动作许可"；认证、功能开关、服务层业务不变量与对象 ACL 仍各自独立执行。
 
 约定:
 - 路径不含 `/api` 前缀，与 `create_api_routes()` 返回的路由路径一致
 - `platform` 作用域不并入组织内授予；`organization` 作用域要求路径/查询
   参数或 `X-Org-Id` 提供目标组织，并校验成员关系
+- 管理前缀（`/admin`、`/app-config`）下的路由必须登记策略或显式豁免，
+  供"默认拒绝"开关识别未分类路由
 """
 from dataclasses import dataclass
 from typing import Optional
@@ -18,6 +19,23 @@ from app.domain.identity.services.access_resolver import (
     SCOPE_ORGANIZATION,
     SCOPE_PLATFORM,
 )
+
+# 管理前缀下仍需登录但不应绑定管理权限码的用户自助路由
+ADMIN_PREFIX_EXEMPTIONS: frozenset[tuple[str, str]] = frozenset({
+    ("GET", "/admin/my-organizations"),
+    ("GET", "/app-config/features"),
+    ("GET", "/app-config/ui"),
+    ("GET", "/app-config/chat-models"),
+    ("GET", "/app-config/my-models"),
+    ("POST", "/app-config/my-models"),
+    ("POST", "/app-config/my-models/test"),
+    ("POST", "/app-config/my-models/{model_id}/default"),
+    ("POST", "/app-config/my-models/{model_id}/enabled"),
+    ("PUT", "/app-config/my-models/{model_id}"),
+    ("DELETE", "/app-config/my-models/{model_id}"),
+})
+
+_ADMIN_PATH_PREFIXES = ("/admin/", "/app-config/")
 
 
 @dataclass(frozen=True)
@@ -155,9 +173,9 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("POST", "/admin/skills/{name}/content"): _platform("asset.skill.write"),
     ("POST", "/admin/skills/{name}/enable"): _platform("asset.skill.write"),
     ("POST", "/admin/skills/{name}/disable"): _platform("asset.skill.write"),
-    ("GET", "/admin/drive/users"): _platform("library.read"),
-    ("PUT", "/admin/drive/users/{user_id}/quota"): _platform("library.write"),
-    ("POST", "/admin/drive/users/{user_id}/recompute"): _platform("library.write"),
+    ("GET", "/admin/drive/users"): _platform("admin.drive.read"),
+    ("PUT", "/admin/drive/users/{user_id}/quota"): _platform("admin.drive.write"),
+    ("POST", "/admin/drive/users/{user_id}/recompute"): _platform("admin.drive.write"),
 
     # ==================== 平台设置 ====================
     ("GET", "/app-config/agent"): _platform("admin.settings.read"),
@@ -203,6 +221,45 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
 }
 
 
+def resolve_route_path(route: Optional[object]) -> Optional[str]:
+    """取路由路径模板并去掉 `/api` 前缀
+
+    Args:
+        route: Starlette/FastAPI 路由对象
+
+    Returns:
+        归一化路径；无路由或无路径时返回 None
+    """
+    if route is None:
+        return None
+    path = getattr(route, "path_format", None) or getattr(route, "path", "")
+    if not isinstance(path, str) or not path:
+        return None
+    return path[4:] if path.startswith("/api/") else path
+
+
+def is_admin_prefixed_path(path: Optional[str]) -> bool:
+    """判断路径是否位于管理前缀下
+
+    Args:
+        path: 归一化路径（不含 `/api`）
+    """
+    return bool(path) and path.startswith(_ADMIN_PATH_PREFIXES)
+
+
+def is_admin_route_exempt(method: str, path: str) -> bool:
+    """判断管理前缀路由是否属于显式豁免
+
+    Args:
+        method: HTTP 方法
+        path: 归一化路径
+    """
+    normalized_method = method.upper()
+    if (normalized_method, path) in ADMIN_PREFIX_EXEMPTIONS:
+        return True
+    return normalized_method == "HEAD" and ("GET", path) in ADMIN_PREFIX_EXEMPTIONS
+
+
 def resolve_policy(method: str, route: Optional[object]) -> Optional[PermissionPolicy]:
     """按请求方法与路由模板查询策略
 
@@ -213,13 +270,9 @@ def resolve_policy(method: str, route: Optional[object]) -> Optional[PermissionP
     Returns:
         命中策略；无路由、无路径或未登记时返回 None
     """
-    if route is None:
+    normalized = resolve_route_path(route)
+    if normalized is None:
         return None
-    path = getattr(route, "path_format", None) or getattr(route, "path", "")
-    if not isinstance(path, str) or not path:
-        return None
-    # 运行时路由带 /api 前缀；策略表统一不含该前缀
-    normalized = path[4:] if path.startswith("/api/") else path
     normalized_method = method.upper()
     policy = ROUTE_POLICIES.get((normalized_method, normalized))
     if policy is None and normalized_method == "HEAD":
