@@ -19,6 +19,8 @@ export type SegmentedControlProps<T extends string> = Readonly<{
   /** 分段控件的可访问名称, 如"系统管理视图" */
   ariaLabel: string
   className?: string
+  /** 禁用全部选项（只读模式） */
+  disabled?: boolean
 }>
 
 /**
@@ -36,6 +38,7 @@ export function SegmentedControl<T extends string>({
   onChange,
   ariaLabel,
   className,
+  disabled = false,
 }: SegmentedControlProps<T>) {
   const { t } = useI18n()
   const { scrollRef, overflowing, canScrollLeft, canScrollRight, scrollBy } = useHorizontalOverflow(
@@ -83,9 +86,10 @@ export function SegmentedControl<T extends string>({
               key={option.value}
               type="button"
               aria-pressed={selected}
+              disabled={disabled}
               onClick={() => onChange(option.value)}
               className={cn(
-                'shrink-0 cursor-pointer rounded-md px-4 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                'shrink-0 cursor-pointer rounded-md px-4 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60',
                 selected
                   ? 'bg-background font-medium text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',

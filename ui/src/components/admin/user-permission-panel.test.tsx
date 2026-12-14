@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nProvider } from '@/i18n/provider'
 import { UserPermissionPanel } from './user-permission-panel'
 
+const auth = vi.hoisted(() => ({ can: vi.fn(() => true) }))
+
 const mocks = vi.hoisted(() => ({
   listPermissions: vi.fn(),
   listRoles: vi.fn(),
@@ -18,7 +20,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', () => ({ adminApi: mocks }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/providers/auth-provider', () => ({
-  useAuth: () => ({ can: () => true }),
+  useAuth: () => ({ can: auth.can }),
 }))
 
 const PERMISSION = {
@@ -77,6 +79,8 @@ const ORG_OWNER_ROLE = {
 
 describe('UserPermissionPanel', () => {
   beforeEach(() => {
+    auth.can.mockReset()
+    auth.can.mockReturnValue(true)
     Object.values(mocks).forEach((fn) => fn.mockReset())
     mocks.listPermissions.mockResolvedValue({
       permissions: [PERMISSION],
@@ -84,6 +88,14 @@ describe('UserPermissionPanel', () => {
     })
     mocks.listRoles.mockResolvedValue({ roles: [PLATFORM_ADMIN_ROLE] })
     mocks.updateRole.mockResolvedValue({})
+  })
+
+  it('缺少 admin.permissions.read 时提示无权限且不请求目录', async () => {
+    auth.can.mockImplementation((code: string) => code === 'page.admin.permissions')
+    renderPanel()
+
+    expect(await screen.findByText('您没有查看权限目录的权限。')).toBeInTheDocument()
+    expect(mocks.listPermissions).not.toHaveBeenCalled()
   })
 
   it('按作用面分组展示权限码', async () => {

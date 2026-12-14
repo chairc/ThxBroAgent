@@ -5,6 +5,8 @@ import { ModelProvider } from './model-provider'
 import { I18nProvider } from '@/i18n/provider'
 import type { AdminLLMModel } from '@/lib/api/types'
 
+const auth = vi.hoisted(() => ({ can: vi.fn(() => true) }))
+
 const mocks = vi.hoisted(() => ({
   listAdminModels: vi.fn(),
   getClassificationModel: vi.fn(),
@@ -21,6 +23,10 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/api', () => ({ modelApi: mocks }))
+
+vi.mock('@/providers/auth-provider', () => ({
+  useAuth: () => ({ can: auth.can }),
+}))
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
@@ -129,6 +135,8 @@ function renderAdmin() {
 
 describe('ModelCatalogAdmin', () => {
   beforeEach(() => {
+    auth.can.mockReset()
+    auth.can.mockReturnValue(true)
     Object.values(mocks).forEach((mock) => mock.mockReset())
     mocks.listAdminModels.mockResolvedValue({ models: [officialA, officialB, personalModel] })
     mocks.getClassificationModel.mockResolvedValue({ model: null })
@@ -146,6 +154,14 @@ describe('ModelCatalogAdmin', () => {
     mocks.setAdminModelDefault.mockResolvedValue(undefined)
     mocks.probeAdminModel.mockResolvedValue({ success: true, message: 'ok', latency_ms: 12 })
     mocks.testAdminModel.mockResolvedValue({ success: true, message: 'ok', latency_ms: 42 })
+  })
+
+  it('缺少 admin.settings.read 时提示无权限且不请求模型目录', async () => {
+    auth.can.mockImplementation((code: string) => code === 'page.admin.model')
+    renderAdmin()
+
+    expect(await screen.findByText('您没有查看模型目录的权限。')).toBeInTheDocument()
+    expect(mocks.listAdminModels).not.toHaveBeenCalled()
   })
 
   it('展示统计条、配额与健康状态', async () => {
@@ -303,6 +319,8 @@ describe('ModelCatalogAdmin', () => {
 
 describe('ModelProvider', () => {
   beforeEach(() => {
+    auth.can.mockReset()
+    auth.can.mockReturnValue(true)
     Object.values(mocks).forEach((mock) => mock.mockReset())
     mocks.listAdminModels.mockResolvedValue({ models: [] })
     mocks.getClassificationModel.mockResolvedValue({ model: null })

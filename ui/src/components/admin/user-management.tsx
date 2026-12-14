@@ -139,10 +139,11 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
   const [platformRoleNames, setPlatformRoleNames] = useState<Record<string, string>>({})
   /** 当前登录用户: 用于超管专属区块与「不能操作自己」校验 */
   const { user: currentUser, isSuperAdmin, can } = useAuth()
-  /** 用户增删改与筛选均按动作码判定（超管的 `can()` 恒真） */
+  /** 用户查看、增删改与筛选均按动作码判定（超管的 `can()` 恒真） */
   const canWriteUsers = can('admin.users.write')
-  const canFilterUsers = can('admin.users.read')
-  /** 平台管理员视角: 仅管理其绑定平台MCP下的授权用户与密钥 */
+  const canReadUsers = can('admin.users.read')
+  const canReadRoles = can('admin.roles.read')
+  /** 平台管理员视角: 仅维护个人密钥与受保护的平台角色扩展 */
   const isPlatformAdmin = currentUser?.role === 'admin'
   const [users, setUsers] = useState<AdminUser[]>([])
   const [loading, setLoading] = useState(true)
@@ -212,6 +213,10 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
     role?: string,
     search?: string,
   ) => {
+    if (!canReadUsers) {
+      setLoading(false)
+      return
+    }
     const seq = ++fetchSeqRef.current
     try {
       setLoading(true)
@@ -231,7 +236,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
     } finally {
       if (seq === fetchSeqRef.current) setLoading(false)
     }
-  }, [t])
+  }, [canReadUsers, t])
 
   /** 待注销账户列表(仅超管接口, 失败只影响本区块) */
   const loadPendingDeletions = useCallback(async () => {
@@ -253,12 +258,16 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
 
   // 角色显示名来自角色表（平台角色可改名），用户列表随之更新
   useEffect(() => {
+    if (!canReadRoles) {
+      setPlatformRoleNames({})
+      return
+    }
     adminApi.listRoles(null, 'platform')
       .then((data) => setPlatformRoleNames(
         Object.fromEntries(data.roles.map((role) => [role.key, role.name])),
       ))
       .catch(() => setPlatformRoleNames({}))
-  }, [])
+  }, [canReadRoles])
 
   /** 角色展示名：优先角色表名称（默认英文名按语言本地化），缺失时回退内置文案 */
   const roleLabel = useCallback((role: UserRole) => {
@@ -284,11 +293,16 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
 
   // 筛选条件变化时重置到第1页并重新加载(全量服务端筛选)
   useEffect(() => {
+    if (!canReadUsers) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 无查看权限时结束加载态
+      setLoading(false)
+      return
+    }
     const role = roleFilter === 'all' ? undefined : roleFilter
     selection.clear()
     deferTask(() => fetchUsers(1, mcpFilter, a2aFilter, role, searchQuery || undefined))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mcpFilter, a2aFilter, roleFilter, searchQuery])
+  }, [mcpFilter, a2aFilter, roleFilter, searchQuery, canReadUsers])
 
   /** 使用当前筛选条件刷新当前页(供增删改操作后调用) */
   const refreshCurrentPage = useCallback(() => {
@@ -541,6 +555,16 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
     listScrollRef.current?.scrollTo({ top: 0 })
   }, [page])
 
+  if (!canReadUsers) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {t('admin.users.noReadPermission')}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       {/* 工具栏: 搜索 + 角色筛选 + MCP/A2A筛选 */}
@@ -555,7 +579,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
           />
         </div>
         {/* 角色筛选(服务端,按 admin.users.read 权限展示) */}
-        {canFilterUsers && (
+        {canReadUsers && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="cursor-pointer focus-visible:ring-0">
@@ -578,7 +602,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         </DropdownMenu>
         )}
         {/* MCP服务筛选(服务端,按 admin.users.read 权限展示) */}
-        {canFilterUsers && (
+        {canReadUsers && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="cursor-pointer focus-visible:ring-0">
@@ -612,7 +636,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         </DropdownMenu>
         )}
         {/* A2A服务筛选(服务端,按 admin.users.read 权限展示) */}
-        {canFilterUsers && (
+        {canReadUsers && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="cursor-pointer focus-visible:ring-0">
@@ -924,7 +948,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                     </span>
                   ) : null}
                 </div>
-                {/* 状态(超管账户受保护不可禁用;管理员不可禁用自己;平台管理员只读) */}
+                {/* 状态(超管账户受保护不可禁用;管理员不可禁用自己;写码控制启停) */}
                 <div className="flex items-center gap-2">
                   <Switch
                     checked={user.is_active}
@@ -932,8 +956,8 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                     disabled={isProtectedUser || isSelf || !canWriteUsers}
                     title={isSelf
                       ? t('admin.users.action.cannotDisableSelf')
-                      : isPlatformAdmin
-                        ? t('admin.users.action.onlySuperAdminToggle')
+                      : isProtectedUser
+                        ? t('admin.users.protected')
                         : undefined}
                     className="data-[state=checked]:bg-green-600 dark:data-[state=checked]:bg-green-500"
                   />
@@ -978,73 +1002,67 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                 <span className="text-xs text-muted-foreground">
                   {user.created_at ? new Date(user.created_at).toLocaleDateString('zh-CN') : '-'}
                 </span>
-                {/* 操作(平台管理员可查看会话/管理密钥;编辑/删除仅超管) */}
+                {/* 操作(按动作码; 平台管理员额外提供密钥入口; 受保护超管账户不可编辑/删除) */}
                 <div className="flex justify-end gap-1">
-                  {isPlatformAdmin ? (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                        onClick={() => handleSessionsClick(user)}
-                        title={t('admin.users.action.viewSessionsPlatform')}
-                      >
-                        <MessageSquare className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                        onClick={() => setPermDialog({ open: true, user, mode: 'mcp' })}
-                        title={t('admin.users.action.managePlatformKeys')}
-                      >
-                        <KeyRound className="h-4 w-4" />
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                        onClick={() => setDetailTarget(user)}
-                        title={t('admin.identity.users.detail')}
-                        aria-label={t('admin.identity.users.detail')}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                        onClick={() => handleSessionsClick(user)}
-                        title={t('admin.users.action.viewSessions')}
-                      >
-                        <MessageSquare className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                        onClick={() => handleEditClick(user)}
-                        title={t('admin.users.action.editProfile')}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <PermissionGate code="admin.users.write">
-                        {!isProtectedUser && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 cursor-pointer text-destructive hover:text-destructive"
-                            onClick={() => handleDeleteClick(user)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </PermissionGate>
-                    </>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
+                    onClick={() => setDetailTarget(user)}
+                    title={t('admin.identity.users.detail')}
+                    aria-label={t('admin.identity.users.detail')}
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                  {(!isProtectedUser || isSuperAdmin) && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
+                      onClick={() => handleSessionsClick(user)}
+                      title={isPlatformAdmin
+                        ? t('admin.users.action.viewSessionsPlatform')
+                        : t('admin.users.action.viewSessions')}
+                    >
+                      <MessageSquare className="h-4 w-4" />
+                    </Button>
                   )}
+                  {isPlatformAdmin && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
+                      onClick={() => setPermDialog({ open: true, user, mode: 'mcp' })}
+                      title={t('admin.users.action.managePlatformKeys')}
+                    >
+                      <KeyRound className="h-4 w-4" />
+                    </Button>
+                  )}
+                  {canWriteUsers && (!isProtectedUser || isSuperAdmin) && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
+                      onClick={() => handleEditClick(user)}
+                      title={t('admin.users.action.editProfile')}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  )}
+                  <PermissionGate code="admin.users.write">
+                    {!isProtectedUser && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 cursor-pointer text-destructive hover:text-destructive"
+                        onClick={() => handleDeleteClick(user)}
+                        title={t('admin.users.action.deleteUser')}
+                        aria-label={t('admin.users.action.deleteUser')}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </PermissionGate>
                 </div>
               </div>
             )
@@ -1781,7 +1799,7 @@ type EditUserProfileDialogProps = Readonly<{
   open: boolean
   onOpenChange: (open: boolean) => void
   user: AdminUser | null
-  /** 当前登录用户是否为超级管理员: 仅超管可修改角色 */
+  /** 是否具备 admin.users.write：可修改角色与登录密码 */
   canEditRole: boolean
   /** 角色展示名（来自角色表，可被平台管理员改名） */
   roleLabel: (role: UserRole) => string
@@ -1799,7 +1817,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
  * 可编辑字段: 角色 / 显示名称 / 手机号 / 邮箱 / 头像URL。
  * - 打开时以用户当前信息预填
  * - 仅提交发生变化的字段(部分更新)
- * - 角色仅超级管理员可修改,且 super_admin 为受保护角色不可变更
+ * - 角色需 admin.users.write，且 super_admin 为受保护角色不可变更
  */
 function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabel, onSuccess }: EditUserProfileDialogProps) {
   const { t } = useI18n()
@@ -1815,7 +1833,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
 
   /** 目标账户是否为受保护的超管: 其角色不可修改 */
   const targetIsSuperAdmin = user?.role === 'super_admin'
-  /** 是否允许修改角色(超管且目标非受保护账户) */
+  /** 是否允许修改角色(具备写码且目标非受保护账户) */
   const roleEditable = canEditRole && !targetIsSuperAdmin
 
   // 打开时以用户当前信息预填表单: 渲染期比较上一次的入参, 不用 effect 同步
@@ -1863,7 +1881,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
     if (email !== (user.email || '')) params.email = email
     if (avatar !== (user.avatar || '')) params.avatar = avatar
 
-    // 角色变更(仅超管可提交,角色有独立端点)
+    // 角色变更(需 admin.users.write,角色有独立端点)
     const roleChanged = roleEditable && role !== user.role
     // 登录密码变更(留空表示不修改)
     const passwordChanged = canEditRole && newPassword.length > 0
@@ -1916,7 +1934,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {/* 角色(仅超级管理员可修改,受保护账户只读) */}
+          {/* 角色(需 admin.users.write,受保护账户只读) */}
           <div className="space-y-1.5">
             <Label>{t('admin.users.table.role')}</Label>
             {roleEditable ? (

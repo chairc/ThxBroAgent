@@ -43,6 +43,7 @@ import { Switch } from '@/components/ui/switch'
 import { ModelUsagePanel } from '@/components/admin/model-usage'
 import { AdminSectionLayout, type AdminSectionTab } from '@/components/admin/admin-section-layout'
 import { useI18n } from '@/i18n/provider'
+import { useAuth } from '@/providers/auth-provider'
 import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
 import { modelApi } from '@/lib/api'
@@ -224,6 +225,9 @@ function validateForm(form: AdminForm): MessageKey | null {
 
 export function ModelCatalogAdmin() {
   const { t, locale } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.settings.read')
+  const canWrite = can('admin.settings.write')
   const [view, setView] = useState<AdminView>('official')
   const [models, setModels] = useState<AdminLLMModel[]>([])
   const [classification, setClassification] = useState<AdminLLMModel | null>(null)
@@ -244,6 +248,7 @@ export function ModelCatalogAdmin() {
   const [resetting, setResetting] = useState(false)
 
   const load = useCallback(async () => {
+    if (!canRead) return
     setState('loading')
     try {
       const today = new Date()
@@ -266,11 +271,12 @@ export function ModelCatalogAdmin() {
     } catch {
       setState('error')
     }
-  }, [])
+  }, [canRead])
 
   useEffect(() => {
+    if (!canRead) return
     deferTask(load)
-  }, [load])
+  }, [canRead, load])
 
   const viewTabs = useMemo<AdminSectionTab<AdminView>[]>(
     () => [
@@ -359,6 +365,7 @@ export function ModelCatalogAdmin() {
   }
 
   const openCreate = () => {
+    if (!canWrite) return
     setEditorKind('official')
     setEditing(null)
     setForm(EMPTY_FORM)
@@ -368,6 +375,7 @@ export function ModelCatalogAdmin() {
   }
 
   const openCreateClassification = () => {
+    if (!canWrite) return
     setEditorKind('classification')
     setEditing(null)
     setForm(CLASSIFICATION_FORM)
@@ -377,6 +385,7 @@ export function ModelCatalogAdmin() {
   }
 
   const openEdit = (model: AdminLLMModel, kind: EditorKind = 'official') => {
+    if (!canWrite) return
     setEditorKind(kind)
     setEditing(model)
     setForm(formFromModel(model))
@@ -386,6 +395,7 @@ export function ModelCatalogAdmin() {
   }
 
   const handleSave = async () => {
+    if (!canWrite) return
     const error = validateForm(form)
     if (error) {
       setFormError(error)
@@ -414,6 +424,7 @@ export function ModelCatalogAdmin() {
   }
 
   const handleTest = async () => {
+    if (!canWrite) return
     if (!form.base_url.trim()) {
       setFormError('admin.models.error.baseUrlRequired')
       return
@@ -460,6 +471,7 @@ export function ModelCatalogAdmin() {
   }
 
   const handleToggleEnabled = async (model: AdminLLMModel, enabled: boolean) => {
+    if (!canWrite) return
     setBusyId(model.id)
     try {
       await modelApi.setAdminModelEnabled(model.id, enabled)
@@ -473,6 +485,7 @@ export function ModelCatalogAdmin() {
   }
 
   const handleSetDefault = async (model: AdminLLMModel) => {
+    if (!canWrite) return
     setBusyId(model.id)
     try {
       await modelApi.setAdminModelDefault(model.id)
@@ -487,6 +500,7 @@ export function ModelCatalogAdmin() {
   }
 
   const handleProbe = async (model: AdminLLMModel) => {
+    if (!canWrite) return
     setBusyId(model.id)
     try {
       const result = await modelApi.probeAdminModel(model.id)
@@ -505,7 +519,7 @@ export function ModelCatalogAdmin() {
   }
 
   const handleDelete = async () => {
-    if (!deleteTarget) return
+    if (!canWrite || !deleteTarget) return
     setDeleting(true)
     try {
       await modelApi.deleteAdminModel(deleteTarget.id)
@@ -521,6 +535,7 @@ export function ModelCatalogAdmin() {
   }
 
   const handleResetClassification = async () => {
+    if (!canWrite) return
     setResetting(true)
     try {
       await modelApi.deleteClassificationModel()
@@ -559,10 +574,12 @@ export function ModelCatalogAdmin() {
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
           <p className="text-sm font-medium">{t('admin.models.emptyOfficial')}</p>
           <p className="text-xs text-muted-foreground">{t('admin.models.emptyOfficialHint')}</p>
-          <Button type="button" size="sm" className="cursor-pointer" onClick={openCreate}>
-            <Plus className="size-4" aria-hidden />
-            {t('admin.models.add')}
-          </Button>
+          {canWrite && (
+            <Button type="button" size="sm" className="cursor-pointer" onClick={openCreate}>
+              <Plus className="size-4" aria-hidden />
+              {t('admin.models.add')}
+            </Button>
+          )}
         </div>
       )
     }
@@ -621,7 +638,7 @@ export function ModelCatalogAdmin() {
                     </p>
                   )}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
+                {canWrite && <div className="flex shrink-0 items-center gap-1">
                   <Switch
                     checked={model.enabled}
                     disabled={busy}
@@ -679,7 +696,7 @@ export function ModelCatalogAdmin() {
                   >
                     <Trash2 className="size-4" aria-hidden />
                   </Button>
-                </div>
+                </div>}
               </div>
             </li>
           )
@@ -697,15 +714,17 @@ export function ModelCatalogAdmin() {
           <p className="max-w-lg text-xs text-muted-foreground">
             {t('admin.models.classification.fallbackHint')}
           </p>
-          <Button
-            type="button"
-            size="sm"
-            className="cursor-pointer"
-            onClick={openCreateClassification}
-          >
-            <Plus className="size-4" aria-hidden />
-            {t('admin.models.classification.configure')}
-          </Button>
+          {canWrite && (
+            <Button
+              type="button"
+              size="sm"
+              className="cursor-pointer"
+              onClick={openCreateClassification}
+            >
+              <Plus className="size-4" aria-hidden />
+              {t('admin.models.classification.configure')}
+            </Button>
+          )}
         </div>
       )
     }
@@ -754,7 +773,7 @@ export function ModelCatalogAdmin() {
                 </p>
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-1">
+            {canWrite && <div className="flex shrink-0 items-center gap-1">
               <Switch
                 checked={classification.enabled}
                 disabled={busy}
@@ -801,7 +820,7 @@ export function ModelCatalogAdmin() {
               >
                 <Trash2 className="size-4" aria-hidden />
               </Button>
-            </div>
+            </div>}
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
@@ -866,16 +885,18 @@ export function ModelCatalogAdmin() {
                       })}
                     </td>
                     <td className="px-3 py-2 text-right">
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        className="cursor-pointer"
-                        disabled={busy || !model.enabled}
-                        onClick={() => void handleToggleEnabled(model, false)}
-                      >
-                        {t('admin.models.personal.forceDisable')}
-                      </Button>
+                      {canWrite && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          className="cursor-pointer"
+                          disabled={busy || !model.enabled}
+                          onClick={() => void handleToggleEnabled(model, false)}
+                        >
+                          {t('admin.models.personal.forceDisable')}
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 )
@@ -887,12 +908,29 @@ export function ModelCatalogAdmin() {
     )
   }
 
+  if (!canRead) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <div>
+          <h3 className="text-lg font-medium">{t('admin.models.title')}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">{t('admin.models.description')}</p>
+        </div>
+        <p className="text-sm text-muted-foreground">{t('admin.models.noReadPermission')}</p>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-medium">{t('admin.models.title')}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{t('admin.models.description')}</p>
+          {!canWrite && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('admin.models.readonlyHint')}
+            </p>
+          )}
         </div>
       </div>
 
@@ -905,7 +943,7 @@ export function ModelCatalogAdmin() {
           value={view}
           onChange={setView}
           actions={
-            view === 'official' ? (
+            !canWrite ? undefined : view === 'official' ? (
               <Button type="button" size="sm" className="cursor-pointer" onClick={openCreate}>
                 <Plus className="size-4" aria-hidden />
                 {t('admin.models.add')}
@@ -1338,7 +1376,7 @@ export function ModelCatalogAdmin() {
               type="button"
               variant="outline"
               className="cursor-pointer"
-              disabled={testing || saving}
+              disabled={!canWrite || testing || saving}
               onClick={() => void handleTest()}
             >
               {testing && <Loader2 className="size-4 animate-spin" aria-hidden />}
@@ -1347,7 +1385,7 @@ export function ModelCatalogAdmin() {
             <Button
               type="button"
               className="cursor-pointer"
-              disabled={saving || testing}
+              disabled={!canWrite || saving || testing}
               onClick={() => void handleSave()}
             >
               {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}

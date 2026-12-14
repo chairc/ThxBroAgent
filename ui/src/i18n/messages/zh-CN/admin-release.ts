@@ -7,6 +7,8 @@ export const adminRelease = {
   'admin.release.title': '桌面端版本管理',
   'admin.release.description':
     '上传 EXE 安装包发布新版本：桌面端启动时自动比对并引导用户下载升级',
+  'admin.release.noReadPermission': '您没有查看桌面端发布记录的权限。',
+  'admin.release.readonlyHint': '只读模式：可查看发布记录，无发布或删除权限。',
   'admin.release.action.refresh': '刷新',
 
   'admin.release.toast.refreshed': '已刷新',

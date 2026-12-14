@@ -3,6 +3,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { GeneralConfig } from './general-config'
 import { I18nProvider } from '@/i18n/provider'
 
+const auth = vi.hoisted(() => ({
+  role: 'super_admin' as 'super_admin' | 'admin',
+  can: vi.fn(() => true),
+}))
+
 const mocks = vi.hoisted(() => ({
   config: {
     getAgentConfig: vi.fn(),
@@ -24,7 +29,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 vi.mock('@/providers/auth-provider', () => ({
-  useAuth: () => ({ user: { role: 'super_admin' }, can: () => true }),
+  useAuth: () => ({ user: { role: auth.role }, can: auth.can }),
 }))
 
 vi.mock('@/providers/app-settings-provider', () => ({
@@ -49,8 +54,19 @@ async function renderAuthTab() {
   await act(async () => {})
 }
 
+function renderConfig() {
+  return render(
+    <I18nProvider initialLocale="zh-CN">
+      <GeneralConfig />
+    </I18nProvider>,
+  )
+}
+
 describe('GeneralConfig 登录配置', () => {
   beforeEach(() => {
+    auth.role = 'super_admin'
+    auth.can.mockReset()
+    auth.can.mockReturnValue(true)
     mocks.config.getAgentConfig.mockReset()
     mocks.config.getAuthConfig.mockReset()
     mocks.config.getEmailConfig.mockReset()
@@ -95,6 +111,26 @@ describe('GeneralConfig 登录配置', () => {
     expect(screen.getByRole('switch', { name: '开放注册' })).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: '验证码登录' })).toBeNull()
     expect(screen.queryByRole('switch', { name: '手机号验证码注册' })).toBeNull()
+  })
+
+  it('平台管理员仅有查看码时 Agent 配置只读', async () => {
+    auth.role = 'admin'
+    auth.can.mockImplementation((code: string) => code === 'admin.settings.read')
+    renderConfig()
+
+    expect(await screen.findByText('只读模式：可查看配置，无编辑权限。')).toBeInTheDocument()
+    expect(mocks.config.getAgentConfig).toHaveBeenCalled()
+    expect(mocks.config.getAuthConfig).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: '保存配置' })).toBeNull()
+  })
+
+  it('仅有页面码时提示无权限且不请求配置', async () => {
+    auth.role = 'admin'
+    auth.can.mockReturnValue(false)
+    renderConfig()
+
+    expect(await screen.findByText('您没有查看或编辑通用配置的权限。')).toBeInTheDocument()
+    expect(mocks.config.getAgentConfig).not.toHaveBeenCalled()
   })
 
   it('点击文字不会切换开关，仅点击开关本身生效', async () => {

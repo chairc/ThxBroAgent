@@ -47,11 +47,6 @@ export const adminIdentity = {
     'Delete "{name}"? Members, organization roles and grants are removed with it, its subscription is voided, and this cannot be undone.',
   'admin.identity.org.deleteSuccess': 'Organization deleted',
   'admin.identity.org.deleteFailed': 'Failed to delete the organization',
-  'admin.identity.org.editTitle': 'Edit organization',
-  'admin.identity.org.editDescription':
-    'Update the slug, name, description and subscription plan. The slug must be unique across the platform.',
-  'admin.identity.org.editSuccess': 'Organization updated',
-  'admin.identity.org.editFailed': 'Failed to update the organization',
   'admin.identity.org.plan': 'Plan',
   'admin.identity.org.planNone': 'No subscription',
   'admin.identity.org.createSuccess': 'Organization created',
@@ -140,10 +135,15 @@ export const adminIdentity = {
     'Delete role "{name}"? Roles still assigned to users cannot be deleted.',
   'admin.identity.roles.loadFailed': 'Failed to load roles',
   'admin.identity.roles.selectOrganization': 'Select an organization first',
+  'admin.identity.roles.noReadPermission': 'You do not have permission to view roles.',
+  'admin.identity.roles.catalogNoPermission':
+    'You do not have permission to view the permission catalog; role permissions cannot be viewed or edited.',
 
   'admin.identity.permissions.title': 'Permissions',
   'admin.identity.permissions.description':
     'Permission codes are action-level capabilities. They are grouped by category and cannot be granted directly.',
+  'admin.identity.permissions.noReadPermission':
+    'You do not have permission to view the permission catalog.',
   'admin.identity.permissions.searchPlaceholder': 'Search permission code',
   'admin.identity.permissions.empty': 'No permissions match the query',
   'admin.identity.permissions.builtin': 'Built-in',
@@ -222,10 +222,10 @@ export const adminIdentity = {
     'Create, edit and disable users',
   'admin.identity.permissions.item.admin.settings.read.name': 'View settings',
   'admin.identity.permissions.item.admin.settings.read.description':
-    'View platform settings',
+    'View Agent config, model catalog and desktop releases (sensitive settings remain super-admin-only)',
   'admin.identity.permissions.item.admin.settings.write.name': 'Edit settings',
   'admin.identity.permissions.item.admin.settings.write.description':
-    'Edit platform settings',
+    'Edit Agent config, model catalog and desktop releases (sensitive settings remain super-admin-only)',
   'admin.identity.permissions.item.admin.content.write.name': 'Moderate content',
   'admin.identity.permissions.item.admin.content.write.description':
     'Archive user memories and skills',
@@ -237,7 +237,7 @@ export const adminIdentity = {
     'View roles and their permissions',
   'admin.identity.permissions.item.admin.roles.write.name': 'Edit roles',
   'admin.identity.permissions.item.admin.roles.write.description':
-    'Create, edit and delete roles',
+    'Create, edit and delete roles within your own permissions',
   'admin.identity.permissions.item.admin.permissions.read.name': 'View permission catalog',
   'admin.identity.permissions.item.admin.permissions.read.description':
     'View the permission catalog',

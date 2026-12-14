@@ -40,7 +40,7 @@ export function UserDetailDialog({
   onClose: () => void
 }) {
   const { t } = useI18n()
-  const { isSuperAdmin } = useAuth()
+  const { isSuperAdmin, can } = useAuth()
   const [organizations, setOrganizations] = useState<AdminOrganization[]>([])
   const [platformRoles, setPlatformRoles] = useState<AdminRole[]>([])
   const [orgId, setOrgId] = useState('all')
@@ -58,19 +58,28 @@ export function UserDetailDialog({
   useEffect(() => {
     if (!user) return
     deferTask(async () => {
-      try {
-        const [orgData, roleData] = await Promise.all([
-          adminApi.listOrganizations({ page: 1, page_size: 100 }),
-          adminApi.listRoles(null, 'platform'),
-        ])
-        setOrganizations(orgData.organizations)
-        setPlatformRoles(roleData.roles)
-      } catch {
+      if (can('admin.users.read')) {
+        try {
+          const orgData = await adminApi.listOrganizations({ page: 1, page_size: 100 })
+          setOrganizations(orgData.organizations)
+        } catch {
+          setOrganizations([])
+        }
+      } else {
         setOrganizations([])
+      }
+      if (can('admin.roles.read')) {
+        try {
+          const roleData = await adminApi.listRoles(null, 'platform')
+          setPlatformRoles(roleData.roles)
+        } catch {
+          setPlatformRoles([])
+        }
+      } else {
         setPlatformRoles([])
       }
     })
-  }, [user])
+  }, [can, user])
 
   const loadAccess = useCallback(async (userId: string, scope: string) => {
     setLoading(true)

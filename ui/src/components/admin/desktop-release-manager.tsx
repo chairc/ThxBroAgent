@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { adminApi } from '@/lib/api'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
+import { useAuth } from '@/providers/auth-provider'
 import type { AdminDesktopReleaseItem } from '@/lib/api/types'
 
 /** 版本号格式: x.y.z 三段数字(与后端/桌面端比对逻辑对齐) */
@@ -34,6 +35,9 @@ export function formatSize(bytes: number): string {
  */
 export function DesktopReleaseManager() {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.settings.read')
+  const canWrite = can('admin.settings.write')
   const [releases, setReleases] = useState<AdminDesktopReleaseItem[]>([])
   const [loading, setLoading] = useState(true)
   // 上传表单
@@ -46,6 +50,7 @@ export function DesktopReleaseManager() {
   const [deleting, setDeleting] = useState(false)
 
   const loadReleases = useCallback(async () => {
+    if (!canRead) return
     try {
       setLoading(true)
       const data = await adminApi.listDesktopReleases()
@@ -55,7 +60,7 @@ export function DesktopReleaseManager() {
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [canRead, t])
 
   /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
   const refreshReleases = useCallback(async () => {
@@ -66,10 +71,12 @@ export function DesktopReleaseManager() {
   const { refreshing, refresh } = useRefresh(refreshReleases)
 
   useEffect(() => {
+    if (!canRead) return
     deferTask(loadReleases)
-  }, [loadReleases])
+  }, [canRead, loadReleases])
 
   const handleUpload = async () => {
+    if (!canWrite) return
     if (!VERSION_PATTERN.test(version.trim())) {
       toast.error(t('admin.release.upload.versionInvalid'))
       return
@@ -102,7 +109,7 @@ export function DesktopReleaseManager() {
   }
 
   const handleDelete = async () => {
-    if (!pendingDelete) return
+    if (!canWrite || !pendingDelete) return
     try {
       setDeleting(true)
       await adminApi.deleteDesktopRelease(pendingDelete.id)
@@ -116,6 +123,20 @@ export function DesktopReleaseManager() {
     }
   }
 
+  if (!canRead) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h3 className="text-base font-medium">{t('admin.release.title')}</h3>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {t('admin.release.description')}
+          </p>
+        </div>
+        <p className="text-sm text-muted-foreground">{t('admin.release.noReadPermission')}</p>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -124,6 +145,11 @@ export function DesktopReleaseManager() {
           <p className="text-xs text-muted-foreground mt-0.5">
             {t('admin.release.description')}
           </p>
+          {!canWrite && (
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {t('admin.release.readonlyHint')}
+            </p>
+          )}
         </div>
         <Button size="sm" variant="outline" onClick={() => void refresh()} disabled={loading || refreshing}>
           <RefreshIcon spinning={refreshing} className="h-4 w-4 mr-1" />
@@ -132,6 +158,7 @@ export function DesktopReleaseManager() {
       </div>
 
       {/* 上传表单 */}
+      {canWrite && (
       <section className="rounded-lg border bg-card p-4 flex flex-col gap-3">
         <div className="flex items-center gap-2 text-sm font-medium">
           <MonitorUp className="h-4 w-4" />
@@ -175,6 +202,7 @@ export function DesktopReleaseManager() {
           </Button>
         </div>
       </section>
+      )}
 
       {/* 发布历史 */}
       <section>
@@ -228,14 +256,16 @@ export function DesktopReleaseManager() {
                       {r.created_at ? new Date(r.created_at).toLocaleString('zh-CN') : '-'}
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => setPendingDelete(r)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {canWrite && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => setPendingDelete(r)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -5,6 +5,8 @@ export const adminRelease = {
   'admin.release.title': 'Desktop version management',
   'admin.release.description':
     'Upload an EXE installer to publish a new version: the desktop app compares versions on startup and guides users to download the upgrade',
+  'admin.release.noReadPermission': 'You do not have permission to view desktop releases.',
+  'admin.release.readonlyHint': 'Read-only: you can view releases but cannot publish or delete them.',
   'admin.release.action.refresh': 'Refresh',
 
   'admin.release.toast.refreshed': 'Refreshed',

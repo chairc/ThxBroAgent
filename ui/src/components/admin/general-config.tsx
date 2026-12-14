@@ -196,9 +196,10 @@ export function GeneralConfig() {
   const { t } = useI18n()
   const { user, can } = useAuth()
   const { refresh: refreshAppSettings } = useAppSettings()
-  // 品牌/导航/登录/邮件均为超管专属写接口；Agent 参数按设置读取码展示
+  // 品牌/导航/登录/邮件仍为超管专属接口；Agent 通用配置按 admin.settings.read/write 判定
   const isSuperAdmin = user?.role === 'super_admin'
   const canReadSettings = can('admin.settings.read')
+  const canWriteSettings = can('admin.settings.write')
   const [config, setConfig] = useState<AgentConfig>({})
   const [authConfig, setAuthConfig] = useState<AuthConfig>({
     sso_enabled: true,
@@ -238,8 +239,11 @@ export function GeneralConfig() {
     deferTask(async () => {
       try {
         setLoading(true)
-        const data = await configApi.getAgentConfig()
-        setConfig(data || {})
+        // Agent 配置按 admin.settings.read 加载；无查看码时不请求
+        if (canReadSettings) {
+          const data = await configApi.getAgentConfig()
+          setConfig(data || {})
+        }
         // 登录方式/平台品牌/侧边栏显隐仅超级管理员可修改,其他管理员不请求
         if (isSuperAdmin) {
           const authData = await configApi.getAuthConfig()
@@ -255,7 +259,7 @@ export function GeneralConfig() {
         setLoading(false)
       }
     })
-  }, [isSuperAdmin, t])
+  }, [canReadSettings, isSuperAdmin, t])
 
   const handleSave = async () => {
     setSaving(true)
@@ -504,6 +508,10 @@ export function GeneralConfig() {
 
   if (loading) {
     return <div className="text-center py-16 text-muted-foreground">{t('common.loading')}</div>
+  }
+
+  if (visibleTabs.length === 0) {
+    return <div className="text-center py-16 text-muted-foreground">{t('admin.system.noPermission')}</div>
   }
 
   return (
@@ -901,11 +909,17 @@ export function GeneralConfig() {
       )}
 
       <div className={currentTab === 'agent' ? 'space-y-4 rounded-lg border p-6' : 'hidden'}>
+        {!canWriteSettings && (
+          <p className="text-xs text-muted-foreground">
+            {t('admin.system.agent.readonlyHint')}
+          </p>
+        )}
         <div className="space-y-1.5">
           <Label>{t('admin.system.agent.maxIterations')}</Label>
           <Input
             type="number"
             value={config.max_iterations ?? ''}
+            disabled={!canWriteSettings}
             onChange={(e) => updateField('max_iterations', Number(e.target.value))}
             placeholder={t('admin.system.agent.maxIterationsPlaceholder')}
           />
@@ -919,6 +933,7 @@ export function GeneralConfig() {
           <Input
             type="number"
             value={config.max_retries ?? ''}
+            disabled={!canWriteSettings}
             onChange={(e) => updateField('max_retries', Number(e.target.value))}
             placeholder={t('admin.system.agent.maxRetriesPlaceholder')}
           />
@@ -932,6 +947,7 @@ export function GeneralConfig() {
           <Input
             type="number"
             value={config.max_search_results ?? ''}
+            disabled={!canWriteSettings}
             onChange={(e) => updateField('max_search_results', Number(e.target.value))}
             placeholder={t('admin.system.agent.maxSearchResultsPlaceholder')}
           />
@@ -948,6 +964,7 @@ export function GeneralConfig() {
               label: t(option.labelKey),
             }))}
             value={(config.skill_extraction_mode as SkillExtractionMode) || 'auto'}
+            disabled={!canWriteSettings}
             onChange={(value) => updateField('skill_extraction_mode', value)}
             ariaLabel={t('admin.system.agent.skillExtractionAria')}
           />
@@ -961,11 +978,13 @@ export function GeneralConfig() {
         </div>
       </div>
 
-      <div className={currentTab === 'agent' ? 'flex justify-end' : 'hidden'}>
-        <Button onClick={handleSave} disabled={saving}>
-          {saving ? t('admin.system.saving') : t('admin.system.agent.save')}
-        </Button>
-      </div>
+      {canWriteSettings && (
+        <div className={currentTab === 'agent' ? 'flex justify-end' : 'hidden'}>
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? t('admin.system.saving') : t('admin.system.agent.save')}
+          </Button>
+        </div>
+      )}
       </div>
     </AdminSectionLayout>
   )

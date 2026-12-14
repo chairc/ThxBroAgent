@@ -4,6 +4,8 @@
 export const adminModels = {
   'admin.models.title': '模型供应商',
   'admin.models.description': '管理问题分类模型、问答模型与用量统计；分类模型未配置时自动使用主模型派生。',
+  'admin.models.noReadPermission': '您没有查看模型目录的权限。',
+  'admin.models.readonlyHint': '只读模式：可查看模型配置，无编辑权限。',
   'admin.models.view.aria': '模型供应商视图',
   'admin.models.view.classification': '问题分类模型',
   'admin.models.view.classificationHint': '意图分类等轻量任务专用：关闭思考、低推理强度',

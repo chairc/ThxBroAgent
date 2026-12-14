@@ -4,6 +4,7 @@
 export const adminSystem = {
   'admin.system.saving': 'Saving...',
   'admin.system.loadFailed': 'Failed to load general config',
+  'admin.system.noPermission': 'You do not have permission to view or edit general settings.',
 
   'admin.system.tabs.ariaLabel': 'General config categories',
   'admin.system.tabs.brandLabel': 'Platform branding',
@@ -168,6 +169,7 @@ export const adminSystem = {
   'admin.system.agent.save': 'Save config',
   'admin.system.agent.saved': 'Config saved',
   'admin.system.agent.saveFailed': 'Save failed',
+  'admin.system.agent.readonlyHint': 'Read-only: you can view settings but cannot edit them.',
 
   'admin.system.panel.title': 'System management',
   'admin.system.panel.description':

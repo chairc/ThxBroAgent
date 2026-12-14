@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nProvider } from '@/i18n/provider'
 import { UserRolePanel } from './user-role-panel'
 
+const auth = vi.hoisted(() => ({ can: vi.fn(() => true) }))
+
 const mocks = vi.hoisted(() => ({
   listOrganizations: vi.fn(),
   listPermissions: vi.fn(),
@@ -21,7 +23,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/lib/api', () => ({ adminApi: mocks }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/providers/auth-provider', () => ({
-  useAuth: () => ({ can: () => true }),
+  useAuth: () => ({ can: auth.can }),
 }))
 
 function renderPanel(orgId?: string) {
@@ -61,6 +63,8 @@ const OWNER_ROLE = {
 
 describe('UserRolePanel', () => {
   beforeEach(() => {
+    auth.can.mockReset()
+    auth.can.mockReturnValue(true)
     Object.values(mocks).forEach((fn) => fn.mockReset())
     mocks.listOrganizations.mockResolvedValue({
       organizations: [{
@@ -105,6 +109,15 @@ describe('UserRolePanel', () => {
     mocks.listOrganizationPermissions.mockResolvedValue(ORG_CATALOG)
     mocks.listOrganizationRoles.mockResolvedValue({ roles: [OWNER_ROLE] })
     mocks.updateOrganizationRole.mockResolvedValue(OWNER_ROLE)
+  })
+
+  it('缺少 admin.roles.read 时提示无权限且不请求角色与权限目录', async () => {
+    auth.can.mockImplementation((code: string) => code === 'page.admin.roles')
+    renderPanel()
+
+    expect(await screen.findByText('您没有查看角色的权限。')).toBeInTheDocument()
+    expect(mocks.listRoles).not.toHaveBeenCalled()
+    expect(mocks.listPermissions).not.toHaveBeenCalled()
   })
 
   it('勾选权限后保存会全量提交权限码', async () => {

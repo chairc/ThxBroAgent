@@ -19,9 +19,9 @@
 | `user-center-nav.test.ts` | 分区模型断言：非法值回退、组织模式隐藏计划、越权分区收敛 |
 | `org-user-management.tsx` | 组织作用域用户管理：成员列表、搜索、添加普通用户、编辑组织角色、移除成员；与平台用户管理保持同一表格视觉，平台身份恒为普通用户 |
 | `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`（可按平台角色过滤，属主候选传 `role="user"` 仅列普通用户），组织模式复用 `adminApi.searchOrganizationCandidates`（只返回尚未加入的普通用户）；服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；选择后只回填用户 ID |
-| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、编辑、归档、删除、导入导出与成员管理；编辑弹窗改标识/名称/描述/计划，成员弹窗可转移属主）；平台管理员持 `page.admin.organizations` 只读查看（列表/详情/成员，写入口隐藏）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
-| `user-role-panel.tsx` | 角色分区：平台模式管理平台级角色（内置三角色 + 自定义，写操作需 `admin.roles.write`）；组织模式管理当前组织角色（内置角色名称只读、权限可配置，自定义角色 CRUD；需 `org.role.manage`）；权限码矩阵按分类展示 |
-| `user-permission-panel.tsx` | 权限分区：目录只读（作用面分区内再按分类分组，页面访问与管理操作分开；可按分类/作用面/关键词筛选，支持导出）+「分配权限」弹窗（平台角色需 `admin.roles.write`，组织角色需 `org.role.manage`；组织内置 owner/admin 名称只读但可分配权限；组织目录由服务端白名单过滤）；权限码本身由后端强制，不提供增删改 |
+| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、归档、删除、导入导出与成员管理；成员弹窗可转移属主）；平台管理员持 `page.admin.organizations` 只读查看（列表/详情/成员，写入口隐藏）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
+| `user-role-panel.tsx` | 角色分区：平台模式读取需 `admin.roles.read`、权限目录需 `admin.permissions.read`、写操作需 `admin.roles.write`；组织模式读取需 `org.read`、写操作需 `org.role.manage`；内置角色名称只读、权限可配置，权限码矩阵按分类展示；缺少读取码显示无权限提示 |
+| `user-permission-panel.tsx` | 权限分区：平台读取需 `admin.permissions.read`、组织读取需 `org.read`；目录只读（作用面分区内再按分类分组，页面访问与管理操作分开；可按分类/作用面/关键词筛选，支持导出）+「分配权限」弹窗（平台角色需 `admin.roles.write` 且需 `admin.roles.read` 加载角色，组织角色需 `org.role.manage`）；缺少读取码显示无权限提示 |
 | `user-plan-panel.tsx` | 计划分区：权益值编辑（按原类型回写）与用户/组织订阅分配 |
 | `user-detail-dialog.tsx` | 用户详情：平台身份、组织内角色、有效权限与有效权益只读预览，可切换组织作用域 |
 | `batch-action-bar.tsx` | 批量操作条：展示选中数量、承载批量动作与清空选择 |
@@ -29,23 +29,26 @@
 | `permission-category.ts` | 权限分类 → 文案键的显式映射，避免模板字符串拼动态键 |
 | `permission-label.ts` | 内置权限码 → 名称/说明文案键的显式映射（覆盖全部内置码含页面访问/审计/配额码）；未登记权限码回退后端英文种子 |
 | `role-label.ts` | 角色名称/描述的多语言展示：组织系统模板恒本地化，平台角色仅在仍为默认英文名时本地化，管理员改名后原样展示 |
-| `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式（统一身份认证/手机号密码/邮箱，第三方独立为「其他登录方式」并内嵌平台管理）、注册方式分区（含第三方联系方式策略）、邮箱 SMTP 配置、Agent 配置；开关文案不绑定控件，仅点击开关切换；图片上传使用本地化按钮，避免浏览器原生「选择文件」文案 |
+| `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式、注册方式、邮箱 SMTP 与 Agent 配置；品牌/导航/登录/SMTP 仍超管专属，Agent 配置按 `admin.settings.read` 加载、`admin.settings.write` 编辑（无读码提示无权限，无写码只读禁用并隐藏保存）；开关文案不绑定控件，图片上传使用本地化按钮 |
 | `general-config.test.tsx` | 登录配置分区、第三方平台内嵌与“点击文案不切换开关”的行为断言 |
 | `third-party-login.tsx` | 第三方登录平台配置（内嵌于登录配置「其他登录方式」）：CRUD、启停、排序、密钥只写不读、连通性测试 |
-| `user-management.tsx` | 平台用户管理：按 `admin.users.write` 创建、编辑、启停、重置密码与删除用户（超管账户受保护），按 `admin.users.read` 展示筛选；角色展示名取自平台角色表；支持筛选、批量启停、CSV 导入导出、用户详情（有效权限/权益预览）；待注销账户区块为超管专属；工具栏提供通用刷新 |
+| `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口 |
+| `user-management.test.tsx` | 读取码门控、平台管理员写操作入口、会话查看入口与超管保护断言 |
 | `permission-gate.tsx` | 按权限码显隐子节点的通用闸门（`code` / `orgId` / `fallback`）；只做前端可见性，服务端同码校验仍是安全边界 |
 | `service-management.tsx` | MCP / A2A 服务管理 |
 | `model-provider.tsx` | 模型供应商入口：直接渲染数据库模型目录（分类/官方/个人/用量） |
-| `model-catalog-admin.tsx` | 模型目录（左侧栏四视图：问题分类模型 / 问答官方模型 / 问答个人模型 / 用量统计）；分类模型固定 fast 角色（关闭思考 + low），未配置时提示主模型派生；官方模型增删改/配额/巡检/默认互斥 + 个人模型只读表与强制停用，右侧编辑抽屉分接入/能力/参数/配额四组 |
+| `model-catalog-admin.tsx` | 模型目录（左侧栏四视图：问题分类模型 / 问答官方模型 / 问答个人模型 / 用量统计）；读取需 `admin.settings.read`、写入需 `admin.settings.write`（无读码提示无权限且不请求，无写码隐藏增删改/启停/巡检/默认入口）；分类模型固定 fast 角色，右侧编辑抽屉分接入/能力/参数/配额四组 |
 | `model-usage.tsx` | 用量报表：日期范围 + 分组维度（模型/用户/天）+ 柱状图 + 表格 + 前端本地 CSV 导出 |
 | `content-governance.tsx` / `content-review.tsx` | 内容治理与审核；内容治理顶部分段控件切换记忆 / 技能时，分区内容复用统一入场过渡（动效关闭时瞬时切换） |
 | `content-governance.test.tsx` | 分区切换双状态断言：动效开启播放一次、关闭零调用 |
 | `skill-management.tsx` | 系统技能管理 |
 | `tool-pack-management.tsx` | 工具包管理 |
 | `bot-management.tsx` | Bot 管理 |
-| `desktop-release-manager.tsx` | 桌面端版本管理 |
+| `desktop-release-manager.tsx` | 桌面端版本管理：读取需 `admin.settings.read`、发布/删除需 `admin.settings.write`；无读码提示无权限且不请求，无写码只读隐藏上传与删除入口 |
+| `desktop-release-manager.test.tsx` | 读取码门控与只读模式隐藏发布入口断言 |
 | `asset-overview.tsx` / `orphan-assets.tsx` | 资产总览与孤儿资产（超管） |
-| `drive-quota-admin.tsx` | 资料库配额（超管）：全局默认配额读写（`library_config.default_quota_bytes`）、单用户配额编辑与用量重算 |
+| `drive-quota-admin.tsx` | 资料库配额：查看需 `admin.drive.read`、编辑/重算需 `admin.drive.write`；全局默认配额读写与单用户配额编辑/用量重算；无查看码显示无权限提示且不请求，无写码只读展示并隐藏写入口 |
+| `drive-quota-admin.test.tsx` | 权限门控断言：仅有页面码时不请求配额数据、只读模式隐藏写入口、读写码齐备时提交单用户配额/默认配额与重算 |
 | `admin-section-layout.tsx` | 管理端子页面统一布局；桌面端左侧竖排标签（文字左对齐，超长标签以省略号收尾并悬停显示全称），移动端标签置顶横排、按钮宽度随文字、内容溢出时两侧出现左右滚动按钮；标签切换时对右侧内容区（标题 + 内容）播放与树切换一致的入场过渡（动效关闭时瞬时切换） |
 
 ## 依赖边界
@@ -54,7 +57,7 @@
 - 模型目录相关数据与操作走 `modelApi`（`/app-config/models*`），密钥只写不读。
 - 用户可见文案全部来自 `@/i18n`，禁止硬编码中文或英文。
 - 表单下拉统一使用 `@/components/ui/select`（圆角弹层、选中项圆角高亮），不再使用原生 `<select>`。
-- 仅管理员/超管可见的视图由容器与接口双层校验：页面准入只依赖 `can(page.admin.*)` 与功能开关，按钮按动作码显隐；前端隐藏不作为权限边界。`SUPER_ADMIN_ONLY_ROUTES` 对应的超管专属入口保留身份判断，避免展示必然 403 的操作。
+- 仅管理员/超管可见的视图由容器与接口双层校验：页面准入只依赖 `can(page.admin.*)` 与功能开关；页面内容按读码加载、按钮按写码显隐，无读码显示无权限提示且不请求；前端隐藏不作为权限边界。`SUPER_ADMIN_ONLY_ROUTES` 对应的超管专属入口保留身份判断，避免展示必然 403 的操作。
 - 刷新按钮统一走 `@/hooks/use-refresh` + `@/components/ui/refreshable-content`：动效开启时内容区展示毛玻璃遮罩与居中加载圈，动效关闭时直接刷新且不渲染任何刷新视觉反馈。
 
 ## 验证方式

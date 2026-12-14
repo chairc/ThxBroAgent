@@ -100,12 +100,20 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
   const [surface, setSurface] = useState('all')
   const [assignOpen, setAssignOpen] = useState(false)
 
-  // 分配权限 = 更新角色权限码；平台写入码为 admin.roles.write（超管的 can() 恒真）
+  // 目录读取：平台按 admin.permissions.read，组织按 org.read；分配权限 = 更新角色权限码
+  const canRead = orgId ? can('org.read', orgId) : can('admin.permissions.read')
   const canWrite = orgId
     ? can('org.role.manage', orgId)
     : can('admin.roles.write')
+  const canAssign = orgId ? canWrite : canWrite && can('admin.roles.read')
 
   const load = useCallback(async () => {
+    if (!canRead) {
+      setCatalog(null)
+      setFailed(false)
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setFailed(false)
     try {
@@ -118,7 +126,7 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
     } finally {
       setLoading(false)
     }
-  }, [orgId])
+  }, [canRead, orgId])
 
   useEffect(() => {
     deferTask(() => load())
@@ -175,6 +183,16 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
     toast.success(t('admin.identity.export.done', { count: rows.length }))
   }
 
+  if (!canRead) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {t('admin.identity.permissions.noReadPermission')}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -226,7 +244,7 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
           variant="outline"
           size="sm"
           onClick={() => setAssignOpen(true)}
-          disabled={!catalog || !canWrite}
+          disabled={!catalog || !canAssign}
         >
           <KeyRound className="mr-1 h-4 w-4" />
           {t('admin.identity.permissions.assign')}

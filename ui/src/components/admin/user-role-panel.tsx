@@ -99,6 +99,15 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     ))
   }, [roles, query, t])
 
+  /** 角色列表读取：平台按 admin.roles.read，组织按 org.read */
+  const canRead = orgId ? can('org.read', orgId) : can('admin.roles.read')
+  /** 权限目录读取：平台角色按 admin.permissions.read；组织角色按对应组织 org.read */
+  const canReadCatalog = orgId
+    ? can('org.read', orgId)
+    : roleScope === 'platform'
+      ? can('admin.permissions.read')
+      : Boolean(selectedOrgId) && can('org.read', selectedOrgId)
+
   /** 当前角色是否可写（超管的 `can()` 恒真） */
   const canWrite = useMemo(() => {
     if (!selectedRole) return false
@@ -114,7 +123,7 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     selectedRole?.is_system
     && (selectedRole.scope !== 'platform' || selectedRole.key === 'super_admin'),
   )
-  const codesReadOnly = !canWrite || isSuperAdminRole
+  const codesReadOnly = !canWrite || !canReadCatalog || isSuperAdminRole
   const checkedCodes = useMemo(
     () => (isSuperAdminRole
       ? (catalog?.permissions ?? []).map((item) => item.code)
@@ -125,6 +134,10 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
   /* -------------------- 数据加载 -------------------- */
 
   const loadCatalog = useCallback(async (targetOrgId: string | null) => {
+    if (!canRead || !canReadCatalog) {
+      setCatalog(null)
+      return
+    }
     try {
       const data = targetOrgId
         ? await adminApi.listOrganizationPermissions(targetOrgId)
@@ -133,9 +146,14 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     } catch {
       setCatalog(null)
     }
-  }, [])
+  }, [canRead, canReadCatalog])
 
   const loadRoles = useCallback(async () => {
+    if (!canRead) {
+      setRoles([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
       let data
@@ -160,9 +178,10 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     } finally {
       setLoading(false)
     }
-  }, [roleScope, scopedOrgId, orgId, t])
+  }, [canRead, roleScope, scopedOrgId, orgId, t])
 
   useEffect(() => {
+    if (!canRead) return
     deferTask(async () => {
       if (!orgId) {
         try {
@@ -174,7 +193,7 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
         }
       }
     })
-  }, [orgId])
+  }, [canRead, orgId])
 
   const catalogOrgId = scopedOrgId && (orgId || roleScope === 'organization') ? scopedOrgId : null
   useEffect(() => {
@@ -281,9 +300,19 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
 
   const categories = catalog?.categories ?? {}
   const canCreate = roleScope === 'platform'
-    ? can('admin.roles.write')
+    ? can('admin.roles.write') && canReadCatalog
     : Boolean(scopedOrgId) && can('org.role.manage', scopedOrgId ?? undefined)
   const canDelete = Boolean(selectedRole && canWrite && !selectedRole.is_system)
+
+  if (!canRead) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {t('admin.identity.roles.noReadPermission')}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -437,7 +466,11 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
 
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{t('admin.identity.roles.permissions')}</p>
-                  {Object.entries(categories).map(([category, items]) => (
+                  {!canReadCatalog ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t('admin.identity.roles.catalogNoPermission')}
+                    </p>
+                  ) : Object.entries(categories).map(([category, items]) => (
                     <div key={category} className="rounded-md border p-3">
                       <p className="mb-2 text-xs font-medium text-muted-foreground">
                         {renderCategoryLabel(t, category)}
@@ -471,7 +504,7 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
                   ))}
                 </div>
 
-                {canWrite && (
+                {canWrite && canReadCatalog && (
                   <div className="flex justify-end">
                     <Button size="sm" onClick={() => void save()} disabled={saving || (!nameReadOnly && !draftName.trim())}>
                       {saving ? t('admin.identity.saving') : t('admin.identity.save')}

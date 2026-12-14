@@ -7,6 +7,8 @@ export const adminModels = {
   'admin.models.title': 'Model Providers',
   'admin.models.description':
     'Manage the classification model, chat models and usage. If no classification model is configured, a lightweight copy is derived from the main model.',
+  'admin.models.noReadPermission': 'You do not have permission to view the model catalog.',
+  'admin.models.readonlyHint': 'Read-only: you can view models but cannot edit them.',
   'admin.models.view.aria': 'Model provider view',
   'admin.models.view.classification': 'Classification model',
   'admin.models.view.classificationHint':
