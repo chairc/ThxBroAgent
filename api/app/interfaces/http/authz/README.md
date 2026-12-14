@@ -18,7 +18,8 @@
 - `PERMISSION_ENFORCE_MODE` 默认 `on`；`shadow` 保留用于灰度观察；`off` 已退役，配置为 `off` 或非法值时按 `on` 处理（fail-closed）。
 - 先执行仍存在的功能开关守卫（`require_subscription_plan_enabled` / `require_drive_admin_enabled` / `require_bot_registry_enabled`），保留"关闭即 404"。
 - 超管（`users.role=super_admin`）直接放行；平台管理员必须命中平台角色权限码。
-- 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；集合与策略标记由覆盖测试断言一致。
+- 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；集合与策略标记由覆盖测试断言一致。组织列表（`GET /admin/organizations`）按 `admin.users.read` 判定，不在此集合。
+- 平台管理员跨组织只读查看：`platform_admin_readonly` 标记的组织 GET 路由（组织详情/成员/用户/角色列表）对 `role=admin` 免成员关系与组织权限码；写方法不适用，仍按成员关系拒绝。服务层 `require_organization_access` 同步放行平台管理员读取。
 - 组织作用域优先取路径 `org_id`，其次查询参数，最后请求头 `X-Org-Id`；并校验 active 成员关系。
 - 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
 - 有效权限码由 `AuthzSnapshotService` 解析：`AUTHZ_REDIS_CACHE_ENABLED=on` 时读取按 `users.authz_version` 版本化的快照（TTL 30 秒），Redis 异常回源数据库；数据库异常仍 fail-closed 返回 503。

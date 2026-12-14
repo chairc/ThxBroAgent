@@ -405,6 +405,42 @@ async def test_internal_error_fails_closed(monkeypatch):
     assert error.value.status_code == 503
 
 
+@pytest.mark.asyncio
+async def test_platform_admin_readonly_org_routes_pass(monkeypatch):
+    """平台管理员持页面码可跨组织只读查看（免成员关系与组织权限码）"""
+    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.ADMIN)))
+    monkeypatch.setattr(
+        enforcer,
+        "get_uow",
+        lambda: (_ for _ in ()).throw(AssertionError("should not query")),
+    )
+
+    await enforcer.enforce_route_permission(
+        _request(path="/api/admin/organizations/{org_id}/users"),
+    )
+
+
+@pytest.mark.asyncio
+async def test_platform_admin_still_denied_on_org_writes(monkeypatch):
+    """平台管理员对组织写操作仍按成员关系拒绝（只读标记不适用写方法）"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.ADMIN),
+        uow=_FakeUoW(),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(
+                path="/api/admin/organizations/{org_id}/users", method="POST",
+                headers={"X-Org-Id": "org-1"},
+            ),
+        )
+    assert error.value.status_code == 403
+
+
 def _unclassified_admin_request(path: str = "/api/admin/unknown-feature", method: str = "GET") -> Request:
     """构造未登记策略的管理前缀请求
 

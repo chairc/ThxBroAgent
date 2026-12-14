@@ -39,8 +39,9 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       // 组织管理员访问 /admin 时重定向到组织管理页(保留查询参数), 普通用户回首页
       const search = typeof window === 'undefined' ? '' : window.location.search
       router.push(isOrgManager ? `/organization${search}` : '/')
-    } else if (isAuthenticated && isOrgConsolePath && !canEnterAdmin) {
-      router.push('/')
+    } else if (isAuthenticated && isOrgConsolePath && !isOrgManager) {
+      // 组织控制台面向组织管理员; 平台管理员回 /admin(组织管理在那里只读查看)
+      router.push(isAdmin ? '/admin' : '/')
     }
   }, [isAuthenticated, isLoading, isPublicPath, isLoginPath, isAdminPath, isOrgConsolePath, isAdmin, isOrgManager, canEnterAdmin, router])
 
@@ -67,7 +68,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     return null
   }
 
-  if (isAuthenticated && isOrgConsolePath && !canEnterAdmin) {
+  if (isAuthenticated && isOrgConsolePath && !isOrgManager) {
     return null
   }
 

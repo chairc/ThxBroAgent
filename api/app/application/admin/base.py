@@ -110,6 +110,9 @@ async def require_organization_access(
 ) -> Organization:
     """校验操作者对目标组织的访问权限
 
+    平台管理员（role=admin）视为跨组织只读查看者：与超管一样免成员关系
+    与组织权限码；写操作由接口层策略（成员关系 + 组织权限码）先行拒绝。
+
     Args:
         uow: 工作单元
         operator: 操作者
@@ -126,7 +129,7 @@ async def require_organization_access(
     organization = await uow.organization.get_by_id(org_id)
     if organization is None:
         raise NotFoundError(localized("Organization [{org_id}] not found", org_id=org_id))
-    if operator.role is UserRole.SUPER_ADMIN:
+    if operator.role in (UserRole.SUPER_ADMIN, UserRole.ADMIN):
         return organization
     member = await uow.organization.get_member(org_id, operator.id)
     if member is None or member.status is not OrganizationMemberStatus.ACTIVE:

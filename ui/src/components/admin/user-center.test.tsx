@@ -134,4 +134,17 @@ describe('UserCenter', () => {
     expect(screen.queryByTitle('组织管理')).toBeNull()
     expect(screen.queryByTitle('计划')).toBeNull()
   })
+
+  it('平台管理员持组织页面码时展示组织管理分区', () => {
+    state.features = { subscription_plan: false }
+    state.isSuperAdmin = false
+    state.isAdmin = true
+    state.isOrgManager = false
+    state.canCodes = ['page.admin.users', 'page.admin.organizations']
+
+    renderCenter()
+
+    expect(screen.getByTitle('组织管理')).toBeTruthy()
+    expect(screen.queryByTitle('计划')).toBeNull()
+  })
 })

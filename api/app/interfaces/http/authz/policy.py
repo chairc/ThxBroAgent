@@ -53,6 +53,8 @@ class PermissionPolicy:
         membership: 组织作用域下是否要求 active 成员关系
         deny_status: 缺少权限时的状态码（默认 403；对外接口可设 404）
         super_admin_only: 是否仅超级管理员可调用（不可委派能力）
+        platform_admin_readonly: 平台管理员可只读放行（用于跨组织查看，
+            写方法仍按成员关系与权限码拒绝）
     """
 
     code: str
@@ -60,6 +62,7 @@ class PermissionPolicy:
     membership: bool = True
     deny_status: int = 403
     super_admin_only: bool = False
+    platform_admin_readonly: bool = False
 
 
 def _platform(code: str, deny_status: int = 403) -> PermissionPolicy:
@@ -84,6 +87,25 @@ def _organization(code: str, deny_status: int = 403) -> PermissionPolicy:
         scope=SCOPE_ORGANIZATION,
         membership=True,
         deny_status=deny_status,
+    )
+
+
+def _organization_readable(code: str, deny_status: int = 403) -> PermissionPolicy:
+    """构造平台管理员可只读查看的组织作用域策略
+
+    组织 owner/admin 仍按成员关系与权限码判定；平台管理员（role=admin）
+    跨组织只读查看时免成员关系与组织权限码，写方法不适用本标记。
+
+    Args:
+        code: 权限码
+        deny_status: 缺少权限时的状态码
+    """
+    return PermissionPolicy(
+        code=code,
+        scope=SCOPE_ORGANIZATION,
+        membership=True,
+        deny_status=deny_status,
+        platform_admin_readonly=True,
     )
 
 
@@ -132,19 +154,20 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("GET", "/bots/shadow-diff"): _platform("asset.bot.read"),
 
     # ==================== 组织 / 角色 / 权限 / 计划 ====================
+    # 组织列表与只读查看路由：平台管理员持页面码可跨组织查看；写操作仍限超管/组织管理员
     ("GET", "/admin/organizations"): _platform("admin.users.read"),
     ("POST", "/admin/organizations"): _platform("admin.users.write"),
-    ("GET", "/admin/organizations/{org_id}"): _organization("org.read"),
+    ("GET", "/admin/organizations/{org_id}"): _organization_readable("org.read"),
     ("PUT", "/admin/organizations/{org_id}"): _organization("org.write"),
-    ("GET", "/admin/organizations/{org_id}/members"): _organization("org.read"),
+    ("GET", "/admin/organizations/{org_id}/members"): _organization_readable("org.read"),
     ("POST", "/admin/organizations/{org_id}/members"): _organization("org.member.invite"),
     ("DELETE", "/admin/organizations/{org_id}/members/{user_id}"): _organization("org.member.remove"),
-    ("GET", "/admin/organizations/{org_id}/users"): _organization("org.user.read"),
+    ("GET", "/admin/organizations/{org_id}/users"): _organization_readable("org.user.read"),
     ("GET", "/admin/organizations/{org_id}/candidates"): _organization("org.member.invite"),
     ("POST", "/admin/organizations/{org_id}/users"): _organization("org.member.invite"),
     ("PUT", "/admin/organizations/{org_id}/users/{user_id}"): _organization("org.user.write"),
     ("DELETE", "/admin/organizations/{org_id}/users/{user_id}"): _organization("org.member.remove"),
-    ("GET", "/admin/organizations/{org_id}/roles"): _organization("org.read"),
+    ("GET", "/admin/organizations/{org_id}/roles"): _organization_readable("org.read"),
     ("POST", "/admin/organizations/{org_id}/roles"): _organization("org.role.manage"),
     ("PUT", "/admin/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("DELETE", "/admin/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
@@ -266,7 +289,6 @@ SUPER_ADMIN_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("POST", "/admin/mcp-servers"),
     ("PUT", "/admin/mcp-servers/{server_name}"),
     ("DELETE", "/admin/mcp-servers/{server_name}"),
-    ("GET", "/admin/organizations"),
     ("POST", "/admin/organizations"),
     ("PUT", "/admin/organizations/{org_id}/subscription"),
     ("GET", "/admin/plans"),

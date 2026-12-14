@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useI18n } from '@/i18n/provider'
+import { useAuth } from '@/providers/auth-provider'
 import { adminApi } from '@/lib/api'
 import type { AdminOrganization, AdminRole, AdminUser, PaginationMeta } from '@/lib/api/types'
 import { runSequential } from '@/lib/utils/batch'
@@ -42,14 +43,15 @@ import { UserPicker } from './user-picker'
 const DEFAULT_PAGE_SIZE = 20
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/
 
-/** 组织管理分区：平台超管看全量列表；组织 owner/admin 只管理当前组织 */
+/** 组织管理分区：平台超管全量管理；平台管理员持页面码只读查看；组织 owner/admin 只管理当前组织 */
 export function UserOrganizationPanel({ orgId }: { orgId?: string | null }) {
+  const { isSuperAdmin } = useAuth()
   if (orgId) return <OrganizationSelfService orgId={orgId} />
-  return <PlatformOrganizationPanel />
+  return <PlatformOrganizationPanel readOnly={!isSuperAdmin} />
 }
 
-/** 平台侧组织列表（超级管理员） */
-function PlatformOrganizationPanel() {
+/** 平台侧组织列表（超级管理员全量管理；平台管理员只读查看） */
+function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
   const { t } = useI18n()
   const features = useUiFeatures()
   const selection = useRowSelection()
@@ -221,16 +223,20 @@ function PlatformOrganizationPanel() {
             <SelectItem value="archived">{t('admin.identity.org.statusArchived')}</SelectItem>
           </SelectContent>
         </Select>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          {t('admin.identity.org.create')}
-        </Button>
-        <Button variant="outline" size="sm" onClick={() => {
-          importSlugRef.current = new Set()
-          setImportOpen(true)
-        }}>
-          <Upload className="mr-1 h-4 w-4" />
-          {t('admin.identity.import')}
-        </Button>
+        {readOnly ? null : (
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            {t('admin.identity.org.create')}
+          </Button>
+        )}
+        {readOnly ? null : (
+          <Button variant="outline" size="sm" onClick={() => {
+            importSlugRef.current = new Set()
+            setImportOpen(true)
+          }}>
+            <Upload className="mr-1 h-4 w-4" />
+            {t('admin.identity.import')}
+          </Button>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -252,12 +258,14 @@ function PlatformOrganizationPanel() {
         </Button>
       </div>
 
-      <BatchActionBar count={selection.count} onClear={selection.clear}>
-        <Button size="sm" variant="outline" onClick={() => setBatchArchiveOpen(true)}>
-          <Archive className="mr-1 h-4 w-4" />
-          {t('admin.identity.org.batchArchive')}
-        </Button>
-      </BatchActionBar>
+      {readOnly ? null : (
+        <BatchActionBar count={selection.count} onClear={selection.clear}>
+          <Button size="sm" variant="outline" onClick={() => setBatchArchiveOpen(true)}>
+            <Archive className="mr-1 h-4 w-4" />
+            {t('admin.identity.org.batchArchive')}
+          </Button>
+        </BatchActionBar>
+      )}
 
       <RefreshableContent
         refreshing={refreshing && organizations.length > 0}
@@ -276,13 +284,15 @@ function PlatformOrganizationPanel() {
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           <div className="mb-1 flex items-center gap-2 px-1">
-            <input
-              type="checkbox"
-              className="accent-primary"
-              aria-label={t('admin.identity.batch.selectAll')}
-              checked={allSelected}
-              onChange={(event) => selection.toggleAll(pageOrganizationIds, event.target.checked)}
-            />
+            {readOnly ? null : (
+              <input
+                type="checkbox"
+                className="accent-primary"
+                aria-label={t('admin.identity.batch.selectAll')}
+                checked={allSelected}
+                onChange={(event) => selection.toggleAll(pageOrganizationIds, event.target.checked)}
+              />
+            )}
             <span className="text-xs text-muted-foreground">
               {t('admin.identity.batch.selected', { count: selection.count })}
             </span>
@@ -294,13 +304,15 @@ function PlatformOrganizationPanel() {
                 className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:border-primary/40"
               >
                 <div className="flex min-w-0 items-start gap-2.5">
-                  <input
-                    type="checkbox"
-                    className="mt-1 accent-primary"
-                    aria-label={t('admin.identity.batch.selectRow', { name: org.name })}
-                    checked={selection.isSelected(org.org_id)}
-                    onChange={() => selection.toggle(org.org_id)}
-                  />
+                  {readOnly ? null : (
+                    <input
+                      type="checkbox"
+                      className="mt-1 accent-primary"
+                      aria-label={t('admin.identity.batch.selectRow', { name: org.name })}
+                      checked={selection.isSelected(org.org_id)}
+                      onChange={() => selection.toggle(org.org_id)}
+                    />
+                  )}
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-medium">{org.name}</span>
@@ -326,22 +338,24 @@ function PlatformOrganizationPanel() {
                   <Button variant="ghost" size="sm" onClick={() => setMembersTarget(org)}>
                     {t('admin.identity.org.manageMembers')}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label={org.status === 'active'
-                      ? t('admin.identity.org.statusArchived')
-                      : t('admin.identity.org.statusActive')}
-                    title={org.status === 'active'
-                      ? t('admin.identity.org.statusArchived')
-                      : t('admin.identity.org.statusActive')}
-                    onClick={() => setArchiveTarget(org)}
-                  >
-                    {org.status === 'active'
-                      ? <Archive className="h-4 w-4" />
-                      : <ArchiveRestore className="h-4 w-4" />}
-                  </Button>
+                  {readOnly ? null : (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      aria-label={org.status === 'active'
+                        ? t('admin.identity.org.statusArchived')
+                        : t('admin.identity.org.statusActive')}
+                      title={org.status === 'active'
+                        ? t('admin.identity.org.statusArchived')
+                        : t('admin.identity.org.statusActive')}
+                      onClick={() => setArchiveTarget(org)}
+                    >
+                      {org.status === 'active'
+                        ? <Archive className="h-4 w-4" />
+                        : <ArchiveRestore className="h-4 w-4" />}
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}
@@ -431,6 +445,7 @@ function PlatformOrganizationPanel() {
 
       <OrganizationMembersDialog
         organization={membersTarget}
+        readOnly={readOnly}
         onClose={() => setMembersTarget(null)}
         onChanged={() => void load(page)}
       />
@@ -609,13 +624,15 @@ function CreateOrganizationDialog({
   )
 }
 
-/** 组织详情与成员管理弹窗 */
+/** 组织详情与成员查看/管理弹窗；readOnly 时仅查看成员与角色 */
 function OrganizationMembersDialog({
   organization,
+  readOnly = false,
   onClose,
   onChanged,
 }: {
   organization: AdminOrganization | null
+  readOnly?: boolean
   onClose: () => void
   onChanged: () => void
 }) {
@@ -747,41 +764,43 @@ function OrganizationMembersDialog({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="rounded-md border p-3">
-              <div className="flex flex-wrap items-start gap-2">
-                <div className="min-w-[220px] flex-1 space-y-1">
-                  <Label htmlFor="org-member-search">{t('admin.identity.org.searchUser')}</Label>
-                  <UserPicker
-                    id="org-member-search"
-                    value={selectedUser}
-                    onChange={setSelectedUser}
-                    orgId={organization?.org_id}
-                  />
-                </div>
-                <Button
-                  size="sm"
-                  onClick={() => void addMember()}
-                  disabled={submitting}
-                >
-                  <UserPlus className="mr-1 h-4 w-4" />
-                  {t('admin.identity.org.addMember')}
-                </Button>
-              </div>
-              {addError && <p className="mt-1 text-xs text-destructive">{addError}</p>}
-              <div className="mt-2 flex flex-wrap gap-3">
-                {roles.map((role) => (
-                  <label key={role.role_id} className="flex cursor-pointer items-center gap-1.5 text-xs">
-                    <input
-                      type="checkbox"
-                      className="accent-primary"
-                      checked={selectedRoles.includes(role.role_id)}
-                      onChange={() => toggleRole(role.role_id)}
+            {readOnly ? null : (
+              <div className="rounded-md border p-3">
+                <div className="flex flex-wrap items-start gap-2">
+                  <div className="min-w-[220px] flex-1 space-y-1">
+                    <Label htmlFor="org-member-search">{t('admin.identity.org.searchUser')}</Label>
+                    <UserPicker
+                      id="org-member-search"
+                      value={selectedUser}
+                      onChange={setSelectedUser}
+                      orgId={organization?.org_id}
                     />
-                    {roleDisplayName(t, role)}
-                  </label>
-                ))}
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => void addMember()}
+                    disabled={submitting}
+                  >
+                    <UserPlus className="mr-1 h-4 w-4" />
+                    {t('admin.identity.org.addMember')}
+                  </Button>
+                </div>
+                {addError && <p className="mt-1 text-xs text-destructive">{addError}</p>}
+                <div className="mt-2 flex flex-wrap gap-3">
+                  {roles.map((role) => (
+                    <label key={role.role_id} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                      <input
+                        type="checkbox"
+                        className="accent-primary"
+                        checked={selectedRoles.includes(role.role_id)}
+                        onChange={() => toggleRole(role.role_id)}
+                      />
+                      {roleDisplayName(t, role)}
+                    </label>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {loading ? (
               <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
@@ -808,25 +827,29 @@ function OrganizationMembersDialog({
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setRoleTarget(member)
-                          setEditRoleIds(member.role_ids)
-                        }}
-                      >
-                        <Pencil className="mr-1 h-3.5 w-3.5" />
-                        {t('admin.identity.org.editRoles')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => setRemoveTarget({ user_id: member.user_id, username: member.username })}
-                      >
-                        {t('admin.identity.org.remove')}
-                      </Button>
+                      {readOnly ? null : (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setRoleTarget(member)
+                              setEditRoleIds(member.role_ids)
+                            }}
+                          >
+                            <Pencil className="mr-1 h-3.5 w-3.5" />
+                            {t('admin.identity.org.editRoles')}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setRemoveTarget({ user_id: member.user_id, username: member.username })}
+                          >
+                            {t('admin.identity.org.remove')}
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </li>
                 ))}

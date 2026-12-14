@@ -61,13 +61,14 @@ export function UserCenter({
   const scopeOrgId = orgMode ? (activeOrg?.org_id ?? null) : null
 
   // 平台模式按页面码过滤；组织管理模式由 UserCenter 内部四模块承接
-  // 「组织」与「计划」对应平台超管专属接口，非超管不展示
+  // 「计划」对应平台超管专属接口；「组织」按页面码判定（平台管理员持码只读查看）
   const sections = visibleUserCenterSections({
     orgMode,
     subscriptionPlan: features.subscription_plan,
   }).filter((item) => {
     if (orgMode) return true
-    if (item.value === 'organizations' || item.value === 'plans') return isSuperAdmin
+    if (item.value === 'plans') return isSuperAdmin
+    if (item.value === 'organizations') return isSuperAdmin || can('page.admin.organizations')
     const code = USER_CENTER_SECTION_PERMISSION_CODES[item.value]
     return code ? can(code) : false
   })

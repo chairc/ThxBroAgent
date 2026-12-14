@@ -432,6 +432,22 @@ async def test_role_in_use_cannot_be_deleted():
 
 
 @pytest.mark.asyncio
+async def test_require_organization_access_allows_platform_admin_readonly():
+    """平台管理员跨组织只读查看：免成员关系与组织权限码（写仍被接口层拒绝）"""
+    from app.application.admin.base import require_organization_access
+
+    uow = _uow()
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    viewer = User(id="pa", username="pa", role=UserRole.ADMIN)
+
+    result = await require_organization_access(uow, viewer, org.org_id, "org.read")
+
+    assert result.id == org.org_id
+
+
+@pytest.mark.asyncio
 async def test_role_permission_change_bumps_holder_versions():
     """角色权限变更递增持有者授权快照版本，旧缓存键自然失效"""
     uow = _uow()

@@ -279,6 +279,9 @@ async def enforce_route_permission(connection: HTTPConnection) -> None:
     if policy.super_admin_only:
         _deny_or_shadow(mode, connection, policy, user, None, "super_admin_only")
         return
+    if policy.platform_admin_readonly and user.role is UserRole.ADMIN:
+        # 平台管理员跨组织只读查看：免成员关系与组织权限码；写方法不走本分支
+        return
 
     org_id = _resolve_org_id(connection) if policy.scope == SCOPE_ORGANIZATION else None
     if policy.scope == SCOPE_ORGANIZATION and org_id is None:
