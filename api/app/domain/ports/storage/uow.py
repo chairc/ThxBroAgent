@@ -16,6 +16,7 @@ from app.domain.identity.repositories.user_contact_repository import UserContact
 from app.domain.identity.repositories.account_cleanup_repository import AccountCleanupRepository
 from app.domain.identity.repositories.organization_repository import OrganizationRepository
 from app.domain.identity.repositories.access_control_repository import AccessControlRepository
+from app.domain.identity.repositories.authz_audit_repository import AuthzAuditRepository
 from app.domain.subscription.repositories.subscription_repository import SubscriptionRepository
 from app.domain.automation.repositories.automation_repository import (
     ScheduledTaskRepository,
@@ -57,6 +58,7 @@ class IUnitOfWork(ABC):
     account_cleanup: AccountCleanupRepository
     organization: OrganizationRepository
     access_control: AccessControlRepository
+    authz_audit: AuthzAuditRepository
     subscription: SubscriptionRepository
     scheduled_task: ScheduledTaskRepository
     template_task: TemplateTaskRepository

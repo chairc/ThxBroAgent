@@ -29,7 +29,12 @@ describe('visibleOrganizationViews', () => {
     const views = visibleOrganizationViews(
       (code) => code !== ORGANIZATION_VIEW_PERMISSION_CODES.roles,
     )
-    expect(views.map((item) => item.value)).toEqual(['overview', 'members', 'permissions'])
+    expect(views.map((item) => item.value)).toEqual([
+      'overview',
+      'members',
+      'permissions',
+      'audit',
+    ])
   })
 
   it('全部分区都有页面码映射', () => {

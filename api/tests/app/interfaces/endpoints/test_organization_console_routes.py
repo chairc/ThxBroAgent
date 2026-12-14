@@ -112,6 +112,14 @@ def test_platform_codes_never_appear_in_organization_policies():
         assert not policy.code.startswith("page.admin."), key
 
 
+def test_audit_routes_use_dedicated_codes():
+    """平台与组织审计查询使用各自作用域的独立码"""
+    assert ROUTE_POLICIES[("GET", "/admin/authz-audit")].code == "admin.audit.read"
+    org_audit = ROUTE_POLICIES[("GET", "/organization/organizations/{org_id}/authz-audit")]
+    assert org_audit.code == "org.audit.read"
+    assert org_audit.scope == "organization"
+
+
 @pytest.mark.asyncio
 async def test_list_manageable_returns_only_converted_items():
     """可管理组织列表使用独立响应模型"""

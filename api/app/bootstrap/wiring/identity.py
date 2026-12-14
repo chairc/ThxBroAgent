@@ -15,6 +15,7 @@ from app.application.app_config.service import AppConfigService
 from app.application.identity.deletion.cleanup import AccountCleanupService
 from app.application.identity.deletion.service import AccountDeletionService
 from app.application.identity.access.service import UserAccessService
+from app.application.identity.authz_audit_service import AuthzAuditQueryService
 from app.application.identity.oidc.service import OidcLoginService
 from app.application.identity.preferences.service import AssistantStyleService
 from app.application.identity.registration.service import RegistrationService
@@ -56,6 +57,11 @@ def get_assistant_style_service() -> AssistantStyleService:
 def get_user_access_service() -> UserAccessService:
     """获取用户访问摘要服务（登录后权限码与组织摘要）"""
     return UserAccessService(uow_factory=get_uow)
+
+
+def get_authz_audit_query_service() -> AuthzAuditQueryService:
+    """获取授权审计查询服务"""
+    return AuthzAuditQueryService(uow_factory=get_uow)
 
 
 def get_registration_service(

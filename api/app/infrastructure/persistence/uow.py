@@ -21,6 +21,7 @@ from app.infrastructure.persistence.identity.repositories.db_user_contact_reposi
 from app.infrastructure.persistence.identity.repositories.db_account_cleanup_repository import DBAccountCleanupRepository
 from app.infrastructure.persistence.identity.repositories.db_organization_repository import DBOrganizationRepository
 from app.infrastructure.persistence.identity.repositories.db_access_control_repository import DBAccessControlRepository
+from app.infrastructure.persistence.identity.repositories.db_authz_audit_repository import DBAuthzAuditRepository
 from app.infrastructure.persistence.subscription.repositories.db_subscription_repository import DBSubscriptionRepository
 from app.infrastructure.persistence.automation.repositories.db_scheduled_task_repository import DBScheduledTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_template_task_repository import DBTemplateTaskRepository
@@ -83,6 +84,7 @@ class DBUnitOfWork(IUnitOfWork):
         self.account_cleanup = DBAccountCleanupRepository(db_session=self.db_session)
         self.organization = DBOrganizationRepository(db_session=self.db_session)
         self.access_control = DBAccessControlRepository(db_session=self.db_session)
+        self.authz_audit = DBAuthzAuditRepository(db_session=self.db_session)
         self.subscription = DBSubscriptionRepository(db_session=self.db_session)
         self.scheduled_task = DBScheduledTaskRepository(db_session=self.db_session)
         self.template_task = DBTemplateTaskRepository(db_session=self.db_session)

@@ -6,8 +6,8 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `organization-console.tsx` | 控制台外壳：可管理组织切换、`?view=` 分区、功能开关关闭时的禁用说明；成员移除与角色删除按 `org.*` 动作码显隐 |
-| `organization-navigation.ts` | 分区模型：`overview/members/roles/permissions`、`page.organization.*` 页面码映射与不可见分区回退 |
+| `organization-console.tsx` | 控制台外壳：可管理组织切换、`?view=` 分区、功能开关关闭时的禁用说明；成员移除与角色删除按 `org.*` 动作码显隐；审计分区读取 `/organization/**/authz-audit` |
+| `organization-navigation.ts` | 分区模型：`overview/members/roles/permissions/audit`、`page.organization.*` 页面码映射与不可见分区回退 |
 | `organization-navigation.test.ts` | 导航断言：非法值回退、页面码过滤、分区与页面码一一对应 |
 | `organization-console.test.tsx` | 外壳断言：仅请求 `/organization/**`、成员/权限分区数据、权限列表不含平台码、开关关闭零请求 |
 

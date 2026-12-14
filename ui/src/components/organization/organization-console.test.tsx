@@ -101,6 +101,24 @@ function stubGet() {
         categories: {},
       }
     }
+    if (path.includes('/authz-audit')) {
+      return {
+        events: [{
+          id: 'evt-1',
+          scope: 'organization',
+          org_id: 'org-1',
+          actor_user_id: 'u1',
+          actor_role: 'user',
+          action: 'role.update',
+          target_type: 'role',
+          target_id: 'role-member',
+          target_user_id: null,
+          detail: {},
+          occurred_at: '2026-12-14T10:00:00',
+        }],
+        pagination: { page: 1, page_size: 50, total: 1, total_pages: 1 },
+      }
+    }
     throw new Error(`unexpected path: ${path}`)
   })
 }
@@ -149,6 +167,16 @@ describe('OrganizationConsole', () => {
 
     expect(await screen.findByText('org.read')).toBeInTheDocument()
     expect(screen.queryByText('admin.users.write')).toBeNull()
+  })
+
+  it('审计分区读取组织审计接口', async () => {
+    mocks.search = 'view=audit'
+    renderConsole()
+
+    expect(await screen.findByText('role.update')).toBeInTheDocument()
+    expect(mocks.get.mock.calls.some(
+      (call) => String(call[0]).includes('/organization/organizations/org-1/authz-audit'),
+    )).toBe(true)
   })
 
   it('开关关闭时展示禁用说明且不发请求', async () => {

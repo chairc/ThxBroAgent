@@ -149,6 +149,7 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("PUT", "/admin/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("DELETE", "/admin/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("GET", "/admin/organizations/{org_id}/permissions"): _organization("org.read"),
+    ("GET", "/admin/authz-audit"): _platform("admin.audit.read"),
 
     # ==================== 组织控制台（独立前缀） ====================
     ("GET", "/organization/organizations/{org_id}"): _organization("org.read"),
@@ -163,6 +164,7 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("POST", "/organization/organizations/{org_id}/roles"): _organization("org.role.manage"),
     ("PUT", "/organization/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("DELETE", "/organization/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
+    ("GET", "/organization/organizations/{org_id}/authz-audit"): _organization("org.audit.read"),
     ("GET", "/admin/permissions"): _platform("admin.permissions.read"),
     ("GET", "/admin/roles"): _platform("admin.roles.read"),
     ("POST", "/admin/roles"): _platform("admin.roles.write"),

@@ -13,6 +13,7 @@ admin/
 ├── admin_routes.py  # 系统管理路由 - 用户管理（含超管手动创建）/MCP&A2A配置管理/权限分配
 ├── admin_skill_routes.py  # 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计
 ├── app_config_routes.py  # 应用配置管理路由（含登录注册策略、MCP/A2A 与模型目录）
+├── authz_audit_routes.py  # 平台授权审计查询（admin.audit.read）
 ├── drive_admin_routes.py  # 系统管理-资料库配额：用户用量/配额/重算
 ├── email_config_routes.py  # SMTP 配置与超管已验证邮箱测试邮件
 ├── identity_provider_routes.py  # 第三方登录平台配置(超管)
@@ -31,6 +32,7 @@ admin/
 | `admin_routes.py` | 系统管理路由 - 用户管理与平台管理员创建用户/MCP&A2A配置管理/权限分配；平台管理员拥有用户增删改权限，超管账户受保护 |
 | `admin_skill_routes.py` | 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计 |
 | `app_config_routes.py` | 应用配置管理路由，校验注册渠道通知能力已就绪后才允许启用；`/models*` 为模型目录 CRUD/用量/审计，`/models/classification` 读写问题分类模型（fast 角色），`POST /models/{id}/probe` 立即巡检并回写健康状态。 |
+| `authz_audit_routes.py` | 平台授权审计查询：只读分页、动作 / 操作者 / 目标用户 / 时间筛选；仅 `admin.audit.read` 持有者可读。 |
 | `drive_admin_routes.py` | 资料库配额管理（超管）：用户用量/配额列表、单用户配额设置与用量重算。 |
 | `email_config_routes.py` | SMTP 配置读写与超管专用测试邮件路由，密钥不回显。 |
 | `identity_provider_routes.py` | 第三方登录平台 CRUD/启停/删除保护/连通性测试（超管） |

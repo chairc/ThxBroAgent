@@ -20,6 +20,7 @@ import { useUiFeatures } from '@/hooks/use-ui-features'
 import type { UiFeatures } from '@/lib/api/features'
 import {
   organizationApi,
+  type OrganizationAuditEvent,
   type OrganizationInfo,
   type OrganizationMember,
   type OrganizationPermission,
@@ -174,6 +175,7 @@ export function OrganizationConsole() {
               {view === 'members' && <OrganizationMembers orgId={activeOrg.org_id} />}
               {view === 'roles' && <OrganizationRoles orgId={activeOrg.org_id} />}
               {view === 'permissions' && <OrganizationPermissions orgId={activeOrg.org_id} />}
+              {view === 'audit' && <OrganizationAudit orgId={activeOrg.org_id} />}
             </div>
           )}
         </>
@@ -425,6 +427,66 @@ function OrganizationPermissions({ orgId }: { orgId: string }) {
           </ul>
         </section>
       ))}
+    </div>
+  )
+}
+
+/** 授权审计分区 */
+function OrganizationAudit({ orgId }: { orgId: string }) {
+  const { t } = useI18n()
+  const [events, setEvents] = useState<OrganizationAuditEvent[]>([])
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const data = await organizationApi.listAudit(orgId, { page: 1, page_size: 50 })
+      setEvents(data.events ?? [])
+    } catch {
+      toast.error(t('organization.loadFailed'))
+      setEvents([])
+    } finally {
+      setLoading(false)
+    }
+  }, [orgId, t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  if (loading) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+  if (events.length === 0) {
+    return <p className="text-sm text-muted-foreground">{t('organization.audit.empty')}</p>
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-lg border">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b text-xs text-muted-foreground">
+          <tr>
+            <th className="px-3 py-2 font-medium">{t('organization.audit.time')}</th>
+            <th className="px-3 py-2 font-medium">{t('organization.audit.actor')}</th>
+            <th className="px-3 py-2 font-medium">{t('organization.audit.action')}</th>
+            <th className="px-3 py-2 font-medium">{t('organization.audit.target')}</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {events.map((event) => (
+            <tr key={event.id}>
+              <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
+                {event.occurred_at ?? '-'}
+              </td>
+              <td className="px-3 py-2 text-xs">
+                {event.actor_user_id} ({event.actor_role})
+              </td>
+              <td className="px-3 py-2 font-mono text-xs">{event.action}</td>
+              <td className="px-3 py-2 text-xs text-muted-foreground">
+                {event.target_type}:{event.target_id ?? event.target_user_id ?? '-'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

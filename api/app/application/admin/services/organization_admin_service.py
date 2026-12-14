@@ -26,6 +26,7 @@ from app.application.errors.exceptions import (
     ForbiddenError,
     NotFoundError,
 )
+from app.application.identity.authz_audit_service import record_authz_event
 from app.core.i18n import localized
 from app.domain.identity.models.organization import (
     Organization,
@@ -313,6 +314,16 @@ class OrganizationAdminService(AdminSubService):
             await uow.access_control.set_user_roles(
                 user_id, org_id, [role.id for role in roles], operator_id,
             )
+            await record_authz_event(
+                uow,
+                action="member.add",
+                target_type="member",
+                operator=operator,
+                org_id=org_id,
+                target_id=user_id,
+                target_user_id=user_id,
+                detail={"role_ids": [role.id for role in roles]},
+            )
 
         return AdminOrgMemberItem(
             user_id=user.id,
@@ -356,6 +367,15 @@ class OrganizationAdminService(AdminSubService):
                 raise NotFoundError("The user is not a member of this organization")
             await uow.organization.remove_member(org_id, user_id)
             await uow.access_control.set_user_roles(user_id, org_id, [])
+            await record_authz_event(
+                uow,
+                action="member.remove",
+                target_type="member",
+                operator=operator,
+                org_id=org_id,
+                target_id=user_id,
+                target_user_id=user_id,
+            )
 
     async def search_candidates(
         self, org_id: str, operator: User,
@@ -483,6 +503,16 @@ class OrganizationAdminService(AdminSubService):
             )
             await uow.access_control.set_user_roles(
                 user_id, org_id, [role.id for role in roles], operator.id,
+            )
+            await record_authz_event(
+                uow,
+                action="member.role_update",
+                target_type="member",
+                operator=operator,
+                org_id=org_id,
+                target_id=user_id,
+                target_user_id=user_id,
+                detail={"role_ids": [role.id for role in roles]},
             )
             user = await uow.user.get_by_id(user_id)
         if user is None:

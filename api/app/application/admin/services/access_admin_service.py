@@ -26,6 +26,7 @@ from app.application.errors.exceptions import (
     ForbiddenError,
     NotFoundError,
 )
+from app.application.identity.authz_audit_service import record_authz_event
 from app.core.i18n import localized
 from app.domain.identity.models.permission import (
     is_organization_configurable_code,
@@ -173,6 +174,14 @@ class AccessAdminService(AdminSubService):
                     permission_codes=codes,
                 )
                 await uow.access_control.save_role(role)
+                await record_authz_event(
+                    uow,
+                    action="role.create",
+                    target_type="role",
+                    operator=operator,
+                    target_id=role.id,
+                    detail={"key": role.key, "scope": "platform", "permission_codes": len(role.permission_codes)},
+                )
                 return self._role_item(role, 0)
 
             if operator is not None:
@@ -196,6 +205,15 @@ class AccessAdminService(AdminSubService):
                 permission_codes=codes,
             )
             await uow.access_control.save_role(role)
+            await record_authz_event(
+                uow,
+                action="role.create",
+                target_type="role",
+                operator=operator,
+                org_id=org_id,
+                target_id=role.id,
+                detail={"key": role.key, "permission_codes": len(role.permission_codes)},
+            )
         return self._role_item(role, 0)
 
     async def update_role(
@@ -264,6 +282,18 @@ class AccessAdminService(AdminSubService):
                             uow, operator, scope_org_id, role.permission_codes,
                         )
             await uow.access_control.save_role(role)
+            await record_authz_event(
+                uow,
+                action="role.update",
+                target_type="role",
+                operator=operator,
+                org_id=role.org_id,
+                target_id=role.id,
+                detail={
+                    "key": role.key,
+                    "permission_codes": len(role.permission_codes),
+                },
+            )
             if role.scope == "platform":
                 assignment_count = (
                     len(await uow.user.list_by_role(role.key))
@@ -312,6 +342,15 @@ class AccessAdminService(AdminSubService):
                     "The role is still assigned to users; revoke it before deleting",
                 )
             await uow.access_control.delete_role(role_id)
+            await record_authz_event(
+                uow,
+                action="role.delete",
+                target_type="role",
+                operator=operator,
+                org_id=role.org_id,
+                target_id=role_id,
+                detail={"key": role.key},
+            )
 
     async def set_user_roles(
         self, user_id: str, org_id: Optional[str],
@@ -361,6 +400,16 @@ class AccessAdminService(AdminSubService):
                     )
             await uow.access_control.set_user_roles(
                 user_id, org_id, [role.id for role in roles], operator_id,
+            )
+            await record_authz_event(
+                uow,
+                action="grant.update",
+                target_type="user",
+                operator=operator,
+                org_id=org_id,
+                target_id=user_id,
+                target_user_id=user_id,
+                detail={"role_ids": [role.id for role in roles]},
             )
         return await self.get_effective_access(user_id, org_id)
 

@@ -33,6 +33,7 @@ preferences/
 access/
     __init__.py
     service.py
+authz_audit_service.py
 ```
 
 ## 模块与入口
@@ -45,6 +46,7 @@ access/
 - `user/`：用户账号与认证
 - `preferences/`：用户个性化偏好（ThxBro 回复语气与人设的读写用例）
 - `access/`：登录后访问摘要（平台/组织权限码、组织列表、当前组织切换）
+- `authz_audit_service.py`：授权审计写入（与业务同事务、best-effort / 强制两档）与按作用域查询
 
 ## 依赖
 

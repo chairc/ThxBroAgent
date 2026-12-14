@@ -7,16 +7,25 @@
 时按不存在处理(404)。
 """
 import logging
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.application.organization.service import OrganizationConsoleService
+from app.application.identity.authz_audit_service import AuthzAuditQueryService
+from app.bootstrap.wiring.identity import get_authz_audit_query_service
 from app.bootstrap.wiring.organization import get_organization_console_service
 from app.core.features import is_organization_console_enabled
 from app.domain.identity.models.user import User
 from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas.base import Response
+from app.interfaces.schemas.authz_audit import (
+    AuthzAuditListResponse,
+    to_event_item,
+    to_naive_datetime,
+    to_pagination,
+)
 from app.interfaces.http.organization.schemas import (
     AddMemberRequest,
     CreateRoleRequest,
@@ -428,3 +437,52 @@ async def list_permissions(
     """
     data = await service.list_permissions(org_id=org_id, operator=current_user)
     return Response.success(data=_permission_response(data))
+
+
+@router.get(
+    path="/organizations/{org_id}/authz-audit",
+    response_model=Response[AuthzAuditListResponse],
+    summary="组织授权审计",
+    description="需 org.audit.read；强制按当前组织过滤，按时间倒序分页",
+)
+async def list_organization_authz_audit(
+        org_id: str,
+        action: Optional[str] = Query(default=None, description="动作筛选"),
+        actor_user_id: Optional[str] = Query(default=None, description="操作者筛选"),
+        target_user_id: Optional[str] = Query(default=None, description="目标用户筛选"),
+        from_dt: Optional[datetime] = Query(default=None, alias="from", description="起始时间"),
+        to_dt: Optional[datetime] = Query(default=None, alias="to", description="结束时间"),
+        page: int = Query(default=1, ge=1),
+        page_size: int = Query(default=50, ge=1, le=200),
+        audit_service: AuthzAuditQueryService = Depends(get_authz_audit_query_service),
+        current_user: User = Depends(get_current_user),
+) -> Response[AuthzAuditListResponse]:
+    """查询组织授权审计
+
+    Args:
+        org_id: 组织 ID
+        action: 动作筛选
+        actor_user_id: 操作者筛选
+        target_user_id: 目标用户筛选
+        from_dt: 起始时间
+        to_dt: 结束时间
+        page: 页码
+        page_size: 每页数量
+        audit_service: 审计查询服务
+        current_user: 当前用户
+    """
+    events, total = await audit_service.query(
+        operator=current_user,
+        org_id=org_id,
+        action=action,
+        actor_user_id=actor_user_id,
+        target_user_id=target_user_id,
+        start=to_naive_datetime(from_dt),
+        end=to_naive_datetime(to_dt),
+        offset=(page - 1) * page_size,
+        limit=page_size,
+    )
+    return Response.success(data=AuthzAuditListResponse(
+        events=[to_event_item(event) for event in events],
+        pagination=to_pagination(page, page_size, total),
+    ))

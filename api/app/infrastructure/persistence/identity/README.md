@@ -1,14 +1,14 @@
 # infrastructure/persistence/identity
 
-用户、第三方登录与到期清理持久化适配：ORM 模型与仓储实现。
+用户、第三方登录、授权审计与到期清理持久化适配：ORM 模型与仓储实现。
 
 ## 目录结构
 
 ```text
 identity/
 ├── __init__.py  # 包入口
-├── models/  # 用户、平台配置、第三方绑定与联系方式 ORM 模型。
-└── repositories/  # 用户、平台配置、绑定与账号清理仓储实现（实现 domain 端口）。
+├── models/  # 用户、平台配置、第三方绑定、联系方式与授权审计 ORM 模型。
+└── repositories/  # 用户、平台配置、绑定、授权审计与账号清理仓储实现（实现 domain 端口）。
 ```
 
 ## 模块与入口
@@ -19,8 +19,8 @@ identity/
 
 | 子包 | 职责 |
 | --- | --- |
-| [`models/`](./models/README.md) | 用户、平台配置、第三方绑定与联系方式 ORM 模型。 |
-| [`repositories/`](./repositories/README.md) | 用户、平台配置、绑定与到期清理仓储实现（实现 domain 端口）。 |
+| [`models/`](./models/README.md) | 用户、平台配置、第三方绑定、联系方式与授权审计 ORM 模型。 |
+| [`repositories/`](./repositories/README.md) | 用户、平台配置、绑定、授权审计与到期清理仓储实现（实现 domain 端口）。 |
 
 ## 依赖与边界
 

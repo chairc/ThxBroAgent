@@ -105,6 +105,27 @@ export type OrganizationRoleList = {
   roles: OrganizationRole[]
 }
 
+/** 授权审计事件 */
+export type OrganizationAuditEvent = {
+  id: string
+  scope: string
+  org_id?: string | null
+  actor_user_id: string
+  actor_role: string
+  action: string
+  target_type: string
+  target_id?: string | null
+  target_user_id?: string | null
+  detail: Record<string, unknown>
+  occurred_at?: string | null
+}
+
+/** 授权审计查询结果 */
+export type OrganizationAuditList = {
+  events: OrganizationAuditEvent[]
+  pagination: OrganizationPagination
+}
+
 export const organizationApi = {
   /** 我可管理的组织 */
   listManageable: (): Promise<OrganizationInfo[]> =>
@@ -190,4 +211,21 @@ export const organizationApi = {
   /** 删除组织角色 */
   deleteRole: (orgId: string, roleId: string): Promise<void> =>
     del<void>(`/organization/organizations/${orgId}/roles/${roleId}`),
+
+  /** 组织授权审计（强制按当前组织过滤） */
+  listAudit: (
+    orgId: string,
+    params?: { page?: number; page_size?: number; action?: string },
+  ): Promise<OrganizationAuditList> => {
+    const query = new URLSearchParams()
+    if (params?.page) query.set("page", String(params.page))
+    if (params?.page_size) query.set("page_size", String(params.page_size))
+    if (params?.action) query.set("action", params.action)
+    const qs = query.toString()
+    return get<OrganizationAuditList>(
+      qs
+        ? `/organization/organizations/${orgId}/authz-audit?${qs}`
+        : `/organization/organizations/${orgId}/authz-audit`,
+    )
+  },
 }

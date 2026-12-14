@@ -16,6 +16,7 @@ from app.interfaces.http.admin import (
     admin_routes,
     admin_skill_routes,
     app_config_routes,
+    authz_audit_routes,
     drive_admin_routes,
     email_config_routes,
     identity_provider_routes,
@@ -116,6 +117,7 @@ def create_api_routes() -> APIRouter:
     api_router.include_router(organization_routes.router)
     api_router.include_router(organization_console_routes.router)
     api_router.include_router(access_routes.router)
+    api_router.include_router(authz_audit_routes.router)
     # 系统管理-订阅计划: SUBSCRIPTION_PLAN_ENABLED=off 时全部404
     api_router.include_router(subscription_routes.router)
     # 管理端内容治理(M3): 用户记忆/技能跨用户总览与处置

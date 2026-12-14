@@ -363,6 +363,15 @@ def is_organization_console_enabled() -> bool:
     return _is_on("ORGANIZATION_CONSOLE_ENABLED")
 
 
+def is_authz_audit_required() -> bool:
+    """授权审计强制落库：默认关闭
+
+    `AUTHZ_AUDIT_REQUIRED=on` 时审计写入失败将回滚业务变更；
+    关闭时按 best-effort 处理并记录结构化日志。
+    """
+    return _is_on("AUTHZ_AUDIT_REQUIRED")
+
+
 # ==================== 国际化开关（默认开启，显式关闭即回退） ====================
 
 

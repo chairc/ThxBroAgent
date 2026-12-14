@@ -5,7 +5,7 @@ import type { MessageKey } from '@/i18n/types'
  *
  * 取值即地址栏 `?view=`；页面准入只依赖 `page.organization.*` 页面码。
  */
-export type OrganizationViewKey = 'overview' | 'members' | 'roles' | 'permissions'
+export type OrganizationViewKey = 'overview' | 'members' | 'roles' | 'permissions' | 'audit'
 
 export type OrganizationNavView = Readonly<{
   value: OrganizationViewKey
@@ -21,6 +21,7 @@ export const ORGANIZATION_VIEWS: readonly OrganizationNavView[] = [
   { value: 'members', labelKey: 'organization.nav.members' },
   { value: 'roles', labelKey: 'organization.nav.roles' },
   { value: 'permissions', labelKey: 'organization.nav.permissions' },
+  { value: 'audit', labelKey: 'organization.nav.audit' },
 ]
 
 /** 分区 → 页面访问权限码 */
@@ -31,6 +32,7 @@ export const ORGANIZATION_VIEW_PERMISSION_CODES: Readonly<
   members: 'page.organization.members',
   roles: 'page.organization.roles',
   permissions: 'page.organization.permissions',
+  audit: 'page.organization.audit',
 }
 
 /**
