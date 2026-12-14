@@ -109,7 +109,7 @@ export function OrganizationConsole() {
           <h1 className="text-lg font-semibold">{t('organization.disabled.title')}</h1>
           <p className="text-sm text-muted-foreground">{t('organization.disabled.description')}</p>
           <Button asChild variant="outline">
-            <Link href="/admin">{t('organization.backToAdmin')}</Link>
+            <Link href="/">{t('organization.backHome')}</Link>
           </Button>
         </div>
       </div>

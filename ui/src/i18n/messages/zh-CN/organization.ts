@@ -34,6 +34,6 @@ export const organization = {
   'organization.audit.action': '动作',
   'organization.audit.target': '目标',
   'organization.disabled.title': '组织控制台未启用',
-  'organization.disabled.description': '请联系平台管理员开启组织控制台，或继续使用系统管理中的用户与组织分区。',
-  'organization.backToAdmin': '返回系统管理',
+  'organization.disabled.description': '请联系平台管理员开启组织控制台。',
+  'organization.backHome': '返回首页',
 }

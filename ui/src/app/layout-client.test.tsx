@@ -4,7 +4,12 @@ import type { ReactNode } from 'react'
 
 const push = vi.fn()
 let pathname = '/'
-let authState = { isAuthenticated: false, isLoading: false, isAdmin: false }
+let authState = {
+  isAuthenticated: false,
+  isLoading: false,
+  isAdmin: false,
+  isOrgManager: false,
+}
 
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
@@ -67,12 +72,16 @@ describe('AuthGuard', () => {
   beforeEach(() => {
     push.mockReset()
     pathname = '/'
-    authState = { isAuthenticated: false, isLoading: false, isAdmin: false }
+    authState = {
+      isAuthenticated: false, isLoading: false, isAdmin: false, isOrgManager: false,
+    }
   })
 
   it('已登录访问 /callback 时不跳转并渲染回调页', async () => {
     pathname = '/callback'
-    authState = { isAuthenticated: true, isLoading: false, isAdmin: false }
+    authState = {
+      isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: false,
+    }
 
     renderGuard()
 
@@ -82,7 +91,9 @@ describe('AuthGuard', () => {
 
   it('已登录访问 /login 时跳转首页', async () => {
     pathname = '/login'
-    authState = { isAuthenticated: true, isLoading: false, isAdmin: false }
+    authState = {
+      isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: false,
+    }
 
     renderGuard()
 
@@ -105,6 +116,54 @@ describe('AuthGuard', () => {
     renderGuard()
 
     await waitFor(() => expect(push).toHaveBeenCalledWith('/login'))
+    expect(screen.queryByText(CONTENT)).toBeNull()
+  })
+
+  it('组织管理员访问 /admin 时改走独立 /organization', async () => {
+    pathname = '/admin'
+    authState = {
+      isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: true,
+    }
+
+    renderGuard()
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/organization'))
+    expect(screen.queryByText(CONTENT)).toBeNull()
+  })
+
+  it('平台管理员访问 /organization 时回到 /admin', async () => {
+    pathname = '/organization'
+    authState = {
+      isAuthenticated: true, isLoading: false, isAdmin: true, isOrgManager: false,
+    }
+
+    renderGuard()
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/admin'))
+    expect(screen.queryByText(CONTENT)).toBeNull()
+  })
+
+  it('组织管理员可进入独立 /organization', async () => {
+    pathname = '/organization'
+    authState = {
+      isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: true,
+    }
+
+    renderGuard()
+
+    await waitFor(() => expect(screen.getByText(CONTENT)).toBeInTheDocument())
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('普通用户访问 /organization 时回首页', async () => {
+    pathname = '/organization'
+    authState = {
+      isAuthenticated: true, isLoading: false, isAdmin: false, isOrgManager: false,
+    }
+
+    renderGuard()
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/'))
     expect(screen.queryByText(CONTENT)).toBeNull()
   })
 })

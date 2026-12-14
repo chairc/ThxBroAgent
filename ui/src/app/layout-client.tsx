@@ -24,9 +24,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const isLoginPath = pathname === '/login'
   const isCallbackPath = pathname === '/callback'
   const isPublicPath = isLoginPath || isCallbackPath
-  // 系统管理路径需要平台管理员或至少一个组织的 owner/admin
+  // 平台管理台（/admin）仅平台管理员；组织管理员/所有者使用独立 /organization
   const isAdminPath = pathname.startsWith('/admin')
-  const canEnterAdmin = isAdmin || isOrgManager
+  const isOrganizationPath = pathname.startsWith('/organization')
+  const canEnterAdmin = isAdmin
+  const canEnterOrganization = isOrgManager && !isAdmin
 
   React.useEffect(() => {
     if (isLoading) return
@@ -35,10 +37,17 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     } else if (isAuthenticated && isLoginPath) {
       router.push('/')
     } else if (isAuthenticated && isAdminPath && !canEnterAdmin) {
-      // 普通用户访问系统管理页,重定向到首页
-      router.push('/')
+      // 组织管理员访问平台管理台时改走独立组织控制台；普通用户回首页
+      router.push(isOrgManager ? '/organization' : '/')
+    } else if (isAuthenticated && isOrganizationPath && !canEnterOrganization) {
+      // 平台管理员使用 /admin；普通用户无组织控制台入口
+      router.push(isAdmin ? '/admin' : '/')
     }
-  }, [isAuthenticated, isLoading, isPublicPath, isLoginPath, isAdminPath, canEnterAdmin, router])
+  }, [
+    isAuthenticated, isLoading, isPublicPath, isLoginPath, isAdminPath,
+    isOrganizationPath, canEnterAdmin, canEnterOrganization, isOrgManager,
+    isAdmin, router,
+  ])
 
   if (isLoading) {
     return (
@@ -60,6 +69,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   }
 
   if (isAuthenticated && isAdminPath && !canEnterAdmin) {
+    return null
+  }
+
+  if (isAuthenticated && isOrganizationPath && !canEnterOrganization) {
     return null
   }
 

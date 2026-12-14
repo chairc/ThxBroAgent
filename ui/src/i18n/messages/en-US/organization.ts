@@ -34,6 +34,6 @@ export const organization = {
   'organization.audit.action': 'Action',
   'organization.audit.target': 'Target',
   'organization.disabled.title': 'Organization console is disabled',
-  'organization.disabled.description': 'Ask a platform administrator to enable it, or keep using the user and organization sections in system administration.',
-  'organization.backToAdmin': 'Back to system administration',
+  'organization.disabled.description': 'Ask a platform administrator to enable the organization console.',
+  'organization.backHome': 'Back to home',
 }

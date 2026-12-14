@@ -13,7 +13,9 @@
 
 ## 边界
 
+- `/organization` 是组织 owner/admin 的独立管理入口：AuthGuard 禁止其进入 `/admin`，平台管理员访问 `/organization` 会回到 `/admin`。
 - 请求层只用 `@/lib/api/organization`，不 import `lib/api/admin.ts`，也不请求 `/admin/**`。
 - 页面准入依赖 `page.organization.*`，按钮依赖 `org.*` 动作码；前端隐藏不作为权限边界。
 - 样式复用通用 UI 组件；不复用 admin 路由守卫或 admin 页面容器。
 - 权限目录只展示服务端白名单结果，并在客户端再次剔除 `admin.*` / `page.admin.*`。
+- 功能开关关闭时展示禁用说明并返回首页，不再引导回 `/admin`。

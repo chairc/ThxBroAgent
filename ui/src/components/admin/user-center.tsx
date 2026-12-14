@@ -59,10 +59,10 @@ export function UserCenter({
     ?? null
   const scopeOrgId = orgMode ? (activeOrg?.org_id ?? null) : null
 
-  // 组织控制台开关开启时，组织管理员跳到独立的 /organization
+  // 组织管理员/所有者统一使用独立 /organization，不再停留在平台管理台
   useEffect(() => {
-    if (orgMode && features.organization_console) router.replace('/organization')
-  }, [orgMode, features.organization_console, router])
+    if (orgMode) router.replace('/organization')
+  }, [orgMode, router])
 
   // 平台模式按页面码过滤；组织管理模式由 UserCenter 内部四模块承接
   // 「组织」与「计划」对应平台超管专属接口，非超管不展示

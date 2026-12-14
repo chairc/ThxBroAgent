@@ -355,12 +355,13 @@ def is_subscription_plan_enabled() -> bool:
 
 
 def is_organization_console_enabled() -> bool:
-    """组织控制台：默认关闭
+    """组织控制台：默认开启
 
-    `ORGANIZATION_CONSOLE_ENABLED=on` 时开放 `/api/organization/**` 独立控制台；
-    关闭时该前缀下全部接口按不存在处理(404)，前端保持现有 `/admin?tab=users`。
+    `/api/organization/**` 是组织 owner/admin 的独立管理入口；显式设置
+    `ORGANIZATION_CONSOLE_ENABLED=off` 时该前缀全部按不存在处理(404)，
+    前端 `/organization` 展示未启用说明。
     """
-    return _is_on("ORGANIZATION_CONSOLE_ENABLED")
+    return _is_on("ORGANIZATION_CONSOLE_ENABLED", default=True)
 
 
 def is_authz_audit_required() -> bool:

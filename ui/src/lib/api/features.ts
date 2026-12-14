@@ -91,7 +91,7 @@ export const DEFAULT_UI_FEATURES: UiFeatures = {
   library_agent_tools: false,
   // 用户与组织域：组织与权限默认生效
   subscription_plan: false,
-  organization_console: false,
+  organization_console: true,
   tool_loading_default: "full",
 };
 

@@ -13,7 +13,7 @@ organization/
 
 ## 关键约定
 
-- 路由前缀 `/organization`；`ORGANIZATION_CONSOLE_ENABLED=off`（默认）时全部 404。
+- 路由前缀 `/organization`；`ORGANIZATION_CONSOLE_ENABLED=off` 时全部 404（默认开启）。
 - 除 `GET /organization/organizations`（自助列出可管理组织）外，全部登记组织作用域策略：
   `org.read` / `org.write` / `org.member.invite` / `org.user.write` / `org.member.remove` / `org.role.manage` / `org.audit.read`。
 - `GET /organization/organizations/{org_id}/authz-audit` 强制按当前组织过滤，查询动作写安全日志。

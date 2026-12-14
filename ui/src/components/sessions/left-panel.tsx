@@ -126,6 +126,10 @@ export function LeftPanel() {
   // 管理台模式: 平台管理员或组织 owner/admin 在 /admin 路由下生效, 与路由守卫保持同一判定
   const canEnterAdmin = isAdmin || isOrgManager
   const isAdminConsole = pathname.startsWith('/admin') && canEnterAdmin
+  // 组织管理员/所有者的独立管理入口，与平台 /admin 区分
+  const isOrganizationConsole = pathname.startsWith('/organization') && canEnterAdmin
+  const isManagementConsole = isAdminConsole || isOrganizationConsole
+  const managementConsolePath = isAdmin ? '/admin' : '/organization'
   const isSuperAdmin = user?.role === 'super_admin'
   const {
     app_name: appName,
@@ -739,8 +743,8 @@ export function LeftPanel() {
               {t('settings.entry')}
             </DropdownMenuItem>
             {/* 管理台内不再重复展示系统设置入口 */}
-            {canEnterAdmin && !isAdminConsole && (
-              <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/admin')}>
+            {canEnterAdmin && !isManagementConsole && (
+              <DropdownMenuItem className="cursor-pointer" onClick={() => router.push(managementConsolePath)}>
                 <Settings2 />
                 {t('nav.menu.systemSettings')}
               </DropdownMenuItem>

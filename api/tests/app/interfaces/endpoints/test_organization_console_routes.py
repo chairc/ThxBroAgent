@@ -70,10 +70,12 @@ def _operator() -> SimpleNamespace:
     return SimpleNamespace(id="u1")
 
 
-def test_console_flag_off_returns_404(monkeypatch):
-    """开关关闭时组织控制台按不存在处理"""
+def test_console_flag_defaults_on_and_off_returns_404(monkeypatch):
+    """组织控制台默认开启；显式关闭时按不存在处理"""
     monkeypatch.delenv("ORGANIZATION_CONSOLE_ENABLED", raising=False)
+    organization_console.require_organization_console_enabled()
 
+    monkeypatch.setenv("ORGANIZATION_CONSOLE_ENABLED", "off")
     with pytest.raises(HTTPException) as error:
         organization_console.require_organization_console_enabled()
     assert error.value.status_code == 404
