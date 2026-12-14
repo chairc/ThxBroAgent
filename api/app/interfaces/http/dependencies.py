@@ -41,15 +41,20 @@ async def get_current_user(
 ) -> User:
     """获取当前登录的完整User对象(含角色信息)
 
-    用于需要角色判断的路由,通过UoW从DB加载用户。注销冻结或认证版本
-    不一致的账户在此路径同样拒绝。
+    优先复用 `AuthMiddleware` 已加载的领域用户，避免同一请求重复查库；
+    未命中缓存时通过 UoW 从 DB 加载。注销冻结或认证版本不一致同样拒绝。
 
     Args:
-        request: 当前请求(复用中间件写入的认证版本)
+        request: 当前请求(复用中间件写入的用户与认证版本)
         user_id: 用户 ID
     """
-    async with get_uow() as uow:
-        user = await uow.user.get_by_id(user_id)
+    cached = getattr(request.state, "user", None)
+    if isinstance(cached, User) and cached.id == user_id:
+        user = cached
+    else:
+        async with get_uow() as uow:
+            user = await uow.user.get_by_id(user_id)
+        request.state.user = user
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -168,7 +168,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if token_auth_version(payload) != user.auth_version:
             return _unauthorized(request, _TOKEN_REVOKED)
 
-        # 将user_id注入request.state,供下游依赖复用(避免重复解码)
+        # 将已认证用户注入request.state,供下游依赖与 RBAC 复用(避免重复查库)
         request.state.user_id = user_id
         request.state.auth_version = user.auth_version
+        request.state.user = user
         return await call_next(request)

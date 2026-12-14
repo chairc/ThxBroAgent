@@ -14,7 +14,7 @@ middleware/
 
 | 文件 | 职责 |
 | --- | --- |
-| `auth.py` | 全局认证中间件 - 强制所有业务接口携带JWT令牌；校验账户启用状态与 `auth_version`，注销冻结后旧令牌立即失效 |
+| `auth.py` | 全局认证中间件 - 强制所有业务接口携带JWT令牌；校验账户启用状态与 `auth_version`，注销冻结后旧令牌立即失效；把已加载的领域用户写入 `request.state.user`，供 `get_current_user` 与 RBAC 复用，单请求只查一次库 |
 
 ## 依赖与边界
 
