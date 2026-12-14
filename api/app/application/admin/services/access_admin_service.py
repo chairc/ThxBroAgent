@@ -282,6 +282,13 @@ class AccessAdminService(AdminSubService):
                             uow, operator, scope_org_id, role.permission_codes,
                         )
             await uow.access_control.save_role(role)
+            if permission_codes is not None:
+                holder_ids = set(await uow.access_control.list_role_holder_ids(role.id))
+                if role.scope == "platform" and role.key in {item.value for item in UserRole}:
+                    holder_ids.update(
+                        user.id for user in await uow.user.list_by_role(role.key)
+                    )
+                await uow.user.bump_authz_version(sorted(holder_ids))
             await record_authz_event(
                 uow,
                 action="role.update",
@@ -401,6 +408,7 @@ class AccessAdminService(AdminSubService):
             await uow.access_control.set_user_roles(
                 user_id, org_id, [role.id for role in roles], operator_id,
             )
+            await uow.user.bump_authz_version([user_id])
             await record_authz_event(
                 uow,
                 action="grant.update",

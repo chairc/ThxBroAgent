@@ -47,6 +47,10 @@ class UserModel(Base):
     auth_version: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0"),
     )
+    # 授权快照版本：仅由 bump_authz_version 原子递增，save 不覆写
+    authz_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("1"),
+    )
     deletion_requested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     deletion_due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     deletion_original_active: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
@@ -126,6 +130,7 @@ class UserModel(Base):
             role=UserRole(self.role),
             is_active=self.is_active,
             auth_version=self.auth_version,
+            authz_version=self.authz_version,
             deletion_requested_at=self.deletion_requested_at,
             deletion_due_at=self.deletion_due_at,
             deletion_original_active=self.deletion_original_active,

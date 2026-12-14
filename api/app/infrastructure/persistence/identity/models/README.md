@@ -26,7 +26,7 @@ models/
 | `role.py` | `roles` / `role_permissions` / `user_roles` 表映射；`roles.scope` 区分平台身份角色（`platform`，`key` 与 `users.role` 同名）与组织角色/模板（`organization`），系统角色唯一索引为 `(scope, key)`；`user_roles` 为授予唯一权威源，含平台级与组织级部分唯一索引 |
 | `user_identity.py` | `user_identities` 表映射与领域转换 |
 | `user_contact.py` | `user_contacts` 表映射、唯一所有权约束与领域转换 |
-| `user.py` | 用户ORM模型，含认证版本、注销生命周期、清理租约与 `assistant_style` JSONB 偏好列 |
+| `user.py` | 用户ORM模型，含认证版本、授权快照版本（`authz_version`，仅由仓储递增）、注销生命周期、清理租约与 `assistant_style` JSONB 偏好列 |
 
 ## 依赖与边界
 

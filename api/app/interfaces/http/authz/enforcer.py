@@ -15,6 +15,7 @@ from typing import Optional
 from fastapi import HTTPException
 from starlette.requests import HTTPConnection, Request
 
+from app.bootstrap.wiring.identity import get_authz_snapshot_service
 from app.core.features import (
     PermissionEnforceMode,
     get_permission_enforce_mode,
@@ -23,10 +24,7 @@ from app.core.features import (
 from app.core.i18n import localized
 from app.domain.identity.models.organization import OrganizationMemberStatus
 from app.domain.identity.models.user import User, UserRole
-from app.domain.identity.services.access_resolver import (
-    SCOPE_ORGANIZATION,
-    resolve_scoped_permission_codes,
-)
+from app.domain.identity.services.access_resolver import SCOPE_ORGANIZATION
 from app.infrastructure.storage.postgres import get_uow
 from app.interfaces.http.authz.policy import (
     PermissionPolicy,
@@ -299,8 +297,12 @@ async def enforce_route_permission(connection: HTTPConnection) -> None:
                         mode, connection, policy, user, org_id, "not_member",
                     )
                     return
-            assignments = await uow.access_control.list_user_assignments(user.id)
-            platform_roles = await uow.access_control.list_platform_roles()
+            codes = await get_authz_snapshot_service().resolve_scoped_codes(
+                uow=uow,
+                user=user,
+                scope=policy.scope,
+                org_id=org_id,
+            )
     except HTTPException:
         raise
     except Exception as exc:
@@ -310,21 +312,6 @@ async def enforce_route_permission(connection: HTTPConnection) -> None:
             detail=localized(_UNAVAILABLE_MESSAGE),
         ) from exc
 
-    platform_role_codes = next(
-        (
-            role.permission_codes
-            for role in platform_roles
-            if role.key == user.role.value
-        ),
-        [],
-    )
-    codes = resolve_scoped_permission_codes(
-        platform_role=user.role.value,
-        platform_role_codes=platform_role_codes,
-        assignments=assignments,
-        org_id=org_id,
-        scope=policy.scope,
-    )
     if policy.code in codes:
         return
 

@@ -168,6 +168,7 @@ class UserAdminService(AdminSubService):
             self._check_super_admin_protection(user)
             user.role = UserRole(role)
             await uow.user.save(user)
+            await uow.user.bump_authz_version([user.id])
             role_names = await self._platform_role_names(uow)
 
         return self._user_to_item(user, role_names)

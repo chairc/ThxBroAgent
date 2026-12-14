@@ -13,10 +13,11 @@ from app.domain.subscription.models.plan import Plan, SubscriptionStatus
 
 
 class FakeUserRepository:
-    """用户仓储：按 ID 查询与按平台身份计数"""
+    """用户仓储：按 ID 查询、按平台身份计数与授权版本递增"""
 
     def __init__(self, users) -> None:
         self.users = {user.id: user for user in users}
+        self.bumped = []
 
     async def get_by_id(self, user_id):
         """按 ID 查询用户"""
@@ -25,6 +26,10 @@ class FakeUserRepository:
     async def list_by_role(self, role):
         """按平台身份（users.role）查询用户"""
         return [user for user in self.users.values() if user.role.value == role]
+
+    async def bump_authz_version(self, user_ids):
+        """记录授权快照版本递增的目标用户"""
+        self.bumped.extend(user_ids)
 
 
 class FakeOrganizationRepository:
@@ -181,6 +186,10 @@ class FakeAccessControlRepository:
     async def count_role_assignments(self, role_id):
         """统计角色被授予次数"""
         return len([grant for grant in self.grants if grant[1] == role_id])
+
+    async def list_role_holder_ids(self, role_id):
+        """查询持有指定角色的用户 ID"""
+        return sorted({grant[0] for grant in self.grants if grant[1] == role_id})
 
     async def list_assigned_role_ids(self, user_id, org_id):
         """查询作用域内已授予角色"""
@@ -348,6 +357,7 @@ async def test_create_organization_adds_owner_member_and_role():
     assert item.member_count == 1
     assert [member.user_id for member in uow.organization.members] == ["u1"]
     assert uow.access_control.grants == [("u1", "role-owner", item.org_id)]
+    assert uow.user.bumped == ["u1"]
 
 
 @pytest.mark.asyncio
@@ -391,6 +401,7 @@ async def test_remove_member_rejects_owner_and_revokes_roles():
 
     assert [member.user_id for member in uow.organization.members] == ["u1"]
     assert uow.access_control.grants == [("u1", "role-owner", item.org_id)]
+    assert "u3" in uow.user.bumped
 
 
 @pytest.mark.asyncio
@@ -418,6 +429,29 @@ async def test_role_in_use_cannot_be_deleted():
 
     with pytest.raises(ConflictError):
         await _access_service(uow).delete_role(role.role_id)
+
+
+@pytest.mark.asyncio
+async def test_role_permission_change_bumps_holder_versions():
+    """角色权限变更递增持有者授权快照版本，旧缓存键自然失效"""
+    uow = _uow()
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    role = await _access_service(uow).create_role(
+        org_id=org.org_id, key="reviewer", name="Reviewer",
+        permission_codes=["org.read"],
+    )
+    await _access_service(uow).set_user_roles("u1", org.org_id, [role.role_id])
+    uow.user.bumped.clear()
+
+    await _access_service(uow).update_role(
+        role.role_id,
+        permission_codes=["org.read", "org.member.remove"],
+        org_id=org.org_id,
+    )
+
+    assert uow.user.bumped == ["u1"]
 
 
 @pytest.mark.asyncio

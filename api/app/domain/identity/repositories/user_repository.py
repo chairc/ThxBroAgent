@@ -4,7 +4,7 @@
 
 抽象用户查询、创建、状态更新与凭据字段的持久化操作。
 """
-from typing import Protocol, Optional, List, Tuple
+from typing import Protocol, Optional, List, Sequence, Tuple
 
 from app.domain.identity.models.user import User
 
@@ -31,6 +31,13 @@ class UserRepository(Protocol):
 
         Args:
             user_id: 用户 ID
+        """
+        ...
+    async def bump_authz_version(self, user_ids: Sequence[str]) -> None:
+        """批量递增授权快照版本（与调用方同一事务生效）
+
+        Args:
+            user_ids: 目标用户 ID；空集合直接返回
         """
         ...
     async def get_by_username(self, username: str) -> Optional[User]:

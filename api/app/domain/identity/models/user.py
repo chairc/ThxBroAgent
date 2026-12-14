@@ -31,6 +31,8 @@ class User(BaseModel):
     role: UserRole = Field(default=UserRole.USER)
     is_active: bool = Field(default=True)
     auth_version: int = Field(default=0, ge=0)
+    # 授权快照版本：角色/授予/成员变更时由仓储原子递增，仅用于缓存键版本化
+    authz_version: int = Field(default=1, ge=1)
     deletion_requested_at: Optional[datetime] = Field(default=None)
     deletion_due_at: Optional[datetime] = Field(default=None)
     # 注销受理前的启用状态，用于恢复期撤销时还原

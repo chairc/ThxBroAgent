@@ -8,7 +8,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `policy.py` | `PermissionPolicy` 与 `ROUTE_POLICIES` 策略表；`resolve_policy` 按方法与路由模板查表；`ADMIN_PREFIX_EXEMPTIONS` 声明管理前缀下的用户自助路由；`is_admin_prefixed_path` / `is_admin_route_exempt` 供默认拒绝判定 |
-| `enforcer.py` | `enforce_route_permission` 全局依赖：灰度、超管直通、组织作用域、成员校验、有效权限码计算；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY=on` 时拒绝管理前缀下未分类路由 |
+| `enforcer.py` | `enforce_route_permission` 全局依赖：灰度、超管直通、组织作用域、成员校验、有效权限码计算（经 `AuthzSnapshotService` 解析，可选版本化快照）；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY=on` 时拒绝管理前缀下未分类路由 |
 
 ## 关键约定
 
@@ -21,6 +21,7 @@
 - 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；集合与策略标记由覆盖测试断言一致。
 - 组织作用域优先取路径 `org_id`，其次查询参数，最后请求头 `X-Org-Id`；并校验 active 成员关系。
 - 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
+- 有效权限码由 `AuthzSnapshotService` 解析：`AUTHZ_REDIS_CACHE_ENABLED=on` 时读取按 `users.authz_version` 版本化的快照（TTL 30 秒），Redis 异常回源数据库；数据库异常仍 fail-closed 返回 503。
 - 资料库配额管理（`/admin/drive/*`）使用 `admin.drive.read/write`，不复用业务资料库权限码。
 - 403 不回显所需权限码；日志记录 `required` 与 `reason`。
 - 新增管理路由必须同步登记策略；`tests/app/interfaces/endpoints/test_permission_policy_coverage.py` 会断言覆盖。

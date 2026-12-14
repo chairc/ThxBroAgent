@@ -1,0 +1,297 @@
+# -*- coding: utf-8 -*-
+"""授权权限快照缓存测试。
+
+覆盖开关关闭与现状一致、命中跳过数据库、未命中回源并写入、版本失效、
+Redis 断连回源，以及开启缓存后数据库故障仍 fail-closed 返回 503。
+"""
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+from starlette.requests import Request
+
+from app.application.identity.authz_snapshot_service import AuthzSnapshotService
+from app.core.features import PermissionEnforceMode
+from app.domain.identity.models.role import Role, UserRoleAssignment
+from app.domain.identity.models.user import User, UserRole
+from app.infrastructure.storage import authz_snapshot_cache as cache_module
+from app.infrastructure.storage.authz_snapshot_cache import (
+    RedisAuthzSnapshotCache,
+    build_authz_snapshot_key,
+)
+from app.interfaces.http.authz import enforcer
+
+
+class _Cache:
+    """权限快照缓存替身（按身份四元组存取）"""
+
+    def __init__(self, values=None) -> None:
+        self.values = dict(values or {})
+        self.gets = []
+        self.sets = []
+
+    async def get(self, *, user_id, authz_version, scope, org_id):
+        self.gets.append((user_id, authz_version, scope, org_id))
+        return self.values.get((user_id, authz_version, scope, org_id))
+
+    async def set(self, *, user_id, authz_version, scope, org_id, codes):
+        self.sets.append((user_id, authz_version, scope, org_id, list(codes)))
+        self.values[(user_id, authz_version, scope, org_id)] = list(codes)
+
+
+class _AccessControl:
+    """授予仓储替身：记录查询次数，可模拟数据库故障"""
+
+    def __init__(self, assignments=None, platform_roles=None, fail=False) -> None:
+        self.assignments = list(assignments or [])
+        self.platform_roles = list(platform_roles or [])
+        self.fail = fail
+        self.calls = 0
+
+    async def list_user_assignments(self, _user_id):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("db down")
+        return self.assignments
+
+    async def list_platform_roles(self):
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("db down")
+        return self.platform_roles
+
+
+class _UoW:
+    """最小 UoW 替身"""
+
+    def __init__(self, access_control=None, fail=False) -> None:
+        self.access_control = access_control or _AccessControl()
+        self.fail = fail
+
+    async def __aenter__(self):
+        if self.fail:
+            raise RuntimeError("db down")
+        return self
+
+    async def __aexit__(self, *_args):
+        return False
+
+
+class _DictRedis:
+    """内存 Redis 替身"""
+
+    def __init__(self, data=None) -> None:
+        self.data = dict(data or {})
+
+    async def get(self, key):
+        return self.data.get(key)
+
+    async def set(self, key, value, ex=None):
+        self.data[key] = value
+
+
+class _BrokenRedisClient:
+    """断连的 Redis 客户端"""
+
+    async def get(self, _key):
+        raise ConnectionError("redis down")
+
+    async def set(self, *_args, **_kwargs):
+        raise ConnectionError("redis down")
+
+
+def _user(user_id: str = "u1", authz_version: int = 1) -> User:
+    """构造用户"""
+    return User(
+        id=user_id, username="tester", role=UserRole.ADMIN,
+        authz_version=authz_version,
+    )
+
+
+def _assignment(codes, org_id=None) -> UserRoleAssignment:
+    """构造角色授予"""
+    return UserRoleAssignment(
+        role=Role(key="member", name="Member", permission_codes=list(codes)),
+        org_id=org_id,
+    )
+
+
+@pytest.fixture(autouse=True)
+def _reset_cache_warnings():
+    """每个用例重置缓存告警去重集合"""
+    cache_module._warned_operations.clear()
+    yield
+    cache_module._warned_operations.clear()
+
+
+@pytest.mark.asyncio
+async def test_flag_off_uses_database_without_touching_cache(monkeypatch):
+    """开关关闭时不访问缓存，查询路径与改造前一致"""
+    monkeypatch.delenv("AUTHZ_REDIS_CACHE_ENABLED", raising=False)
+    cache = _Cache()
+    access = _AccessControl(assignments=[_assignment(["asset.mcp.read"])])
+
+    codes = await AuthzSnapshotService(cache=cache).resolve_scoped_codes(
+        uow=_UoW(access), user=_user(), scope="platform", org_id=None,
+    )
+
+    assert codes == ["asset.mcp.read"]
+    assert access.calls == 2
+    assert cache.gets == []
+    assert cache.sets == []
+
+
+@pytest.mark.asyncio
+async def test_cache_hit_skips_database(monkeypatch):
+    """命中版本化快照后不再查询授予表"""
+    monkeypatch.setenv("AUTHZ_REDIS_CACHE_ENABLED", "on")
+    cache = _Cache(values={("u1", 2, "platform", None): ["admin.users.read"]})
+    access = _AccessControl(fail=True)
+
+    codes = await AuthzSnapshotService(cache=cache).resolve_scoped_codes(
+        uow=_UoW(access), user=_user(authz_version=2), scope="platform", org_id=None,
+    )
+
+    assert codes == ["admin.users.read"]
+    assert access.calls == 0
+    assert cache.sets == []
+
+
+@pytest.mark.asyncio
+async def test_cache_miss_loads_database_and_stores_snapshot(monkeypatch):
+    """未命中时回源数据库并按版本写入快照"""
+    monkeypatch.setenv("AUTHZ_REDIS_CACHE_ENABLED", "on")
+    cache = _Cache()
+    access = _AccessControl(assignments=[
+        _assignment(["org.read", "org.member.remove"], org_id="org-1"),
+    ])
+
+    codes = await AuthzSnapshotService(cache=cache).resolve_scoped_codes(
+        uow=_UoW(access), user=_user(authz_version=3),
+        scope="organization", org_id="org-1",
+    )
+
+    assert codes == ["org.member.remove", "org.read"]
+    assert cache.sets == [
+        ("u1", 3, "organization", "org-1", ["org.member.remove", "org.read"]),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_version_change_invalidates_stale_snapshot(monkeypatch):
+    """授权版本递增后旧快照不再命中"""
+    monkeypatch.setenv("AUTHZ_REDIS_CACHE_ENABLED", "on")
+    cache = _Cache(values={("u1", 1, "platform", None): ["legacy.code"]})
+    access = _AccessControl(assignments=[_assignment(["asset.mcp.read"])])
+
+    codes = await AuthzSnapshotService(cache=cache).resolve_scoped_codes(
+        uow=_UoW(access), user=_user(authz_version=2), scope="platform", org_id=None,
+    )
+
+    assert codes == ["asset.mcp.read"]
+    assert access.calls == 2
+    assert cache.sets == [("u1", 2, "platform", None, ["asset.mcp.read"])]
+
+
+@pytest.mark.asyncio
+async def test_redis_failure_falls_back_to_database(monkeypatch):
+    """Redis 断连时适配器按未命中处理，不阻断鉴权"""
+    monkeypatch.setattr(
+        cache_module,
+        "get_redis",
+        lambda: SimpleNamespace(client=_BrokenRedisClient()),
+    )
+    cache = RedisAuthzSnapshotCache()
+
+    cached = await cache.get(
+        user_id="u1", authz_version=1, scope="platform", org_id=None,
+    )
+    await cache.set(
+        user_id="u1", authz_version=1, scope="platform", org_id=None,
+        codes=["asset.mcp.read"],
+    )
+
+    assert cached is None
+
+
+def _request(path: str = "/api/admin/users") -> Request:
+    """构造最小可用 HTTP 请求"""
+    scope = {
+        "type": "http",
+        "http_version": "1.1",
+        "method": "GET",
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "scheme": "http",
+        "query_string": b"",
+        "headers": [],
+        "client": ("test", 50000),
+        "server": ("test", 80),
+        "path_params": {},
+        "route": SimpleNamespace(path_format=path.removeprefix("/api")),
+    }
+    request = Request(scope)
+    request.state.user_id = "u1"
+    return request
+
+
+def _async_return(value):
+    """构造返回固定值的异步函数"""
+    async def _inner(*_args, **_kwargs):
+        return value
+    return _inner
+
+
+def _patch_enforcer(monkeypatch, *, uow, cache) -> None:
+    """替换执行依赖的用户、UoW 与快照服务
+
+    Args:
+        monkeypatch: pytest monkeypatch
+        uow: UoW 替身
+        cache: 快照缓存替身
+    """
+    monkeypatch.setattr(
+        enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON,
+    )
+    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(authz_version=2)))
+    monkeypatch.setattr(enforcer, "get_uow", lambda: uow)
+    monkeypatch.setattr(
+        enforcer,
+        "get_authz_snapshot_service",
+        lambda: AuthzSnapshotService(cache=cache),
+    )
+
+
+@pytest.mark.asyncio
+async def test_enforcer_uses_cached_snapshot_without_grant_queries(monkeypatch):
+    """开启缓存后，命中快照即可放行且不查询授予表"""
+    monkeypatch.setenv("AUTHZ_REDIS_CACHE_ENABLED", "on")
+    cache = _Cache(values={("u1", 2, "platform", None): ["admin.users.read"]})
+
+    _patch_enforcer(
+        monkeypatch, uow=_UoW(_AccessControl(fail=True)), cache=cache,
+    )
+
+    await enforcer.enforce_route_permission(_request())
+
+
+@pytest.mark.asyncio
+async def test_enforcer_fails_closed_when_database_unavailable_with_cache_on(monkeypatch):
+    """开启缓存但未命中时数据库故障仍返回 503"""
+    monkeypatch.setenv("AUTHZ_REDIS_CACHE_ENABLED", "on")
+    _patch_enforcer(monkeypatch, uow=_UoW(fail=True), cache=_Cache())
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(_request())
+    assert error.value.status_code == 503
+
+
+def test_snapshot_key_is_versioned_by_scope_and_org():
+    """缓存键包含版本、作用域与组织，平台作用域使用 none 占位"""
+    assert build_authz_snapshot_key(
+        user_id="u1", authz_version=4, scope="platform", org_id=None,
+    ) == "authz:v1:u1:v4:platform:none"
+    assert build_authz_snapshot_key(
+        user_id="u1", authz_version=4, scope="organization", org_id="org-1",
+    ) == "authz:v1:u1:v4:organization:org-1"

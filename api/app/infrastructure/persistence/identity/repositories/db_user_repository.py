@@ -2,9 +2,9 @@
 # -*- coding: utf-8 -*-
 """用户仓库PostgreSQL实现"""
 import logging
-from typing import Optional, List, Tuple
+from typing import Optional, List, Sequence, Tuple
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
@@ -71,6 +71,22 @@ class DBUserRepository:
         result = await self._session.execute(stmt)
         user_model = result.scalar_one_or_none()
         return user_model.to_domain() if user_model else None
+
+    async def bump_authz_version(self, user_ids: Sequence[str]) -> None:
+        """批量递增授权快照版本
+
+        Args:
+            user_ids: 目标用户 ID；空集合直接返回
+        """
+        unique_ids = sorted({user_id for user_id in user_ids if user_id})
+        if not unique_ids:
+            return
+        await self._session.execute(
+            update(UserModel)
+            .where(UserModel.id.in_(unique_ids))
+            .values(authz_version=UserModel.authz_version + 1)
+            .execution_options(synchronize_session=False),
+        )
 
     async def get_by_username(self, username: str) -> Optional[User]:
         """按用户名查询用户

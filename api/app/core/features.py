@@ -372,6 +372,16 @@ def is_authz_audit_required() -> bool:
     return _is_on("AUTHZ_AUDIT_REQUIRED")
 
 
+def is_authz_redis_cache_enabled() -> bool:
+    """授权权限快照 Redis 缓存：默认关闭
+
+    `AUTHZ_REDIS_CACHE_ENABLED=on` 时接口鉴权优先读取按 `authz_version`
+    版本化的权限快照，Redis 异常自动回源数据库；关闭时与改造前一致，
+    每次请求直接查询授予表。
+    """
+    return _is_on("AUTHZ_REDIS_CACHE_ENABLED")
+
+
 # ==================== 国际化开关（默认开启，显式关闭即回退） ====================
 
 

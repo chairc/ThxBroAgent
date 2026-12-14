@@ -104,6 +104,14 @@ class AccessControlRepository(Protocol):
         """
         ...
 
+    async def list_role_holder_ids(self, role_id: str) -> List[str]:
+        """查询持有指定角色的用户 ID（去重）
+
+        Args:
+            role_id: 角色 ID
+        """
+        ...
+
     async def list_assigned_role_ids(
         self, user_id: str, org_id: Optional[str],
     ) -> List[str]:

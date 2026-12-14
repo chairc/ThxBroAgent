@@ -34,6 +34,7 @@ access/
     __init__.py
     service.py
 authz_audit_service.py
+authz_snapshot_service.py
 ```
 
 ## 模块与入口
@@ -47,6 +48,7 @@ authz_audit_service.py
 - `preferences/`：用户个性化偏好（ThxBro 回复语气与人设的读写用例）
 - `access/`：登录后访问摘要（平台/组织权限码、组织列表、当前组织切换）
 - `authz_audit_service.py`：授权审计写入（与业务同事务、best-effort / 强制两档）与按作用域查询
+- `authz_snapshot_service.py`：作用域权限码解析（cache-aside）；`AUTHZ_REDIS_CACHE_ENABLED=on` 时读版本化快照，未命中回源并写入，Redis 异常自动回源
 
 ## 依赖
 
@@ -57,7 +59,7 @@ authz_audit_service.py
 
 ## 使用方
 
-`app/application/admin/services/mcp_admin_service.py`、`app/application/automation/events/mcp_subscriber.py`、`app/bootstrap/wiring/agents.py`、`app/bootstrap/wiring/identity.py`、`app/interfaces/http/identity/auth_routes.py`、`app/interfaces/http/identity/account_deletion_routes.py`、`app/interfaces/http/admin/admin_deletion_routes.py`、`app/interfaces/http/identity/third_party_routes.py`、`app/interfaces/http/user_settings/assistant_style_routes.py`、`tests/app/application/identity/test_mcp_service_token_service.py`、`tests/app/application/identity/test_oidc_login_service.py`、`tests/app/application/identity/test_third_party_login_service.py`、`tests/app/application/identity/test_account_deletion_service.py`、`tests/app/application/identity/test_account_cleanup_service.py`、`tests/app/application/identity/test_user_sso_mapping.py`、`tests/app/application/identity/test_assistant_style_service.py`
+`app/application/admin/services/access_admin_service.py`、`app/application/admin/services/organization_admin_service.py`、`app/application/automation/events/mcp_subscriber.py`、`app/bootstrap/wiring/agents.py`、`app/bootstrap/wiring/identity.py`、`app/interfaces/http/authz/enforcer.py`、`app/interfaces/http/admin/authz_audit_routes.py`、`app/interfaces/http/identity/auth_routes.py`、`app/interfaces/http/identity/account_deletion_routes.py`、`app/interfaces/http/admin/admin_deletion_routes.py`、`app/interfaces/http/identity/third_party_routes.py`、`app/interfaces/http/user_settings/assistant_style_routes.py`、`tests/app/application/identity/test_authz_audit.py`、`tests/app/application/identity/test_authz_cache.py`、`tests/app/application/identity/test_mcp_service_token_service.py`、`tests/app/application/identity/test_oidc_login_service.py`、`tests/app/application/identity/test_third_party_login_service.py`、`tests/app/application/identity/test_account_deletion_service.py`、`tests/app/application/identity/test_account_cleanup_service.py`、`tests/app/application/identity/test_user_sso_mapping.py`、`tests/app/application/identity/test_assistant_style_service.py`
 
 ## 扩展指引
 

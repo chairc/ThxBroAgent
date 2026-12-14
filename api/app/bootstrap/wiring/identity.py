@@ -16,6 +16,7 @@ from app.application.identity.deletion.cleanup import AccountCleanupService
 from app.application.identity.deletion.service import AccountDeletionService
 from app.application.identity.access.service import UserAccessService
 from app.application.identity.authz_audit_service import AuthzAuditQueryService
+from app.application.identity.authz_snapshot_service import AuthzSnapshotService
 from app.application.identity.oidc.service import OidcLoginService
 from app.application.identity.preferences.service import AssistantStyleService
 from app.application.identity.registration.service import RegistrationService
@@ -28,6 +29,7 @@ from app.infrastructure.external.file_storage.factory import get_file_storage
 from app.infrastructure.external.sso.oidc_client import get_oidc_client
 from app.infrastructure.external.sso.providers.registry import get_third_party_provider
 from app.infrastructure.storage.postgres import get_uow
+from app.infrastructure.storage.authz_snapshot_cache import RedisAuthzSnapshotCache
 from app.infrastructure.storage.redis import RedisClient, RedisDeletedSessionAssets, get_redis
 from app.infrastructure.storage.redis_challenge_store import RedisChallengeStore
 
@@ -62,6 +64,20 @@ def get_user_access_service() -> UserAccessService:
 def get_authz_audit_query_service() -> AuthzAuditQueryService:
     """获取授权审计查询服务"""
     return AuthzAuditQueryService(uow_factory=get_uow)
+
+
+_authz_snapshot_service: AuthzSnapshotService | None = None
+
+
+def get_authz_snapshot_service() -> AuthzSnapshotService:
+    """获取权限快照解析服务（进程级单例）
+
+    缓存开关关闭时实例不会访问 Redis，保持与改造前一致的数据库查询路径。
+    """
+    global _authz_snapshot_service
+    if _authz_snapshot_service is None:
+        _authz_snapshot_service = AuthzSnapshotService(cache=RedisAuthzSnapshotCache())
+    return _authz_snapshot_service
 
 
 def get_registration_service(

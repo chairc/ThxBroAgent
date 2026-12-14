@@ -8,6 +8,7 @@ Redis/Postgres 客户端、分布式锁/信号量、缓存与句柄注册表。
 storage/
 ├── __init__.py  # 包入口
 ├── async_handle_registry.py  # E3异步工具句柄注册表(Redis): task_id→session_id 绑定与原子认领
+├── authz_snapshot_cache.py  # 授权权限快照Redis缓存(按authz_version版本化,TTL 30s,异常回源)
 ├── context_spill_registry.py  # E4 溢出句柄Redis共享登记(跨副本召回兜底)
 ├── distributed_lock.py  # 并发优化: 基于Redis SET NX EX的分布式会话锁
 ├── distributed_semaphore.py  # T5.1 跨worker分布式信号量(基于Redis ZSet + Lua原子操作)
@@ -31,6 +32,7 @@ storage/
 | 文件 | 职责 |
 | --- | --- |
 | `async_handle_registry.py` | E3异步工具句柄注册表(Redis): task_id→session_id 绑定与原子认领 |
+| `authz_snapshot_cache.py` | 授权权限快照Redis缓存：键 `authz:v1:{user_id}:v{version}:{scope}:{org_id|none}`，TTL 30 秒；Redis 异常按未命中回源数据库 |
 | `context_spill_registry.py` | E4 溢出句柄Redis共享登记(跨副本召回兜底) |
 | `distributed_lock.py` | 并发优化: 基于Redis SET NX EX的分布式会话锁 |
 | `distributed_semaphore.py` | T5.1 跨worker分布式信号量(基于Redis ZSet + Lua原子操作) |

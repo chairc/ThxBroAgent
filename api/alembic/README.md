@@ -22,7 +22,8 @@ api/
         ├── 0006legacy_email_contacts.py  # 存量邮箱回填为已验证联系方式
         ├── 0015authzconsolidation_authz_consolidation.py  # 权限目录面收敛、组织控制台页面码、退役无消费码
         ├── 0016authzdrivecodes_retire_library_codes.py  # 资料库配额改用 admin.drive.* 后退役 library.read/write
-        └── 0017authzaudit_add_authz_audit_events.py  # 授权审计事件表（append-only）
+        ├── 0017authzaudit_add_authz_audit_events.py  # 授权审计事件表（append-only）
+        └── 0018authzversion_add_authz_version.py  # 用户授权快照版本列（权限缓存键版本化）
 ```
 
 | 文件/目录 | 作用 |

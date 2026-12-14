@@ -20,13 +20,13 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
-| `db_access_control_repository.py` | 权限码目录、组织角色与平台角色（`scope=platform`）读取、角色读写（权限码全量覆盖）、用户角色全量授予、有效权限码查询与授予次数统计 |
+| `db_access_control_repository.py` | 权限码目录、组织角色与平台角色（`scope=platform`）读取、角色读写（权限码全量覆盖）、用户角色全量授予、有效权限码查询、授予次数统计与角色持有者查询 |
 | `db_account_cleanup_repository.py` | `FOR UPDATE SKIP LOCKED` 领取到期账户、会话文件与文件库对象清点、按依赖顺序删除个人行（含文件库节点/正文/共享/外链/收藏/用量/配额）并释放租约 |
 | `db_identity_provider_repository.py` | 平台配置读写，secret 加密落库、读取时解密 |
 | `db_organization_repository.py` | 组织分页检索、成员关系增删、成员数按组织/按用户批量统计 |
 | `db_user_contact_repository.py` | 已验证联系方式保存、唯一值查询、用户列表、按渠道删除与整体删除 |
 | `db_user_identity_repository.py` | 绑定查询/写入/解绑，唯一约束冲突转 `ConflictError` |
-| `db_user_repository.py` | 用户仓库PostgreSQL实现；用户名/手机号/邮箱查询、角色与待注销查询及唯一约束冲突转换 |
+| `db_user_repository.py` | 用户仓库PostgreSQL实现；用户名/手机号/邮箱查询、角色与待注销查询、唯一约束冲突转换与授权快照版本批量递增 |
 
 ## 依赖与边界
 

@@ -139,6 +139,7 @@ class OrganizationAdminService(AdminSubService):
                 await uow.access_control.set_user_roles(
                     owner_user_id, organization.id, [owner_role.id], operator_id,
                 )
+                await uow.user.bump_authz_version([owner_user_id])
             if plan_key:
                 await self._assign_subscription(
                     uow, organization.id, plan_key, None, operator_id,
@@ -314,6 +315,7 @@ class OrganizationAdminService(AdminSubService):
             await uow.access_control.set_user_roles(
                 user_id, org_id, [role.id for role in roles], operator_id,
             )
+            await uow.user.bump_authz_version([user_id])
             await record_authz_event(
                 uow,
                 action="member.add",
@@ -367,6 +369,7 @@ class OrganizationAdminService(AdminSubService):
                 raise NotFoundError("The user is not a member of this organization")
             await uow.organization.remove_member(org_id, user_id)
             await uow.access_control.set_user_roles(user_id, org_id, [])
+            await uow.user.bump_authz_version([user_id])
             await record_authz_event(
                 uow,
                 action="member.remove",
@@ -504,6 +507,7 @@ class OrganizationAdminService(AdminSubService):
             await uow.access_control.set_user_roles(
                 user_id, org_id, [role.id for role in roles], operator.id,
             )
+            await uow.user.bump_authz_version([user_id])
             await record_authz_event(
                 uow,
                 action="member.role_update",
@@ -581,6 +585,7 @@ class OrganizationAdminService(AdminSubService):
             new_owner_id, org_id,
             sorted({*new_ids, owner_role.id}),
         )
+        await uow.user.bump_authz_version([old_owner_id, new_owner_id])
 
     @staticmethod
     def _to_item(

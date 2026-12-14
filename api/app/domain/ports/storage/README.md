@@ -7,6 +7,7 @@
 ```text
 storage/
 ├── __init__.py  # 包入口
+├── authz_snapshot_cache.py  # 授权权限快照缓存端口（按用户 + 授权版本 + 作用域）。
 ├── context_spill_registry.py  # 会话上下文溢出注册表端口。
 ├── file_storage.py  # 对象存储端口。
 ├── idempotent_tool_registry.py  # 幂等工具调用去重注册表端口。
@@ -20,6 +21,7 @@ storage/
 
 | 文件 | 职责 |
 | --- | --- |
+| `authz_snapshot_cache.py` | 授权权限快照缓存端口：按「用户 + 授权版本 + 作用域 + 组织」读取/写入排序后的权限码列表。 |
 | `context_spill_registry.py` | 会话上下文溢出注册表端口。 |
 | `file_storage.py` | 对象存储端口。 |
 | `idempotent_tool_registry.py` | 幂等工具调用去重注册表端口。 |
