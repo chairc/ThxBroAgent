@@ -3,14 +3,12 @@
 """管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置
 
 路由前缀: /admin/content, tags=["管理端-内容治理"]
-鉴权: require_admin(平台管理员)
+鉴权: 路由策略 admin.users.read / admin.content.write（全局权限依赖）
 """
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, HTTPException, status
 
-from app.domain.identity.models.user import User
-from app.interfaces.http.admin.admin_routes import require_admin
 from app.interfaces.schemas import Response
 from app.infrastructure.storage.postgres import get_uow
 
@@ -19,12 +17,8 @@ router = APIRouter(prefix="/admin/content", tags=["管理端-内容治理"])
 
 
 @router.get(path="/memories", summary="用户记忆总览(跨用户, 治理视角)")
-async def list_all_memories(_admin: User = Depends(require_admin)):
-    """列出全部用户长期记忆
-
-    Args:
-        _admin: 当前管理员用户（依赖注入）
-    """
+async def list_all_memories():
+    """列出全部用户长期记忆"""
     async with get_uow() as uow:
         memories = await uow.user_memory.list_all(limit=500)
     items = [
@@ -40,10 +34,7 @@ async def list_all_memories(_admin: User = Depends(require_admin)):
 
 
 @router.post(path="/memories/{memory_id}/archive", summary="归档用户记忆(治理处置)")
-async def archive_memory(
-        memory_id: str,
-        _admin: User = Depends(require_admin),
-):
+async def archive_memory(memory_id: str):
     """归档指定长期记忆
 
     Args:
@@ -57,12 +48,8 @@ async def archive_memory(
 
 
 @router.get(path="/skills", summary="个人技能总览(跨用户, 治理视角)")
-async def list_all_skills(_admin: User = Depends(require_admin)):
-    """列出全部个人技能
-
-    Args:
-        _admin: 当前管理员用户（依赖注入）
-    """
+async def list_all_skills():
+    """列出全部个人技能"""
     async with get_uow() as uow:
         skills, _total = await uow.skill_catalog.list_skills(
             viewer_user_id="", is_admin=True, scope="personal", page=1, page_size=1000,
@@ -81,10 +68,7 @@ async def list_all_skills(_admin: User = Depends(require_admin)):
 
 
 @router.post(path="/skills/{skill_id}/archive", summary="归档个人技能(治理处置)")
-async def archive_skill(
-        skill_id: str,
-        _admin: User = Depends(require_admin),
-):
+async def archive_skill(skill_id: str):
     """归档指定技能
 
     Args:

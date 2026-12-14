@@ -3,7 +3,7 @@
 """管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计
 
 路由前缀: /admin/skills, tags=["管理端-系统技能"]
-鉴权: require_admin(平台管理员)
+鉴权: 路由策略 asset.skill.read / asset.skill.write（全局权限依赖）
 
 写操作链路: 写SKILL.md → SkillService.refresh(双层指南缓存) →
 SkillsPromptCache.refresh(提示词索引热更新), 变更即时生效无需重启。
@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from app.application.skills.service import SkillAccessError, SkillCatalogService
 from app.domain.skills.models.skill import Skill
 from app.domain.identity.models.user import User
-from app.interfaces.http.admin.admin_routes import require_admin
+from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas import Response
 from app.bootstrap.wiring.skills import get_skill_catalog_service, get_skill_service
 from app.infrastructure.storage.postgres import get_uow
@@ -80,7 +80,6 @@ async def list_system_skills(
         q: str = "",
         page: int = Query(1, ge=1),
         page_size: int = Query(12, ge=1, le=100),
-        _admin: User = Depends(require_admin),
         skill_service=Depends(get_skill_service),
 ):
     """分页查询系统技能
@@ -103,12 +102,8 @@ async def list_system_skills(
 
 
 @router.get(path="/usage-stats", summary="技能使用统计(C4效果回流, 使用次数降序)")
-async def list_skill_usage_stats(_admin: User = Depends(require_admin)):
-    """查询技能使用统计
-
-    Args:
-        _admin: 当前管理员用户（依赖注入）
-    """
+async def list_skill_usage_stats():
+    """查询技能使用统计"""
     async with get_uow() as uow:
         stats = await uow.skill_usage.list_stats(limit=20)
     items = [
@@ -125,25 +120,19 @@ async def list_skill_usage_stats(_admin: User = Depends(require_admin)):
 
 @router.get(path="/catalog/usage-stats", summary="技能使用统计(按稳定技能ID聚合)")
 async def list_catalog_usage_stats(
-        _admin: User = Depends(require_admin),
         service: SkillCatalogService = Depends(get_skill_catalog_service),
 ):
     """查询技能目录使用统计
 
     Args:
-        _admin: 当前管理员用户（依赖注入）
         service: 应用服务（依赖注入）
     """
     return Response.success(data={"stats": await service.usage_stats()})
 
 
 @router.get(path="/import-report", summary="技能迁移导入报告")
-async def get_import_report(_admin: User = Depends(require_admin)):
-    """读取技能导入报告
-
-    Args:
-        _admin: 当前管理员用户（依赖注入）
-    """
+async def get_import_report():
+    """读取技能导入报告"""
     if not os.path.isfile(_IMPORT_REPORT_PATH):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -175,7 +164,6 @@ async def list_skill_reviews(
         review_status: str = Query("pending", pattern="^(pending|approved|rejected)$"),
         page: int = Query(1, ge=1),
         page_size: int = Query(20, ge=1, le=100),
-        _admin: User = Depends(require_admin),
         service: SkillCatalogService = Depends(get_skill_catalog_service),
 ):
     """分页查询技能审核列表
@@ -198,7 +186,7 @@ async def list_skill_reviews(
 async def approve_skill_review(
         skill_id: str,
         request: ReviewSkillRequest,
-        admin: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
         service: SkillCatalogService = Depends(get_skill_catalog_service),
 ):
     """通过技能审核
@@ -207,7 +195,7 @@ async def approve_skill_review(
         skill_id: 技能 ID
     """
     try:
-        skill = await service.review(admin.id, skill_id, approve=True, reason=request.reason)
+        skill = await service.review(current_user.id, skill_id, approve=True, reason=request.reason)
     except SkillAccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValueError as e:
@@ -219,7 +207,7 @@ async def approve_skill_review(
 async def reject_skill_review(
         skill_id: str,
         request: ReviewSkillRequest,
-        admin: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
         service: SkillCatalogService = Depends(get_skill_catalog_service),
 ):
     """驳回技能审核
@@ -228,7 +216,7 @@ async def reject_skill_review(
         skill_id: 技能 ID
     """
     try:
-        skill = await service.review(admin.id, skill_id, approve=False, reason=request.reason)
+        skill = await service.review(current_user.id, skill_id, approve=False, reason=request.reason)
     except SkillAccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValueError as e:
@@ -239,7 +227,7 @@ async def reject_skill_review(
 @router.get(path="/{skill_id}/versions", summary="系统技能版本历史")
 async def list_system_skill_versions(
         skill_id: str,
-        admin: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
         service: SkillCatalogService = Depends(get_skill_catalog_service),
 ):
     """列出版本历史
@@ -248,7 +236,7 @@ async def list_system_skill_versions(
         skill_id: 技能 ID
     """
     try:
-        versions = await service.list_versions(admin.id, skill_id, is_admin=True)
+        versions = await service.list_versions(current_user.id, skill_id, is_admin=True)
     except SkillAccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     return Response.success(data={
@@ -270,7 +258,7 @@ async def list_system_skill_versions(
 async def get_system_skill_version(
         skill_id: str,
         version_id: str,
-        admin: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
         service: SkillCatalogService = Depends(get_skill_catalog_service),
 ):
     """读取指定版本详情
@@ -280,7 +268,7 @@ async def get_system_skill_version(
         version_id: 版本 ID
     """
     try:
-        version = await service.get_version(admin.id, skill_id, version_id, is_admin=True)
+        version = await service.get_version(current_user.id, skill_id, version_id, is_admin=True)
     except SkillAccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     return Response.success(data={
@@ -295,7 +283,7 @@ async def get_system_skill_version(
 @router.post(path="/{skill_id}/publish", summary="发布技能版本(状态published并启用)")
 async def publish_skill(
         skill_id: str,
-        admin: User = Depends(require_admin),
+        current_user: User = Depends(get_current_user),
         service: SkillCatalogService = Depends(get_skill_catalog_service),
 ):
     """发布技能版本
@@ -304,7 +292,7 @@ async def publish_skill(
         skill_id: 技能 ID
     """
     try:
-        skill = await service.publish(admin.id, skill_id, is_admin=True)
+        skill = await service.publish(current_user.id, skill_id, is_admin=True)
     except SkillAccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     return Response.success(msg="已发布", data=_to_skill_item_from_record(skill))
@@ -313,7 +301,6 @@ async def publish_skill(
 @router.get(path="/{name}/content", summary="读取SKILL.md正文(在线编辑预填)")
 async def get_system_skill_content(
         name: str,
-        _admin: User = Depends(require_admin),
         skill_service=Depends(get_skill_service),
 ):
     """读取系统技能正文
@@ -330,7 +317,6 @@ async def get_system_skill_content(
 @router.post(path="/{name}/enable", summary="启用系统技能(写SKILL.md+缓存热更新)")
 async def enable_system_skill(
         name: str,
-        _admin: User = Depends(require_admin),
         skill_service=Depends(get_skill_service),
 ):
     """启用系统技能
@@ -344,7 +330,6 @@ async def enable_system_skill(
 @router.post(path="/{name}/disable", summary="停用系统技能(写SKILL.md+缓存热更新)")
 async def disable_system_skill(
         name: str,
-        _admin: User = Depends(require_admin),
         skill_service=Depends(get_skill_service),
 ):
     """停用系统技能
@@ -372,7 +357,6 @@ async def _set_skill_enabled(name: str, enabled: bool, skill_service) -> Respons
 async def update_system_skill_content(
         name: str,
         request: UpdateSkillContentRequest,
-        _admin: User = Depends(require_admin),
         skill_service=Depends(get_skill_service),
 ):
     """更新系统技能正文

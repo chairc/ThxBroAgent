@@ -514,3 +514,32 @@ async def test_super_admin_passes_super_admin_only_route(monkeypatch):
     await enforcer.enforce_route_permission(
         _request(path="/api/admin/mcp-servers", method="POST"),
     )
+
+
+@pytest.mark.asyncio
+async def test_content_and_drive_routes_align_with_rbac_after_guard_removal(monkeypatch):
+    """T6a：内容治理与资料库配额路由仅由策略判定，结果与旧守卫一致"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.users.read", "admin.drive.read"]),
+        ]),
+    )
+
+    await enforcer.enforce_route_permission(_request(path="/api/admin/content/memories"))
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(
+                path="/api/admin/content/memories/{memory_id}/archive",
+                method="POST",
+                path_params={"memory_id": "m1"},
+            ),
+        )
+    assert error.value.status_code == 403
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(_request(path="/api/admin/drive/users"))
+    assert error.value.status_code == 403

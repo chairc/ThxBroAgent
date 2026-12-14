@@ -139,13 +139,16 @@ def test_admin_drive_routes_use_dedicated_codes():
     assert ROUTE_POLICIES[("POST", "/admin/drive/users/{user_id}/recompute")].code == "admin.drive.write"
 
 
-def test_super_admin_only_routes_match_legacy_guard():
-    """超管专属策略与旧守卫覆盖面一致，移除守卫后语义不丢失"""
+def test_super_admin_only_routes_cover_remaining_legacy_guards():
+    """迁移期间：仍带旧超管守卫的路由必须是超管专属策略
+
+    T6 分组移除守卫完成后，本用例由 T6e 收紧为"零引用"断言。
+    """
     guarded: set[tuple[str, str]] = set()
     for route, method in _http_routes():
         if "require_super_admin" in _dependency_names(route):
             guarded.add((method, route.path))
-    assert set(SUPER_ADMIN_ONLY_ROUTES) == guarded
+    assert guarded <= set(SUPER_ADMIN_ONLY_ROUTES)
 
 
 def test_super_admin_only_flag_is_applied_to_policies():

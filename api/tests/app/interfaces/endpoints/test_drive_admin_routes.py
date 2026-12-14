@@ -45,7 +45,7 @@ async def test_list_user_quotas_route():
     service = _FakeDriveService()
 
     response = await list_user_quotas(
-        query="alice", limit=10, _admin=object(), service=service,
+        query="alice", limit=10, service=service,
     )
 
     assert response.data.users[0].user_id == "u1"
@@ -60,11 +60,11 @@ async def test_update_and_recompute_routes():
     updated = await update_user_quota(
         "u1",
         AdminDriveQuotaUpdateRequest(quota_bytes=2048),
-        current_admin=admin,
+        current_user=admin,
         service=service,
     )
     recomputed = await recompute_user_usage(
-        "u1", _admin=admin, service=service,
+        "u1", service=service,
     )
 
     assert updated.data.quota_bytes == 2048
