@@ -52,12 +52,21 @@ function renderCategoryLabel(
 /** 权限码作用面分组顺序 */
 const SURFACE_ORDER = ['admin', 'organization', 'business', 'retired'] as const
 
+/** 作用面内分类的展示顺序（未列出的分类排在末尾） */
+const CATEGORY_ORDER = ['page', 'admin', 'organization', 'asset', 'library', 'session', 'billing'] as const
+
 /** 作用面 → 文案键 */
 const SURFACE_LABEL_KEYS: Readonly<Record<string, MessageKey>> = {
   admin: 'admin.identity.permissions.surface.admin',
   organization: 'admin.identity.permissions.surface.organization',
   business: 'admin.identity.permissions.surface.business',
   retired: 'admin.identity.permissions.surface.retired',
+}
+
+/** 分类在作用面内的展示序；未知分类排在已列出分类之后 */
+function categoryRank(category: string): number {
+  const index = (CATEGORY_ORDER as readonly string[]).indexOf(category)
+  return index === -1 ? CATEGORY_ORDER.length : index
 }
 
 /** 渲染作用面文案 */
@@ -118,24 +127,32 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
   const { refreshing, refresh } = useRefresh(load)
 
   const keyword = query.trim().toLowerCase()
-  /** 按作用面分组，过滤条件同时作用于分类与关键词 */
+  /** 作用面分区，分区内再按分类分组，避免页面访问类与管理类混排 */
   const groups = SURFACE_ORDER
-    .map((surfaceKey) => ({
-      surface: surfaceKey,
-      items: (catalog?.permissions ?? []).filter((item) => (
+    .map((surfaceKey) => {
+      const items = (catalog?.permissions ?? []).filter((item) => (
         surfaceOf(item) === surfaceKey
         && (category === 'all' || item.category === category)
         && (!keyword
           || item.code.toLowerCase().includes(keyword)
           || item.name.toLowerCase().includes(keyword))
-      )),
-    }))
+      ))
+      const categories = [...new Set(items.map((item) => item.category))]
+        .sort((a, b) => categoryRank(a) - categoryRank(b) || a.localeCompare(b))
+        .map((categoryKey) => ({
+          category: categoryKey,
+          items: items.filter((item) => item.category === categoryKey),
+        }))
+      return { surface: surfaceKey, categories }
+    })
     .filter((group) => (
-      group.items.length > 0 && (surface === 'all' || group.surface === surface)
+      group.categories.length > 0 && (surface === 'all' || group.surface === surface)
     ))
 
   const exportPermissions = () => {
-    const rows: AdminPermission[] = groups.flatMap((group) => group.items)
+    const rows: AdminPermission[] = groups.flatMap((group) => (
+      group.categories.flatMap(({ items }) => items)
+    ))
     if (rows.length === 0) {
       toast.error(t('admin.identity.export.empty'))
       return
@@ -241,26 +258,33 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
               <h3 className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
                 {renderSurfaceLabel(t, group.surface)}
               </h3>
-              <ul className="divide-y">
-                {group.items.map((permission) => {
-                  const text = permissionText(t, permission)
-                  return (
-                    <li key={permission.code} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                      <span className="font-mono text-xs">{permission.code}</span>
-                      {permission.is_builtin && (
-                        <Badge variant="outline">{t('admin.identity.permissions.builtin')}</Badge>
-                      )}
-                      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                        {text.name}
-                        {text.description ? ` · ${text.description}` : ''}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {renderCategoryLabel(t, permission.category)}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
+              {group.categories.map(({ category: categoryKey, items }) => (
+                <div key={categoryKey}>
+                  <p className="border-b bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground">
+                    {renderCategoryLabel(t, categoryKey)}
+                  </p>
+                  <ul className="divide-y">
+                    {items.map((permission) => {
+                      const text = permissionText(t, permission)
+                      return (
+                        <li key={permission.code} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                          <span className="font-mono text-xs">{permission.code}</span>
+                          {permission.is_builtin && (
+                            <Badge variant="outline">{t('admin.identity.permissions.builtin')}</Badge>
+                          )}
+                          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                            {text.name}
+                            {text.description ? ` · ${text.description}` : ''}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {renderCategoryLabel(t, permission.category)}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ))}
             </section>
           ))}
         </div>

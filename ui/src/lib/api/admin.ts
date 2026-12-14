@@ -64,7 +64,7 @@ import type {
  * 系统管理模块 API
  *
  * 对应后端 /admin 路由,所有端点需管理员权限。
- * 超管专属操作(增删改MCP/A2A服务)由后端 require_super_admin 校验。
+ * 超管专属操作(增删改MCP/A2A服务)由后端路由策略 super_admin_only 校验，非超管即使持有同码也会被拒绝。
  */
 export const adminApi = {
   // ==================== 用户管理 ====================
@@ -562,6 +562,10 @@ export const adminApi = {
     params: UpdateOrganizationParams,
   ): Promise<AdminOrganization> => put<AdminOrganization>(`/admin/organizations/${orgId}`, params),
 
+  /** 删除组织(超管专属;级联清理成员/组织角色/授权并清理订阅) */
+  deleteOrganization: (orgId: string): Promise<void> =>
+    del<void>(`/admin/organizations/${orgId}`),
+
   /** 组织成员列表(含组织内角色) */
   listOrganizationMembers: (orgId: string): Promise<AdminOrgMemberListData> =>
     get<AdminOrgMemberListData>(`/admin/organizations/${orgId}/members`),
@@ -586,10 +590,6 @@ export const adminApi = {
         : `/admin/organizations/${orgId}/candidates`,
     );
   },
-
-  /** 我的可管理组织(owner/admin) */
-  listMyOrganizations: (): Promise<AdminOrganization[]> =>
-    get<AdminOrganization[]>("/admin/my-organizations"),
 
   /** 组织详情(组织作用域) */
   getOrganization: (orgId: string): Promise<AdminOrganization> =>

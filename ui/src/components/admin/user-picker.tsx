@@ -24,6 +24,8 @@ type UserPickerProps = Readonly<{
   placeholder?: string
   /** 组织 ID：提供时只搜索可加入该组织的普通用户 */
   orgId?: string
+  /** 平台角色过滤（如 `user`）：属主等场景仅允许普通用户候选 */
+  role?: string
   /** 下拉框对齐方式（默认左对齐） */
   className?: string
 }>
@@ -43,6 +45,7 @@ export function UserPicker({
   disabled = false,
   placeholder,
   orgId,
+  role,
   className,
 }: UserPickerProps) {
   const { t } = useI18n()
@@ -97,6 +100,7 @@ export function UserPicker({
         const data = await adminApi.listUsers({
           page: targetPage,
           page_size: PAGE_SIZE,
+          role: role || undefined,
           search: keyword || undefined,
         })
         if (seq !== seqRef.current) return
@@ -115,7 +119,7 @@ export function UserPicker({
         setLoadingMore(false)
       }
     }
-  }, [keyword, orgId])
+  }, [keyword, orgId, role])
 
   // 打开或关键词变化时回到第一页
   useEffect(() => {

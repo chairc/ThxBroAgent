@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Download, Loader2, Pencil, Search, Upload, UserPlus } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Download, Loader2, Pencil, Search, Trash2, Upload, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -69,6 +69,8 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
   const [membersTarget, setMembersTarget] = useState<AdminOrganization | null>(null)
   const [archiveTarget, setArchiveTarget] = useState<AdminOrganization | null>(null)
   const [archiving, setArchiving] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<AdminOrganization | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [batchArchiveOpen, setBatchArchiveOpen] = useState(false)
   const [batchArchiving, setBatchArchiving] = useState(false)
   /** 导入会话内的 slug 去重集合（打开导入弹窗时重置） */
@@ -133,6 +135,23 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
     } finally {
       setArchiving(false)
       setArchiveTarget(null)
+    }
+  }
+
+  /** 删除组织：级联清理成员/组织角色/授权与订阅，不可恢复 */
+  const deleteOrg = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    try {
+      await adminApi.deleteOrganization(deleteTarget.org_id)
+      toast.success(t('admin.identity.org.deleteSuccess'))
+      selection.clear()
+      await load(page)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('admin.identity.org.deleteFailed'))
+    } finally {
+      setDeleting(false)
+      setDeleteTarget(null)
     }
   }
 
@@ -356,6 +375,18 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
                         : <ArchiveRestore className="h-4 w-4" />}
                     </Button>
                   )}
+                  {readOnly ? null : (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-destructive hover:text-destructive"
+                      aria-label={t('admin.identity.org.deleteConfirmTitle')}
+                      title={t('admin.identity.org.deleteConfirmTitle')}
+                      onClick={() => setDeleteTarget(org)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}
@@ -446,6 +477,8 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
       <OrganizationMembersDialog
         organization={membersTarget}
         readOnly={readOnly}
+        ownerUserId={membersTarget?.owner_user_id ?? null}
+        canTransferOwner={!readOnly}
         onClose={() => setMembersTarget(null)}
         onChanged={() => void load(page)}
       />
@@ -467,6 +500,19 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
         destructive={false}
         loading={archiving}
         onConfirm={() => void toggleArchive()}
+      />
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={t('admin.identity.org.deleteConfirmTitle')}
+        description={t('admin.identity.org.deleteConfirmDescription', {
+          name: deleteTarget?.name ?? '',
+        })}
+        confirmText={t('admin.identity.org.delete')}
+        destructive
+        loading={deleting}
+        onConfirm={() => void deleteOrg()}
       />
 
       <ConfirmDialog
@@ -590,6 +636,7 @@ function CreateOrganizationDialog({
               id="org-owner"
               value={ownerUser}
               onChange={setOwnerUser}
+              role="user"
               placeholder={t('admin.identity.org.ownerPlaceholder')}
             />
             {errors.owner && <p className="text-xs text-destructive">{errors.owner}</p>}
@@ -624,15 +671,21 @@ function CreateOrganizationDialog({
   )
 }
 
-/** 组织详情与成员查看/管理弹窗；readOnly 时仅查看成员与角色 */
+/** 组织详情与成员查看/管理弹窗；readOnly 时仅查看成员与角色；canTransferOwner 时超管可转移属主 */
 function OrganizationMembersDialog({
   organization,
   readOnly = false,
+  ownerUserId = null,
+  canTransferOwner = false,
   onClose,
   onChanged,
 }: {
   organization: AdminOrganization | null
   readOnly?: boolean
+  /** 当前属主用户 ID（用于属主徽标与转移候选过滤） */
+  ownerUserId?: string | null
+  /** 是否允许转移属主（平台侧超管） */
+  canTransferOwner?: boolean
   onClose: () => void
   onChanged: () => void
 }) {
@@ -651,6 +704,9 @@ function OrganizationMembersDialog({
   const [roleTarget, setRoleTarget] = useState<{ user_id: string; username: string; role_ids: string[] } | null>(null)
   const [editRoleIds, setEditRoleIds] = useState<string[]>([])
   const [savingRoles, setSavingRoles] = useState(false)
+  /** 转移属主（仅超管） */
+  const [transferTarget, setTransferTarget] = useState<{ user_id: string; username: string } | null>(null)
+  const [transferring, setTransferring] = useState(false)
 
   const load = useCallback(async () => {
     if (!organization) return
@@ -748,6 +804,25 @@ function OrganizationMembersDialog({
     }
   }
 
+  /** 转移属主：新属主须为普通用户成员；原属主失去 owner 角色 */
+  const transferOwner = async () => {
+    if (!organization || !transferTarget) return
+    setTransferring(true)
+    try {
+      await adminApi.updateOrganization(organization.org_id, {
+        owner_user_id: transferTarget.user_id,
+      })
+      toast.success(t('admin.identity.org.transferSuccess'))
+      setTransferTarget(null)
+      await load()
+      onChanged()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('admin.identity.org.transferFailed'))
+    } finally {
+      setTransferring(false)
+    }
+  }
+
   return (
     <>
       <Dialog open={organization !== null} onOpenChange={(open) => !open && onClose()}>
@@ -814,9 +889,14 @@ function OrganizationMembersDialog({
                 {members.map((member) => (
                   <li key={member.user_id} className="flex items-center justify-between gap-3 px-3 py-2">
                     <div className="min-w-0">
-                      <p className="truncate text-sm">
-                        {member.username}
-                        {member.display_name ? ` · ${member.display_name}` : ''}
+                      <p className="flex items-center gap-2 truncate text-sm">
+                        <span className="truncate">
+                          {member.username}
+                          {member.display_name ? ` · ${member.display_name}` : ''}
+                        </span>
+                        {member.user_id === ownerUserId && (
+                          <Badge variant="secondary">{t('admin.identity.org.ownerBadge')}</Badge>
+                        )}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {t('admin.identity.org.platformRole')}: {platformIdentityName(t, member.platform_role)}
@@ -827,6 +907,19 @@ function OrganizationMembersDialog({
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
+                      {canTransferOwner && member.user_id !== ownerUserId
+                        && member.platform_role === 'user' && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setTransferTarget({
+                            user_id: member.user_id,
+                            username: member.username,
+                          })}
+                        >
+                          {t('admin.identity.org.transferOwner')}
+                        </Button>
+                      )}
                       {readOnly ? null : (
                         <>
                           <Button
@@ -869,6 +962,18 @@ function OrganizationMembersDialog({
         confirmText={t('admin.identity.org.remove')}
         loading={removing}
         onConfirm={() => void removeMember()}
+      />
+
+      <ConfirmDialog
+        open={transferTarget !== null}
+        onOpenChange={(open) => !open && setTransferTarget(null)}
+        title={t('admin.identity.org.transferConfirmTitle')}
+        description={t('admin.identity.org.transferConfirmDescription', {
+          name: transferTarget?.username ?? '',
+        })}
+        confirmText={t('admin.identity.org.transferOwner')}
+        loading={transferring}
+        onConfirm={() => void transferOwner()}
       />
 
       <Dialog open={roleTarget !== null} onOpenChange={(open) => !open && setRoleTarget(null)}>

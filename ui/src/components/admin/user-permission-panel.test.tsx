@@ -32,6 +32,17 @@ const PERMISSION = {
   is_builtin: true,
 }
 
+const PAGE_PERMISSION = {
+  code: 'page.organization.overview',
+  resource: 'page.organization',
+  action: 'view',
+  category: 'page',
+  surface: 'organization',
+  name: 'Organization overview',
+  description: '',
+  is_builtin: true,
+}
+
 const PLATFORM_ADMIN_ROLE = {
   role_id: 'role-platform-admin',
   org_id: null,
@@ -67,6 +78,21 @@ describe('UserPermissionPanel', () => {
     renderPanel()
 
     expect(await screen.findByText('组织管理')).toBeInTheDocument()
+    expect(screen.getByText('org.read')).toBeInTheDocument()
+  })
+
+  it('作用面内按分类区分页面访问与管理操作', async () => {
+    mocks.listPermissions.mockResolvedValue({
+      permissions: [PERMISSION, PAGE_PERMISSION],
+      categories: { organization: [PERMISSION], page: [PAGE_PERMISSION] },
+    })
+
+    renderPanel()
+
+    expect(await screen.findByText('组织管理')).toBeInTheDocument()
+    // 同一作用面内，页面访问类与管理操作类分为两组（行内分类徽标同名，用 getAllByText）
+    expect(screen.getAllByText('页面访问').length).toBeGreaterThan(0)
+    expect(screen.getByText('page.organization.overview')).toBeInTheDocument()
     expect(screen.getByText('org.read')).toBeInTheDocument()
   })
 

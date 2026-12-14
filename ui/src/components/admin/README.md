@@ -18,16 +18,16 @@
 | `user-center-nav.ts` | 用户域分区模型：取值与 `view` 解析、组织模式过滤与不可见分区回退、旧取值别名、平台分区 → 页面码映射 |
 | `user-center-nav.test.ts` | 分区模型断言：非法值回退、组织模式隐藏计划、越权分区收敛 |
 | `org-user-management.tsx` | 组织作用域用户管理：成员列表、搜索、添加普通用户、编辑组织角色、移除成员；与平台用户管理保持同一表格视觉，平台身份恒为普通用户 |
-| `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`，组织模式复用 `adminApi.searchOrganizationCandidates`（只返回尚未加入的普通用户）；服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；选择后只回填用户 ID |
-| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、归档、导入导出与成员管理）；平台管理员持 `page.admin.organizations` 只读查看（列表/详情/成员，写入口隐藏）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑） |
+| `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`（可按平台角色过滤，属主候选传 `role="user"` 仅列普通用户），组织模式复用 `adminApi.searchOrganizationCandidates`（只返回尚未加入的普通用户）；服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；选择后只回填用户 ID |
+| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、归档、删除、导入导出与成员管理；成员弹窗可转移属主）；平台管理员持 `page.admin.organizations` 只读查看（列表/详情/成员，写入口隐藏）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
 | `user-role-panel.tsx` | 角色分区：平台模式管理平台级角色（内置三角色 + 自定义，写操作需 `admin.roles.write`）；组织模式管理当前组织角色（owner/admin 内置只读，member/reading_member 可配置，自定义角色 CRUD；需 `org.role.manage`）；权限码矩阵按分类展示 |
-| `user-permission-panel.tsx` | 权限分区：目录只读（按作用面 `surface` 分组、可按分类/关键词筛选、可搜索、支持导出）+「分配权限」弹窗（平台角色需 `admin.roles.write`，组织角色需 `org.role.manage`；组织目录由服务端白名单过滤）；权限码本身由后端强制，不提供增删改 |
+| `user-permission-panel.tsx` | 权限分区：目录只读（作用面分区内再按分类分组，页面访问与管理操作分开；可按分类/作用面/关键词筛选，支持导出）+「分配权限」弹窗（平台角色需 `admin.roles.write`，组织角色需 `org.role.manage`；组织目录由服务端白名单过滤）；权限码本身由后端强制，不提供增删改 |
 | `user-plan-panel.tsx` | 计划分区：权益值编辑（按原类型回写）与用户/组织订阅分配 |
 | `user-detail-dialog.tsx` | 用户详情：平台身份、组织内角色、有效权限与有效权益只读预览，可切换组织作用域 |
 | `batch-action-bar.tsx` | 批量操作条：展示选中数量、承载批量动作与清空选择 |
 | `csv-import-dialog.tsx` | 通用 CSV 导入弹窗：模板下载、逐行校验预览、顺序执行与成功/失败汇总 |
 | `permission-category.ts` | 权限分类 → 文案键的显式映射，避免模板字符串拼动态键 |
-| `permission-label.ts` | 内置权限码 → 名称/说明文案键的显式映射；未登记权限码回退后端英文种子 |
+| `permission-label.ts` | 内置权限码 → 名称/说明文案键的显式映射（覆盖全部内置码含页面访问/审计/配额码）；未登记权限码回退后端英文种子 |
 | `role-label.ts` | 角色名称/描述的多语言展示：组织系统模板恒本地化，平台角色仅在仍为默认英文名时本地化，管理员改名后原样展示 |
 | `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式（统一身份认证/手机号密码/邮箱，第三方独立为「其他登录方式」并内嵌平台管理）、注册方式分区（含第三方联系方式策略）、邮箱 SMTP 配置、Agent 配置；开关文案不绑定控件，仅点击开关切换；图片上传使用本地化按钮，避免浏览器原生「选择文件」文案 |
 | `general-config.test.tsx` | 登录配置分区、第三方平台内嵌与“点击文案不切换开关”的行为断言 |

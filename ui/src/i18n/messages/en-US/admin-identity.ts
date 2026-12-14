@@ -33,7 +33,20 @@ export const adminIdentity = {
   'admin.identity.org.name': 'Name',
   'admin.identity.org.descriptionField': 'Description',
   'admin.identity.org.owner': 'Owner',
-  'admin.identity.org.ownerPlaceholder': 'Search and select the owner',
+  'admin.identity.org.ownerPlaceholder': 'Search and select the owner (regular users only)',
+  'admin.identity.org.ownerBadge': 'Owner',
+  'admin.identity.org.transferOwner': 'Make owner',
+  'admin.identity.org.transferConfirmTitle': 'Transfer ownership',
+  'admin.identity.org.transferConfirmDescription':
+    'Transfer ownership to "{username}"? The previous owner loses the owner role and leaves the organization.',
+  'admin.identity.org.transferSuccess': 'Ownership transferred',
+  'admin.identity.org.transferFailed': 'Failed to transfer ownership',
+  'admin.identity.org.delete': 'Delete',
+  'admin.identity.org.deleteConfirmTitle': 'Delete organization',
+  'admin.identity.org.deleteConfirmDescription':
+    'Delete "{name}"? Members, organization roles and grants are removed with it, its subscription is voided, and this cannot be undone.',
+  'admin.identity.org.deleteSuccess': 'Organization deleted',
+  'admin.identity.org.deleteFailed': 'Failed to delete the organization',
   'admin.identity.org.plan': 'Plan',
   'admin.identity.org.planNone': 'No subscription',
   'admin.identity.org.createSuccess': 'Organization created',
@@ -212,6 +225,96 @@ export const adminIdentity = {
   'admin.identity.permissions.item.billing.plan.manage.name': 'Manage plans',
   'admin.identity.permissions.item.billing.plan.manage.description':
     'Edit plans and subscriptions',
+  'admin.identity.permissions.item.admin.roles.read.name': 'View roles',
+  'admin.identity.permissions.item.admin.roles.read.description':
+    'View roles and their permissions',
+  'admin.identity.permissions.item.admin.roles.write.name': 'Edit roles',
+  'admin.identity.permissions.item.admin.roles.write.description':
+    'Create, edit and delete roles',
+  'admin.identity.permissions.item.admin.permissions.read.name': 'View permission catalog',
+  'admin.identity.permissions.item.admin.permissions.read.description':
+    'View the permission catalog',
+  'admin.identity.permissions.item.admin.drive.read.name': 'View drive quotas',
+  'admin.identity.permissions.item.admin.drive.read.description':
+    'View drive usage and quotas',
+  'admin.identity.permissions.item.admin.drive.write.name': 'Edit drive quotas',
+  'admin.identity.permissions.item.admin.drive.write.description':
+    'Edit drive quotas and recompute usage',
+  'admin.identity.permissions.item.admin.audit.read.name': 'View authorization audit',
+  'admin.identity.permissions.item.admin.audit.read.description':
+    'View platform authorization audit events',
+  'admin.identity.permissions.item.org.audit.read.name': 'View organization audit',
+  'admin.identity.permissions.item.org.audit.read.description':
+    'View organization authorization audit events',
+  'admin.identity.permissions.item.org.user.read.name': 'View organization users',
+  'admin.identity.permissions.item.org.user.read.description':
+    'View users inside the organization',
+  'admin.identity.permissions.item.org.user.write.name': 'Edit organization users',
+  'admin.identity.permissions.item.org.user.write.description':
+    'Add, update and remove organization users',
+  'admin.identity.permissions.item.page.admin.users.name': 'User management',
+  'admin.identity.permissions.item.page.admin.users.description':
+    'Access the user management page',
+  'admin.identity.permissions.item.page.admin.roles.name': 'Role management',
+  'admin.identity.permissions.item.page.admin.roles.description':
+    'Access the role management page',
+  'admin.identity.permissions.item.page.admin.permissions.name': 'Permission management',
+  'admin.identity.permissions.item.page.admin.permissions.description':
+    'Access the permission management page',
+  'admin.identity.permissions.item.page.admin.organizations.name': 'Organization management',
+  'admin.identity.permissions.item.page.admin.organizations.description':
+    'Access the organization management page',
+  'admin.identity.permissions.item.page.admin.assets.name': 'Asset overview',
+  'admin.identity.permissions.item.page.admin.assets.description':
+    'Access the asset overview page',
+  'admin.identity.permissions.item.page.admin.services.name': 'Service management',
+  'admin.identity.permissions.item.page.admin.services.description':
+    'Access the service management page',
+  'admin.identity.permissions.item.page.admin.skills.name': 'Skill management',
+  'admin.identity.permissions.item.page.admin.skills.description':
+    'Access the skill management page',
+  'admin.identity.permissions.item.page.admin.bots.name': 'Bot management',
+  'admin.identity.permissions.item.page.admin.bots.description':
+    'Access the bot management page',
+  'admin.identity.permissions.item.page.admin.model.name': 'Model providers',
+  'admin.identity.permissions.item.page.admin.model.description':
+    'Access the model providers page',
+  'admin.identity.permissions.item.page.admin.toolpacks.name': 'Tool packs',
+  'admin.identity.permissions.item.page.admin.toolpacks.description':
+    'Access the tool packs page',
+  'admin.identity.permissions.item.page.admin.content.name': 'Content governance',
+  'admin.identity.permissions.item.page.admin.content.description':
+    'Access the content governance page',
+  'admin.identity.permissions.item.page.admin.reviews.name': 'Content review',
+  'admin.identity.permissions.item.page.admin.reviews.description':
+    'Access the content review page',
+  'admin.identity.permissions.item.page.admin.releases.name': 'Desktop releases',
+  'admin.identity.permissions.item.page.admin.releases.description':
+    'Access the desktop releases page',
+  'admin.identity.permissions.item.page.admin.orphans.name': 'Orphan assets',
+  'admin.identity.permissions.item.page.admin.orphans.description':
+    'Access the orphan assets page',
+  'admin.identity.permissions.item.page.admin.drivequota.name': 'Drive quota',
+  'admin.identity.permissions.item.page.admin.drivequota.description':
+    'Access the drive quota page',
+  'admin.identity.permissions.item.page.admin.config.name': 'General settings',
+  'admin.identity.permissions.item.page.admin.config.description':
+    'Access the general settings page',
+  'admin.identity.permissions.item.page.organization.overview.name': 'Organization overview',
+  'admin.identity.permissions.item.page.organization.overview.description':
+    'Access the organization overview page',
+  'admin.identity.permissions.item.page.organization.members.name': 'Organization members',
+  'admin.identity.permissions.item.page.organization.members.description':
+    'Access the organization members page',
+  'admin.identity.permissions.item.page.organization.roles.name': 'Organization roles',
+  'admin.identity.permissions.item.page.organization.roles.description':
+    'Access the organization roles page',
+  'admin.identity.permissions.item.page.organization.permissions.name': 'Organization permissions',
+  'admin.identity.permissions.item.page.organization.permissions.description':
+    'Access the organization permissions page',
+  'admin.identity.permissions.item.page.organization.audit.name': 'Organization audit log',
+  'admin.identity.permissions.item.page.organization.audit.description':
+    'Access the organization audit page',
 
   'admin.identity.plans.title': 'Subscription plans',
   'admin.identity.plans.description':

@@ -69,6 +69,42 @@ export const PERMISSION_TEXT_KEYS: Readonly<
     'admin.identity.permissions.item.admin.users.write.name',
     'admin.identity.permissions.item.admin.users.write.description',
   ],
+  'admin.roles.read': [
+    'admin.identity.permissions.item.admin.roles.read.name',
+    'admin.identity.permissions.item.admin.roles.read.description',
+  ],
+  'admin.roles.write': [
+    'admin.identity.permissions.item.admin.roles.write.name',
+    'admin.identity.permissions.item.admin.roles.write.description',
+  ],
+  'admin.permissions.read': [
+    'admin.identity.permissions.item.admin.permissions.read.name',
+    'admin.identity.permissions.item.admin.permissions.read.description',
+  ],
+  'admin.drive.read': [
+    'admin.identity.permissions.item.admin.drive.read.name',
+    'admin.identity.permissions.item.admin.drive.read.description',
+  ],
+  'admin.drive.write': [
+    'admin.identity.permissions.item.admin.drive.write.name',
+    'admin.identity.permissions.item.admin.drive.write.description',
+  ],
+  'admin.audit.read': [
+    'admin.identity.permissions.item.admin.audit.read.name',
+    'admin.identity.permissions.item.admin.audit.read.description',
+  ],
+  'org.audit.read': [
+    'admin.identity.permissions.item.org.audit.read.name',
+    'admin.identity.permissions.item.org.audit.read.description',
+  ],
+  'org.user.read': [
+    'admin.identity.permissions.item.org.user.read.name',
+    'admin.identity.permissions.item.org.user.read.description',
+  ],
+  'org.user.write': [
+    'admin.identity.permissions.item.org.user.write.name',
+    'admin.identity.permissions.item.org.user.write.description',
+  ],
   'admin.settings.read': [
     'admin.identity.permissions.item.admin.settings.read.name',
     'admin.identity.permissions.item.admin.settings.read.description',
@@ -84,6 +120,90 @@ export const PERMISSION_TEXT_KEYS: Readonly<
   'billing.plan.manage': [
     'admin.identity.permissions.item.billing.plan.manage.name',
     'admin.identity.permissions.item.billing.plan.manage.description',
+  ],
+  'page.admin.users': [
+    'admin.identity.permissions.item.page.admin.users.name',
+    'admin.identity.permissions.item.page.admin.users.description',
+  ],
+  'page.admin.roles': [
+    'admin.identity.permissions.item.page.admin.roles.name',
+    'admin.identity.permissions.item.page.admin.roles.description',
+  ],
+  'page.admin.permissions': [
+    'admin.identity.permissions.item.page.admin.permissions.name',
+    'admin.identity.permissions.item.page.admin.permissions.description',
+  ],
+  'page.admin.organizations': [
+    'admin.identity.permissions.item.page.admin.organizations.name',
+    'admin.identity.permissions.item.page.admin.organizations.description',
+  ],
+  'page.admin.assets': [
+    'admin.identity.permissions.item.page.admin.assets.name',
+    'admin.identity.permissions.item.page.admin.assets.description',
+  ],
+  'page.admin.services': [
+    'admin.identity.permissions.item.page.admin.services.name',
+    'admin.identity.permissions.item.page.admin.services.description',
+  ],
+  'page.admin.skills': [
+    'admin.identity.permissions.item.page.admin.skills.name',
+    'admin.identity.permissions.item.page.admin.skills.description',
+  ],
+  'page.admin.bots': [
+    'admin.identity.permissions.item.page.admin.bots.name',
+    'admin.identity.permissions.item.page.admin.bots.description',
+  ],
+  'page.admin.model': [
+    'admin.identity.permissions.item.page.admin.model.name',
+    'admin.identity.permissions.item.page.admin.model.description',
+  ],
+  'page.admin.toolpacks': [
+    'admin.identity.permissions.item.page.admin.toolpacks.name',
+    'admin.identity.permissions.item.page.admin.toolpacks.description',
+  ],
+  'page.admin.content': [
+    'admin.identity.permissions.item.page.admin.content.name',
+    'admin.identity.permissions.item.page.admin.content.description',
+  ],
+  'page.admin.reviews': [
+    'admin.identity.permissions.item.page.admin.reviews.name',
+    'admin.identity.permissions.item.page.admin.reviews.description',
+  ],
+  'page.admin.releases': [
+    'admin.identity.permissions.item.page.admin.releases.name',
+    'admin.identity.permissions.item.page.admin.releases.description',
+  ],
+  'page.admin.orphans': [
+    'admin.identity.permissions.item.page.admin.orphans.name',
+    'admin.identity.permissions.item.page.admin.orphans.description',
+  ],
+  'page.admin.drivequota': [
+    'admin.identity.permissions.item.page.admin.drivequota.name',
+    'admin.identity.permissions.item.page.admin.drivequota.description',
+  ],
+  'page.admin.config': [
+    'admin.identity.permissions.item.page.admin.config.name',
+    'admin.identity.permissions.item.page.admin.config.description',
+  ],
+  'page.organization.overview': [
+    'admin.identity.permissions.item.page.organization.overview.name',
+    'admin.identity.permissions.item.page.organization.overview.description',
+  ],
+  'page.organization.members': [
+    'admin.identity.permissions.item.page.organization.members.name',
+    'admin.identity.permissions.item.page.organization.members.description',
+  ],
+  'page.organization.roles': [
+    'admin.identity.permissions.item.page.organization.roles.name',
+    'admin.identity.permissions.item.page.organization.roles.description',
+  ],
+  'page.organization.permissions': [
+    'admin.identity.permissions.item.page.organization.permissions.name',
+    'admin.identity.permissions.item.page.organization.permissions.description',
+  ],
+  'page.organization.audit': [
+    'admin.identity.permissions.item.page.organization.audit.name',
+    'admin.identity.permissions.item.page.organization.audit.description',
   ],
 }
 
