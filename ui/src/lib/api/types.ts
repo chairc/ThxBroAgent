@@ -1363,18 +1363,50 @@ export type DeepResearchToolContent = {
 
 export type UserRole = "super_admin" | "admin" | "user";
 
+/** 用户在某组织内的角色摘要 */
+export type OrganizationRoleBrief = {
+  role_id: string;
+  key: string;
+  name: string;
+};
+
+/** 用户已加入组织的访问摘要 */
+export type OrganizationAccess = {
+  org_id: string;
+  name: string;
+  slug: string;
+  status: string;
+  roles: OrganizationRoleBrief[];
+  /** 组织作用域有效权限码 */
+  permissions: string[];
+  is_owner: boolean;
+  /** 是否可管理该组织(owner/admin) */
+  is_manager: boolean;
+};
+
+/** 用户访问摘要(切换组织接口返回) */
+export type UserAccess = {
+  permissions: string[];
+  organizations: OrganizationAccess[];
+  active_org_id: string | null;
+};
+
 export type User = {
   user_id: string;
   username: string;
   phone: string;
   role: UserRole;
   is_active: boolean;
-  /** 平台管理员绑定的平台MCP服务名(仅admin角色) */
-  managed_mcp_server?: string | null;
   display_name?: string | null;
   avatar?: string | null;
   email?: string | null;
   created_at?: string;
+  /** 平台作用域有效权限码 */
+  permissions?: string[];
+  /** 已加入组织摘要 */
+  organizations?: OrganizationAccess[];
+  /** 当前选中的组织ID */
+  active_org_id?: string | null;
 };
 
 /** SSO配置响应(后端 /auth/sso/config 返回) */
@@ -1766,9 +1798,9 @@ export type AdminUser = {
   username: string;
   phone: string;
   role: UserRole;
+  /** 角色显示名(来自角色表,可在角色管理中改名) */
+  role_name?: string | null;
   is_active: boolean;
-  /** 平台管理员绑定的平台MCP服务名(仅admin角色) */
-  managed_mcp_server?: string | null;
   display_name?: string | null;
   avatar?: string | null;
   email?: string | null;
@@ -1777,6 +1809,10 @@ export type AdminUser = {
   mcp_count?: number;
   /** 已授权平台A2A数量 */
   a2a_count?: number;
+  /** 所属组织数量(组织/RBAC 开启后返回) */
+  org_count?: number;
+  /** 生效订阅计划(订阅计划开启后返回) */
+  plan_key?: string | null;
 };
 
 /**
@@ -1815,6 +1851,210 @@ export type AdminUserListData = {
   users: AdminUser[];
   /** 分页元数据 */
   pagination?: PaginationMeta;
+};
+
+// ==================== 组织 / 角色 / 权限 / 计划 ====================
+
+/** 组织状态 */
+export type AdminOrganizationStatus = "active" | "archived";
+
+/** 组织列表项 */
+export type AdminOrganization = {
+  org_id: string;
+  slug: string;
+  name: string;
+  description: string;
+  owner_user_id: string;
+  owner_username?: string | null;
+  status: AdminOrganizationStatus;
+  member_count: number;
+  /** 组织订阅计划(无订阅为 null) */
+  plan_key?: string | null;
+  created_at?: string | null;
+};
+
+/** 组织列表响应 */
+export type AdminOrganizationListData = {
+  organizations: AdminOrganization[];
+  pagination: PaginationMeta;
+};
+
+/** 组织内角色摘要 */
+export type AdminOrgRoleBrief = {
+  role_id: string;
+  key: string;
+  name: string;
+};
+
+/** 组织成员 */
+export type AdminOrgMember = {
+  user_id: string;
+  username: string;
+  display_name?: string | null;
+  email?: string | null;
+  /** 平台身份,与组织内角色是两层概念 */
+  platform_role: UserRole;
+  member_status: "active" | "suspended";
+  role_ids: string[];
+  roles: AdminOrgRoleBrief[];
+  joined_at?: string | null;
+};
+
+/** 组织成员列表响应 */
+export type AdminOrgMemberListData = {
+  org_id: string;
+  members: AdminOrgMember[];
+};
+
+/** 可加入组织的普通用户候选 */
+export type AdminOrgUserCandidate = {
+  user_id: string;
+  username: string;
+  display_name?: string | null;
+  email?: string | null;
+};
+
+/** 可加入组织的普通用户候选列表 */
+export type AdminOrgUserCandidateListData = {
+  users: AdminOrgUserCandidate[];
+  pagination: PaginationMeta;
+};
+
+/** 角色(权限码集合) */
+export type AdminRole = {
+  role_id: string;
+  org_id?: string | null;
+  key: string;
+  name: string;
+  description: string;
+  /** 系统内置角色只读 */
+  is_system: boolean;
+  /** 作用域: platform=平台身份角色(users.role 的可读记录), organization=组织角色/模板 */
+  scope: "platform" | "organization";
+  permission_codes: string[];
+  assignment_count: number;
+};
+
+/** 角色列表响应 */
+export type AdminRoleListData = {
+  roles: AdminRole[];
+};
+
+/** 权限码(动作许可,不等于角色) */
+export type AdminPermission = {
+  code: string;
+  resource: string;
+  action: string;
+  category: string;
+  name: string;
+  description: string;
+  is_builtin: boolean;
+};
+
+/** 权限码目录响应(按分类分组) */
+export type AdminPermissionListData = {
+  permissions: AdminPermission[];
+  categories: Record<string, AdminPermission[]>;
+};
+
+/** 有效访问中的角色项 */
+export type AdminEffectiveRole = {
+  role_id: string;
+  key: string;
+  name: string;
+  org_id?: string | null;
+};
+
+/** 有效权益(与权限分区返回,计划不产出权限) */
+export type AdminEffectiveEntitlements = {
+  plan_key?: string | null;
+  source: "org" | "user" | "default" | "none";
+  values: Record<string, unknown>;
+};
+
+/** 有效访问预览(只读,不参与鉴权) */
+export type AdminEffectiveAccess = {
+  user_id: string;
+  username: string;
+  platform_role: UserRole;
+  org_id?: string | null;
+  roles: AdminEffectiveRole[];
+  permissions: string[];
+  entitlements: AdminEffectiveEntitlements;
+};
+
+/** 订阅计划(权益包) */
+export type AdminPlan = {
+  key: string;
+  name: string;
+  rank: number;
+  description: string;
+  is_default: boolean;
+  is_public: boolean;
+  status: string;
+  entitlements: Record<string, unknown>;
+};
+
+/** 订阅计划列表响应 */
+export type AdminPlanListData = {
+  plans: AdminPlan[];
+};
+
+/** 订阅 */
+export type AdminSubscription = {
+  subject_type: "user" | "org";
+  subject_id: string;
+  plan_key: string;
+  status: string;
+  started_at?: string | null;
+  current_period_end?: string | null;
+};
+
+/** 新建组织参数 */
+export type CreateOrganizationParams = {
+  slug: string;
+  name: string;
+  description?: string;
+  owner_user_id: string;
+  plan_key?: string;
+};
+
+/** 更新组织参数(部分更新) */
+export type UpdateOrganizationParams = {
+  name?: string;
+  description?: string;
+  status?: AdminOrganizationStatus;
+  owner_user_id?: string;
+};
+
+/** 新建角色参数（org_id 为空表示平台级角色） */
+export type CreateRoleParams = {
+  org_id?: string | null;
+  key: string;
+  name: string;
+  description?: string;
+  permission_codes?: string[];
+};
+
+/** 更新角色参数(部分更新) */
+export type UpdateRoleParams = {
+  name?: string;
+  description?: string;
+  permission_codes?: string[];
+};
+
+/** 更新计划参数(部分更新) */
+export type UpdatePlanParams = {
+  name?: string;
+  description?: string;
+  is_public?: boolean;
+  entitlements?: Record<string, unknown>;
+};
+
+/** 分配订阅参数 */
+export type AssignSubscriptionParams = {
+  plan_key: string;
+  current_period_end?: string | null;
 };
 
 /**
@@ -2447,3 +2687,90 @@ export type AssistantStyleSettings = {
 export type AssistantStyleUpdateParams = Partial<
   Pick<AssistantStyleSettings, "tone" | "persona_preset" | "persona_text">
 >;
+
+/** 资料库-文件库节点类型 */
+export type DriveEntryType = "folder" | "file";
+
+/** 资料库-文件库正文类型 */
+export type DriveContentKind = "markdown" | "html" | "text" | "binary";
+
+/** 资料库-文件库筛选范围 */
+export type DriveEntryFilter = "all" | "favorite" | "shared";
+
+/** 文件库树节点 */
+export type DriveEntry = {
+  entry_id: string;
+  parent_id: string | null;
+  entry_type: DriveEntryType;
+  name: string;
+  extension: string;
+  mime_type: string;
+  size_bytes: number;
+  content_kind: DriveContentKind;
+  index_status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+/** 文件库列表 */
+export type DriveEntryListData = {
+  entries: DriveEntry[];
+  total: number;
+};
+
+/** 文本正文 */
+export type DriveContentData = {
+  entry_id: string;
+  text_content: string;
+  char_count: number;
+  updated_at: string;
+};
+
+/** 云空间用量 */
+export type DriveUsageData = {
+  used_bytes: number;
+  quota_bytes: number;
+  file_count: number;
+};
+
+/** 加入对话的文件快照 */
+export type DriveAttachmentData = {
+  file_id: string;
+  filename: string;
+  extension: string;
+  mime_type: string;
+  size: number;
+};
+
+/** 站内共享 */
+export type DriveShareData = {
+  share_id: string;
+  entry_id: string;
+  grantee_user_id: string;
+  permission: "viewer" | "editor";
+  created_by: string;
+  created_at: string;
+};
+
+/** 外链分享 */
+export type DriveShareLinkData = {
+  link_id: string;
+  entry_id: string;
+  token: string;
+  permission: string;
+  expires_at: string | null;
+  has_password: boolean;
+  revoked_at: string | null;
+  created_at: string;
+};
+
+/** 管理端用户云空间配额 */
+export type AdminDriveUserQuota = {
+  user_id: string;
+  username: string;
+  phone: string;
+  email: string;
+  used_bytes: number;
+  quota_bytes: number;
+  file_count: number;
+};

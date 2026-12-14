@@ -1,9 +1,10 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   BookOpen,
   CalendarClock,
   ChevronRight,
@@ -31,6 +32,7 @@ import { useSidebar } from '@/components/ui/sidebar'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Separator } from '@/components/ui/separator'
 import { Kbd } from '@/components/ui/kbd'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,12 +49,15 @@ import { ThemeModeMenuItems, ThemeToggle } from '@/components/toggles/theme-togg
 import { LocaleMenuItems } from '@/components/toggles/locale-toggle'
 import { MotionToggle } from '@/components/toggles/motion-toggle'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
+import { AdminNavTree } from '@/components/admin/admin-nav-tree'
 import { SettingsDialog } from '@/components/settings/settings-dialog'
 import type { SettingsSectionId } from '@/components/settings/settings-nav'
 import { useI18n } from '@/i18n/provider'
+import { useMotion } from '@/providers/motion-provider'
 import { useShortcutBindings } from '@/hooks/use-shortcut-bindings'
 import { HOTKEY_MORE, HOTKEY_ROUTE_MAP } from '@/lib/ui/shortcuts'
 import { comboFromKeyboardEvent, formatCombo } from '@/lib/ui/shortcut-bindings'
+import { playPanelEnter } from '@/lib/ui/motion-transition'
 import { useAuth } from '@/providers/auth-provider'
 import { useProjects } from '@/providers/projects-provider'
 import { useSessions } from '@/hooks/use-sessions'
@@ -108,12 +113,20 @@ function isEditableTarget(target: EventTarget | null): boolean {
  *  1. 基础功能: 新建任务 / 自动化任务 / 知识库 / 技能 / 插件 / 更多
  *  2. 项目: 新建项目, 并把对话(会话)移入项目
  *  3. 任务: 当前用户的全部对话(选中项目时按项目过滤)
- *  4. 个人信息: 点击左下角弹出菜单(设置/系统设置/登录/退出登录)
+ *  4. 个人信息: 点击左下角弹出菜单(设置/系统管理/登录/退出登录)
+ *
+ * 进入 `/admin` 时切换为管理台样式: 三段内容替换为系统管理树形导航,
+ * 左下角提供「返回前台」按钮并保留用户菜单; 离开后恢复原前台结构。
  */
 export function LeftPanel() {
   const router = useRouter()
+  const pathname = usePathname()
   const { t } = useI18n()
-  const { user, logout, isAdmin, isAuthenticated } = useAuth()
+  const { user, logout, isAdmin, isOrgManager, isAuthenticated } = useAuth()
+  // 管理台模式: 平台管理员或组织 owner/admin 在 /admin 路由下生效, 与路由守卫保持同一判定
+  const canEnterAdmin = isAdmin || isOrgManager
+  const isAdminConsole = pathname.startsWith('/admin') && canEnterAdmin
+  const isSuperAdmin = user?.role === 'super_admin'
   const {
     app_name: appName,
     app_header_mode: headerMode,
@@ -137,6 +150,10 @@ export function LeftPanel() {
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general')
   // 悬停收起的延迟定时器: 留出鼠标从按钮移入菜单的过渡时间
   const moreCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 管理台 / 前台切换时对侧栏内容播放一次过渡, 不重建会话与项目数据
+  const sidebarContentRef = useRef<HTMLDivElement>(null)
+  const { enabled: motionEnabled } = useMotion()
+  const previousAdminConsoleRef = useRef(isAdminConsole)
 
   // 第三方关联完成后回到 /?settings=profile: 自动打开设置并定位到个人主页;
   // 无可用模型时聊天选择器/设置面板也会带 ?settings=customModel 直达自定义模型
@@ -203,6 +220,14 @@ export function LeftPanel() {
     []
   )
 
+  // 前台 / 管理台切换: 对侧栏内容播放一次横向淡入, 避免面板内容瞬间跳变
+  useEffect(() => {
+    if (previousAdminConsoleRef.current === isAdminConsole) return
+    previousAdminConsoleRef.current = isAdminConsole
+    if (!motionEnabled) return
+    playPanelEnter(sidebarContentRef.current, isAdminConsole ? 'left' : 'right')
+  }, [isAdminConsole, motionEnabled])
+
   const activeProject = projects.find((p) => p.project_id === activeProjectId)
   const visibleTaskCount = activeProjectId
     ? sessions.filter((s) => s.project_id === activeProjectId).length
@@ -252,6 +277,23 @@ export function LeftPanel() {
     hint: t('nav.taskLedger.hint'),
   }
 
+  // 资料库开关开启时, 知识库入口升级为资料库(单入口双标签); 关闭时保持原知识库入口
+  const knowledgeEntry: EntryItem = uiFeatures.library
+    ? {
+        key: 'library',
+        label: t('nav.library'),
+        icon: BookOpen,
+        onClick: () => router.push('/library'),
+        hotkey: 'k',
+      }
+    : {
+        key: 'knowledge',
+        label: t('nav.knowledge'),
+        icon: BookOpen,
+        onClick: () => router.push('/knowledge'),
+        hotkey: 'k',
+      }
+
   // 基础功能: 知识库/技能/插件显隐由后台「通用配置」控制(DB > config.yaml > 代码默认值)
   // 快捷键统一 Alt+字母: 避开浏览器默认键(Firefox菜单F/E/V/S/B/T/H、Chrome的Alt+D/E/F/方向键)
   // 与 Windows 输入法切换(Alt+Shift/Ctrl+Shift)
@@ -260,7 +302,7 @@ export function LeftPanel() {
     ...(taskLedgerEnabled ? [taskLedgerEntry] : []),
     { key: 'automation', label: t('nav.automation'), icon: CalendarClock, onClick: () => router.push('/automation'), hotkey: 'a' },
     ...(nav.knowledge
-      ? [{ key: 'knowledge', label: t('nav.knowledge'), icon: BookOpen, onClick: () => router.push('/knowledge'), hotkey: 'k' }]
+      ? [knowledgeEntry]
       : []),
     ...(nav.skills
       ? [{ key: 'skill', label: t('nav.skills'), icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
@@ -287,7 +329,7 @@ export function LeftPanel() {
           hint: t('nav.automation.hint'),
         },
         ...(nav.knowledge
-          ? [{ key: 'knowledge', label: t('nav.knowledge'), icon: BookOpen, onClick: () => router.push('/knowledge'), hotkey: 'k' }]
+          ? [knowledgeEntry]
           : []),
         ...(nav.skills
           ? [{ key: 'skill', label: t('nav.skills'), icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
@@ -328,6 +370,9 @@ export function LeftPanel() {
   // macOS 上 Alt+字母的 event.key 是特殊字符(Option+N → ˜), 而 code 恒为 KeyX。
   // 可编辑区域内不劫持按键, 避免用户打字时误触发跳转。
   useEffect(() => {
+    // 管理台内不响应前台导航快捷键, 避免被带出当前页面
+    if (isAdminConsole) return
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isEditableTarget(event.target)) return
 
@@ -355,7 +400,7 @@ export function LeftPanel() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [router, nav.knowledge, nav.skills, nav.more, shortcutBindings])
+  }, [router, nav.knowledge, nav.skills, nav.more, shortcutBindings, isAdminConsole])
 
   /**
    * 图标 + 平台名称
@@ -406,7 +451,7 @@ export function LeftPanel() {
         {/* Logo 位: 后台可切换「Banner 图片」或「图标 + 名称」, 点击回到新建任务页 */}
         {headerMode === 'banner' && (bannerUrl || bannerDarkUrl) ? (
           <Link
-            href="/"
+            href={isAdminConsole ? '/admin' : '/'}
             title={appName}
             className="flex min-w-0 flex-1 items-center rounded-md px-1 py-0.5 outline-none transition-opacity hover:opacity-80"
           >
@@ -433,7 +478,7 @@ export function LeftPanel() {
           </Link>
         ) : (
           <Link
-            href="/"
+            href={isAdminConsole ? '/admin' : '/'}
             title={appName}
             className="flex min-w-0 items-center gap-2 rounded-md px-1 py-0.5 outline-none transition-opacity hover:opacity-80"
           >
@@ -457,6 +502,36 @@ export function LeftPanel() {
       </SidebarHeader>
 
       <SidebarContent className="p-2 gap-3 overflow-hidden">
+        <div ref={sidebarContentRef} className="flex min-h-0 flex-1 flex-col gap-3">
+        {isAdminConsole ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 px-2 pt-1">
+              <span className="text-xs font-medium tracking-wide text-muted-foreground">
+                {t('admin.system.panel.title')}
+              </span>
+              {isSuperAdmin && (
+                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                  {t('admin.system.role.superAdmin')}
+                </span>
+              )}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {/* Suspense: AdminNavTree 读取 ?tab=, 避免预渲染 CSR bailout */}
+              <Suspense
+                fallback={
+                  <div className="flex flex-col gap-1 px-1">
+                    <Skeleton className="h-7 w-full" />
+                    <Skeleton className="h-7 w-full" />
+                    <Skeleton className="h-7 w-full" />
+                  </div>
+                }
+              >
+                <AdminNavTree />
+              </Suspense>
+            </div>
+          </div>
+        ) : (
+          <>
         {/* 第一部分: 基础功能条(按工作区/协作分组, hover 时最右显示快捷键) */}
         <div className="flex flex-col gap-1 shrink-0">
           {entryGroups.map((group) => (
@@ -594,11 +669,30 @@ export function LeftPanel() {
             <div className="h-full overflow-y-auto">
               <SessionList />
             </div>
-          </CollapsibleBlock>        </div>
+          </CollapsibleBlock>
+        </div>
+          </>
+        )}
+        </div>
       </SidebarContent>
 
       {/* 第四部分: 个人信息(点击左下角弹出菜单) */}
       <SidebarFooter className="p-2">
+        {/* 管理台返回入口: 回到前台首页, 保留用户菜单 */}
+        {isAdminConsole && (
+          <button
+            type="button"
+            title={t('admin.system.panel.backToFront')}
+            aria-label={t('admin.system.panel.backToFront')}
+            onClick={() => router.push('/')}
+            className={ENTRY_BAR_CLASS}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <ArrowLeft className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="truncate">{t('admin.system.panel.backToFront')}</span>
+            </span>
+          </button>
+        )}
         <Separator className="mb-2" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -635,7 +729,7 @@ export function LeftPanel() {
             align="start"
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56"
           >
-            {/* 设置入口: 打开双栏设置窗口, 置于系统设置之上 */}
+            {/* 设置入口: 打开双栏设置窗口, 置于系统管理之上 */}
             <DropdownMenuItem
               className="cursor-pointer"
               data-testid="settings-entry"
@@ -644,7 +738,8 @@ export function LeftPanel() {
               <Settings />
               {t('settings.entry')}
             </DropdownMenuItem>
-            {isAdmin && (
+            {/* 管理台内不再重复展示系统设置入口 */}
+            {canEnterAdmin && !isAdminConsole && (
               <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/admin')}>
                 <Settings2 />
                 {t('nav.menu.systemSettings')}

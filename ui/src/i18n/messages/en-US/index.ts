@@ -6,6 +6,7 @@
  */
 import { auth } from './auth'
 import { adminBots } from './admin-bots'
+import { adminIdentity } from './admin-identity'
 import { adminIntegrations } from './admin-integrations'
 import { adminModels } from './admin-models'
 import { adminRelease } from './admin-release'
@@ -19,6 +20,7 @@ import { chatShell } from './chat-shell'
 import { common } from './common'
 import { errors } from './errors'
 import { knowledge } from './knowledge'
+import { library } from './library'
 import { libMessages } from './lib'
 import { memory } from './memory'
 import { nav } from './nav'
@@ -43,6 +45,7 @@ export const messages = {
   ...chat,
   ...chatShell,
   ...knowledge,
+  ...library,
   ...automation,
   ...skills,
   ...preview,
@@ -55,6 +58,7 @@ export const messages = {
   ...libMessages,
   ...adminUsers,
   ...adminBots,
+  ...adminIdentity,
   ...adminModels,
   ...adminSystem,
   ...adminIntegrations,

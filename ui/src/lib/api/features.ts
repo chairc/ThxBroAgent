@@ -46,6 +46,16 @@ export type UiFeatures = {
   session_origin_labels: boolean;
   /** 聊天模型选择器: 关闭时输入区不渲染选择器、发送不带 model_id */
   model_chat_selector: boolean;
+  /** 资料库-文件库总开关(关闭时导航仍为知识库) */
+  library: boolean;
+  /** 云空间配额强制(关闭时只展示用量) */
+  library_quota_enforce: boolean;
+  /** 外链分享入口 */
+  library_share_link: boolean;
+  /** Agent 文件库工具 */
+  library_agent_tools: boolean;
+  /** 用户与组织域(RBAC): 组织与权限由登录后的权限码驱动 */
+  subscription_plan: boolean;
   tool_loading_default: "full" | "grouped";
 };
 
@@ -73,6 +83,12 @@ export const DEFAULT_UI_FEATURES: UiFeatures = {
   quick_start: false,
   session_origin_labels: true,
   model_chat_selector: true,
+  library: false,
+  library_quota_enforce: false,
+  library_share_link: false,
+  library_agent_tools: false,
+  // 用户与组织域：组织与权限默认生效
+  subscription_plan: false,
   tool_loading_default: "full",
 };
 
