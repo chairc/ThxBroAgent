@@ -114,7 +114,7 @@ app/
 ```
 
 - **依赖注入**集中在 `bootstrap/wiring/`：按域构建 LLM、沙箱、搜索、缓存、锁、UoW 工厂等；路由只声明 `Depends(...)`。进程级单例（AgentService、TaskScheduler、沙箱池等）的缓存与热重建语义保持不变。
-- **请求级依赖**（`get_current_user`、`require_admin`、`require_super_admin`）位于 `interfaces/http/dependencies.py`。
+- **请求级依赖**（`get_current_user`）位于 `interfaces/http/dependencies.py`；管理端授权由 `interfaces/http/authz/` 的路由策略统一判定（旧 `require_admin` / `require_super_admin` 守卫已移除）。
 - **数据访问**使用 Unit of Work + Repository：`domain/ports/storage/uow.py` 定义接口，`infrastructure/persistence/uow.py` 实现。每次操作通过 `uow_factory()` 创建独立实例，避免并发请求共用 session 导致事务串扰。
 - **配置来源**：`config.yaml` 保存 LLM/Agent/MCP 等运行时配置，敏感项可由环境变量覆盖；`app/core/config.py` 负责进程级基础配置。
 

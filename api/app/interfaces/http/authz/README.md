@@ -1,7 +1,7 @@
 # interfaces/http/authz
 
 管理端接口的 RBAC 鉴权执行层。把"HTTP 方法 + 路径模板"映射到权限码，
-在路由守卫之前执行；平台作用域与组织作用域分别计算有效权限。
+作为管理端唯一授权闸门执行；平台作用域与组织作用域分别计算有效权限。
 
 ## 目录内容
 
@@ -18,7 +18,7 @@
 - `PERMISSION_ENFORCE_MODE` 默认 `on`；`off` / `shadow` 保留用于回滚与观察。
 - 先执行仍存在的功能开关守卫（`require_subscription_plan_enabled` / `require_drive_admin_enabled` / `require_bot_registry_enabled`），保留"关闭即 404"。
 - 超管（`users.role=super_admin`）直接放行；平台管理员必须命中平台角色权限码。
-- 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；该集合必须与 `require_super_admin` 守卫覆盖面一致（覆盖测试断言）。
+- 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；集合与策略标记由覆盖测试断言一致。
 - 组织作用域优先取路径 `org_id`，其次查询参数，最后请求头 `X-Org-Id`；并校验 active 成员关系。
 - 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
 - 资料库配额管理（`/admin/drive/*`）使用 `admin.drive.read/write`，不复用业务资料库权限码。
@@ -28,7 +28,7 @@
 ## 依赖与边界
 
 - 只依赖 `core`、`domain` 与既有 UoW/依赖；不直接访问数据库会话或外部客户端。
-- 与 `require_admin` / `require_super_admin` 并存：旧守卫表达平台身份，本层表达动作许可；组织路由改由组织权限码 + 成员关系校验。
+- 管理端已无旧身份守卫：`users.role` 只用于超管直通与业务不变量（如超管账户保护），动作许可全部由本层判定；组织路由由组织权限码 + 成员关系校验。
 - 不在此层做业务归属判断（本人资源、组织资产归属仍由应用服务负责）。
 
 ## 验证

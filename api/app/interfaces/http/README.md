@@ -67,7 +67,7 @@ http/
 
 - 只做协议转换：参数校验 → 调用 `application` 服务 → 统一响应；不写业务规则。
 - 跨层能力优先经应用服务注入；`dependencies.py` 与 `authz/` 仅通过 UoW 读取身份/授予数据，不直接拼 SQL。
-- `authz/` 只做准入判断，不替代 `require_admin` / `require_super_admin`；两者是"与"关系，详见该目录 README。
+- `authz/` 是管理端唯一授权闸门：命中策略即按权限码与作用域判定，管理前缀下未登记路由在 `AUTHZ_ADMIN_ROUTE_DEFAULT_DENY=on` 时默认拒绝；旧身份守卫已移除，详见该目录 README。
 
 ## 验证
 

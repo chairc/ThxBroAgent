@@ -14,7 +14,6 @@ from app.interfaces.http.authz.policy import (
 )
 from app.interfaces.http.router import create_api_routes
 
-_GUARD_NAMES = {"require_admin", "require_super_admin"}
 _SKIP_METHODS = {"HEAD", "OPTIONS"}
 
 
@@ -38,18 +37,26 @@ def _http_routes():
             yield route, method
 
 
-def test_every_guarded_route_has_policy_and_global_dependency():
-    """带管理端守卫的路由必须登记策略，并挂载全局校验依赖"""
+def test_every_policed_route_has_global_enforcement_dependency():
+    """策略表覆盖的每条路由都挂载全局校验依赖，没有旁路入口"""
     checked = 0
     for route, method in _http_routes():
-        dependency_names = _dependency_names(route)
-        if not (_GUARD_NAMES & dependency_names):
+        if (method, route.path) not in ROUTE_POLICIES:
             continue
         checked += 1
-        assert "enforce_route_permission" in dependency_names, route.path
-        assert (method, route.path) in ROUTE_POLICIES, (method, route.path)
-    # T6 分组移除守卫期间数量递减，T6e 后恒为 0；不设固定下限
-    assert checked >= 0
+        assert "enforce_route_permission" in _dependency_names(route), (method, route.path)
+    assert checked == len(ROUTE_POLICIES)
+
+
+def test_legacy_identity_guards_are_removed():
+    """旧身份守卫彻底移除：`api/app` 源码零引用，管理端只保留 RBAC 单闸门"""
+    app_root = pathlib.Path(policy_module.__file__).resolve().parents[3]
+    offenders = []
+    for path in app_root.rglob("*.py"):
+        source = path.read_text(encoding="utf-8")
+        if "require_admin" in source or "require_super_admin" in source:
+            offenders.append(str(path.relative_to(app_root)))
+    assert offenders == []
 
 
 def test_policy_table_has_no_orphan_entries():
@@ -138,18 +145,6 @@ def test_admin_drive_routes_use_dedicated_codes():
     assert ROUTE_POLICIES[("GET", "/admin/drive/users")].code == "admin.drive.read"
     assert ROUTE_POLICIES[("PUT", "/admin/drive/users/{user_id}/quota")].code == "admin.drive.write"
     assert ROUTE_POLICIES[("POST", "/admin/drive/users/{user_id}/recompute")].code == "admin.drive.write"
-
-
-def test_super_admin_only_routes_cover_remaining_legacy_guards():
-    """迁移期间：仍带旧超管守卫的路由必须是超管专属策略
-
-    T6 分组移除守卫完成后，本用例由 T6e 收紧为"零引用"断言。
-    """
-    guarded: set[tuple[str, str]] = set()
-    for route, method in _http_routes():
-        if "require_super_admin" in _dependency_names(route):
-            guarded.add((method, route.path))
-    assert guarded <= set(SUPER_ADMIN_ONLY_ROUTES)
 
 
 def test_super_admin_only_flag_is_applied_to_policies():
