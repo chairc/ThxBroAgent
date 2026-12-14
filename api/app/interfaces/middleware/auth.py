@@ -27,8 +27,8 @@ from starlette.responses import JSONResponse
 from app.core.i18n import localize_message, resolve_request_locale
 from app.core.security import (
     _ACCESS_TOKEN_TYPE,
-    _get_token_blacklist,
     _validate_token_payload,
+    is_token_blacklisted,
     token_auth_version,
 )
 from app.infrastructure.storage.postgres import get_uow
@@ -148,9 +148,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
             return _unauthorized(request, _TOKEN_INVALID)
         user_id = str(payload["sub"])
 
-        # 校验令牌黑名单(登出失效)
-        blacklist = _get_token_blacklist()
-        if blacklist and await blacklist.is_blacklisted(token):
+        # 校验令牌黑名单(登出失效); Redis 不可用时 fail-open，不阻断已认证请求
+        if await is_token_blacklisted(token):
             return _unauthorized(request, _TOKEN_REVOKED)
 
         # 账户冻结/认证版本校验(fail closed): 注销受理后旧令牌立即失效

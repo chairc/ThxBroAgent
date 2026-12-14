@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """认证中间件 401 文案的国际化测试（关闭态 legacy 中文 / 开启态按请求语言）"""
+import logging
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -107,9 +109,16 @@ class _FakeUow:
         return False
 
 
-class _FakeBlacklist:
-    async def is_blacklisted(self, token):
-        return False
+class _BrokenBlacklist:
+    """模拟 Redis 运行期断连的黑名单"""
+
+    async def is_blacklisted(self, _token):
+        raise ConnectionError("redis down")
+
+
+async def _not_blacklisted(_token: str) -> bool:
+    """令牌未登出"""
+    return False
 
 
 def _authorized_client(monkeypatch, user) -> TestClient:
@@ -117,7 +126,7 @@ def _authorized_client(monkeypatch, user) -> TestClient:
     from app.interfaces.middleware import auth as auth_module
 
     monkeypatch.setattr(auth_module, "get_uow", lambda: _FakeUow(user))
-    monkeypatch.setattr(auth_module, "_get_token_blacklist", lambda: _FakeBlacklist())
+    monkeypatch.setattr(auth_module, "is_token_blacklisted", _not_blacklisted)
     return _client()
 
 
@@ -156,3 +165,28 @@ def test_stale_auth_version_token_is_rejected(monkeypatch, i18n_off):
         "/api/protected", headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 401
+
+
+def test_redis_blacklist_runtime_failure_fails_open(monkeypatch, i18n_off, caplog):
+    """Redis 运行期断连时黑名单校验降级，不阻断已认证请求"""
+    from app.core import security
+    from app.core.security import create_access_token
+    from app.domain.identity.models.user import User
+    from app.interfaces.middleware import auth as auth_module
+
+    security._blacklist_failure_logged = False
+    monkeypatch.setattr(
+        security, "_get_token_blacklist", lambda: _BrokenBlacklist(),
+    )
+    user = User(username="alice")
+    token = create_access_token({"sub": user.id, "ver": 0})
+    monkeypatch.setattr(auth_module, "get_uow", lambda: _FakeUow(user))
+
+    with caplog.at_level(logging.WARNING, logger="app.core.security"):
+        response = _client().get(
+            "/api/protected", headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 200
+    assert "skipping check" in caplog.text
+    security._blacklist_failure_logged = False

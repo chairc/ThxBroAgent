@@ -209,8 +209,7 @@ async def get_current_user_id(
     """
     user_id = _validate_token_type(credentials.credentials, _ACCESS_TOKEN_TYPE)
     # 检查令牌是否已被登出加入黑名单
-    blacklist = _get_token_blacklist()
-    if blacklist and await blacklist.is_blacklisted(credentials.credentials):
+    if await is_token_blacklisted(credentials.credentials):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="The token is no longer valid, please sign in again",
@@ -243,8 +242,7 @@ async def get_optional_current_user_id(
     if credentials is None:
         return None
     user_id = _validate_token_type(credentials.credentials, _ACCESS_TOKEN_TYPE)
-    blacklist = _get_token_blacklist()
-    if blacklist and await blacklist.is_blacklisted(credentials.credentials):
+    if await is_token_blacklisted(credentials.credentials):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="The token is no longer valid, please sign in again",
@@ -263,6 +261,37 @@ def _get_token_blacklist() -> Optional["TokenBlacklist"]:
         # 记录告警以便运维感知Redis故障,避免静默跳过黑名单校验。
         logger.warning(f"Redis unavailable, Token blacklist check skipped (fail-open): {e}")
         return None
+
+
+_blacklist_failure_logged = False
+
+
+async def is_token_blacklisted(token: str) -> bool:
+    """查询令牌是否已登出（Redis 运行期异常按未命中降级）
+
+    Redis 未初始化或运行期断连时 fail-open：已登出令牌在自然过期前仍可用，
+    与 `_get_token_blacklist` 的既有降级语义一致，避免缓存故障放大为全站 401/500。
+
+    Args:
+        token: JWT 字符串
+
+    Returns:
+        bool: 在黑名单中返回 True；未初始化或查询异常返回 False
+    """
+    global _blacklist_failure_logged
+    blacklist = _get_token_blacklist()
+    if blacklist is None:
+        return False
+    try:
+        return await blacklist.is_blacklisted(token)
+    except Exception as e:
+        # 同一进程只告警一次，避免 Redis 断连时按请求刷屏
+        if not _blacklist_failure_logged:
+            _blacklist_failure_logged = True
+            logger.warning(
+                "Token blacklist lookup failed, skipping check (fail-open): %s", e,
+            )
+        return False
 
 
 class TokenBlacklist:
