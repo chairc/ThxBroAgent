@@ -17,8 +17,9 @@ from app.core.metrics.sse import (
     CACHE_REQUESTS,
 )
 from app.core.metrics.authz import (
-    AUTHZ_SNAPSHOT_CACHE,
+    AUTHZ_DENIALS,
     AUTHZ_PERMISSION_RESOLVE,
+    AUTHZ_SNAPSHOT_CACHE,
 )
 from app.core.metrics.runtime import (
     TASKS_ACTIVE,

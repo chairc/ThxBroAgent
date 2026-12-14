@@ -22,6 +22,7 @@ from app.core.features import (
     is_authz_admin_route_default_deny_enabled,
 )
 from app.core.i18n import localized
+from app.core.metrics.authz import AUTHZ_DENIALS
 from app.domain.identity.models.organization import OrganizationMemberStatus
 from app.domain.identity.models.user import User, UserRole
 from app.domain.identity.services.access_resolver import SCOPE_ORGANIZATION
@@ -105,6 +106,7 @@ def _deny_or_shadow(
         org_id: 组织作用域
         reason: 未通过原因
     """
+    AUTHZ_DENIALS.labels(mode=mode.value, reason=reason).inc()
     if mode is PermissionEnforceMode.SHADOW:
         _log_shadow_deny(user, request, policy, org_id, reason)
         return
@@ -217,6 +219,10 @@ async def _enforce_unclassified_admin_route(
     if user.role is UserRole.SUPER_ADMIN:
         return
     if mode is PermissionEnforceMode.SHADOW:
+        AUTHZ_DENIALS.labels(
+            mode=PermissionEnforceMode.SHADOW.value,
+            reason="unregistered_admin_route",
+        ).inc()
         logger.warning(
             "permission shadow deny: user=%s role=%s method=%s path=%s reason=unregistered_admin_route",
             user.id,
@@ -225,6 +231,10 @@ async def _enforce_unclassified_admin_route(
             path,
         )
         return
+    AUTHZ_DENIALS.labels(
+        mode=PermissionEnforceMode.ON.value,
+        reason="unregistered_admin_route",
+    ).inc()
     logger.warning(
         "permission denied: user=%s role=%s method=%s path=%s reason=unregistered_admin_route",
         user.id,

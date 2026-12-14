@@ -32,7 +32,7 @@ metrics/
 
 | 模块 | 主要指标 |
 | --- | --- |
-| `authz.py` | `authz_snapshot_cache_total{result=hit/miss/read_error/write_error}`、`authz_permission_resolve_total{source=cache/database}` |
+| `authz.py` | `authz_snapshot_cache_total{result=hit/miss/read_error/write_error}`、`authz_permission_resolve_total{source=cache/database}`、`authz_denials_total{mode,reason}` |
 | `sse.py` | `sse_active_connections`、`pubsub_pool_*`、`cache_requests_total` |
 | `runtime.py` | `tasks_active`、`db_pool_size`、`db_pool_checked_out` |
 | `sandbox.py` | `sandbox_create_duration_seconds`、`sandbox_active`、`sandbox_hibernated`、`sandbox_pool_warm` |

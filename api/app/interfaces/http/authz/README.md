@@ -23,7 +23,7 @@
 - 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
 - 有效权限码由 `AuthzSnapshotService` 解析：`AUTHZ_REDIS_CACHE_ENABLED=on` 时读取按 `users.authz_version` 版本化的快照（TTL 30 秒），Redis 异常回源数据库；数据库异常仍 fail-closed 返回 503。
 - 资料库配额管理（`/admin/drive/*`）使用 `admin.drive.read/write`，不复用业务资料库权限码。
-- 403 不回显所需权限码；日志记录 `required` 与 `reason`。
+- 403 不回显所需权限码；日志记录 `required` 与 `reason`，并按 `authz_denials_total{mode,reason}` 计数（shadow 与 on 分开），便于告警与灰度对比。
 - 新增管理路由必须同步登记策略；`tests/app/interfaces/endpoints/test_permission_policy_coverage.py` 会断言覆盖。
 
 ## 权限架构总览

@@ -16,3 +16,10 @@ AUTHZ_PERMISSION_RESOLVE = Counter(
     "作用域权限码解析计数(按来源分)",
     ["source"],
 )
+
+# 鉴权拒绝计数(mode=on/shadow, reason=missing_code/not_member/...)
+AUTHZ_DENIALS = Counter(
+    "authz_denials_total",
+    "鉴权拒绝计数(按模式与原因分)",
+    ["mode", "reason"],
+)

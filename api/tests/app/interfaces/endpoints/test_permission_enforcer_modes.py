@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from prometheus_client import REGISTRY
 from starlette.requests import Request
 
 from app.core.features import PermissionEnforceMode
@@ -149,6 +150,36 @@ def _async_return(value):
     async def _inner(*_args, **_kwargs):
         return value
     return _inner
+
+
+@pytest.mark.asyncio
+async def test_denials_are_counted_by_mode_and_reason(monkeypatch):
+    """on / shadow 拒绝均按模式与原因计数"""
+    def count(reason: str, mode: str) -> float:
+        return REGISTRY.get_sample_value(
+            "authz_denials_total", {"mode": mode, "reason": reason},
+        ) or 0.0
+
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[_platform_role(["asset.mcp.read"])]),
+    )
+    on_before = count("missing_code", "on")
+    with pytest.raises(HTTPException):
+        await enforcer.enforce_route_permission(_request())
+    assert count("missing_code", "on") - on_before == 1
+
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.SHADOW,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[_platform_role(["asset.mcp.read"])]),
+    )
+    shadow_before = count("missing_code", "shadow")
+    await enforcer.enforce_route_permission(_request())
+    assert count("missing_code", "shadow") - shadow_before == 1
 
 
 @pytest.mark.asyncio
