@@ -448,6 +448,49 @@ async def test_delete_organization_requires_super_admin():
 
 
 @pytest.mark.asyncio
+async def test_update_organization_changes_slug_name_and_description():
+    """更新组织可改标识、名称与描述；标识与自身相同不触发冲突"""
+    uow = _uow()
+    service = _org_service(uow)
+    item = await service.create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    operator = User(id="root2", username="root2", role=UserRole.SUPER_ADMIN)
+
+    updated = await service.update_organization(
+        item.org_id,
+        slug="design-center",
+        name="Design Center",
+        description="Updated",
+        operator=operator,
+    )
+
+    assert updated.slug == "design-center"
+    assert updated.name == "Design Center"
+    assert updated.description == "Updated"
+
+    same_slug = await service.update_organization(
+        item.org_id, slug="design-center", operator=operator,
+    )
+    assert same_slug.slug == "design-center"
+
+
+@pytest.mark.asyncio
+async def test_update_organization_rejects_taken_or_invalid_slug():
+    """标识被其他组织占用或格式非法时拒绝更新"""
+    uow = _uow()
+    service = _org_service(uow)
+    await service.create_organization(slug="design", name="Design", owner_user_id="u1")
+    other = await service.create_organization(slug="other", name="Other", owner_user_id="u3")
+    operator = User(id="root2", username="root2", role=UserRole.SUPER_ADMIN)
+
+    with pytest.raises(ConflictError):
+        await service.update_organization(other.org_id, slug="design", operator=operator)
+    with pytest.raises(BadRequestError):
+        await service.update_organization(other.org_id, slug="Bad Slug!", operator=operator)
+
+
+@pytest.mark.asyncio
 async def test_remove_member_rejects_owner_and_revokes_roles():
     """属主不可移除；普通成员移除后角色被撤销"""
     uow = _uow()

@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nProvider } from '@/i18n/provider'
 
 const state = vi.hoisted(() => ({
   isSuperAdmin: false,
+  subscriptionPlan: false,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -25,7 +26,7 @@ vi.mock('@/providers/auth-provider', () => ({
 }))
 
 vi.mock('@/hooks/use-ui-features', () => ({
-  useUiFeatures: () => ({ subscription_plan: false }),
+  useUiFeatures: () => ({ subscription_plan: state.subscriptionPlan }),
 }))
 
 const listOrganizations = vi.fn()
@@ -34,6 +35,8 @@ const listUsers = vi.fn()
 const listOrganizationUsers = vi.fn()
 const listOrganizationRoles = vi.fn()
 const updateOrganization = vi.fn()
+const assignOrganizationSubscription = vi.fn()
+const listPlans = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   adminApi: {
@@ -43,6 +46,8 @@ vi.mock('@/lib/api', () => ({
     listOrganizationUsers: (...args: unknown[]) => listOrganizationUsers(...args),
     listOrganizationRoles: (...args: unknown[]) => listOrganizationRoles(...args),
     updateOrganization: (...args: unknown[]) => updateOrganization(...args),
+    assignOrganizationSubscription: (...args: unknown[]) => assignOrganizationSubscription(...args),
+    listPlans: (...args: unknown[]) => listPlans(...args),
   },
 }))
 
@@ -70,6 +75,15 @@ function renderPanel() {
 }
 
 describe('UserOrganizationPanel（平台管理员只读）', () => {
+  beforeEach(() => {
+    state.isSuperAdmin = false
+    state.subscriptionPlan = false
+    ;[
+      listOrganizations, deleteOrganization, listUsers, listOrganizationUsers,
+      listOrganizationRoles, updateOrganization, assignOrganizationSubscription, listPlans,
+    ].forEach((fn) => fn.mockReset())
+  })
+
   it('非超管隐藏新建/导入/归档与批量选择，仅保留列表与成员查看', async () => {
     state.isSuperAdmin = false
     listOrganizations.mockResolvedValue({
@@ -86,6 +100,7 @@ describe('UserOrganizationPanel（平台管理员只读）', () => {
     expect(screen.queryByText('批量归档')).toBeNull()
     expect(screen.queryByLabelText(/归档/)).toBeNull()
     expect(screen.queryByLabelText('删除组织')).toBeNull()
+    expect(screen.queryByLabelText('编辑组织')).toBeNull()
     // 只读查看入口保留
     expect(screen.getByText('成员')).toBeTruthy()
   })
@@ -109,6 +124,54 @@ describe('UserOrganizationPanel（平台管理员只读）', () => {
     await waitFor(() => expect(screen.getByText(/确认删除组织/)).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
     await waitFor(() => expect(deleteOrganization).toHaveBeenCalledWith('org-1'))
+  })
+
+  it('编辑组织弹窗提交标识、名称与描述', async () => {
+    state.isSuperAdmin = true
+    state.subscriptionPlan = false
+    listOrganizations.mockResolvedValue({
+      organizations: [ORG],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+    updateOrganization.mockResolvedValue(ORG)
+
+    renderPanel()
+
+    fireEvent.click(await screen.findByLabelText('编辑组织'))
+    const slugInput = await screen.findByLabelText('标识（slug）')
+    fireEvent.change(slugInput, { target: { value: 'design-center' } })
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Design Center HQ' } })
+    fireEvent.change(screen.getByLabelText('描述'), { target: { value: 'Headquarters' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(updateOrganization).toHaveBeenCalledWith('org-1', {
+      slug: 'design-center',
+      name: 'Design Center HQ',
+      description: 'Headquarters',
+    }))
+    // 订阅开关关闭时不提交计划变更
+    expect(assignOrganizationSubscription).not.toHaveBeenCalled()
+  })
+
+  it('编辑组织弹窗在校验失败时提示且不提交', async () => {
+    state.isSuperAdmin = true
+    state.subscriptionPlan = false
+    listOrganizations.mockResolvedValue({
+      organizations: [ORG],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+
+    renderPanel()
+
+    fireEvent.click(await screen.findByLabelText('编辑组织'))
+    fireEvent.change(await screen.findByLabelText('标识（slug）'), {
+      target: { value: 'Bad Slug!' },
+    })
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.getByText(/小写字母、数字与连字符/)).toBeTruthy())
+    expect(updateOrganization).not.toHaveBeenCalled()
   })
 
   it('新建组织弹窗的属主候选只查询普通用户', async () => {

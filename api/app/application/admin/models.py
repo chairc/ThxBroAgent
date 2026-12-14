@@ -640,6 +640,7 @@ class CreateOrganizationRequest(BaseModel):
 
 class UpdateOrganizationRequest(BaseModel):
     """更新组织请求(部分更新)"""
+    slug: Optional[str] = Field(None, min_length=2, max_length=64, description="组织唯一标识")
     name: Optional[str] = Field(None, min_length=1, max_length=128)
     description: Optional[str] = Field(None, max_length=1000)
     status: Optional[str] = Field(None, description="组织状态(active/archived)")

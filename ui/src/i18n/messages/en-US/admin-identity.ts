@@ -47,6 +47,11 @@ export const adminIdentity = {
     'Delete "{name}"? Members, organization roles and grants are removed with it, its subscription is voided, and this cannot be undone.',
   'admin.identity.org.deleteSuccess': 'Organization deleted',
   'admin.identity.org.deleteFailed': 'Failed to delete the organization',
+  'admin.identity.org.editTitle': 'Edit organization',
+  'admin.identity.org.editDescription':
+    'Update the slug, name, description and subscription plan. The slug must be unique across the platform.',
+  'admin.identity.org.editSuccess': 'Organization updated',
+  'admin.identity.org.editFailed': 'Failed to update the organization',
   'admin.identity.org.plan': 'Plan',
   'admin.identity.org.planNone': 'No subscription',
   'admin.identity.org.createSuccess': 'Organization created',

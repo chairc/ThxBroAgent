@@ -137,7 +137,7 @@ async def get_organization(
     path="/organizations/{org_id}",
     response_model=Response[AdminOrganizationItem],
     summary="更新组织",
-    description="组织 owner 可改名 / 改描述 / 转移属主；超管可归档",
+    description="组织 owner 可改标识 / 名称 / 描述 / 转移属主；超管可归档。计划变更走组织订阅端点",
 )
 async def update_organization(
         org_id: str,
@@ -159,6 +159,7 @@ async def update_organization(
         description=request.description,
         status=request.status,
         owner_user_id=request.owner_user_id,
+        slug=request.slug,
         operator=current_user,
     )
     return Response.success(data=organization, msg="Organization updated")
