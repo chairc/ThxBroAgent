@@ -139,6 +139,7 @@ export function DriveEditor({
         {!preview && (
           <CodeMirror
             value={content}
+            className="h-full"
             height="100%"
             minHeight="360px"
             theme={resolvedTheme === 'dark' ? 'dark' : 'light'}

@@ -682,7 +682,8 @@ export function DriveManager({
                 motionEnabled && 'motion-fade-up'
               )}
             >
-              <div className="flex min-h-0 flex-1 flex-col">{detailContent}</div>
+              {/* 面板内层是块级容器(非 flex), 这里用 h-full 而非 flex-1 才能拿到确定高度 */}
+              <div className="flex h-full min-h-0 flex-col">{detailContent}</div>
             </ResizablePanel>
           ) : (
             <aside
