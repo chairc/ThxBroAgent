@@ -2,7 +2,7 @@
 
 本目录是后端 API（`api/`）的数据库版本管理入口，基于 [Alembic](https://alembic.sqlalchemy.org/) 管理 PostgreSQL 表结构的演进。所有表结构变更都以“迁移脚本”的形式固化在 `versions/` 中，应用启动或部署时按版本链自动升级到最新结构。
 
-> 相邻配置：`../alembic.ini`（运行参数）、`../app/infrastructure/models/`（SQLAlchemy ORM 模型）。
+> 相邻配置：`../alembic.ini`（运行参数）、`../app/infrastructure/persistence/`（按业务域组织的 SQLAlchemy ORM 模型）。
 
 ---
 
@@ -42,11 +42,12 @@ api/
 
 - `script_location = %(here)s/alembic`：脚本目录相对 ini 文件定位。
 - `prepend_sys_path = .`：把当前工作目录加入 `sys.path`，因此命令需在 `api/` 目录下执行（或容器内的 `/app`）。
+- `env.py` 通过 `models_registry.import_all_models()` 按 `.models` 子包自动发现并导入 ORM 模型，新增业务域模型无需手工维护导入清单。
 - `sqlalchemy.url` 提供兜底数据库地址；实际运行时通常由环境变量覆盖。
 
 ### 2.2 运行时入口（`env.py`）
 
-1. 从 `app.infrastructure.models` 导入 `Base`，并设置 `target_metadata = Base.metadata`，`--autogenerate` 依赖它对比 ORM 模型与真实库结构。
+1. 从 `app.infrastructure.persistence.base` 导入 `Base`，调用 `app.infrastructure.persistence.models_registry.import_all_models()` 注册全部 ORM 模型，并设置 `target_metadata = Base.metadata`，`--autogenerate` 依赖它对比 ORM 模型与真实库结构。
 2. 优先读取环境变量 `SQLALCHEMY_DATABASE_URI`；由于 Alembic 使用同步驱动，会把 `+asyncpg` 替换为 `+psycopg2`（应用运行期是 asyncpg，迁移期是 psycopg2）。
 3. 未提供环境变量时，退回 `alembic.ini` 中的默认 URL。
 4. 调用 `fileConfig(..., disable_existing_loggers=False)` 加载日志配置，避免禁用 `app.*` 已存在的子 logger（否则应用日志/指标快照会被静默丢弃）。
@@ -67,7 +68,7 @@ depends_on: ... = None                # 跨分支依赖（本项目未使用）
 
 - 版本之间通过 `down_revision` 形成**单链**，`alembic heads` 只会有一个 head。
 - `upgrade()` 负责向前变更，`downgrade()` 负责回滚；新脚本默认由 `script.py.mako` 渲染。
-- 本项目版本号采用可读的递增序列（如 `a1b2c3d4e5f6`、`s1a2b3c4d5e6`），而不是完全随机的哈希，便于人工判断先后顺序；**最终顺序仍以 `down_revision` 链为准**。
+- 本项目版本号采用可读的递增序列（如 `0001baseline`、`0019orgownerfix`），而不是完全随机的哈希，便于人工判断先后顺序；**最终顺序仍以 `down_revision` 链为准**。
 
 ### 2.4 脚本编写约定
 
@@ -75,21 +76,21 @@ depends_on: ... = None                # 跨分支依赖（本项目未使用）
 - **只追加历史**：已合入的迁移脚本不要修改；结构修复应新增一个 revision。
 - **PostgreSQL 特性**：JSONB、`CURRENT_TIMESTAMP`、部分索引等直接使用 `sqlalchemy.dialects.postgresql`。
 - **回滚可用**：`downgrade()` 尽量与 `upgrade()` 对称；无法无损回滚的数据变更需在脚本 docstring 中说明。
-- **ORM 同步**：迁移脚本对应的模型应位于 `app/infrastructure/models/`，并在该包的 `__init__.py` 中导入（`Base.metadata` 只包含已导入的模型，否则 `--autogenerate` 看不到该表）。
+- **ORM 同步**：迁移脚本对应的模型应位于 `app/infrastructure/persistence/<业务域>/models/`；`models_registry.import_all_models()` 会按 `.models` 包路径自动导入全部模型（`Base.metadata` 只包含已导入的模型，否则 `--autogenerate` 看不到该表）。
 
 ---
 
 ## 3. 项目中的执行链路
 
-迁移在三个位置被触发，均执行 `alembic upgrade head`（幂等）：
+迁移在以下位置被触发，均执行 `alembic upgrade head`（幂等）：
 
 | 触发点 | 位置 | 说明 |
 | --- | --- | --- |
-| 容器启动脚本 | `api/run.sh` | 启动 uvicorn 前先执行迁移，保证单容器自洽 |
 | 独立迁移服务 | `docker/docker-compose*.yml` 的 `api-migrate` | 在 API 副本启动前完成迁移，避免多副本并发迁移竞态 |
-| 应用生命周期 | `api/app/main.py` 的 `lifespan` | 迁移后重新执行 `setup_logging()`，恢复被 `alembic.ini` 覆盖的日志级别 |
+| 应用生命周期（可选） | `api/app/bootstrap/lifecycle.py` | 仅当 `RUN_DB_MIGRATION_ON_STARTUP=true` 时执行，迁移后重新执行 `setup_logging()` 恢复被 `alembic.ini` 覆盖的日志级别 |
+| 本地开发脚本 | `api/dev.sh` | 本地热重载启动 uvicorn 前先执行 `alembic upgrade head` |
 
-> MCP/A2A 配置种子化等数据初始化不属于迁移，位于应用启动逻辑中，不在本目录处理。
+> `api/run.sh` 不再执行迁移（容器部署由 `api-migrate` 负责）；MCP/A2A 配置种子化等数据初始化不属于迁移，位于应用启动逻辑中，不在本目录处理。
 
 ---
 
@@ -139,13 +140,13 @@ docker compose --env-file .env -f docker/docker-compose.yml exec api \
 
 ## 5. 新增一次结构变更的标准流程
 
-1. 修改 `api/app/infrastructure/models/` 下的 SQLAlchemy 模型；新模型记得在 `models/__init__.py` 中导入。
+1. 修改 `api/app/infrastructure/persistence/<业务域>/models/` 下的 SQLAlchemy 模型；新模型需放在 `models` 子包路径下供 `models_registry.import_all_models()` 自动导入。
 2. 在 `api/` 下确认 `SQLALCHEMY_DATABASE_URI` 指向可连接的 PostgreSQL。
 3. 执行 `alembic revision --autogenerate -m "简明描述"`，生成脚本。
 4. **人工审查**脚本：表名/列类型/默认值/索引/约束是否符合预期，删除误检出的无关差异。
 5. 补充幂等保护与 `downgrade()`，必要时增加数据回填。
 6. 在测试库执行 `alembic upgrade head`，再执行 `alembic downgrade -1` 验证回滚。
-7. 提交模型与迁移脚本；部署时由 `api-migrate` / `run.sh` 自动升级。
+7. 提交模型与迁移脚本；部署时由 `api-migrate` 自动升级（本地 `RUN_DB_MIGRATION_ON_STARTUP=true` 或 `dev.sh` 也会执行）。
 
 ---
 

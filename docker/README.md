@@ -48,7 +48,7 @@ docker/
 | grafana | 3000 | `127.0.0.1:3001` | 可选 | 监控栈独立启动 |
 | prometheus / node-exporter | 9090 / 9100 | 仅容器网络 | 仅容器网络 | 监控栈独立启动 |
 
-> **环境端口对照**：开发 UI `3000` / API `8000` / PostgreSQL `5432`；生产 UI `3000` / API `8000` / PostgreSQL `5432`。
+> **环境端口对照**：开发 UI `3000`（本地 pnpm dev）/ API `8000` / PostgreSQL `5432`；生产 UI `3000` / API `8000` / PostgreSQL `5432`。
 
 ## 前置要求
 
@@ -65,10 +65,10 @@ docker/
 # 仓库根目录执行
 cp .env.production.example .env   # 生产
 # 或开发环境
-cp api/.env.example .env
+cp .env.development.example .env
 ```
 
-生产环境必须替换模板中的 `SECRET_KEY`、数据库/Redis 密码、SSO 凭据与 LLM 密钥，并按实际域名修改 CORS、SSO 回调与 `COMPOSE_PROJECT_NAME`。`deploy.sh` 会在启动前校验默认密钥与必填项。
+生产环境必须替换模板中的 `SECRET_KEY`、数据库/Redis 密码、SSO 凭据，并按实际域名修改 CORS、SSO 回调与 `COMPOSE_PROJECT_NAME`；模型密钥在管理端「模型供应商」录入并加密落库。`deploy.sh` 会在启动前校验默认密钥与必填项。
 
 ### 2. 开发环境（后端容器化，前端本地运行）
 

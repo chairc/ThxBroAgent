@@ -20,24 +20,25 @@
 api/
 ├── app/
 │   ├── main.py              # FastAPI 入口：lifespan、中间件、路由、异常处理
-│   ├── application/         # 应用层：用例编排（会话、Agent、文件、知识库、定时任务…）
+│   ├── bootstrap/           # 组合根：依赖装配（wiring）与生命周期（lifecycle）
+│   ├── core/                # 进程级配置、功能开关、系统设置覆盖、安全与指标
+│   ├── application/         # 应用层：用例编排（会话、Agent、组织、管理与资料库等）
 │   ├── domain/              # 领域层：业务模型、Agent/Flow/Tool、端口与仓库接口
 │   ├── infrastructure/      # 基础设施层：DB/Redis/COS/LLM/沙箱/搜索/任务队列适配器
-│   └── interfaces/          # 接口层：REST/SSE/WS 路由、Schema、中间件、依赖注入
+│   └── interfaces/          # 接口层：REST/SSE/WS 路由、Schema、中间件、鉴权策略
 ├── alembic/                 # 数据库迁移脚本与运行入口
-├── app/core/config.py       # 进程级配置（Pydantic Settings）
-├── config/                  # 运行时配置与实验开关（experiments.yaml）
+├── config/                  # 实验开关配置（experiments.yaml）
 ├── scripts/                 # 运维脚本（技能入库、OpenAPI 导出等）
 ├── tests/                   # 单元测试（按 app 分层组织）；tests/integration 为需真实 Postgres 的集成用例
 ├── skills/                  # 技能源文件(仅迁移/回退用; 生产事实来源为数据库)
-├── config.yaml              # 运行时配置：LLM/Agent/搜索/文件展示/记忆等
+├── config.yaml              # 运行时配置：Agent/搜索/文件展示/记忆等
 ├── alembic.ini              # Alembic 配置
 ├── pyproject.toml           # 依赖与项目元数据
 ├── requirements.txt         # 锁定依赖（含开发依赖）
-├── dev.sh                   # 本地热重载启动
+├── dev.sh                   # 本地热重载启动（先执行 alembic upgrade head）
 ├── run.sh                   # 容器启动：uvicorn 多 worker（迁移由 api-migrate 负责）
 ├── Dockerfile
-└── .env.example             # 环境变量模板
+└── .env.dev.example         # 本地开发环境变量模板
 ```
 
 ## 核心链路概览
@@ -46,9 +47,9 @@ api/
 
 ```
 客户端 → CORS / JWT 认证中间件
-      → 路由（interfaces/endpoints）
-      → 依赖注入（interfaces/service_dependencies.py）
-      → 应用服务（application/services）
+      → 路由（interfaces/http/<业务域>）
+      → 依赖注入（bootstrap/wiring/<业务域>）与路由权限策略（interfaces/http/authz）
+      → 应用服务（application/<业务域>）
       → 领域对象 / 仓库接口（domain）
       → 基础设施实现（infrastructure）
       → 统一响应 {code, msg, data}
@@ -77,7 +78,7 @@ POST /api/sessions/{id}/chat (SSE)
 ### 定时任务
 
 - APScheduler 调度，DB 为唯一事实源，启动时 reconcile 全部启用任务。
-- `TaskExecutor` 使用 Redis 分布式锁，保证多副本下同一任务只执行一次。
+- `TaskExecutor` 通过数据库原子认领（advisory lock）+ 执行租约/心跳，保证多副本下同一任务只执行一次。
 
 ## API 路由概览
 
@@ -87,7 +88,7 @@ POST /api/sessions/{id}/chat (SSE)
 | --- | --- | --- |
 | 认证 | `/api/auth` | SSO 配置/回调、登录、刷新、登出、当前用户 |
 | 状态 | `/api/status` | 健康检查（需认证）；`/api/status/live` 免认证存活探针 |
-| 设置 | `/api/app-config` | LLM/Agent/MCP/A2A 配置读写与连通性测试 |
+| 设置 | `/api/app-config` | 应用配置（Agent / MCP / A2A）读写与连通性测试、登录方式与 SMTP 设置 |
 | 用户服务 | `/api/user-services` | 用户级服务地址与凭据配置 |
 | 文件 | `/api/files` | 上传、元信息、直链解析、下载 |
 | 会话 | `/api/sessions` | 创建/列表（含 SSE 流）、详情、改标题、删除、停止、排队、本地节点目录 |
@@ -106,7 +107,9 @@ POST /api/sessions/{id}/chat (SSE)
 | 知识库 | `/api/knowledge` | 知识库、文档导入、检索预览 |
 | 用户记忆 | `/api/memories` | 长期记忆管理 |
 | 技能中心 | `/api/skills` | 统一技能列表/版本/安装/收藏/上传/对话提炼 |
-| 管理端 | `/api/admin` | 用户、角色、权限与会话管理 |
+| 设置（用户模型） | `/api/app-config/chat-models`、`/api/app-config/my-models` | 聊天可用模型与个人模型自助管理 |
+| 管理端 | `/api/admin` | 用户、组织、角色、权限、订阅计划、资料库配额、系统设置与会话管理 |
+| 组织控制台 | `/api/organization` | 组织 owner/admin 的成员、角色、权限目录与授权审计（`ORGANIZATION_CONSOLE_ENABLED` 关闭时 404） |
 | 管理端内容治理 | `/api/admin/content`、`/api/admin/skills` | 记忆总览、技能管理（个人/系统/公共/工作空间）、版本与导入报告 |
 | 桌面端版本 | `/api/desktop/latest-release`、`/api/admin/desktop-releases` | 升级检查与发布管理 |
 | 桌面连接器 | `/api/connector/ws` | 本地节点协议桥（WebSocket） |
@@ -126,7 +129,7 @@ POST /api/sessions/{id}/chat (SSE)
 | 模型目录（DB） | 语言模型的唯一事实源：管理端录入官方/个人模型，密钥加密落库；按每轮消息选择与用量配额生效 |
 | 系统设置覆盖层 | 管理端写入 DB 的覆盖值优先级最高（DB > `config.yaml` > 代码默认值），启动时加载 |
 
-常用环境变量（完整清单见 `.env.example`）：
+常用环境变量（完整清单见 `.env.dev.example` 与仓库根 `.env.development.example`）：
 
 ```bash
 # 基础
@@ -199,7 +202,7 @@ docker compose --env-file .env -f docker/docker-compose.yml up -d postgres redis
 ### 3. 配置环境
 
 ```bash
-cp .env.example .env
+cp .env.dev.example .env
 # 按需修改数据库、Redis、OSS、SSO 等地址
 ```
 
@@ -265,7 +268,7 @@ alembic downgrade -1            # 回退一个版本
 cd api
 pytest                                   # 全量单测
 pytest tests/app/domain -q               # 指定目录
-pytest tests/app/domain/services/test_prompts.py -q
+pytest tests/app/domain/test_prompt_pack_parity.py -q
 ```
 
 测试配置见 `pytest.ini`（单测超时 30 秒）。默认只收集 `tests/app`，不依赖真实 Postgres/Redis/COS。

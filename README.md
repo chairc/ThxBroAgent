@@ -63,7 +63,7 @@ ThxBro 是一套完整的通用 AI 智能体系统。用户用自然语言描述
 
 ```text
 浏览器
-  ├── 前端  pnpm dev :3010  ──►  http://<后端IP>:8000/api
+  ├── 前端  pnpm dev :3000  ──►  http://<后端IP>:8000/api
   └── 后端  Docker
         └── Nginx :8000（token + IP 一致性哈希）
               ├── 3 × API :8000（每副本 2 workers）
@@ -127,15 +127,15 @@ cp .env.local.example .env.local
 #    将 NEXT_PUBLIC_API_BASE_URL 改为 http://<后端IP>:8000/api
 #    将 NEXT_DEV_ORIGIN 改为开发机 IP（局域网访问 HMR 需要）
 pnpm install
-pnpm dev          # http://localhost:3010
+pnpm dev          # http://localhost:3000
 
 # 5. 验证
 curl http://localhost:8000/api/status/live   # 返回 200
 ```
 
 - API 文档：<http://localhost:8000/docs>
-- 前端入口：<http://localhost:3010>
-- 开发 SSO 回调：`http://<开发机IP>:3010/callback`（需在测试 IdP 后台注册）
+- 前端入口：<http://localhost:3000>
+- 开发 SSO 回调：`http://<开发机IP>:3000/callback`（需在测试 IdP 后台注册）
 
 > `deploy.sh development` 只启动后端基础设施与 API 副本；前端始终本地运行。未配置 OIDC 时，可先初始化管理员再用手机号/密码登录，命令见 [部署配置指南 5.5](部署配置指南.md#55-初始化管理员)。
 
@@ -174,7 +174,7 @@ curl http://localhost/api/status/live        # 返回 200
 | 维度 | 开发 | 生产 |
 | --- | --- | --- |
 | 启动命令 | `./deploy.sh development` / `.\deploy.ps1` | `./deploy.sh` / `.\deploy.ps1 -Environment production` |
-| 前端 | 本地 `pnpm dev` :3010 | UI 容器，经 Nginx 代理 |
+| 前端 | 本地 `pnpm dev` :3000 | UI 容器，经 Nginx 代理 |
 | 入口 | Nginx :8000 | Nginx :80 / :443（另映射 8000、3000） |
 | 环境模板 | `.env.development.example` | `.env.production.example` |
 | 数据库密码 | 默认 `postgres` | 必须替换 |

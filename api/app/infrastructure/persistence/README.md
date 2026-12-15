@@ -19,7 +19,7 @@ persistence/
 ├── desktop_release/  # 桌面端发布记录持久化适配：ORM 模型与仓储实现。
 ├── drive/  # 文件库持久化适配：ORM 模型与仓储实现。
 ├── files/  # 文件持久化适配：ORM 模型与仓储实现。
-├── identity/  # 用户/组织/角色权限持久化适配：ORM 模型与仓储实现。
+├── identity/  # 用户/组织/角色权限/授权审计持久化适配：ORM 模型与仓储实现。
 ├── knowledge/  # 知识库持久化适配：ORM 模型与仓储实现。
 ├── memory/  # 用户长期记忆持久化适配：ORM 模型与仓储实现。
 ├── projects/  # 项目持久化适配：ORM 模型与仓储实现。
@@ -49,7 +49,7 @@ persistence/
 | [`desktop_release/`](./desktop_release/README.md) | 桌面端发布记录持久化适配：ORM 模型与仓储实现。 |
 | [`drive/`](./drive/README.md) | 文件库持久化适配：ORM 模型与仓储实现。 |
 | [`files/`](./files/README.md) | 文件持久化适配：ORM 模型与仓储实现。 |
-| [`identity/`](./identity/README.md) | 用户/组织/角色权限持久化适配：ORM 模型与仓储实现。 |
+| [`identity/`](./identity/README.md) | 用户/组织/角色权限/授权审计持久化适配：ORM 模型与仓储实现。 |
 | [`knowledge/`](./knowledge/README.md) | 知识库持久化适配：ORM 模型与仓储实现。 |
 | [`memory/`](./memory/README.md) | 用户长期记忆持久化适配：ORM 模型与仓储实现。 |
 | [`projects/`](./projects/README.md) | 项目持久化适配：ORM 模型与仓储实现。 |

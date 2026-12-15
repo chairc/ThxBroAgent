@@ -1,12 +1,13 @@
 # infrastructure/persistence/identity/models
 
-用户、组织、角色权限与第三方登录 ORM 模型。
+用户、组织、角色权限、授权审计与第三方登录 ORM 模型。
 
 ## 目录结构
 
 ```text
 models/
 ├── __init__.py  # 包入口
+├── authz_audit.py  # 授权审计事件ORM模型（append-only）
 ├── identity_provider.py  # 第三方平台配置ORM模型
 ├── organization.py  # 组织与组织成员ORM模型
 ├── permission.py  # 权限码ORM模型
@@ -20,6 +21,7 @@ models/
 
 | 文件 | 职责 |
 | --- | --- |
+| `authz_audit.py` | `authz_audit_events` 表映射与 `AuthzAuditEventModel.to_domain` 转换（只追加、无更新/删除） |
 | `identity_provider.py` | `identity_providers` 表映射，secret 密文列 |
 | `organization.py` | `organizations` / `organization_members` 表映射与领域转换 |
 | `permission.py` | `permissions` 表映射（权限码为 `<resource>.<action>`） |

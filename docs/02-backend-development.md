@@ -2,7 +2,7 @@
 
 > **文档角色**: 专业 Python 工程师
 > **适用读者**: 后端开发工程师
-> **版本**: 2.0.0 | **更新日期**: 2026-11-25
+> **版本**: 2.0.0 | **更新日期**: 2026-12-15
 
 ---
 
@@ -19,7 +19,7 @@
 | **对象存储** | MinIO / 腾讯 COS / 阿里 OSS | 工厂选择，默认 MinIO |
 | **沙箱** | Docker SDK | standalone / swarm |
 | **浏览器** | Playwright | 自动化 / 快照 / 视觉点击 |
-| **LLM** | OpenAI 兼容接口 | 数据库模型目录：问答主模型 + 分类/规划/视觉角色 |
+| **LLM** | OpenAI 兼容 / Anthropic / Gemini | 数据库模型目录：问答主模型 + 分类/规划/视觉角色 |
 | **协议** | MCP / A2A / Bot | |
 | **流式** | sse-starlette | SSE + Last-Event-ID |
 | **调度** | APScheduler | 定时任务 |
@@ -38,7 +38,7 @@ api/
 │   │   └── wiring/             # 按业务域装配依赖（sessions/agents/skills/…）
 │   ├── core/                   # config / system_settings / features / security / metrics
 │   ├── interfaces/
-│   │   ├── http/               # 路由（16 个业务域）+ router.py + dependencies.py
+│   │   ├── http/               # 路由（20 个业务域 + authz 策略层）+ router.py + dependencies.py
 │   │   ├── schemas/            # DTO + 事件→SSE 映射
 │   │   ├── middleware/auth.py  # 全局 JWT 认证
 │   │   └── errors/             # 统一异常响应
@@ -136,7 +136,7 @@ interfaces → application → domain ← infrastructure
 
 | 配置 | 默认 | 说明 |
 |---|---|---|
-| `agent_config.max_iterations` | 300 | 单任务最大迭代 |
+| `agent_config.max_iterations` | 500 | 单任务最大迭代 |
 | `agent_config.session_timeout_seconds` | 14400 | 会话硬超时（4h） |
 | `agent_config.session_warning_seconds` | 12000 | 超时软警告 |
 | `agent_config.stream_final_answer` | true | 最终答案流式 |
@@ -198,17 +198,17 @@ class MyTool(BaseTool):
 
 ```
 domain/agents/prompts/
-├── system.py                  # 系统提示词
-├── planner.py                 # 规划提示词
-├── react.py                   # 执行提示词
-└── fragments/
-    ├── attachments.py         # 附件处理
-    ├── automation.py          # 自动化场景
-    ├── data_tools.py          # 数据工具使用
-    ├── delivery.py            # 交付与验收
-    ├── execution.py           # 执行期扩展
-    ├── skills.py              # 技能使用
-    └── watchdog.py            # 看门狗干预
+├── zh/                        # 中文提示词包（母版：system / planner / react）
+├── en/                        # 英文提示词包（按中文逐段改写）
+├── fragments/                 # 公共片段（中英成对）
+│   ├── attachments.py         # 附件处理
+│   ├── automation.py          # 自动化场景
+│   ├── data_tools.py          # 数据工具使用
+│   ├── delivery.py            # 交付与验收
+│   ├── execution.py           # 执行期扩展
+│   ├── skills.py              # 技能使用
+│   └── watchdog.py            # 看门狗干预
+└── registry/                  # PromptPack 登记、manifest 哈希门禁
 ```
 
 约定：
@@ -216,7 +216,8 @@ domain/agents/prompts/
 - 品牌名、创建方等公共项从配置读取，不硬编码。
 - 规划器不加载执行期扩展片段，降低 token 消耗。
 - 提示词正文不包含批次号、会话 ID、代码常量名等开发噪声。
-- 修改提示词需补充/更新对应测试。
+- 中文是唯一母版；修改中文母版或 `_ZH` 片段必须同步 `en/` / `_EN`，并执行 `python -m app.domain.agents.prompts.registry.manifest --sync` 刷新哈希基线。
+- `REPLY_LANGUAGE_MODE=off` 时固定中文包、不注入语言块，输出与改造前逐字一致；修改提示词需补充/更新对应测试。
 
 ---
 
@@ -227,7 +228,7 @@ domain/agents/prompts/
 | 优先级 | 来源 | 内容 |
 |---|---|---|
 | 最高 | 环境变量 / `.env` | 数据库、Redis、OSS、SSO、JWT、沙箱、端口、品牌 |
-| 高 | 管理端系统设置（DB） | 品牌/导航等覆盖值 |
+| 高 | 管理端系统设置（DB） | 品牌/导航/注册登录策略/Agent 通用配置/邮件/资料库默认配额等覆盖值 |
 | 中 | `config.yaml` | LLM/Agent/MCP/搜索/记忆/自动化/工具 |
 | 低 | 代码默认值 | `app/core/config.py` |
 
@@ -315,12 +316,13 @@ OIDC_REDIRECT_URI=
 
 | 模块 | 前缀 | 能力 |
 |---|---|---|
-| 认证 | `/api/auth` | SSO 配置/回调、登录、刷新、登出、当前用户 |
+| 认证 | `/api/auth` | SSO 配置/回调、邮箱注册/密码登录、第三方登录、刷新、登出、当前用户、账号注销/恢复 |
 | 状态 | `/api/status` | 健康检查；`/api/status/live` 免认证 |
-| 应用配置 | `/api/app-config` | LLM/Agent/MCP/A2A 配置与连通性测试；`/api/app-config/features` 前端开关 |
-| 系统设置 | `/api/app-config` | 公开品牌/导航；超管读写（`/api/admin` 系统管理） |
+| 应用配置 | `/api/app-config` | Agent/MCP/A2A 配置与连通性测试；`/features` 前端开关；`/chat-models`、`/my-models` 用户模型 |
+| 系统设置 | `/api/app-config` | 公开品牌/导航；超管读写（`/api/admin` 系统管理）；邮件与登录策略 |
 | 用户服务 | `/api/user-services` | 用户级 MCP/A2A 配置 |
 | 文件 | `/api/files` | 上传、元信息、直链、下载 |
+| 资料库（文件库） | `/api/drive` | 文件库目录/文件、分享/外链、配额与 Agent 授权（`LIBRARY_ENABLED=off` 时 404） |
 | 会话 | `/api/sessions` | CRUD、列表 SSE、聊天 SSE、文件、Shell、VNC、排队 |
 | 任务账本 | `/api/tasks/ledger` | 跨会话只读聚合 |
 | 定时/自动化 | `/api/scheduled-tasks`、`/api/template-tasks`、`/api/task-executions`、`/api/routines`、`/api/automation/webhook` | 调度、模板、历史、例程、Webhook |
@@ -328,9 +330,11 @@ OIDC_REDIRECT_URI=
 | 知识库 | `/api/knowledge` | 库、文档导入、检索预览 |
 | 用户记忆 | `/api/memories` | 记忆管理 |
 | 技能中心 | `/api/skills` | 目录、版本、安装、收藏、上传、提炼 |
+| 用户设置 | `/api/user-settings` | 助理回复语气与人设 |
 | Bot | `/api/bots` | 注册表与入站配置（开关） |
 | A2A | `/api/a2a` | Agent Card、消息接收（开关） |
-| 管理端 | `/api/admin` | 用户/角色/权限、内容治理、技能、MCP/A2A、桌面版本 |
+| 管理端 | `/api/admin` | 用户/组织/角色/权限、订阅计划、内容治理、技能、MCP/A2A、资料库配额、授权审计、桌面版本 |
+| 组织控制台 | `/api/organization` | 组织 owner/admin：组织信息、成员、角色、权限目录与授权审计（默认关闭） |
 | 桌面端 | `/api/desktop/latest-release`、`/api/admin/desktop-releases` | 升级检查与发布 |
 | 连接器 | `/api/connector/ws` | 本地节点 WebSocket |
 | 内部回调 | `/api/internal/sandbox` | 沙箱异步任务回调 |
@@ -355,6 +359,18 @@ OIDC_REDIRECT_URI=
 | `queued` | 排队位次 |
 
 新增事件：`domain/sessions/models/event.py` 定义 → `interfaces/schemas/sessions/event.py` 映射 → `router`/前端消费。
+
+### 7.5 权限与授权（RBAC）
+
+> 完整模型、执行顺序、审计与扩展清单见 [07-permission-framework.md](./07-permission-framework.md)；此处为后端开发速查。
+
+- **路由策略表**：`interfaces/http/authz/policy.py` 的 `ROUTE_POLICIES` 将 `(method, path)` 映射到动作码 + 作用域；`enforcer.py` 的 `enforce_route_permission` 作为管理端唯一授权闸门，禁止新增 `require_admin` / `require_super_admin` 身份守卫。
+- **作用域**：`platform`（平台角色码 ∪ 平台级授予）与 `organization`（路径 / 查询 / `X-Org-Id` 解析 + active 成员校验）隔离，平台作用域不并入组织授予；业务对象归属与 ACL 仍由服务层判定。
+- **不可委派与豁免**：`SUPER_ADMIN_ONLY_ROUTES` 按路由声明超管专属；`ADMIN_PREFIX_EXEMPTIONS` 声明管理前缀下的用户自助豁免；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY=on` 时未登记的管理前缀路由默认拒绝。
+- **有效权限与缓存**：`AuthzSnapshotService` 解析有效权限码；`AUTHZ_REDIS_CACHE_ENABLED=on` 时读取按 `users.authz_version` 版本化的快照（TTL 30 秒），Redis 异常回源，数据库异常 fail-closed。
+- **执行模式**：`PERMISSION_ENFORCE_MODE` 缺省 `on`；`shadow` 仅记录 would-deny 不拒绝；`off` 已退役，非法值按 `on` 处理。
+- **授权审计**：角色 / 授予 / 成员变更与业务同事务写 `authz_audit_events`（append-only）；查询按 `admin.audit.read`（平台）或 `org.audit.read`（组织）授权并按作用域强制过滤。
+- **前端门控**：页面码 `page.admin.*` / `page.organization.*` 仅控入口，读码控加载、写码控操作；`/api/organization/**` 独立于 `/admin/**`。
 
 ---
 
@@ -415,15 +431,24 @@ Compose 部署中 `api-migrate` 在迁移后自动执行技能入库；默认失
 
 ## 十、功能开关
 
-开关集中在 `app/core/features.py`，由环境变量控制，默认关闭（只读投影类默认开启）：
+开关集中在 `app/core/features.py`，由环境变量控制；执行/并发/写入类默认关闭，只读投影类默认开启，部分展示/能力类默认开启且可显式关闭：
 
 | 开关 | 默认 | 说明 |
 |---|---|---|
 | `BOT_REGISTRY_MODE` | off | Bot 注册表（off/shadow/on） |
 | `BOT_RUNTIME_MODE` | off | Bot 运行时 1v1 闭环 |
 | `A2A_INBOUND_MODE` | off | A2A 入站协议 |
+| `THIRD_PARTY_LOGIN_ENABLED` | off | 第三方账号登录与绑定 |
+| `LIBRARY_ENABLED` | on | 资料库-文件库（off 回退知识库入口，`/api/drive` 404） |
+| `LIBRARY_QUOTA_ENFORCE_ENABLED` | on | 文件库配额超限阻断 |
+| `LIBRARY_SHARE_LINK_ENABLED` | off | 文件库外链分享 |
+| `LIBRARY_AGENT_TOOLS_ENABLED` | on | Agent 文件库工具 |
+| `SUBSCRIPTION_PLAN_ENABLED` | on | 订阅计划与配额（off 返回 404） |
+| `ORGANIZATION_CONSOLE_ENABLED` | off | `/api/organization/**` 独立组织控制台 |
+| `MODEL_CHAT_SELECTOR_ENABLED` | on | 聊天模型选择器 |
 | `TASK_LEDGER_ENABLED` | on | 任务账本只读聚合 |
 | `DELIVERY_EVIDENCE_ENABLED` | on | 交付凭据摘要 |
+| `DELIVERY_EVIDENCE_POINTER_ENABLED` | on | 交付凭据证据指针 |
 | `TASK_LEDGER_WORKER_VIEW_ENABLED` | on | 账本父子视图 |
 | `SESSION_ORIGIN_LABELS_ENABLED` | on | 线索来源标签 |
 | `QUEUED_EXECUTION_ENABLED` | off | 同会话排队 |
@@ -435,6 +460,12 @@ Compose 部署中 `api-migrate` 在迁移后自动执行技能入库；默认失
 | `COMPLETION_GATE_MODE` | off | 完成核对（off/warn） |
 | `TASK_NOTES_ENABLED` | off | 任务工作笔记 |
 | `QUICK_START_ENABLED` | off | 首页快捷开始 |
+| `PERMISSION_ENFORCE_MODE` | on | 接口 RBAC（on/shadow；off 已退役） |
+| `AUTHZ_REDIS_CACHE_ENABLED` | off | 权限快照 Redis 缓存 |
+| `AUTHZ_AUDIT_REQUIRED` | off | 授权审计强制落库（失败回滚业务） |
+| `I18N_MODE` | on | 接口文案本地化（显式 off 回退 legacy 中文） |
+| `REPLY_LANGUAGE_MODE` | on | 回复语言统一（显式 off 固定中文提示词包） |
+| `REPLY_LANGUAGE_GUARD_ENABLED` | off | 最终回复语言纠偏 |
 
 **纪律**：关闭态必须与改动前逐项一致，并有断言测试；非法值告警并回落默认。
 
@@ -495,3 +526,4 @@ from app.application.knowledge.service import KnowledgeService
 - [04-deployment-operations.md](./04-deployment-operations.md) — 部署运维指南
 - [05-local-debugging.md](./05-local-debugging.md) — 本地调试指南
 - [06-project-structure.md](./06-project-structure.md) — 项目结构参考
+- [07-permission-framework.md](./07-permission-framework.md) — 权限框架指南（RBAC / 路由策略 / 审计）

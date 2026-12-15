@@ -33,10 +33,13 @@ ui/
 │   │   ├── bots/               # Bot 管理
 │   │   ├── automation/         # 定时任务 / 自动化
 │   │   ├── services/           # 用户服务配置
-│   │   └── admin/              # 管理端（用户/权限/内容治理/版本发布）
+│   │   ├── organization/       # 独立组织控制台（组织 owner/admin，`ORGANIZATION_CONSOLE_ENABLED` 开启时启用）
+│   │   └── admin/              # 平台管理端（用户/组织只读/权限/内容治理/版本发布/配额等）
 │   ├── components/             # 按业务域分组：chat / sessions / projects / tasks /
 │   │                           # knowledge / library / memory / skills / bots / automation /
-│   │                           # services / admin / preview / vnc / ui / markdown / toggles
+│   │                           # services / admin / organization / settings /
+│   │                           # preview / vnc / ui / markdown / toggles
+│   │                           # organization/ 为独立组织控制台组件；settings/ 为设置窗口
 │   │                           # toggles/ 为主题三态、语言切换与界面动效开关（共用偏好控件）
 │   │                           # markdown/ 为统一的 Markdown 渲染组件
 │   ├── i18n/                   # 国际化运行时：字典、翻译/格式化纯函数、语言切换 Provider
@@ -51,6 +54,7 @@ ui/
 │   │   ├── files/              # 附件收集、预览类型、同步徽标
 │   │   ├── local/              # 本地节点作用域、目录授权、沙箱路径、VNC 地址
 │   │   ├── bots/               # Bot 版本配置表单、A2A 入站示例
+│   │   ├── identity/           # 管理端 CSV 序列化/解析与浏览器下载（用户/组织/角色/权限导入导出共用）
 │   │   ├── labels/             # 会话状态 / 任务类型标签词表
 │   │   ├── ui/                 # 动效、主题过渡、快捷键、剪贴板、通知
 │   │   ├── config/             # 构建期品牌配置
@@ -83,6 +87,7 @@ ui/
 | `NEXT_PUBLIC_API_BASE_URL` | 浏览器侧 API 根地址（Docker 构建默认 `/api`） |
 | `INTERNAL_API_BASE_URL` | 服务端布局读取配置用的 API 地址（优先于 public） |
 | `NEXT_PUBLIC_APP_NAME` / `NEXT_PUBLIC_APP_NICKNAME` | 品牌名与智能体昵称 |
+| `NEXT_DEV_ORIGIN` | 开发态放行的局域网来源（逗号分隔，Next 16 跨源 HMR 需要） |
 
 认证流程：
 

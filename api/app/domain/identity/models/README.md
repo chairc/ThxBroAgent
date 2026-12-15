@@ -1,6 +1,6 @@
 # domain/identity/models
 
-用户与 OIDC 令牌、第三方账号领域模型。
+用户与 OIDC 令牌、第三方账号、授权审计领域模型。
 
 ## 目录结构
 
@@ -8,6 +8,7 @@
 models/
 ├── __init__.py  # 包入口
 ├── assistant_style.py  # 助理回复语气与人设模型
+├── authz_audit.py  # 授权审计事件模型（append-only）
 ├── oidc.py  # OIDC 用户信息与令牌模型
 ├── organization.py  # 组织与组织成员模型
 ├── permission.py  # 权限码模型
@@ -22,6 +23,7 @@ models/
 | 文件 | 职责 |
 | --- | --- |
 | `assistant_style.py` | `AssistantTone` / `AssistantPersonaPreset` / `AssistantStyle`，以及读侧归一化 `normalize_assistant_style`、`is_blank_style`、`sanitize_persona_text` |
+| `authz_audit.py` | `AuthzAuditEvent` 与作用域常量（`platform` / `organization`）：记录操作者、目标与脱敏变更摘要，不保存联系方式、密钥或对象内容 |
 | `oidc.py` | OIDC 用户信息与令牌模型 |
 | `organization.py` | `Organization` / `OrganizationMember` 及状态枚举：成员身份与组织内角色分离 |
 | `permission.py` | `Permission` 与分类枚举：动作级权限码，不直接授予用户；`resolve_permission_surface` 按前缀判定 `admin` / `organization` / `business` 作用面，供平台与组织目录隔离使用 |

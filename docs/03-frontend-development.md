@@ -2,7 +2,7 @@
 
 > **文档角色**: 专业前端开发工程师
 > **适用读者**: 前端开发工程师
-> **版本**: 2.0.0 | **更新日期**: 2026-11-25
+> **版本**: 2.0.0 | **更新日期**: 2026-12-15
 
 ---
 
@@ -35,41 +35,46 @@
 ui/
 ├── src/
 │   ├── app/                       # App Router 页面
-│   │   ├── layout.tsx             # 根布局（服务端注入 API 地址）
-│   │   ├── layout-client.tsx      # 路由守卫（登录态/管理员权限）
+│   │   ├── layout.tsx             # 根布局（服务端注入 API 地址/品牌/语言）
+│   │   ├── layout-client.tsx      # Provider 装配与 AuthGuard 路由守卫
 │   │   ├── page.tsx               # 会话主页（对话 + 侧栏）
-│   │   ├── login/page.tsx         # SSO 登录页
-│   │   ├── callback/page.tsx      # SSO 回调（code 换 JWT）
+│   │   ├── login/page.tsx         # 登录页（SSO / 手机号密码 / 邮箱 / 注册）
+│   │   ├── callback/page.tsx      # 统一回调（OIDC / 第三方登录、关联与补验证）
+│   │   ├── recovery/page.tsx      # 公开的注销恢复页
 │   │   ├── sessions/page.tsx      # 兼容路由（重定向到 /）
 │   │   ├── sessions/[id]/page.tsx # 会话详情
 │   │   ├── tasks/page.tsx         # 任务账本
 │   │   ├── knowledge/page.tsx     # 知识库
+│   │   ├── library/page.tsx       # 资料库（知识库 + 文件库双标签）
+│   │   ├── drive/public/[token]/page.tsx  # 文件库外链公开页
 │   │   ├── memory/page.tsx        # 用户记忆
 │   │   ├── skills/page.tsx        # 技能中心
 │   │   ├── bots/page.tsx          # Bot 管理
 │   │   ├── automation/page.tsx    # 定时任务/自动化
 │   │   ├── services/page.tsx      # 用户服务配置
-│   │   └── admin/page.tsx         # 管理端
+│   │   ├── organization/page.tsx  # 组织控制台（组织 owner/admin）
+│   │   └── admin/page.tsx         # 平台管理端
 │   │
 │   ├── components/                # 按业务域分组
 │   │   ├── chat/                  # 会话详情、消息、输入、思考块、计划/交付卡片
 │   │   ├── sessions/              # 左栏、会话列表、重命名/删除/分叉
-│   │   ├── projects/  tasks/  knowledge/  memory/  skills/  bots/  automation/
-│   │   ├── services/  admin/      # 业务面板
+│   │   ├── projects/  tasks/  knowledge/  library/  memory/  skills/  bots/  automation/
+│   │   ├── services/  admin/  organization/  settings/
 │   │   ├── preview/               # 文件预览
 │   │   ├── vnc/                   # 远程桌面
+│   │   ├── markdown/              # 统一 Markdown 渲染
+│   │   ├── toggles/               # 主题/语言/动效偏好控件
 │   │   └── ui/                    # Radix/shadcn 基础组件
 │   │
 │   ├── lib/
 │   │   ├── api/                   # API 客户端（fetch/SSE/Token/类型）
-│   │   ├── session-events.ts      # SSE 归一化与时间线转换
-│   │   ├── session-*.ts           # 会话状态/派发/完成/草稿
-│   │   ├── file-preview.ts  file-collector.ts  sandbox-path.ts
-│   │   ├── vnc-url.ts  clipboard.ts  defer.ts  utils.ts
+│   │   ├── session/               # SSE 归一化、时间线、等待/完成/交付派生
+│   │   ├── chat/  files/  local/  bots/  labels/  ui/  config/  identity/  utils/
 │   │   └── ...
 │   │
-│   ├── hooks/                     # use-sessions / use-session-detail / use-task-ledger / use-ui-features
-│   ├── providers/                 # auth / sessions / projects / theme / app-settings
+│   ├── i18n/                      # 双语字典、翻译/格式化、I18nProvider 与语言解析
+│   ├── hooks/                     # use-sessions / use-session-detail / use-task-ledger / use-ui-features 等
+│   ├── providers/                 # auth / sessions / projects / theme / motion / app-settings
 │   ├── config/app.config.ts       # 推荐问题、SSO 路由等
 │   └── types/                     # noVNC 与 Web API 类型补充
 │
@@ -89,25 +94,30 @@ ui/
 | 路由 | 页面 | 说明 |
 |---|---|---|
 | `/` | 会话主页 | 左栏导航 + 对话主视图 + 推荐问题 |
-| `/login` | SSO 登录 | 从后端 `/auth/sso/config` 获取 IAM 授权地址 |
-| `/callback` | SSO 回调 | `code` 换取 JWT |
+| `/login` | 登录 | 统一身份认证（SSO）/ 手机号密码 / 邮箱登录与受配置控制的注册页 |
+| `/callback` | 统一回调 | OIDC 换 JWT / 第三方登录、关联与首登补验证 |
+| `/recovery` | 账号恢复 | 公开的注销恢复页（邮箱验证码取消注销） |
 | `/sessions` | 兼容路由 | 重定向到 `/` |
 | `/sessions/[id]` | 会话详情 | SSE 时间线、输入、附件、VNC、文件预览 |
 | `/tasks` | 任务账本 | 跨会话任务聚合（受开关控制） |
 | `/knowledge` | 知识库 | 库管理、文档导入、分块/向量查看、检索预览 |
+| `/library` | 资料库 | 知识库 + 文件库双标签（`LIBRARY_ENABLED` 关闭时退化为知识库） |
+| `/drive/public/[token]` | 文件库外链公开页 | 令牌即凭证，仅展示名称/大小/下载 |
 | `/memory` | 用户记忆 | 记忆列表与管理 |
 | `/skills` | 技能中心 | 目录、安装、收藏、上传、对话提炼 |
 | `/bots` | Bot 管理 | Bot 注册表与入站配置（开关） |
 | `/automation` | 自动化 | 定时任务、模板任务、例程、执行历史 |
 | `/services` | 我的服务 | 用户级 MCP/A2A 配置 |
-| `/admin` | 管理端 | 用户/权限、内容治理、技能、MCP/A2A、模型供应商、桌面版本 |
+| `/organization` | 组织控制台 | 组织 owner/admin 的成员、角色、权限目录与审计（开关关闭时回退既有组织管理界面） |
+| `/admin` | 平台管理端 | 用户/组织只读、角色/权限、内容治理、技能、MCP/A2A、模型供应商、资料库配额、桌面版本 |
 
-`layout-client.tsx` 负责路由守卫：
+`layout-client.tsx` 的 `AuthGuard` 负责路由守卫：
 
-- 公开路径仅 `/login`、`/callback`；
-- 未登录访问受保护路由 → `/login`；
-- 已登录访问公开路径 → `/`；
-- 非管理员访问 `/admin` → `/`。
+- 公开路径为 `/login`、`/callback`；未登录访问受保护路由 → `/login`；
+- 已登录访问 `/login` → `/`（`/callback` 仍可由已登录用户完成第三方关联）；
+- `/admin` 仅平台管理员：组织 owner/admin 访问时重定向 `/organization`（保留查询参数），普通用户回 `/`；
+- `/organization` 仅组织 owner/admin：平台管理员重定向 `/admin`，普通用户回 `/`；
+- 页面码与动作码门控在视图层执行（见 §5.4）。
 
 ---
 
@@ -155,13 +165,18 @@ ui/
 | 目录 | 主要组件 |
 |---|---|
 | `knowledge/` | `knowledge-manager`、`document-import-dialog`、`document-detail-view`、`chunk-form-dialog`、`chunk-vector-dialog` |
+| `library/` | `library-shell`、`drive-manager`、`drive-tree`、`drive-editor`、`drive-preview`、`drive-share-dialog`、`drive-quota-bar`、`public-share-view` |
 | `memory/` | `memory-manager` |
 | `skills/` | `skill-manager` |
 | `bots/` | `bot-inbound-panel` |
 | `automation/` | `scheduled-task-list`、`template-task-list`、`routine-list`、`execution-history-list`、`task-management-panel` |
 | `services/` | `my-services` |
-| `admin/` | `user-management`、`system-management-panel`、`content-governance`、`skill-management`、`mcp-management`、`a2a-management`、`model-provider`、`desktop-release-manager`、`mcp-health-panel`、`asset-overview` |
+| `admin/` | `system-management-panel`、`admin-nav-tree`、`user-center`、`user-management`、`user-organization-panel`、`user-role-panel`、`user-permission-panel`、`user-plan-panel`、`content-governance`、`skill-management`、`service-management`、`model-provider`、`model-catalog-admin`、`drive-quota-admin`、`desktop-release-manager`、`asset-overview` |
+| `organization/` | `organization-entry`、`organization-console`、`organization-navigation` |
+| `settings/` | `settings-dialog`、`settings-nav`、`panel-*`（常规/个人主页/我的组织/外观/快捷键/对话流/个性化/记忆/自定义模型/关于） |
 | `preview/` | `file-preview-panel`、`tool-preview-panel`、`pdf-preview`、`resizable-panel` |
+| `toggles/` | `theme-toggle`、`locale-toggle`、`motion-toggle` |
+| `markdown/` | 统一 Markdown 渲染组件 |
 
 ---
 
@@ -213,12 +228,15 @@ NEXT_DEV_ORIGIN=localhost
 | 模块 | 作用 |
 |---|---|
 | `fetch.ts` | 请求封装、Token 注入/刷新、`ApiError`、SSE 创建与解析 |
-| `auth.ts` | SSO 配置/回调/刷新/当前用户 |
+| `auth.ts` | 登录/注册/SSO/第三方/注销与恢复 |
 | `session.ts` / `session-queue.ts` | 会话 CRUD、聊天、排队 |
 | `file.ts` | 上传/下载/直链 |
+| `drive.ts` | 资料库-文件库（目录/文件/分享/外链/配额管理） |
 | `config.ts` | 应用配置 |
+| `models.ts` | 模型目录与个人模型 |
 | `features.ts` | 前端功能开关快照 |
 | `admin.ts` | 管理端 |
+| `organization.ts` | 组织控制台独立请求层（只访问 `/organization/**`） |
 | `bots.ts` | Bot |
 | `knowledge.ts` | 知识库 |
 | `memory.ts` | 记忆 |
@@ -227,7 +245,18 @@ NEXT_DEV_ORIGIN=localhost
 | `system-settings.ts` | 系统设置 |
 | `task.ts` / `task-ledger.ts` | 任务与账本 |
 | `user-services.ts` | 用户服务配置 |
+| `user-settings.ts` | 用户个性化偏好 |
 | `types.ts` | 共享类型与事件类型 |
+
+### 5.4 权限与页面门控
+
+> 完整权限模型、后端策略表与扩展清单见 [07-permission-framework.md](./07-permission-framework.md)；此处为前端开发速查。
+
+- 权限判定统一使用 `useAuth().can(code, orgId?)`；单动作按钮可用 `PermissionGate code="..."` 包裹。`super_admin` 的 `can()` 恒真。
+- **页面码控入口**：`page.admin.*`（`admin-navigation.ts` / `user-center-nav.ts`）与 `page.organization.*`（`organization-navigation.ts`）只控制导航、分区与布局可见性，并叠加功能开关（如资料库关闭隐藏配额视图）。
+- **三态门控**：无读码时不发起对应读取请求并显示无权限提示；仅有读码时只读展示、禁用输入并隐藏写入口；读写码齐备才允许提交。前端隐藏不作为权限边界，服务端按同一动作码校验。
+- **身份布尔边界**：`isSuperAdmin` / `isPlatformAdmin` 仅用于超管专属路由（如计划订阅、待注销处置、平台角色授予、组织创建/删除、高敏配置）或既有服务层不变量，不得替代可委派动作码。
+- **组织路由**：`/organization` 入口由 `organization-entry.tsx` 装配；`ORGANIZATION_CONSOLE_ENABLED` 关闭时组织管理员回退 `UserCenter` 组织模式，平台管理员进入控制台时展示禁用说明。控制台的请求层只用 `@/lib/api/organization`，不请求 `/admin/**`。
 
 ---
 
@@ -276,16 +305,16 @@ interface MessageEventData {
 
 - 一次拉取 + 模块级缓存；
 - 请求失败静默回落 `DEFAULT_UI_FEATURES`，不重试、不打扰；
-- 只读投影类默认开启，执行/并发/写入类默认关闭；
-- 关闭时对应入口与请求均不出现（零影响）。
+- 只读投影/展示类默认开启，执行/并发/写入类默认关闭；`LIBRARY_ENABLED`、`SUBSCRIPTION_PLAN_ENABLED`、`MODEL_CHAT_SELECTOR_ENABLED` 等默认开启，`ORGANIZATION_CONSOLE_ENABLED` 默认关闭；
+- 关闭时对应入口与请求均不出现（零影响）；`organization_console` 关闭时 `/organization` 展示禁用说明或回退既有组织界面。
 
 ---
 
 ## 七、状态管理
 
-- **Provider**：`AuthProvider`、`SessionsProvider`、`ProjectsProvider`、`ThemeProvider`、`AppSettingsProvider`。
-- **Hooks**：`use-sessions`、`use-session-detail`、`use-task-ledger`、`use-ui-features`、`use-mobile`、`use-panel-menu`。
-- **纯逻辑模块**：`session-events.ts`、`session-status.ts`、`session-completion.ts`、`session-dispatch-state.ts`、`file-preview.ts` 等，便于单测。
+- **Provider**：`AuthProvider`、`SessionsProvider`、`ProjectsProvider`、`ThemeProvider`、`MotionProvider`、`AppSettingsProvider`、`I18nProvider`。
+- **Hooks**：`use-sessions`、`use-session-detail`、`use-task-ledger`、`use-ui-features`、`use-chat-flow-prefs`、`use-chat-model-selection`、`use-model-favorites`、`use-session-send-queue`、`use-shortcut-bindings` 等。
+- **纯逻辑模块**：`session/session-events.ts`、`session/session-status.ts`、`session/session-completion.ts`、`files/file-preview.ts` 等，便于单测；`i18n/` 提供双语字典与合规检查。
 - 会话切换使用 `key={session.id}` 防状态残留；滚动使用 `ResizeObserver` 在异步渲染稳定后触底。
 
 ---
@@ -297,10 +326,10 @@ interface MessageEventData {
 ```bash
 cd ui
 pnpm install
-pnpm dev          # http://localhost:3010（package.json 中 -p 3010）
+pnpm dev          # http://localhost:3000（package.json 中 -p 3000）
 ```
 
-如需其他端口：`pnpm dev -- -p 3000`。
+如需其他端口：`pnpm dev -- -p 3001`。
 
 ### 8.2 构建与检查
 
@@ -308,6 +337,7 @@ pnpm dev          # http://localhost:3010（package.json 中 -p 3010）
 pnpm build          # 生产构建（standalone）
 pnpm start          # 生产启动
 pnpm lint           # ESLint
+pnpm lint:i18n      # i18n 中文残留扫描
 pnpm test           # Vitest
 pnpm test:watch     # 监听
 pnpm exec tsc --noEmit
@@ -332,6 +362,8 @@ pnpm exec tsc --noEmit
 
 - 契约只增不改：SSE 新字段必须可选有默认，前端必须降级。
 - 不得在前端绕过 API 客户端直接发请求。
+- 用户可见文案（含 toast/placeholder/aria-label）统一来自 `@/i18n`：先写 `en-US` 源，再补 `zh-CN` 译文，禁止组件内新增中文字面量。
+- 权限准入遵循 §5.4：页面码控入口 → 读码控加载 → 写码控操作；禁止用身份布尔替代可委派动作码。
 - 新增页面/组件后同步更新 `ui/README.md` 与对应目录说明。
 - 代码改动后清理未使用的组件/导入/类型/样式。
 
@@ -357,7 +389,7 @@ Dockerfile 采用 `deps → builder → runner` 三阶段，构建参数 `NEXT_P
 | SSE 断开 | 代理缓冲/超时 | 确认 Nginx `/api/` 关闭缓冲、超时足够 |
 | 局域网 HMR 失效 | Next 16 来源拦截 | 在 `ui/.env.local` 配置 `NEXT_DEV_ORIGIN` |
 | 会话切换残留 | 组件未重置 | 确认 `key={session.id}` |
-| 管理端空白 | 非管理员 | 确认账号角色；`layout-client` 会重定向 |
+| 管理端空白 | 非平台管理员或缺少页面码 | 平台管理员进 `/admin`、组织 owner/admin 进 `/organization`；确认页面码与读码门控 |
 | 新入口不显示 | 功能开关关闭 | 检查 `/api/app-config/features` 与后端环境变量 |
 
 ---
@@ -369,3 +401,4 @@ Dockerfile 采用 `deps → builder → runner` 三阶段，构建参数 `NEXT_P
 - [04-deployment-operations.md](./04-deployment-operations.md) — 部署运维指南
 - [05-local-debugging.md](./05-local-debugging.md) — 本地调试指南
 - [06-project-structure.md](./06-project-structure.md) — 项目结构参考
+- [07-permission-framework.md](./07-permission-framework.md) — 权限框架指南（前端门控 / 组织控制台）

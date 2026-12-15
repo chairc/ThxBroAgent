@@ -2,7 +2,7 @@
 
 > **文档角色**: 全角色
 > **适用读者**: 所有开发与运维人员
-> **版本**: 2.0.0 | **更新日期**: 2026-11-25
+> **版本**: 2.0.0 | **更新日期**: 2026-12-15
 
 ---
 
@@ -16,9 +16,10 @@ ThxBro/
 ├── mcp-multimodal/             # 多模态 MCP 服务（视觉/OCR/语音/视频/绘图）
 ├── docker/                     # 容器编排与运行期配置中心（Compose / Nginx / PgBouncer / MinIO / 监控 / 沙箱镜像）
 ├── scripts/                    # 运维脚本（沙箱清理、dc 快捷命令、Swarm 初始化）
-├── docs/                       # 项目参考文档（本目录，已被 .gitignore 排除）
+├── docs/                       # 项目参考文档（本目录）
 ├── .specs/                     # Spec Coding 规格驱动开发（CONSTITUTION / 工作流 / features）
 ├── .env                        # 运行配置（gitignored，从模板复制）
+├── .env.development.example    # 开发环境变量模板
 ├── .env.production.example     # 生产环境变量模板
 ├── deploy.sh                   # Linux 一键部署脚本（生产默认，支持 development）
 ├── deploy.ps1                  # Windows 一键部署脚本（-Environment / -Swarm）
@@ -34,7 +35,7 @@ ThxBro/
 | 模块 | 技术栈 | 作用 |
 |---|---|---|
 | `api/` | Python 3.12 + FastAPI | 核心后端：HTTP/SSE/WS、Agent 编排、工具调度、业务域服务 |
-| `ui/` | Next.js 16 + React 19 + TypeScript | Web 控制台：会话、任务账本、知识库、记忆、技能、Bot、自动化、管理端 |
+| `ui/` | Next.js 16 + React 19 + TypeScript | Web 控制台：会话、任务账本、知识库、资料库、记忆、技能、Bot、自动化、管理端与组织控制台 |
 | `desktop/` | Electron + Python | 桌面端双窗形态：云端 Web 主窗 + 本地节点连接器（在本机受控执行命令） |
 | `mcp-multimodal/` | Python 3.12 + Playwright | 多模态 MCP 服务（图像理解 / OCR / 语音 / 视频 / 绘图 / 文档解析） |
 | `docker/` | Docker Compose / Swarm | 编排、网关、连接池、对象存储、搜索、监控与沙箱镜像 |
@@ -55,7 +56,7 @@ api/
 │   ├── bootstrap/              # 组合根：wiring 依赖装配 + lifecycle 生命周期
 │   ├── core/                   # 进程配置、系统设置覆盖、功能开关、安全、指标、时间
 │   ├── interfaces/             # 接口层：HTTP 路由、Schema、中间件、错误映射
-│   ├── application/            # 应用层：用例编排（15 个业务域）
+│   ├── application/            # 应用层：用例编排（17 个业务域 + errors）
 │   ├── domain/                 # 领域层：模型、规则、Agent/Flow/Tool、端口与仓储接口
 │   └── infrastructure/         # 基础设施层：persistence / external / storage / connector / observability
 ├── alembic/                    # 数据库迁移
@@ -86,14 +87,15 @@ app/
 │   ├── lifecycle.py            # 启动/关闭编排（日志、迁移、连接、预热池、调度器、后台循环）
 │   └── wiring/                 # 按业务域拆分的依赖工厂
 │       ├── config.py  skills.py  status.py  files.py  sessions.py
-│       ├── identity.py  admin.py  projects.py  knowledge.py  memory.py
-│       ├── user_services.py  bots.py  a2a.py  agents.py  queue.py  automation.py
+│       ├── identity.py  admin.py  organization.py  projects.py  knowledge.py  memory.py
+│       ├── user_services.py  bots.py  a2a.py  agents.py  queue.py  drive.py
+│       ├── models.py  automation.py
 │       └── runtime.py          # 运行期能力提供者（Redis / LLM / 缓存失效 / 本地节点）
 │
 ├── core/                       # 进程级核心
 │   ├── config.py               # Settings（Pydantic BaseSettings）
 │   ├── system_settings.py      # 管理端系统设置覆盖层（DB > config.yaml > 代码默认值）
-│   ├── features.py             # 运行时功能开关（默认关闭，关闭态与现状一致）
+│   ├── features.py             # 运行时功能开关（按交互/助理/资料库/RBAC/i18n 分组；执行类默认关，只读投影与部分能力默认开）
 │   ├── security.py             # JWT 认证、密码哈希
 │   ├── metrics/                # 指标定义
 │   └── timeutil.py
@@ -101,8 +103,9 @@ app/
 ├── interfaces/                 # 接口层（协议转换，不含业务规则）
 │   ├── http/
 │   │   ├── router.py           # 唯一路由聚合入口
-│   │   ├── dependencies.py     # 请求级依赖（当前用户 / 管理员 / 超管）
-│   │   └── <业务域>/           # 16 个路由域，见下表
+│   │   ├── dependencies.py     # 请求级依赖（当前用户 / 功能开关守卫；管理授权由 authz 策略校验）
+│   │   ├── authz/              # 路由策略表与全局授权执行依赖
+│   │   └── <业务域>/           # 20 个路由域，见下表
 │   ├── schemas/<业务域>/       # 请求/响应 DTO；sessions/event.py 负责事件→SSE 映射
 │   ├── middleware/auth.py      # 全局 JWT 认证
 │   └── errors/                 # 统一异常响应
@@ -113,9 +116,11 @@ app/
 │   ├── bots/                   # backfill / group / management / registry / runtime
 │   ├── automation/             # events / executions / routines / scheduling / templates
 │   ├── memory/                 # extraction / user
-│   ├── identity/               # oidc / token / user
-│   ├── admin/                  # base / models / services / settings
-│   ├── a2a/  skills/  knowledge/  projects/  files/  user_services/  status/  app_config/
+│   ├── identity/               # access / deletion / oidc / preferences / registration / third_party / token / user + 授权审计与快照服务
+│   ├── admin/                  # base / models / services / settings（含 email_service）
+│   ├── app_config/             # catalog / usage
+│   ├── organization/           # 组织控制台门面（复用 admin 子服务）
+│   ├── a2a/  skills/  knowledge/  projects/  drive/  files/  user_services/  status/
 │   └── errors/
 │
 ├── domain/                     # 领域层：模型、规则、Agent/Flow/Tool、端口与仓储抽象
@@ -132,25 +137,26 @@ app/
 │   │   ├── models/             #   工具结果、审计、搜索/研究模型
 │   │   └── repositories/       #   工具审计仓储接口
 │   ├── sessions/               # context / events / lifecycle / models / projections / repositories
-│   ├── ports/                  # 跨域能力端口：agents/health/integration/llm/media/runtime/sandbox/search/storage/task
-│   ├── <业务域>/               # a2a/admin/app_config/automation/bots/desktop_release/files/identity/
-│   │                           # knowledge/memory/projects/skills/status 的 models 与 repositories
+│   ├── ports/                  # 跨域能力端口：agents/health/identity/integration/llm/media/notifications/runtime/sandbox/search/security/storage/task
+│   ├── <业务域>/               # a2a/admin/app_config/automation/bots/desktop_release/drive/files/identity/
+│   │                           # knowledge/memory/projects/skills/status/subscription 的 models 与 repositories
 │   ├── observability/          # 指标采集、性能剖析
 │   └── experiments/            # 实验解析
 │
 └── infrastructure/             # 基础设施层（领域端口的具体实现）
-    ├── persistence/<业务域>/   # ORM 模型 + DB 仓储实现；base.py / uow.py
+    ├── persistence/<业务域>/   # ORM 模型 + DB 仓储实现；base.py / models_registry.py / uow.py
     ├── external/
-    │   ├── llm/                #   OpenAI 兼容客户端、流式、DSML、Token、Embedding
+    │   ├── llm/                #   OpenAI 兼容 / Anthropic / Gemini 适配、流式、DSML、Token、Embedding
     │   ├── sandbox/            #   Docker 沙箱（standalone / swarm）、预热池、TTL、清理
     │   ├── browser/            #   Playwright 自动化、可访问性快照、对话框监管、视觉点击
     │   ├── search/             #   DeepSeek Search/Fetch 主链、SearXNG 降级、正文抓取
     │   ├── file_storage/       #   MinIO / 腾讯 COS / 阿里 OSS + 工厂
+    │   ├── email/              #   SMTP 投递适配器
     │   ├── message_queue/      #   Redis Stream 消息队列
     │   ├── task/  task_callback/  # Redis Stream 任务与异步回调
-    │   ├── sso/                #   OIDC 客户端
+    │   ├── sso/                #   OIDC 客户端与第三方登录固定适配器
     │   ├── health_checker/  json_parser/  image/
-    ├── storage/                # Redis/Postgres、分布式锁与信号量、各类缓存、Pub/Sub、TTL
+    ├── storage/                # Redis/Postgres、分布式锁与信号量、各类缓存、Pub/Sub、TTL、权限快照缓存
     ├── connector/              # 桌面端本地节点桥（local_node_bridge）
     ├── observability/          # Prometheus 运行时水位采集
     ├── security/               # 凭证加密（credential_cipher）
@@ -162,23 +168,28 @@ app/
 
 | 层 | 业务域 |
 |---|---|
-| `application/` | sessions、agents、bots、a2a、skills、memory、knowledge、automation、identity、admin、files、projects、user_services、status、app_config |
-| `domain/` | 上述域对应的模型与规则，另有 desktop_release、observability、experiments |
-| `interfaces/http/` | 上述域的路由，另有 connectors、sandbox、desktop_release |
+| `application/` | sessions、agents、bots、a2a、skills、memory、knowledge、drive、automation、identity、admin、organization、files、projects、user_services、status、app_config |
+| `domain/` | 上述域对应的模型与规则，另有 subscription、desktop_release、observability、experiments |
+| `interfaces/http/` | 上述域的路由，另有 authz、connectors、sandbox、desktop_release |
 
 ### 2.3 接口层路由域
 
 | 目录 | 前缀 | 能力 |
 |---|---|---|
-| `identity/` | `/api/auth` | SSO 配置/回调、登录、刷新、登出、当前用户 |
+| `identity/` | `/api/auth` | SSO 配置/回调、邮箱注册/密码登录、第三方登录、刷新、登出、当前用户、账号注销/恢复 |
 | `status/` | `/api/status` | 健康检查（需认证）、`/api/status/live` 免认证存活探针 |
-| `admin/app_config_routes.py` | `/api/app-config` | LLM/Agent/MCP/A2A 配置读写与连通性测试 |
+| `app_config/` | `/api/app-config` | 用户端聊天模型目录与我的模型 |
+| `admin/app_config_routes.py` | `/api/app-config` | Agent/MCP/A2A 配置读写与连通性测试；`/features` 开关快照 |
 | `admin/system_settings_routes.py` | `/api/app-config`、`/api/admin` | 公开品牌/导航 + 超管读写（DB 覆盖层） |
 | `user_services/` | `/api/user-services` | 用户级 MCP/A2A 服务地址与凭据配置 |
+| `user_settings/` | `/api/user-settings` | 用户的助理回复语气与人设 |
 | `files/` | `/api/files` | 上传、元信息、直链解析、下载 |
+| `drive/` | `/api/drive` | 文件库目录/文件、分享/外链、配额与 Agent 授权（`LIBRARY_ENABLED=off` 时 404） |
 | `sessions/` | `/api/sessions` | 会话 CRUD、列表 SSE、聊天 SSE、文件/Shell、VNC、排队、任务账本 |
 | `automation/` | `/api/scheduled-tasks`、`/api/template-tasks`、`/api/task-executions`、`/api/routines`、`/api/automation/webhook` | 定时任务、模板任务、执行历史、例程、Webhook |
-| `admin/` | `/api/admin` | 用户/角色/权限、内容治理、技能管理、MCP/A2A、桌面版本发布 |
+| `admin/` | `/api/admin` | 用户/组织/角色/权限、订阅计划、内容治理、技能管理、MCP/A2A、资料库配额、授权审计、系统设置、桌面版本发布 |
+| `organization/` | `/api/organization` | 组织控制台（owner/admin）：组织信息、成员、角色、权限目录与授权审计（默认关闭） |
+| `authz/` | — | 管理端路由策略表与全局授权执行依赖 |
 | `desktop_release/` | `/api/desktop/latest-release`、`/api/admin/desktop-releases` | 桌面端升级检查与发布管理 |
 | `projects/` | `/api/projects` | 项目 CRUD、会话归属调整 |
 | `knowledge/` | `/api/knowledge` | 知识库、文档导入、检索预览 |
@@ -195,16 +206,16 @@ app/
 
 ```
 api/skills/
-├── docx/  xlsx/  pptx/  pdf/              # Office/PDF 文档生成与处理
-├── summarize/  extracting-keywords/       # 摘要、关键词
-├── markdown-converter/  mermaid-visualizer/
+├── docx/  xlsx/  pptx/  powerpoint/  pdf/           # 文档/表格/演示与 PDF 处理
+├── extracting-keywords/  markdown-converter/  mermaid-visualizer/  design-md/
 ├── arxiv/  maps/  find-file/  codebase-inspection/
-├── antv-g2-chart/  antv-g6-graph/  architecture-diagram/  frontend-design/
-├── computer-operator/  blocked-page-recovery/
-├── freight-forwarder-compare/  freight-quote-advisor/  domestic-freight-compare/
-├── xlan-freight-rate/  competitor-news-monitor/  product-price-monitor/
-├── email-inbox-triage/  meeting-action-items/  weekly-review-planning/
-├── document-to-action-items/  humanizer/  songsee/  songwriting-and-ai-music/
+├── antv-g2-chart/  antv-g6-graph/  architecture-diagram/  baoyu-infographic/
+├── frontend-design/  popular-web-designs/  claude-design/
+├── p5js/  ascii-video/  manim-video/  songsee/  songwriting-and-ai-music/  humanizer/
+├── computer-operator/  blocked-page-recovery/  claude-code/  codex/  opencode/
+├── freight-forwarder-compare/  freight-quote-advisor/  domestic-freight-compare/  xlan-freight-rate/
+├── competitor-news-monitor/  product-price-monitor/  email-inbox-triage/  meeting-action-items/
+├── weekly-review-planning/  document-to-action-items/
 └── ...
 ```
 
@@ -218,51 +229,46 @@ api/skills/
 ui/
 ├── src/
 │   ├── app/                       # App Router 页面
-│   │   ├── layout.tsx             # 根布局（服务端注入 API 地址）
-│   │   ├── layout-client.tsx      # 路由守卫（登录态 / 管理员权限）
+│   │   ├── layout.tsx             # 根布局（服务端注入 API 地址/品牌/语言）
+│   │   ├── layout-client.tsx      # Provider 装配与 AuthGuard 路由守卫
 │   │   ├── page.tsx               # 会话主页（对话 + 侧栏）
-│   │   ├── login/page.tsx         # SSO 登录页
-│   │   ├── callback/page.tsx      # SSO 回调（code 换 JWT）
+│   │   ├── login/page.tsx         # 登录页（SSO / 手机号密码 / 邮箱 / 注册）
+│   │   ├── callback/page.tsx      # 统一回调（OIDC / 第三方登录、关联与补验证）
+│   │   ├── recovery/page.tsx      # 公开的注销恢复页
 │   │   ├── sessions/page.tsx      # 兼容路由（重定向到 /）
 │   │   ├── sessions/[id]/page.tsx # 会话详情（SSE 渲染）
 │   │   ├── tasks/page.tsx         # 任务账本
 │   │   ├── knowledge/page.tsx     # 知识库
+│   │   ├── library/page.tsx       # 资料库（知识库 + 文件库双标签）
+│   │   ├── drive/public/[token]/page.tsx  # 文件库外链公开页
 │   │   ├── memory/page.tsx        # 用户记忆
 │   │   ├── skills/page.tsx        # 技能中心
 │   │   ├── bots/page.tsx          # Bot 管理
 │   │   ├── automation/page.tsx    # 定时任务 / 自动化
 │   │   ├── services/page.tsx      # 用户服务配置
-│   │   └── admin/page.tsx         # 管理端
+│   │   ├── organization/page.tsx  # 组织控制台（组织 owner/admin）
+│   │   └── admin/page.tsx         # 平台管理端
 │   │
 │   ├── components/                # 按业务域分组
 │   │   ├── chat/                  # 会话详情主视图、消息气泡、输入框、思考块、计划/工具/交付卡片
 │   │   ├── sessions/              # 左栏、会话列表、重命名/删除/分叉对话框
-│   │   ├── projects/              # 项目列表与表单
-│   │   ├── tasks/                 # 任务账本视图、状态徽标
-│   │   ├── knowledge/             # 知识库管理、文档导入、分块/向量详情
-│   │   ├── memory/                # 记忆管理
-│   │   ├── skills/                # 技能中心
-│   │   ├── bots/                  # Bot 入站配置
-│   │   ├── automation/            # 定时/模板任务、例程、执行历史
-│   │   ├── services/              # 我的服务
-│   │   ├── admin/                 # 用户/权限、内容治理、MCP/A2A、模型、版本发布
+│   │   ├── projects/  tasks/  knowledge/  library/  memory/  skills/  bots/  automation/
+│   │   ├── services/  admin/  organization/  settings/
 │   │   ├── preview/               # 文件预览（PDF/文档/表格）
 │   │   ├── vnc/                   # 远程桌面
-│   │   ├── ui/                    # Radix/shadcn 基础组件
-│   │   ├── markdown-content.tsx
-│   │   ├── skill-icon.tsx
-│   │   └── theme-toggle.tsx
+│   │   ├── markdown/              # 统一 Markdown 渲染
+│   │   ├── toggles/               # 主题/语言/动效偏好控件
+│   │   └── ui/                    # Radix/shadcn 基础组件
 │   │
 │   ├── lib/
 │   │   ├── api/                   # API 客户端（fetch 封装、认证、SSE、类型）
-│   │   ├── session-events.ts      # SSE 事件归一化与时间线转换
-│   │   ├── session-*.ts           # 会话状态/派发/完成/草稿等纯逻辑
-│   │   ├── file-preview.ts  file-collector.ts  sandbox-path.ts
-│   │   ├── vnc-url.ts  clipboard.ts  defer.ts  utils.ts
+│   │   ├── session/               # SSE 归一化、时间线、等待/完成/交付派生
+│   │   ├── chat/  files/  local/  bots/  labels/  ui/  config/  identity/  utils/
 │   │   └── ...
 │   │
-│   ├── hooks/                     # use-sessions / use-session-detail / use-task-ledger / use-ui-features
-│   ├── providers/                 # auth / sessions / projects / theme / app-settings
+│   ├── i18n/                      # 双语字典、翻译/格式化、I18nProvider 与语言解析
+│   ├── hooks/                     # use-sessions / use-session-detail / use-task-ledger / use-ui-features 等
+│   ├── providers/                 # auth / sessions / projects / theme / motion / app-settings
 │   ├── config/app.config.ts       # 推荐问题、SSO 路由等静态配置
 │   └── types/                     # noVNC 与 Web API 类型补充
 │
@@ -276,7 +282,7 @@ ui/
 └── package.json
 ```
 
-**前端 API 客户端模块**（`src/lib/api/`）: `fetch.ts`（请求封装/Token/SSE）、`auth.ts`、`session.ts`、`session-queue.ts`、`file.ts`、`config.ts`、`features.ts`、`admin.ts`、`bots.ts`、`knowledge.ts`、`memory.ts`、`project.ts`、`skill-center.ts`、`system-settings.ts`、`task.ts`、`task-ledger.ts`、`user-services.ts`、`types.ts`。
+**前端 API 客户端模块**（`src/lib/api/`）: `fetch.ts`（请求封装/Token/SSE）、`auth.ts`、`session.ts`、`session-queue.ts`、`file.ts`、`drive.ts`、`config.ts`、`models.ts`、`features.ts`、`admin.ts`、`organization.ts`、`bots.ts`、`knowledge.ts`、`memory.ts`、`project.ts`、`skill-center.ts`、`system-settings.ts`、`task.ts`、`task-ledger.ts`、`user-services.ts`、`user-settings.ts`、`types.ts`。
 
 ---
 
@@ -336,16 +342,16 @@ docker/
 │   ├── alerts.yml
 │   └── grafana/                # 数据源与大盘 provisioning
 ├── sandbox/                    # Agent 执行沙箱镜像
-│   ├── app/                    #   FastAPI（Shell/文件/浏览器 API）
+│   ├── app/                    #   FastAPI（文件 / Shell / Python 内核 / Supervisor API）
 │   ├── scripts/
-│   ├── supervisord.conf        #   Chrome / VNC / API 进程管理
+│   ├── supervisord.conf        #   Chrome / VNC / API / callback_agent 进程管理
 │   ├── requirements.txt        #   pandas/numpy/matplotlib/opencv 等
 │   ├── Dockerfile.base / Dockerfile.runtime / Dockerfile  # 三层构建
 │   └── callback_agent.py
 └── README.md
 ```
 
-**沙箱服务进程**（supervisord 管理）：FastAPI（8080）、Xvfb、x11vnc + websockify（5900/5901）、Chromium（9222）。
+**沙箱服务进程**（supervisord 管理）：FastAPI（8080）、Xvfb、x11vnc + websockify（5900/5901）、Chromium（9222）、callback_agent（异步任务完成回调）。
 
 ---
 
@@ -354,22 +360,20 @@ docker/
 ```
 mcp-multimodal/
 ├── mcp_multimodal/
-│   ├── server.py                  # MCP 服务入口（streamable_http）
-│   └── tools/
-│       ├── image_understand.py    # 图像理解
-│       ├── browser_image.py       # 网页/浏览器图像分析
-│       ├── ocr_extract.py         # OCR 提取
-│       ├── speech2text.py         # 语音转文字
-│       ├── video_analyse.py       # 视频分析
-│       ├── pdf_parse.py           # PDF 多模态解析
-│       ├── ppt_parse.py           # PPT 多模态解析
-│       └── image_create.py        # 图片生成
+│   ├── app.py                     # 应用工厂：FastMCP、工具注册、/health、鉴权中间件
+│   ├── server.py                  # 进程入口（uvicorn）
+│   ├── config.py                  # 配置模型与 YAML / 环境变量加载
+│   ├── core/                      # 异常、请求级 API Key 上下文、统一工具错误响应
+│   ├── infrastructure/            # HTTP 客户端、BigModel API、URL 文件来源、Playwright 截图
+│   └── tools/                     # 8 个 MCP 工具、base.py 公共依赖与注册表
 ├── tests/
 ├── config.yaml
 ├── docker-compose.yml             # 独立编排（接入 web-app-network）
+├── deploy.ps1
 ├── Dockerfile
 ├── pyproject.toml
-└── run.sh
+├── run.sh
+└── readme.md
 ```
 
 ---
@@ -402,7 +406,8 @@ mcp-multimodal/
 | `CONSTITUTION.md` | 全栈开发硬约束（优先级最高） |
 | `README.md` | Spec Coding 工作流与变更分级（L0–L3） |
 | `APPLICATION_LAYOUT.md` / `INFRASTRUCTURE_LAYOUT.md` | 分层与目录布局约定 |
-| `FRONTEND_GUIDE.md` | 前端细则 |
+| `FRONTEND_GUIDE.md` | 前端细则与权限矩阵 |
+| `ASSESSMENT.md` | Spec Coding 适配度评估 |
 | `features/YYYYMM-<slug>/` | 每个 L2+ 变更的 spec.md / tasks.md |
 | `templates/` | spec / tasks / checklist 模板 |
 
@@ -454,3 +459,4 @@ mcp-multimodal/
 | [03-frontend-development.md](./03-frontend-development.md) | 前端工程师 | 前端开发指南 |
 | [04-deployment-operations.md](./04-deployment-operations.md) | 运维工程师 | 部署运维指南 |
 | [05-local-debugging.md](./05-local-debugging.md) | 全角色 | 本地调试指南 |
+| [07-permission-framework.md](./07-permission-framework.md) | 全角色 | 权限框架指南 |

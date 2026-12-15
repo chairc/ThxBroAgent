@@ -2,6 +2,14 @@
 
 组织控制台应用层：只承接组织作用域用例（组织信息、成员、组织角色与权限目录）。
 
+## 目录结构
+
+```text
+organization/
+├── __init__.py  # 包入口
+└── service.py  # OrganizationConsoleService
+```
+
 ## 模块
 
 | 文件 | 职责 |

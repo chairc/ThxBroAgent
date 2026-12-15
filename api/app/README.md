@@ -31,19 +31,20 @@ app/
 │   ├── lifecycle.py            # 启动/关闭编排（原 main.lifespan）
 │   └── wiring/                 # 按业务域拆分的依赖工厂（单例语义不变）
 │       ├── config.py  skills.py  status.py  files.py  sessions.py
-│       ├── identity.py  admin.py  projects.py  knowledge.py  memory.py
+│       ├── identity.py  admin.py  organization.py  projects.py  knowledge.py  memory.py
 │       ├── user_services.py  bots.py  a2a.py  agents.py  queue.py  drive.py
+│       ├── models.py  runtime.py
 │       └── automation.py
 ├── core/                       # 进程配置、系统设置覆盖、功能开关、指标、安全、时间
 ├── interfaces/                 # 接口层：协议转换，不含业务规则
 │   ├── http/                   # 路由（按业务域分目录）
 │   │   ├── router.py           #   唯一路由聚合入口
-│   │   ├── dependencies.py     #   请求级依赖（当前用户、角色校验）
-│   │   └── <业务域>/           #   sessions/ automation/ admin/ bots/ a2a/ files/ 等 19 个路由域
+│   │   ├── dependencies.py     #   请求级依赖（当前用户、请求语言与功能开关守卫）
+│   │   └── <业务域>/           #   sessions/ automation/ admin/ bots/ a2a/ organization/ 等 20 个路由域
 │   ├── schemas/<业务域>/       # 请求/响应 DTO、事件→SSE 映射（base.py 为统一响应包装）
 │   ├── middleware/auth.py      # 全局 JWT 认证（与 CORS 一起在 main.py 注册）
 │   └── errors/                 # 统一异常响应
-├── application/<业务域>/       # 用例编排：sessions/ agents/ bots/ a2a/ skills/ memory/ …（15 域 + errors）
+├── application/<业务域>/       # 用例编排：sessions/ agents/ bots/ a2a/ skills/ memory/ …（17 域 + errors）
 ├── domain/                     # 领域层：模型、规则、Agent/Flow/Tool、端口与仓储抽象
 │   ├── <业务域>/               #   models/（领域模型）+ repositories/（仓储端口）
 │   ├── agents/                 #   Agent 体系：planner/react/flows/base/tools/prompts/retrieval
@@ -51,7 +52,7 @@ app/
 │   └── observability/          #   指标采集与持久化
 └── infrastructure/             # 基础设施层：领域端口的具体实现
     ├── persistence/<业务域>/   #   ORM 模型 + DB 仓储实现；base.py / uow.py
-    ├── external/<能力>/        #   llm/ sandbox/ browser/ search/ file_storage/ 等 12 类适配器
+    ├── external/<能力>/        #   llm/ sandbox/ browser/ search/ file_storage/ email/ 等 13 类适配器
     ├── storage/                #   Redis/Postgres/COS、分布式锁、各类缓存
     ├── observability/          #   Prometheus 指标、轮询统计
     ├── connector/              #   桌面端本地节点桥
@@ -75,9 +76,9 @@ app/
 
 业务域一览（按层实际存在）：
 
-- `application/`：`sessions`、`agents`、`bots`、`a2a`、`skills`、`memory`、`knowledge`、`drive`、`automation`、`identity`、`admin`、`files`、`projects`、`user_services`、`status`、`app_config`
-- `domain/`：上述业务域对应的领域模型与规则，另有 `drive`、`desktop_release`、`observability`、`experiments`
-- `interfaces/http/`：另含 `connectors`、`sandbox`、`desktop_release`、`drive`
+- `application/`：`sessions`、`agents`、`bots`、`a2a`、`skills`、`memory`、`knowledge`、`drive`、`automation`、`identity`、`admin`、`organization`、`files`、`projects`、`user_services`、`status`、`app_config`
+- `domain/`：上述业务域对应的领域模型与规则，另有 `subscription`、`desktop_release`、`observability`、`experiments`
+- `interfaces/http/`：另含 `connectors`、`sandbox`、`desktop_release`、`drive`、`organization`
 
 ---
 
@@ -128,7 +129,7 @@ app/
    - 获取会话级锁（Redis 分布式锁优先，进程内 `asyncio.Lock` 兜底），拒绝同会话并发请求。
    - 更新 `latest_message` 并通知会话列表刷新。
    - 获取/重建任务（死任务会重建，避免输出流永不产数据）。
-4. `AgentTaskRunner`（`domain/agents/agent_task_runner.py`）在后台任务中执行：
+4. `AgentTaskRunner`（`domain/agents/runtime/agent_task_runner.py`）在后台任务中执行：
    - 发送心跳事件、确保沙箱就绪、同步 Skills、初始化 MCP/A2A 工具。
    - 构造 `PlannerReActFlow` 并执行 `Planner → ReAct → Summarize`。
 5. 领域事件通过 `EventMapper`（`interfaces/schemas/sessions/event.py`）映射为 SSE 事件，实时推送给前端。
@@ -196,9 +197,11 @@ app/
 
 | 子目录 | 实现内容 |
 | --- | --- |
-| `persistence/<业务域>/models/` | SQLAlchemy ORM 模型（与 `domain/<业务域>/models` 的业务模型区分）；`persistence/base.py` 定义统一 `Base` |
+| `persistence/<业务域>/models/` | SQLAlchemy ORM 模型（与 `domain/<业务域>/models` 的业务模型区分）；`persistence/base.py` 定义统一 `Base`，`persistence/models_registry.py` 汇总导入全部模型 |
 | `persistence/<业务域>/repositories/` | UoW/仓储的数据库实现；`persistence/uow.py` 为 UoW 实现 |
-| `external/llm/` | OpenAI 兼容 LLM 客户端、流式分片、DSML 解析、Token 计数、用量追踪、嵌入服务 |
+| `external/llm/` | 多厂商 LLM 客户端（OpenAI 兼容 / Anthropic Messages / Gemini）、流式分片、DSML 解析、Token 计数、用量追踪、嵌入服务 |
+| `external/email/` | SMTP 投递适配器（超时限制、错误归一化、不记录凭据） |
+| `external/sso/` | 标准 OIDC 客户端与第三方登录固定适配器（GitHub / 微信） |
 | `external/sandbox/` | Docker 沙箱（standalone / swarm）、预热池、TTL 清理、运行时安全注入 |
 | `external/browser/` | Playwright 浏览器自动化、可访问性快照、对话框监管、视觉点击 |
 | `external/search/` | DeepSeek官方Search/Fetch主链、SearXNG降级、网页正文抓取 |
@@ -256,7 +259,7 @@ app/
 
 ## 9. 测试与运行
 
-- 单元测试位于 `api/tests/`，按 `application / domain / infrastructure / interfaces` 分层组织；业务域粒度的拆分仍在迁移中，目前大量用例集中在 `tests/app/application/services/`。架构边界由 `tests/app/test_architecture_boundaries.py` 守护（反向依赖与领域框架导入均为冻结清单，只减不增）。
+- 单元测试位于 `api/tests/`，按 `application / domain / infrastructure / interfaces` 分层组织，各业务域用例放在对应子目录；架构边界由 `tests/app/test_architecture_boundaries.py` 守护（反向依赖与领域框架导入均为冻结清单，只减不增）。
 - 本地启动：在 `api/` 执行 `uvicorn app.main:app --reload`（会自动执行迁移，见 `run.sh`）。
 - 容器部署：由 `docker/docker-compose*.yml` 的 `api-migrate` 先执行迁移，再启动 API 副本。
 - 独立脚本：不经 `app.main` 启动时，**先** `import app.bootstrap.wiring` 完成组合根注册，再调用应用层服务；否则运行期能力端口未注册会抛 `RuntimeError`。示例见 [api/README.md](../README.md#5-独立脚本)。

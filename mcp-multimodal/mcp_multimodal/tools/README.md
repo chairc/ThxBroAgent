@@ -3,8 +3,9 @@
 MCP 工具实现与注册表。每个模块暴露一个 `register_*` 函数，使用统一签名
 `(mcp, deps: ToolDependencies)`，依赖差异由 `ToolDependencies` 承载。
 
-| 文件 | 工具 | 依赖 |
+| 文件 | 工具/职责 | 依赖 |
 |---|---|---|
+| `base.py` | `ToolDependencies`、`ToolRegistrar`、`url_error`（公共注册契约与 URL 前置校验） | 截图服务 / BigModel 客户端 |
 | `image_understand.py` | `vl_image_understand` | BigModel 客户端 |
 | `browser_image.py` | `webpage_visual_analyse` | BigModel 客户端 + 截图服务 |
 | `ocr_extract.py` | `ocr_extract` | BigModel 客户端 + URL 下载 |

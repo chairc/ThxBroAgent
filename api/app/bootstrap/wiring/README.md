@@ -8,7 +8,7 @@
 wiring/
 ├── __init__.py  # 包入口
 ├── a2a.py  # A2A 入站协议服务装配。
-├── admin.py  # 管理端服务装配（用户/MCP/A2A/权限管理）。
+├── admin.py  # 管理端服务装配（用户/组织/角色权限/订阅计划/MCP/A2A/用量）与第三方登录平台配置工厂。
 ├── agents.py  # Agent 执行面装配：LLM/搜索/缓存/沙箱池/分布式锁/TTL 与 AgentService 单例。
 ├── automation.py  # 自动化域装配：任务执行器/调度器/MCP 事件订阅/语义过滤/例程服务。
 ├── bots.py  # Bot 域装配：注册表/管理面/运行时/群聊编排。
@@ -34,7 +34,7 @@ wiring/
 | 文件 | 职责 |
 | --- | --- |
 | `a2a.py` | A2A 入站协议服务装配。 |
-| `admin.py` | 管理端服务装配（用户/MCP/A2A/权限管理）。 |
+| `admin.py` | 管理端服务装配（用户/组织/角色权限/订阅计划/MCP/A2A/用量）与第三方登录平台配置（`get_identity_provider_admin_service`）。 |
 | `agents.py` | Agent 执行面装配：LLM/搜索/缓存/沙箱池/分布式锁/TTL 与 AgentService 单例。 |
 | `automation.py` | 自动化域装配：任务执行器/调度器/MCP 事件订阅/语义过滤/例程服务。 |
 | `bots.py` | Bot 域装配：注册表/管理面/运行时/群聊编排。 |

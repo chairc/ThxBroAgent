@@ -18,7 +18,7 @@ domain/
 ├── drive/  # 文件库领域包：树节点、正文、共享、外链、收藏、配额与权限规则。
 ├── experiments/  # 实验分组解析：预算策略 A/B 实验。
 ├── files/  # 文件领域包：模型、仓储端口、交付/媒体协调与展示服务。
-├── identity/  # 身份领域包：用户/组织/角色权限（RBAC）/OIDC 模型、回调上下文纯函数与仓储协议。
+├── identity/  # 身份领域包：用户/组织/角色权限（RBAC）/授权审计/OIDC 模型、回调上下文纯函数与仓储协议。
 ├── knowledge/  # 知识库领域包：模型、解析、检索策略与仓储协议。
 ├── memory/  # 用户长期记忆领域包：记忆模型、配置与仓储协议。
 ├── observability/  # 可观测性领域包：会话指标采集、持久化与调用画像。
@@ -52,7 +52,7 @@ domain/
 | [`drive/`](./drive/README.md) | 文件库领域包：树节点、正文、共享、外链、收藏、配额与权限规则。 |
 | [`experiments/`](./experiments/README.md) | 实验分组解析：预算策略 A/B 实验。 |
 | [`files/`](./files/README.md) | 文件领域包：模型、仓储端口、交付/媒体协调与展示服务。 |
-| [`identity/`](./identity/README.md) | 身份领域包：用户/组织/角色权限（RBAC）/OIDC 模型、回调上下文纯函数与用户仓储协议。 |
+| [`identity/`](./identity/README.md) | 身份领域包：用户/组织/角色权限（RBAC）/授权审计/OIDC 模型、回调上下文纯函数与用户仓储协议。 |
 | [`knowledge/`](./knowledge/README.md) | 知识库领域包：模型、解析、检索策略与仓储协议。 |
 | [`memory/`](./memory/README.md) | 用户长期记忆领域包：记忆模型、配置与仓储协议。 |
 | [`observability/`](./observability/README.md) | 可观测性领域包：会话指标采集、持久化与调用画像。 |

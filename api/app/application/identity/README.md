@@ -11,12 +11,12 @@ __init__.py
 oidc/
     __init__.py
     service.py
-    third_party/
-        __init__.py
-        service.py
-    registration/
-        __init__.py
-        service.py
+third_party/
+    __init__.py
+    service.py
+registration/
+    __init__.py
+    service.py
 deletion/
     __init__.py
     service.py

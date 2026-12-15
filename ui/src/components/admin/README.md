@@ -35,7 +35,14 @@
 | `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口 |
 | `user-management.test.tsx` | 读取码门控、平台管理员写操作入口、会话查看入口与超管保护断言 |
 | `permission-gate.tsx` | 按权限码显隐子节点的通用闸门（`code` / `orgId` / `fallback`）；只做前端可见性，服务端同码校验仍是安全边界 |
-| `service-management.tsx` | MCP / A2A 服务管理 |
+| `service-management.tsx` | 服务管理容器：左侧标签切换 MCP / A2A / 服务使用情况 |
+| `mcp-management.tsx` | MCP 服务管理：列表、创建/编辑、启停、工具探测与白名单推荐 |
+| `mcp-health-panel.tsx` | MCP 服务健康与延迟视图：成功率、窗口 p95、最大耗时与最近失败原因（本副本进程内采集，跨副本以 Prometheus 为准） |
+| `a2a-management.tsx` | A2A 服务管理：列表、创建/编辑、启停与卡片元数据 |
+| `user-service-usage.tsx` | 用户服务使用情况：分页列表、健康状态与超管资产转移入口 |
+| `skill-review-queue.tsx` | 技能审核队列：待审 / 通过 / 拒绝分页与审核操作 |
+| `replay-view-panel.tsx` | 会话步骤回放面板：步骤状态、工具成败与回放时间线 |
+| `transfer-ownership-dialog.tsx` | 资产所有权转移弹窗（Bot / MCP / A2A / 用户服务共用） |
 | `model-provider.tsx` | 模型供应商入口：直接渲染数据库模型目录（分类/官方/个人/用量） |
 | `model-catalog-admin.tsx` | 模型目录（左侧栏四视图：问题分类模型 / 问答官方模型 / 问答个人模型 / 用量统计）；读取需 `admin.settings.read`、写入需 `admin.settings.write`（无读码提示无权限且不请求，无写码隐藏增删改/启停/巡检/默认入口）；分类模型固定 fast 角色，右侧编辑抽屉分接入/能力/参数/配额四组 |
 | `model-usage.tsx` | 用量报表：日期范围 + 分组维度（模型/用户/天）+ 柱状图 + 表格 + 前端本地 CSV 导出 |
@@ -50,6 +57,16 @@
 | `drive-quota-admin.tsx` | 资料库配额：查看需 `admin.drive.read`、编辑/重算需 `admin.drive.write`；全局默认配额读写与单用户配额编辑/用量重算；无查看码显示无权限提示且不请求，无写码只读展示并隐藏写入口 |
 | `drive-quota-admin.test.tsx` | 权限门控断言：仅有页面码时不请求配额数据、只读模式隐藏写入口、读写码齐备时提交单用户配额/默认配额与重算 |
 | `admin-section-layout.tsx` | 管理端子页面统一布局；桌面端左侧竖排标签（文字左对齐，超长标签以省略号收尾并悬停显示全称），移动端标签置顶横排、按钮宽度随文字、内容溢出时两侧出现左右滚动按钮；标签切换时对右侧内容区（标题 + 内容）播放与树切换一致的入场过渡（动效关闭时瞬时切换） |
+| `admin-nav-tree.test.tsx` | 树形导航断言：大类顺序渲染、页面码与资料库开关过滤、单成员大类直接切换、多成员大类仅展开 |
+| `admin-section-layout.test.tsx` | 布局断言：动效开启时切换标签播放一次入场过渡，关闭时零动画 |
+| `csv-import-dialog.test.tsx` | 导入弹窗断言：合法行校验后逐行执行，空数据给出提示并禁用导入 |
+| `model-provider.test.tsx` | 模型供应商断言：读取码门控、统计条/健康状态展示、官方与个人模型视图、编辑回填与 Gemini 协议预设 |
+| `permission-gate.test.tsx` | 权限闸门断言：有权限渲染子节点，无权限渲染替代内容或空 |
+| `system-management-panel.test.tsx` | 面板容器断言：动效开/关下 `?tab=` 切换与内容区入场过渡 |
+| `user-organization-panel.test.tsx` | 组织分区断言：平台管理员只读、超管完整入口、新建组织属主仅普通用户、成员所有权转移 |
+| `user-permission-panel.test.tsx` | 权限分区断言：读取码门控、按作用面与分类展示、平台/组织角色分配保存 |
+| `user-plan-panel.test.tsx` | 计划分区断言：数字权益按数值回写、字符串权益保持字符串 |
+| `user-role-panel.test.tsx` | 角色分区断言：读取码门控、权限码全量提交、组织内置角色权限可配置且名称只读 |
 
 ## 依赖边界
 

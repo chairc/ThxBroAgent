@@ -2,7 +2,7 @@
 
 > **文档角色**: 架构师
 > **适用读者**: 技术负责人、架构师、高级开发工程师
-> **版本**: 2.0.0 | **更新日期**: 2026-11-25
+> **版本**: 2.0.0 | **更新日期**: 2026-12-15
 
 ---
 
@@ -46,7 +46,7 @@ ThxBro 是一个**可私有部署的通用 AI Agent 系统**，定位为"AI 员�
 │  │interfaces│  │application │  │ domain   │  │ infrastructure        │   │
 │  └──────────┘  └────────────┘  └──────────┘  └───────────────────────┘   │
 │  REST/SSE/WS     用例编排        Agent/Flow/Tool    DB/Redis/LLM/沙箱     │
-│  Schema/中间件   15 个业务域      端口/仓储抽象      搜索/存储/连接器       │
+│  Schema/中间件   17 个业务域      端口/仓储抽象      搜索/存储/连接器       │
 └───┬──────────┬──────────┬──────────┬──────────┬──────────┬──────────────┘
     │          │          │          │          │          │
 ┌───┴────┐ ┌───┴────┐ ┌───┴────┐ ┌───┴────┐ ┌───┴────┐ ┌───┴──────────┐
@@ -84,7 +84,8 @@ ThxBro 是一个**可私有部署的通用 AI Agent 系统**，定位为"AI 员�
 |---|---|---|---|
 | 会话 / 聊天 | `application/sessions`、`agents` | `domain/sessions`、`agents` | `interfaces/http/sessions` |
 | 文件 / 对象存储 | `application/files` | `domain/files`、`ports/storage` | `interfaces/http/files` |
-| 身份 / SSO | `application/identity` | `domain/identity` | `interfaces/http/identity` |
+| 资料库（文件库） | `application/drive` | `domain/drive` | `interfaces/http/drive` |
+| 身份 / SSO / 组织与 RBAC | `application/identity`、`organization` | `domain/identity`、`subscription`、`admin` | `interfaces/http/identity`、`organization`、`admin` |
 | 技能中心 | `application/skills` | `domain/skills` | `interfaces/http/skills`、`admin` |
 | 知识库 | `application/knowledge` | `domain/knowledge` | `interfaces/http/knowledge` |
 | 用户记忆 | `application/memory` | `domain/memory` | `interfaces/http/memory` |
@@ -92,10 +93,11 @@ ThxBro 是一个**可私有部署的通用 AI Agent 系统**，定位为"AI 员�
 | 定时任务 / 自动化 | `application/automation` | `domain/automation` | `interfaces/http/automation` |
 | Bot 平台 | `application/bots` | `domain/bots` | `interfaces/http/bots` |
 | A2A 入站 | `application/a2a` | `domain/a2a` | `interfaces/http/a2a` |
-| 管理端 | `application/admin` | `domain/admin`、`app_config` | `interfaces/http/admin` |
+| 管理端 | `application/admin` | `domain/admin`、`app_config` | `interfaces/http/admin`、`app_config` |
 | 桌面端版本 | — | `domain/desktop_release` | `interfaces/http/desktop_release` |
 | 本地节点 | — | `ports/runtime`、`ports/sandbox` | `interfaces/http/connectors` |
-| 状态 / 配置 | `application/status`、`app_config` | `domain/status` | `interfaces/http/status` |
+| 用户服务配置 | `application/user_services` | — | `interfaces/http/user_services` |
+| 状态 / 配置 | `application/status`、`app_config` | `domain/status`、`app_config` | `interfaces/http/status`、`app_config` |
 
 ---
 
@@ -164,6 +166,7 @@ Planner   ReAct           计划更新          Summarize
 | `task_callback` | cloud | read | `task_wait` 异步等待/取消 |
 | `knowledge` | cloud | read | 知识库检索（有启用库时注入） |
 | `session_recall` | cloud | read | 本人历史会话语义检索 |
+| `drive` | both | write | 文件库列表/检索/读取/新建/修改（修改需用户会话级授权） |
 | `local_shell` | local | dangerous | 本机命令/文件/应用打开（桌面连接器在线时注入） |
 | `user_memory` | both | write | 长期记忆保存与检索 |
 | `skill_authoring` | both | write | 个人技能保存与指南管理 |
@@ -255,7 +258,7 @@ SSE 连接保活由 `EventSourceResponse(ping=15)` 的 comment 帧处理；长�
 | `minio` | Docker | `127.0.0.1:9000/9001` | 对象存储 |
 | `sandbox` | Docker 按需 | 动态 | 执行沙箱 |
 | `searxng` | Docker profile | 按需 | 未启用时搜索降级 |
-| `ui` | 本地 `pnpm dev` | 3010（`package.json`） | Next.js 开发服务器 |
+| `ui` | 本地 `pnpm dev` | 3000（`package.json`） | Next.js 开发服务器 |
 
 ### 8.2 生产环境
 
@@ -312,17 +315,17 @@ fragments/（可复用片段）
 | 中 | `config.yaml` | LLM、Agent、搜索、工具、记忆、自动化 |
 | 低 | 代码默认值 | `app/core/config.py` |
 
-敏感项（LLM Key、OIDC Secret 等）只经环境变量注入。
+敏感项分层：模型 API Key 仅在管理端录入并加密落库；OIDC Secret、数据库/Redis/对象存储凭据等部署密钥经环境变量注入，不写入 `config.yaml`。
 
 ### 9.4 功能开关纪律
 
-新能力默认关闭（`api/app/core/features.py`，环境变量控制），关闭态必须与改动前逐项一致：
+新能力默认关闭（`api/app/core/features.py`，环境变量控制），关闭态必须与改动前逐项一致；只读投影 / 展示类缺省开启：
 
-- Bot 注册表：`BOT_REGISTRY_MODE=off|shadow|on`
-- Bot 运行时：`BOT_RUNTIME_MODE=off|on`
-- A2A 入站：`A2A_INBOUND_MODE=off|on`
-- 任务账本等只读投影：`TASK_LEDGER_ENABLED` 等默认开启
-- 执行/并发/写入类：默认关闭，如 `QUEUED_EXECUTION_ENABLED`、`PARALLEL_DISPATCH_ENABLED`
+- Bot 注册表：`BOT_REGISTRY_MODE=off|shadow|on`；Bot 运行时：`BOT_RUNTIME_MODE=off|on`；A2A 入站：`A2A_INBOUND_MODE=off|on`
+- 只读投影类默认开启：`TASK_LEDGER_ENABLED`、`DELIVERY_EVIDENCE_ENABLED`、`SESSION_ORIGIN_LABELS_ENABLED`、`TASK_LEDGER_WORKER_VIEW_ENABLED` 等
+- 默认开启的展示/能力开关：`LIBRARY_ENABLED`、`LIBRARY_QUOTA_ENFORCE_ENABLED`、`LIBRARY_AGENT_TOOLS_ENABLED`、`SUBSCRIPTION_PLAN_ENABLED`、`MODEL_CHAT_SELECTOR_ENABLED`（可显式 `off` 回退）；`ORGANIZATION_CONSOLE_ENABLED` 默认关闭
+- 执行 / 并发 / 写入类默认关闭：如 `QUEUED_EXECUTION_ENABLED`、`PARALLEL_DISPATCH_ENABLED`
+- 接口 RBAC：`PERMISSION_ENFORCE_MODE` 缺省 `on`（`shadow` 仅记录 would-deny，`off` 已退役且非法值 fail-closed）；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY` 默认关闭
 
 前端通过 `GET /api/app-config/features` 拉取开关快照，请求失败时静默回落默认值。
 
@@ -339,8 +342,8 @@ fragments/（可复用片段）
 | 层面 | 措施 |
 |---|---|
 | 认证 | OIDC SSO + JWT（access/refresh）；全局 `AuthMiddleware`，白名单仅登录/存活探针/回调/Webhook/A2A 入站等 |
-| 授权 | 角色（普通用户/管理员/超级管理员）、资源归属校验、管理端独立路由 |
-| 凭证 | 数据库凭证加密（`credential_cipher`）、LLM Key 仅环境变量注入、前端 refresh token 由桌面端 `safeStorage` 加密 |
+| 授权 | RBAC + 双作用域（platform / organization）：管理端接口由路由策略 `ROUTE_POLICIES` 统一按动作码 + 作用域 + 成员关系判定，`SUPER_ADMIN_ONLY_ROUTES` 保留不可委派能力；页面码 `page.admin.*` / `page.organization.*` 仅控入口；授权变更写 append-only 审计并递增 `authz_version`，可选版本化 Redis 快照缓存 |
+| 凭证 | 数据库凭证加密（`credential_cipher`）；模型 API Key 加密存储于 `llm_models`，仅管理端写入且响应只回提示串；OIDC / DB / OSS 等部署密钥经环境变量注入；前端 refresh token 由桌面端 `safeStorage` 加密 |
 | 沙箱 | 独立容器、资源配额、可选 API Token、网络隔离 |
 | 本机节点 | 目录白名单、命令审批、高危命令拦截、只读模式、审批超时默认拒绝 |
 | 数据 | 统一响应体、DB Unicode NULL 过滤、事件持久化瘦身（>32KB 存根） |
@@ -370,4 +373,5 @@ fragments/（可复用片段）
 | [04-deployment-operations.md](./04-deployment-operations.md) | 运维工程师 | 部署运维指南 |
 | [05-local-debugging.md](./05-local-debugging.md) | 全角色 | 本地调试指南 |
 | [06-project-structure.md](./06-project-structure.md) | 全角色 | 项目结构参考 |
+| [07-permission-framework.md](./07-permission-framework.md) | 架构/后端/前端 | 权限框架：RBAC 双作用域、路由策略、审计与前端门控 |
 | [部署配置指南](../部署配置指南.md) | 运维/架构 | 部署与配置单一事实源 |

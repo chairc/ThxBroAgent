@@ -77,7 +77,7 @@ files/
 - 模块统一 `snake_case`，取消私有 `_` 前缀，仅保留 `__init__.py`。
 - 按角色使用稳定后缀：`presentation`（展示策略）、`sync_worker`（后台传输）、`vnc_tracker`（状态跟踪）、`*_coordinator`（跨组件协作）、`*_repository`（仓储端口）。
 - 全部使用绝对导入（`app.domain.files.<子包>.<模块>`）。
-- `repositories/` 只定义协议，实现放在 `infrastructure/persistence/files/`；对象存储读写通过 `app/domain/ports/file_storage.py` 端口。
+- `repositories/` 只定义协议，实现放在 `infrastructure/persistence/files/`；对象存储读写通过 `app/domain/ports/storage/file_storage.py` 端口。
 - `File` 记录（`session.files` JSONB）是唯一事实源，内存队列仅作为上传加速器；任务主循环不得 `await` 同步模块。
 
 ## 新增模块放置指引

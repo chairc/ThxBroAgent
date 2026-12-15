@@ -11,6 +11,7 @@
 | `drive-manager.tsx` | 文件库主面板：筛选、文件夹树、文件列表、预览/编辑、上传、新建、删除、收藏、加入对话、Agent 授权与配额条 |
 | `drive-manager.test.tsx` | 列表与配额渲染、新建文件夹、删除二次确认、加入对话缓存与事件广播 |
 | `drive-tree.tsx` | 文件夹树：根目录固定，子目录按需懒加载；`currentPathIds` 变化时只展开当前路径的祖先链并高亮（其他进入过的分支自动合上）；点击节点回传完整祖先链 |
+| `drive-tree.test.tsx` | 文件夹树断言：深层路径展开祖先链并高亮、节点点击回传完整祖先链、切换目录自动合上旧分支、未进入时不展开 |
 | `drive-editor.tsx` | 文本编辑器（CodeMirror）：Markdown/HTML/TXT，Markdown 复用 `MarkdownContent` 预览，HTML 使用 sandbox iframe，保存带 `base_updated_at` 乐观锁 |
 | `drive-editor.test.tsx` | 保存按钮启用条件、保存载荷与 409 冲突提示 |
 | `drive-preview.tsx` | 预览：图片/PDF/文本/Office 抽取文本，附下载、共享、加入对话、Agent 与收藏操作栏 |

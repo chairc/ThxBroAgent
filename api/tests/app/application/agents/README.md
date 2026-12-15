@@ -5,3 +5,9 @@
 `test_error_fork.py` 验证首轮无记忆时的错误续跑和后续消息隔离。
 
 `test_turn_audit.py` 验证有用量与无用量的异常审计，各只结算一次。
+
+`test_assistant_style_wiring.py` 验证个性化回复风格与提示词装配：默认零注入、配置后按工作语言注入并保持顺序。
+
+`test_model_vision_degrade.py` 验证模型视觉能力解析与含图片消息的降级提示。
+
+`test_turn_model_injection.py` 验证每轮 `model_id` 注入、Bot 会话忽略选择与开关关闭零行为。

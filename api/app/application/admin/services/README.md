@@ -1,6 +1,6 @@
 # admin/services
 
-按资源拆分的九个子服务，由 AdminService 门面装配
+按资源拆分的十个管理端子服务：其中九个由 AdminService 门面装配，第三方登录平台配置（IdentityProviderAdminService）由独立依赖工厂装配
 
 ## 目录结构
 
@@ -27,7 +27,7 @@ user_admin_service.py
 | `asset_admin_service.py` | `AssetAdminService` | 资产处置子服务：影响面预检、处置计划、资产总览、转移与孤儿资产归档 |
 | `identity_provider_admin_service.py` | `IdentityProviderAdminService` | 第三方登录平台配置 CRUD 与连通性测试 |
 | `mcp_admin_service.py` | `MCPAdminService` | MCP 管理子服务：列表、工具探测、凭证校验、增删改与启停 |
-| `organization_admin_service.py` | `OrganizationAdminService` | 组织目录与组织自助：成员/用户 CRUD、组织角色归属校验、普通用户候选、组织订阅 |
+| `organization_admin_service.py` | `OrganizationAdminService` | 组织目录与组织自助：组织 CRUD（更新支持标识/名称/描述与属主转移；删除仅超管并显式清理订阅）、成员/用户 CRUD、组织角色归属校验、普通用户候选、组织订阅 |
 | `permission_admin_service.py` | `PermissionAdminService` | 权限子服务：用户 MCP/A2A 权限读写与运行配置构建；平台管理员写入时为仅密钥模式 |
 | `subscription_admin_service.py` | `SubscriptionAdminService` | 订阅计划列表/更新与用户订阅分配 |
 | `usage_admin_service.py` | `UsageAdminService` | 用量子服务：全平台用户服务用量列表与逐用户 MCP/A2A 启停 |

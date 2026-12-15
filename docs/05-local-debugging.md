@@ -2,7 +2,7 @@
 
 > **文档角色**: 全角色（后端 / 前端 / 运维）
 > **适用读者**: 所有开发与调试人员
-> **版本**: 2.0.0 | **更新日期**: 2026-11-25
+> **版本**: 2.0.0 | **更新日期**: 2026-12-15
 
 ---
 
@@ -85,7 +85,7 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api
 NEXT_DEV_ORIGIN=localhost
 EOF
 
-pnpm dev     # 默认 http://localhost:3010（package.json 中 -p 3010）
+pnpm dev     # 默认 http://localhost:3000（package.json 中 -p 3000）
 ```
 
 ### 1.3 沙箱
@@ -272,7 +272,7 @@ NEXT_PUBLIC_API_BASE_URL=/api
 | 局域网 HMR 失效 | Next 16 来源拦截 | 配置 `NEXT_DEV_ORIGIN` |
 | 会话切换残留 | 组件未重置 | 确认 `key={session.id}` |
 | 入口不显示 | 功能开关关闭 | 检查 `/api/app-config/features` |
-| 非管理员进不了 `/admin` | 权限守卫 | 确认账号角色 |
+| 进不了 `/admin` 或页面空白 | 身份路由或页面码门控 | 平台管理员进 `/admin`，组织 owner/admin 进入 `/organization`；再检查页面码与读码门控 |
 
 ---
 
@@ -292,7 +292,7 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8001/api pnpm dev
 链路：
 
 ```
-浏览器（3010）→ 前端 → Nginx（8001）→ API（容器 8000）→ Sandbox / MCP → 工具执行
+浏览器（3000）→ 前端 → Nginx（8001）→ API（容器 8000）→ Sandbox / MCP → 工具执行
 ```
 
 ### 4.2 会话级调试
@@ -391,7 +391,14 @@ docker compose ... logs api | grep -E "approval|dangerous|tool_effect"
 
 - 后端开关读取环境变量，修改后需**重建容器**（`restart` 不重读环境）。
 - 前端开关来自 `/api/app-config/features`，修改后端开关后刷新页面。
-- 非法值会告警并回落默认（执行类默认关，只读投影类默认开）。
+- 非法值会告警并回落默认（执行类默认关，只读投影类默认开；`LIBRARY_ENABLED`、`SUBSCRIPTION_PLAN_ENABLED` 等默认开启，`ORGANIZATION_CONSOLE_ENABLED` 默认关闭）。
+
+### 5.5 权限 / 403 排查
+
+- 管理端接口授权集中在 `api/app/interfaces/http/authz/policy.py`；403 响应不回显所需权限码，日志记录 `required` 与 `reason`，指标 `authz_denials_total{mode,reason}`。
+- 前端无入口：检查页面码 `page.admin.*` / `page.organization.*` 与功能开关；有页面无数据：检查读码；按钮/写入口缺失：检查写码（`useAuth().can` / `PermissionGate`）。
+- 需要灰度观察时设置 `PERMISSION_ENFORCE_MODE=shadow`（只记录 would-deny 不拒绝；`off` 已退役，非法值按 `on` 处理），对照日志排查。
+- 授权审计：平台 `GET /api/admin/authz-audit`（`admin.audit.read`），组织 `GET /api/organization/organizations/{org_id}/authz-audit`（`org.audit.read`）；权限快照缓存可检查 Redis `authz:v1:*`（`AUTHZ_REDIS_CACHE_ENABLED=on` 时）。
 
 ---
 
@@ -448,3 +455,4 @@ docker stats --no-stream
 | [03-frontend-development.md](./03-frontend-development.md) | 前端工程师 | 前端开发指南 |
 | [04-deployment-operations.md](./04-deployment-operations.md) | 运维工程师 | 部署运维指南 |
 | [06-project-structure.md](./06-project-structure.md) | 全角色 | 项目结构参考 |
+| [07-permission-framework.md](./07-permission-framework.md) | 全角色 | 权限框架与 403 / 审计排查 |

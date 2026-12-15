@@ -11,6 +11,23 @@
 - Xvfb + x11vnc + websockify (虚拟显示 + VNC)
 - Supervisor (进程管理)
 
+## 目录结构
+
+```text
+sandbox/
+├── Dockerfile / Dockerfile.base / Dockerfile.runtime  # 三层镜像构建
+├── build.sh  # 镜像构建脚本
+├── supervisord.conf  # 进程编排（FastAPI / Chrome / Xvfb / VNC / callback_agent）
+├── callback_agent.py  # 后台任务完成状态轮询与 API 异步回调代理
+├── app/
+│   ├── main.py  # FastAPI 入口
+│   ├── core/  # 配置、中间件、Token 鉴权、指标与字体初始化
+│   ├── services/  # 文件、Shell、Python 内核与 Supervisor 管理（见 app/services/README.md）
+│   ├── interfaces/  # 路由端点、响应模型与统一异常
+│   └── models/  # 文件、Shell 与 Supervisor 领域模型
+└── test_supervisor_timeout.py  # Supervisor 超时销毁测试
+```
+
 ## 架构
 
 沙箱通过 Supervisor 管理多个进程：
@@ -30,11 +47,23 @@
 |------|------|------|
 | POST | `/api/file/read-file` | 读取文件 |
 | POST | `/api/file/write-file` | 写入文件 |
+| POST | `/api/file/replace-in-file` | 替换文件内容 |
+| POST | `/api/file/search-in-file` | 文件内搜索 |
+| POST | `/api/file/find-files` | 查找文件 |
 | POST | `/api/file/upload-file` | 上传文件 |
 | GET | `/api/file/download-file` | 下载文件 |
+| POST | `/api/file/check-file-exists` | 检查文件是否存在 |
+| POST | `/api/file/delete-file` | 删除文件 |
 | POST | `/api/shell/exec-command` | 执行命令 |
 | POST | `/api/shell/read-shell-output` | 读取 Shell 输出 |
+| POST | `/api/shell/wait-process` | 等待进程结束 |
+| POST | `/api/shell/write-shell-input` | 写入交互式 Shell 输入 |
+| POST | `/api/shell/kill-process` | 终止进程 |
+| POST | `/api/python/exec-script` | 执行 Python 脚本（内核预热，超时隔离） |
 | GET | `/api/supervisor/status` | 获取进程状态 |
+| POST | `/api/supervisor/stop-all-processes` / `shutdown` / `restart` | 进程控制 |
+| POST | `/api/supervisor/activate-timeout` / `extend-timeout` / `cancel-timeout` | 空闲销毁超时计时器控制 |
+| GET | `/api/supervisor/timeout-status` | 查询超时计时器状态 |
 
 ## 本地开发
 

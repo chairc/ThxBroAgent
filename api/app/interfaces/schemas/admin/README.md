@@ -6,7 +6,6 @@
 
 ```text
 admin/
-├── __init__.py  # 包入口
 ├── admin.py  # 管理端 HTTP DTO（含超管创建用户请求；响应多由 application/admin/models.py 定义）。
 ├── app_config.py  # 管理端配置 DTO。
 ├── drive_quota.py  # 资料库默认配额与用户用量配额 DTO。

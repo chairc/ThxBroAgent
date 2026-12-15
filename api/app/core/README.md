@@ -21,7 +21,7 @@ core/
 | 文件 | 职责 |
 | --- | --- |
 | `config.py` | 进程级配置定义。 |
-| `features.py` | 运行时功能开关（含 i18n 开关 `I18N_MODE`、回复语言开关 `REPLY_LANGUAGE_MODE` / `REPLY_LANGUAGE_GUARD_ENABLED`、反问候选答案开关 `ASK_USER_OPTIONS_ENABLED`、接口鉴权开关 `PERMISSION_ENFORCE_MODE`、管理路由默认拒绝开关 `AUTHZ_ADMIN_ROUTE_DEFAULT_DENY`） |
+| `features.py` | 运行时功能开关，按交互/助理/资料库/权限/国际化分组（含 `I18N_MODE`、`REPLY_LANGUAGE_MODE` / `REPLY_LANGUAGE_GUARD_ENABLED`、`ASK_USER_OPTIONS_ENABLED`、`PERMISSION_ENFORCE_MODE`（缺省 `on`，非法值 fail-closed）、`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY` 等；资料库与订阅计划默认开启，组织控制台默认关闭） |
 | `security.py` | JWT令牌生成/验证 + 密码哈希 + Token黑名单 + 用户身份校验 |
 | `system_settings.py` | 系统设置运行时覆盖层(DB > config.yaml > core/config.py) |
 | `timeutil.py` | 时间基准工具 |

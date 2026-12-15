@@ -9,11 +9,12 @@
 | 序号 | 文档 | 读者 | 解决的问题 |
 | --- | --- | --- | --- |
 | 01 | [架构总览](./01-architecture-overview.md) | 架构师、新成员 | 系统定位、分层与业务域、Agent 执行模型、工具系统、服务拓扑、安全与扩展性 |
-| 02 | [后端开发指南](./02-backend-development.md) | Python 工程师 | 分层规范、Agent/工具开发、提示词、API/SSE 约定、迁移、技能中心、功能开关、测试 |
-| 03 | [前端开发指南](./03-frontend-development.md) | 前端工程师 | 页面与组件、API 地址解析、SSO、SSE 处理、状态管理、测试与构建 |
+| 02 | [后端开发指南](./02-backend-development.md) | Python 工程师 | 分层规范、Agent/工具开发、提示词、API/SSE 约定、权限路由与授权、迁移、技能中心、功能开关、测试 |
+| 03 | [前端开发指南](./03-frontend-development.md) | 前端工程师 | 页面与组件、API 地址解析、SSO、权限门控、组织控制台、SSE 处理、状态管理、测试与构建 |
 | 04 | [部署运维指南](./04-deployment-operations.md) | 运维工程师 | 部署架构、镜像构建、Nginx 模式、数据库与对象存储、监控、备份恢复、升级回滚、故障排查 |
 | 05 | [本地调试指南](./05-local-debugging.md) | 全角色 | 后端/前端/沙箱环境、单测与断点、日志、集成调试、问题诊断、性能调试 |
 | 06 | [项目结构参考](./06-project-structure.md) | 全角色 | 目录结构、命名约定、README 同步约定 |
+| 07 | [权限框架指南](./07-permission-framework.md) | 后端、前端、权限维护者 | RBAC 双作用域模型、路由策略与执行链、授权审计、组织控制台、前端门控、扩展与排障 |
 
 ---
 
@@ -35,7 +36,8 @@
 
 1. 先读 [.specs/CONSTITUTION.md](../.specs/CONSTITUTION.md) 与 [.specs/README.md](../.specs/README.md)，确认变更分级（L0–L3）。
 2. 后端改 [02-后端开发指南](./02-backend-development.md)，前端改 [03-前端开发指南](./03-frontend-development.md)。
-3. 跨层或改接口/SSE 事件时，先写 `.specs/features/YYYYMM-<slug>/spec.md` 与 `tasks.md`。
+3. 涉及权限码、路由策略或页面门控时，先读 [07-权限框架指南](./07-permission-framework.md)。
+4. 跨层或改接口/SSE 事件时，先写 `.specs/features/YYYYMM-<slug>/spec.md` 与 `tasks.md`。
 
 ### 排查问题
 
@@ -50,7 +52,7 @@
 | --- | --- |
 | 项目介绍、快速开始、能力清单 | 根 [README.md](../README.md) |
 | 部署步骤、环境变量、配置项、SSO、Nginx、运维、FAQ | [部署配置指南.md](../部署配置指南.md) |
-| 架构、开发规范、调试方法、目录结构 | `docs/` 六篇角色文档 |
+| 架构、开发规范、调试方法、目录结构、权限框架 | `docs/` 角色文档与权限专题 |
 | 新功能规格、任务拆分、偏差记录 | `.specs/features/`（本地工作产物，不入库） |
 | 长期开发约束与工作流 | `.specs/CONSTITUTION.md`、`.specs/README.md` |
 | 各目录的局部说明 | 对应目录的 `README.md` |
@@ -75,7 +77,7 @@
 | 对象存储 | MinIO（默认）/ 腾讯 COS / 阿里 OSS |
 | 网关 | Nginx（一致性哈希、SSE、WebSocket、限流、SSL） |
 | 沙箱 | Ubuntu 22.04 + Chromium + LibreOffice + VNC |
-| LLM | OpenAI 兼容协议（数据库模型目录：问答主模型 + 分类/规划/视觉角色） |
+| LLM | 多厂商（OpenAI 兼容 / Anthropic / Gemini），数据库模型目录：问答主模型 + 分类/规划/视觉角色 |
 | 协议 | MCP（streamable-http）+ A2A |
 | 可观测性 | Prometheus + Grafana + node-exporter |
 

@@ -13,7 +13,7 @@ external/
 ├── health_checker/  # Postgres / Redis 健康检查实现。
 ├── image/  # 图片附件压缩。
 ├── json_parser/  # 修复式 JSON 解析实现。
-├── llm/  # LLM / Embedding 适配：OpenAI 兼容、Ollama 与异常类型。
+├── llm/  # LLM / Embedding 适配：OpenAI 兼容、Anthropic、Gemini、Ollama 与异常类型。
 ├── message_queue/  # Redis Stream 消息队列实现。
 ├── sandbox/  # 沙箱实现与调度：Docker/本地节点、预热池、清理、Standalone/Swarm。
 ├── search/  # 搜索与正文抓取适配：SearXNG、DeepSeek、降级策略。
@@ -36,7 +36,7 @@ external/
 | [`health_checker/`](./health_checker/README.md) | Postgres / Redis 健康检查实现。 |
 | [`image/`](./image/README.md) | 图片附件压缩。 |
 | [`json_parser/`](./json_parser/README.md) | 修复式 JSON 解析实现。 |
-| [`llm/`](./llm/README.md) | LLM / Embedding 适配：OpenAI 兼容、Ollama 与异常类型。 |
+| [`llm/`](./llm/README.md) | LLM / Embedding 适配：OpenAI 兼容、Anthropic、Gemini、Ollama 与异常类型。 |
 | [`message_queue/`](./message_queue/README.md) | Redis Stream 消息队列实现。 |
 | [`sandbox/`](./sandbox/README.md) | 沙箱实现与调度：Docker/本地节点、预热池、清理、Standalone/Swarm。 |
 | [`search/`](./search/README.md) | 搜索与正文抓取适配：SearXNG、DeepSeek、降级策略。 |

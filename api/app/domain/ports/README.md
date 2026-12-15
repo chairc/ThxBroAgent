@@ -17,7 +17,8 @@ ports/
 ├── notifications/ # 验证码存储与邮件/短信投递契约
 ├── security/      # 应用服务所需的密钥加解密协议
 ├── media/        # 图片压缩等媒体处理能力
-└── health/       # 健康检查
+├── health/       # 健康检查
+└── runtime/      # 应用层运行期能力端口与共享缓存键
 ```
 
 ## 模块职责
@@ -60,6 +61,8 @@ ports/
 | `session_prompt_cache.py` | `ISessionPromptCache` 会话提示词缓存 |
 | `idempotent_tool_registry.py` | `IIdempotentToolRegistry` 幂等工具调用去重 |
 | `context_spill_registry.py` | `ISessionSpillRegistry` 上下文溢出登记 |
+| `authz_snapshot_cache.py` | `AuthzSnapshotCache` 按用户 + 授权版本 + 作用域 + 组织缓存有效权限码 |
+| `quota.py` | 云空间配额与用量端口（跨域写入校验/累加） |
 
 ### search
 
@@ -84,6 +87,15 @@ ports/
 | `media/image_compressor.py` | `IImageCompressor` 图片压缩 |
 | `health/health_checker.py` | `HealthChecker` → `HealthStatus` |
 
+### notifications / security / runtime
+
+| 模块 | 契约 |
+| --- | --- |
+| `notifications/challenges.py` | `VerificationChallenge`、`VerificationChallengeStore`：一次性验证码的创建、冷却与原子消费 |
+| `notifications/delivery.py` | `EmailSender` / `SmsSender` 协议、`EmailDeliveryConfig` 与归一化异常 `NotificationDeliveryError` |
+| `security/secret_cipher.py` | `SecretCipher` 敏感值加解密协议 |
+| `runtime/providers.py`、`runtime/cache_keys.py` | 应用层运行期能力端口与用户工具配置缓存共享键/TTL |
+
 ## 装配关系
 
 ```
@@ -97,7 +109,7 @@ application / domain 用例
 
 ## 命名与分层约定
 
-- 包目录使用小写能力域：`llm`、`task`、`sandbox`、`storage`、`search`、`integration`、`agents`、`media`、`health`。
+- 包目录使用小写能力域：`llm`、`task`、`sandbox`、`storage`、`search`、`integration`、`agents`、`identity`、`notifications`、`security`、`media`、`health`、`runtime`。
 - 模块统一 `snake_case`，取消目录内冗余前缀（`llm_usage` → `usage`、`task_change_bus` → `change_bus`、`task_callback` → `callback`、`sandbox_contract` → `contract`）。
 - 端口只定义契约：
   - 纯抽象优先使用 `typing.Protocol`；
@@ -119,8 +131,11 @@ application / domain 用例
 | 浏览器、VNC、A2A 等外部集成 | `integration/` |
 | Agent 工具依赖的知识库/召回/技能/记忆能力 | `agents/` |
 | 第三方登录平台授权码流程契约 | `identity/` |
+| 验证码存储、邮件/短信投递契约 | `notifications/` |
+| 密钥加解密能力契约 | `security/` |
 | 图片压缩等媒体处理 | `media/` |
 | 健康检查 | `health/` |
+| 应用层运行期能力端口与缓存键 | `runtime/` |
 
 ## 验证
 

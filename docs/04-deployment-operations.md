@@ -2,7 +2,7 @@
 
 > **文档角色**: 运维工程师
 > **适用读者**: DevOps 工程师、SRE、系统管理员
-> **版本**: 2.0.0 | **更新日期**: 2026-11-25
+> **版本**: 2.0.0 | **更新日期**: 2026-12-15
 
 > 本文是运维速查与流程说明；**部署配置的单一事实源**为 [部署配置指南](../部署配置指南.md)，两者冲突时以该指南与仓库实际脚本为准。
 
@@ -14,7 +14,7 @@
 
 | 环境 | 形态 | 前端 | 入口 |
 |---|---|---|---|
-| 开发 | 后端全容器化，前端本地运行 | `pnpm dev`（默认 3010） | Nginx `${API_PORT:-8000}` |
+| 开发 | 后端全容器化，前端本地运行 | `pnpm dev`（默认 3000） | Nginx `${API_PORT:-8000}` |
 | 生产 | 全栈容器化 | `ui` 容器（Next standalone，3000） | Nginx 80/443，或内网 80 直服 |
 
 生产为"内外网双域名"模式时：边缘 Nginx 终止公网 TLS，转发到部署服务器；项目 Nginx 用 `prod-http.conf` 80 直服。单域名公网形态则用 `prod-ssl.conf` 自行终止 HTTPS。
@@ -78,10 +78,10 @@
 
 | 环境 | 模板 | 复制命令 |
 |---|---|---|
-| 开发 | `api/.env.dev.example` | `cp api/.env.dev.example .env` |
+| 开发 | `.env.development.example` | `cp .env.development.example .env` |
 | 生产 | `.env.production.example` | `cp .env.production.example .env` |
 
-> 仓库当前只提供 `api/.env.dev.example`；如 `deploy.sh` 找不到 `.env`，会提示从模板复制。生产 `.env` 必须替换 `SECRET_KEY`、数据库/Redis 密码、SSO 凭据与 `CHANGE_ME_*` 占位；模型 API Key 在启动后通过「系统管理 → 模型供应商」配置并加密落库，不再通过 `.env` 注入。
+> 仓库根提供 `.env.development.example` / `.env.production.example`；仅在 `api/` 下直接运行 `uvicorn` 不启 Compose 时也可参考 `api/.env.dev.example`。生产 `.env` 必须替换 `SECRET_KEY`、数据库/Redis 密码、SSO 凭据与 `CHANGE_ME_*` 占位；模型 API Key 在启动后通过「系统管理 → 模型供应商」配置并加密落库，不再通过 `.env` 注入。
 
 关键配置分组：
 
@@ -94,6 +94,7 @@
 | 对象存储 | `OSS_PROVIDER`、`OSS_ENDPOINT`、`OSS_PUBLIC_ENDPOINT`、`OSS_ACCESS_KEY`、`OSS_SECRET_KEY` |
 | 沙箱 | `SANDBOX_IMAGE`、`SANDBOX_NETWORK`、`SANDBOX_POOL_*`、`SANDBOX_HIBERNATE_*`、`SANDBOX_SCHEDULER_MODE` |
 | 认证 | `SECRET_KEY`、`CORS_ALLOWED_ORIGINS`、`OIDC_*`、`SUPER_ADMIN_PHONE` |
+| 权限与能力开关 | `PERMISSION_ENFORCE_MODE`（缺省 `on`）、`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY`、`AUTHZ_REDIS_CACHE_ENABLED`、`AUTHZ_AUDIT_REQUIRED`、`ORGANIZATION_CONSOLE_ENABLED`、`LIBRARY_ENABLED`、`SUBSCRIPTION_PLAN_ENABLED` |
 | 监控 | `GRAFANA_ADMIN_PASSWORD`（必填） |
 | Nginx | `NGINX_PROD_CONF`、`ALLOW_INSECURE_SSO` |
 
@@ -473,6 +474,7 @@ docker compose ... exec postgres psql -U postgres -d tbdatabase \
 | 沙箱 | 资源限制（内存/CPU/PID）、可选 API Token、网络隔离 |
 | 本机节点 | 目录白名单、命令审批、高危命令拦截、只读模式、审批超时拒绝 |
 | 凭证 | 数据库凭证加密；模型 API Key 加密存储在 `llm_models`，仅管理端写入且响应只回末四位提示串 |
+| 权限与审计 | 管理端接口由 RBAC 路由策略统一校验动作码 + 作用域；页面码仅控前端入口；角色/授予/成员变更写 `authz_audit_events`；`PERMISSION_ENFORCE_MODE` 默认 `on`（`shadow` 仅观测，`off` 已退役） |
 
 生产上线前逐项核对 [部署配置指南](../部署配置指南.md) 的检查清单。
 
@@ -529,3 +531,4 @@ docker ps -a --filter "label=sandbox"
 | [03-frontend-development.md](./03-frontend-development.md) | 前端工程师 | 前端开发指南 |
 | [05-local-debugging.md](./05-local-debugging.md) | 全角色 | 本地调试指南 |
 | [06-project-structure.md](./06-project-structure.md) | 全角色 | 项目结构参考 |
+| [07-permission-framework.md](./07-permission-framework.md) | 运维/架构 | 权限框架、权限开关与审计排查 |
