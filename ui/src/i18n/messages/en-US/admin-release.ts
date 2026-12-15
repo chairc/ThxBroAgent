@@ -61,6 +61,8 @@ export const adminRelease = {
   'admin.release.replay.empty': 'This session has no conversation rounds yet',
 
   'admin.release.orphan.title': 'Orphan asset report',
+  'admin.release.orphan.noReadPermission': 'You do not have permission to view orphan assets.',
+  'admin.release.orphan.readonlyHint': 'Read-only: you can view orphan assets but cannot archive them.',
   'admin.release.orphan.description':
     'Inventories assets whose owner no longer exists, {count} in total. This page is read-only and will not delete any data automatically.',
   'admin.release.orphan.action.archive': 'Archive orphan skills',

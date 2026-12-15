@@ -367,6 +367,10 @@ class AdminService:
         """委托至 AccessAdminService。"""
         return await self._access.list_permissions()
 
+    async def list_organization_role_permissions(self) -> AdminPermissionListResponse:
+        """委托至 AccessAdminService。"""
+        return await self._access.list_organization_role_permissions()
+
     async def list_organization_permissions(
             self, org_id: str, operator: User,
     ) -> AdminPermissionListResponse:

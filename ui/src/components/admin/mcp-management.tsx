@@ -43,10 +43,9 @@ import type { AdminMCPServer, McpToolInfo, MCPTransport } from '@/lib/api/types'
  * 此处不再提供按服务维度的授权管理(用户量大时无法一次加载)。
  */
 export function McpManagement({ servers, loading, onRefresh }: { servers: AdminMCPServer[]; loading: boolean; onRefresh: () => Promise<void> }) {
-  const { user } = useAuth()
+  const { can } = useAuth()
   const { t } = useI18n()
-  // 系统 MCP 的新增/编辑/删除为超管专属路由；启停由 asset.mcp.write 判定
-  const isSuperAdmin = user?.role === 'super_admin'
+  const canWrite = can('admin.mcp.write')
   const [searchQuery, setSearchQuery] = useState('')
   const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminMCPServer | null }>({
     open: false,
@@ -241,7 +240,7 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
             className="pl-8 h-9"
           />
         </div>
-        {isSuperAdmin && (
+        {canWrite && (
           <Button size="sm" onClick={() => setEditDialog({ open: true, server: null })}>
             <Plus className="h-4 w-4" />
             {t('admin.integrations.common.addService')}
@@ -263,6 +262,11 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
               })
             : t('admin.integrations.mcp.count', { count: filteredServers.length })}
       </p>
+      {!canWrite && (
+        <p className="text-xs text-muted-foreground">
+          {t('admin.integrations.mcp.readonlyHint')}
+        </p>
+      )}
 
       {/* MCP列表 */}
       {filteredServers.length === 0 && !loading ? (
@@ -359,9 +363,10 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
                 <div className="flex items-center gap-2 flex-shrink-0">
                   <Switch
                     checked={server.enabled}
-                    disabled={toggling.has(server.server_name)}
+                    disabled={!canWrite || toggling.has(server.server_name)}
                     onCheckedChange={() => handleToggleEnabled(server)}
                   />
+                  {canWrite && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" size="icon" className="h-8 w-8 cursor-pointer focus-visible:ring-0">
@@ -369,40 +374,37 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      {isSuperAdmin && (
-                        <>
-                          <DropdownMenuItem
-                            onClick={() => openEditDialog(server)}
-                            className="cursor-pointer"
-                          >
-                            {t('admin.integrations.mcp.menuEdit')}
-                          </DropdownMenuItem>
-                          {server.category === 'system' ? (
-                            <DropdownMenuItem
-                              onClick={() => handleSetCategory(server, 'platform')}
-                              className="cursor-pointer"
-                            >
-                              {t('admin.integrations.mcp.menuSetPlatform')}
-                            </DropdownMenuItem>
-                          ) : (
-                            <DropdownMenuItem
-                              onClick={() => handleSetCategory(server, 'system')}
-                              className="cursor-pointer"
-                            >
-                              {t('admin.integrations.mcp.menuSetSystem')}
-                            </DropdownMenuItem>
-                          )}
-                          <DropdownMenuItem
-                            onClick={() => handleDelete(server)}
-                            className="cursor-pointer text-destructive"
-                          >
-                            <Trash2 className="h-4 w-4 mr-2" />
-                            {t('common.delete')}
-                          </DropdownMenuItem>
-                        </>
+                      <DropdownMenuItem
+                        onClick={() => openEditDialog(server)}
+                        className="cursor-pointer"
+                      >
+                        {t('admin.integrations.mcp.menuEdit')}
+                      </DropdownMenuItem>
+                      {server.category === 'system' ? (
+                        <DropdownMenuItem
+                          onClick={() => handleSetCategory(server, 'platform')}
+                          className="cursor-pointer"
+                        >
+                          {t('admin.integrations.mcp.menuSetPlatform')}
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          onClick={() => handleSetCategory(server, 'system')}
+                          className="cursor-pointer"
+                        >
+                          {t('admin.integrations.mcp.menuSetSystem')}
+                        </DropdownMenuItem>
                       )}
+                      <DropdownMenuItem
+                        onClick={() => handleDelete(server)}
+                        className="cursor-pointer text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4 mr-2" />
+                        {t('common.delete')}
+                      </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
+                  )}
                 </div>
               </div>
             </div>

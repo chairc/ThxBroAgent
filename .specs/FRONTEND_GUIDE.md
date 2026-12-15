@@ -120,35 +120,73 @@
 
 - 每个管理前缀路由（`/admin/**`、`/app-config/**`）必须在 `ROUTE_POLICIES` 登记 `(method, path 模板)` → `动作码 + 作用域`，或进入 `ADMIN_PREFIX_EXEMPTIONS` 显式豁免；路径模板不含 `/api` 前缀。全局依赖 `enforce_route_permission` 统一执行，禁止新增或恢复 `require_admin` / `require_super_admin` 身份守卫。
 - 执行顺序：`super_admin` 身份直接放行 → `SUPER_ADMIN_ONLY_ROUTES` 命中则拒绝非超管 → 按作用域校验成员关系与有效权限码。`PERMISSION_ENFORCE_MODE` 缺省 `on`；`shadow` 仅记录 would-deny 日志、不拒绝请求，非法值回退 `on`。
-- `SUPER_ADMIN_ONLY_ROUTES` 是**路由级**名单（同一动作码可能同时覆盖可委派与超管专属路由）。当前包含：高敏平台配置（`system-settings` 读写、`email-config` 写 / 测试、`identity-providers` 全部、`POST /app-config/auth`）、平台治理（计划读写与分配、平台角色授予、用户注销处置、用户 A2A 权限、组织创建 / 删除 / 订阅）、服务与资产不可委派写（`/admin/mcp-servers` 与 `/admin/a2a-servers` 创建 / 编辑 / 删除、Bot / 用户服务转移、资产总览 / 孤儿资产 / 技能归档）。
+- `SUPER_ADMIN_ONLY_ROUTES` 是**路由级**名单（同一动作码可能同时覆盖可委派与超管专属路由）。当前包含：高敏平台配置（`system-settings` 读写、`email-config` 写 / 测试、`identity-providers` 全部、`POST /app-config/auth`）、平台治理（平台角色授予、用户注销处置、用户 A2A 权限、组织创建 / 删除）、服务所有权转移（Bot / 用户服务转移）。MCP / A2A 服务配置、资产总览、孤儿资产与孤儿技能归档已按模块写码委派，不再列入该名单。
 - 平台角色 CRUD（`POST /admin/roles`、`PUT|DELETE /admin/roles/{role_id}`）按 `admin.roles.write` 生效，非超管写入权限码必须是自己平台有效权限码的子集；`super_admin` 角色只读；平台 / 组织角色端点作用域隔离；平台角色授予 `PUT /admin/users/{user_id}/roles` 仍为超管专属。
-- 目标保护：`_check_super_admin_protection` 阻止修改超管账户的角色 / 状态 / 密码与删除；非超管不可查看超管会话。高敏配置（品牌 / 导航 / 登录方式 / SMTP / 身份源写）保持超管专属，`admin.settings.read/write` 当前仅委派 Agent 配置、模型目录、桌面发布。
-- 新增 / 修改路由必须同步：策略表条目（或豁免理由）、`super_admin_only` 判定、服务层不变量与权限子集校验、策略覆盖 / 执行器测试。
+- 目标保护：`_check_super_admin_protection` 阻止修改超管账户的角色 / 状态 / 密码与删除；非超管不可查看超管会话。高敏配置（品牌 / 导航 / 登录方式 / SMTP / 身份源写）保持超管专属，`admin.settings.read/write` 当前仅委派 Agent 通用配置；模型供应商与桌面版本管理分别使用 `admin.model.read/write`、`admin.releases.read/write`。
+- 新增 / 修改路由必须同步：策略表条目（或豁免理由）、`super_admin_only` 判定、服务层不变量与权限子集校验、策略覆盖 / 执行器测试，并在 §3.3.1 / §3.3.2 补充对应权限码的矩阵说明。
 
 ### 3.3 页面与动作码矩阵（现行）
 
 | 页面 / 分区 | 页面入口码 | 读取动作码 | 写入 / 管理动作码 | 边界与依赖说明 |
 | --- | --- | --- | --- | --- |
 | 用户管理（平台） | `page.admin.users` | `admin.users.read` | `admin.users.write` | 超管账户不可改角色 / 状态 / 密码 / 删除；非超管不可看超管会话；角色名依赖 `admin.roles.read`；MCP 密钥弹窗 `asset.mcp.read/write`；A2A 权限、待注销处置、平台角色授予超管专属 |
-| 角色管理（平台） | `page.admin.roles` | `admin.roles.read`；权限目录 `admin.permissions.read` | `admin.roles.write` | 非超管只能授予自身拥有的平台码；`super_admin` 角色只读；平台角色授予以超管专属；平台控制台切到组织角色时走 `org.read` / `org.role.manage` |
-| 权限管理（平台） | `page.admin.permissions` | `admin.permissions.read` | `admin.roles.write`（分配角色权限） | “分配权限”还需 `admin.roles.read` 加载角色列表；组织模式使用 `org.read` / `org.role.manage` |
-| 组织管理（平台） | `page.admin.organizations` | 列表 `admin.users.read`；详情 / 成员 `org.read`（平台管理员可跨组织只读） | 创建 / 删除 `admin.users.write`（超管专属）；成员与组织角色通过组织端点 `org.member.invite` / `org.member.remove` / `org.user.write` / `org.role.manage` | 平台管理员默认只读；写操作保持超管专属或组织成员权限；订阅相关走 `billing.plan.manage` / `org.plan.manage` |
-| 资产总览 | `page.admin.assets` | `GET /admin/assets/overview`（`admin.users.read`） | — | 接口在超管专属名单；页面码仅超管默认持有 |
-| 孤儿资产 | `page.admin.orphans` | `GET /admin/assets/orphans`（`admin.users.read`） | `POST /admin/assets/orphans/skills/archive`（`asset.skill.write`） | 读写接口均在超管专属名单 |
-| 服务管理 | `page.admin.services` | `asset.mcp.read` / `asset.a2a.read`；服务使用情况 `admin.users.read` | `asset.mcp.write` / `asset.a2a.write` | `/admin/mcp-servers`、`/admin/a2a-servers` 的创建 / 编辑 / 删除与用户服务转移超管专属；启用切换与 `/app-config/*` 配置路由按写码判定；转移按钮保留超管身份判断 |
-| 技能管理 | `page.admin.skills` | `asset.skill.read` | `asset.skill.write`（发布、内容、启停、审核） | 页面码控入口；动作码由接口策略强制 |
-| 内容治理 | `page.admin.content` | `admin.users.read`（记忆 / 技能列表） | `admin.content.write`（归档） | 页面码控入口 |
-| 内容审核 | `page.admin.reviews` | `asset.skill.read` | `asset.skill.write`（通过 / 拒绝） | 页面码控入口 |
-| Bot 管理 | `page.admin.bots` | `asset.bot.read`（当前消费点 `GET /bots/shadow-diff`） | Bot 转移 `admin.users.write`（超管专属） | 其余 Bot 写接口按既有 ACL / 策略；超管专属入口隐藏 |
-| 模型接入 | `page.admin.model` | `admin.settings.read` | `admin.settings.write` | 全部 `/app-config/models*` 可委派 |
-| 工具包 | `page.admin.toolpacks` | `asset.mcp.read` | —（当前只读） | `/admin/tool-packs`、`/admin/tool-loading` |
-| 桌面发布 | `page.admin.releases` | `admin.settings.read` | `admin.settings.write` | `/admin/desktop-releases` |
+| 角色管理（平台） | `page.admin.roles` | `admin.roles.read`；平台角色权限目录 `admin.permissions.read`；组织角色权限目录 `admin.permissions.org.read`（平台视图，不要求组织成员关系） | `admin.roles.write` | 权限矩阵按角色作用域过滤：平台角色仅 `admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`，组织角色仅 `org.*` / `page.organization.*` / `asset.*`；组织角色权限目录走 `GET /admin/permissions/organization`，组织模式（`/organization` 上下文）仍按 `org.read`；非超管只能授予自身拥有的平台码；`super_admin` 角色只读；平台角色授予以超管专属；平台控制台切到组织角色时角色列表按 `admin.roles.read`，写操作仍按 `org.role.manage` |
+| 权限管理（平台） | `page.admin.permissions` | `admin.permissions.read` | `admin.roles.write`（分配角色权限） | “分配权限”还需 `admin.roles.read` 加载角色列表，弹窗权限矩阵按平台 / 组织角色作用域过滤；组织模式使用 `org.read` / `org.role.manage` |
+| 组织管理（平台） | `page.admin.organizations` | 列表 `admin.organizations.read`；详情 / 成员 / 用户 / 角色 `org.read` / `org.user.read`，平台管理员只读查看仍需 `admin.organizations.read` | 创建 / 删除 `admin.users.write`（超管专属）；成员与组织角色通过组织端点 `org.member.invite` / `org.member.remove` / `org.user.write` / `org.role.manage` | 无 `admin.organizations.read` 时前端不请求列表并提示无权限；平台管理员默认只读；写操作保持超管专属或组织成员权限；订阅变更走平台码 `billing.plan.manage` |
+| 资产总览 | `page.admin.assets` | `GET /admin/assets/overview` → `admin.asset.overview.read` | — | 接口已移出超管专属名单，按码委派；无读码提示无权限且不请求；页面码默认仅超管持有，可由平台角色配置 |
+| 孤儿资产 | `page.admin.orphans` | `GET /admin/assets/orphans` → `admin.asset.orphans.read` | `POST /admin/assets/orphans/skills/archive` → `admin.asset.orphans.write` | 读写接口均按码委派、不在超管专属名单；无读码不请求，无写码隐藏归档入口并提示只读 |
+| 服务管理 | `page.admin.services` | MCP `admin.mcp.read`；A2A `admin.a2a.read`；服务使用情况 `admin.server.overview.read` | MCP `admin.mcp.write`；A2A `admin.a2a.write`（含用户服务启停按服务类型分别校验） | 服务管理子标签按各自读码过滤；`/admin/mcp-servers`、`/admin/a2a-servers` 与 `/app-config/*` 配置路由按对应写码判定，创建 / 编辑 / 删除不再超管专属；无写码只读隐藏写入口；服务所有权转移仍为超管专属（`admin.users.write`） |
+| 技能管理 | `page.admin.skills` | `admin.skill.read`（列表 / 详情 / 版本 / 导入报告 / 使用统计） | `admin.skill.write`（编辑、发布、启停、回滚） | 无读码不请求并提示；无写码只读隐藏开关与编辑入口；审核队列走内容审核码 |
+| 内容治理 | `page.admin.content` | `admin.content.governance.read`（记忆 / 个人技能总览） | `admin.content.governance.write`（归档） | 原 `admin.content.write` 已重命名为 `admin.content.governance.write`（迁移 0021 同步角色映射）；无读码不请求，无写码只读隐藏归档入口 |
+| 内容审核 | `page.admin.reviews` | `admin.content.review.read`（审核队列） | `admin.content.review.write`（通过 / 拒绝） | 无读码不请求并提示；无写码只读隐藏通过 / 拒绝入口 |
+| Bot 管理 | `page.admin.bots` | `admin.bot.read`（列表 / 详情 / 版本 / ACL 只读；`GET /bots/shadow-diff` 同码） | `admin.bot.write`（创建、发布版本、启停、ACL 授权；Bot 转移为超管专属仍用该码） | 无读码不请求并提示；无写码只读隐藏创建 / 版本 / 启停 / ACL 入口；业务 Bot API 保持 owner / ACL + 管理员治理边界：`manage` 不包含 `use`，管理员对他人 Bot 仅可停用 / 归档 |
+| 模型接入 | `page.admin.model` | `admin.model.read` | `admin.model.write` | 全部 `/app-config/models*` 可委派（迁移 0022 从 `admin.settings.*` 拆出） |
+| 工具包 | `page.admin.toolpacks` | `admin.tools.read` | —（当前只读） | `/admin/tool-packs`、`/admin/tool-loading`；无读码提示无权限且不请求 |
+| 桌面发布 | `page.admin.releases` | `admin.releases.read` | `admin.releases.write` | `/admin/desktop-releases`（迁移 0022 从 `admin.settings.*` 拆出） |
 | 云盘配额 | `page.admin.drivequota` | `admin.drive.read` | `admin.drive.write` | 受资料库开关控制显示；全局默认配额与单用户配额使用同一组码；不再依赖超管专属 `system-settings` |
 | 通用配置 | `page.admin.config` | Agent 标签 `admin.settings.read` | Agent 标签 `admin.settings.write` | 品牌 / 导航 / 登录方式 / SMTP / 身份源仍为超管专属（前端保留 `isSuperAdmin` 分支） |
-| 订阅计划（用户中心附加） | 无页面码；超管专属 + `subscription_plan` 开关 | `billing.plan.manage` | `billing.plan.manage`；组织订阅 `org.plan.manage` | 计划与用户订阅接口在超管专属名单；仅超管可见 |
+| 平台授权审计（无独立页面） | —（当前无前端页面码 / 导航入口） | `admin.audit.read` | —（只读） | 仅对应 `GET /api/admin/authz-audit`：按时间倒序分页查询平台作用域授权变更事件，支持 `action` / `actor_user_id` / `target_user_id` / `from` / `to` 筛选，`page/page_size` 上限 200；平台作用域按码判定、超管直通；组织审计另走 `org.audit.read` |
+| 订阅计划（用户中心附加） | 无页面码；超管或持 `billing.plan.manage` + `subscription_plan` 开关 | `billing.plan.manage` | `billing.plan.manage`（计划更新、用户订阅、组织订阅） | 四条计划 / 订阅接口均按平台码 `billing.plan.manage` 判定，不在超管专属名单；平台角色可配置该码；仅超管或持码平台管理员可见 |
 | 组织控制台（独立 `/organization`） | `page.organization.overview` / `members` / `roles` / `permissions` / `audit` | `org.read` / `org.user.read` 等 | `org.write` / `org.member.invite` / `org.member.remove` / `org.user.write` / `org.role.manage` / `org.audit.read` | 仅组织 owner / admin 使用，请求 `/organization/**`，不得包含平台码 |
 
-> 前端三态门控现状：用户管理、角色 / 权限面板、通用配置 Agent、模型目录、桌面发布、云盘配额已按“无读码不请求并提示 / 只读隐藏写入口 / 读写可操作”实现；服务、技能、内容、审核等页面当前由页面码控入口、动作码由后端强制，前端按钮尚未逐项按写码裁剪，新增交互时应按 §3.4 补齐。
+> 前端三态门控现状：用户管理、角色 / 权限面板、组织管理、通用配置 Agent、模型目录、桌面发布、云盘配额、资产总览、孤儿资产、服务管理（MCP / A2A / 服务使用情况）、技能管理、内容治理、内容审核、工具包、Bot 管理均已按“无读码不请求并提示 / 只读隐藏写入口 / 读写可操作”实现。
+
+#### 3.3.1 新增 / 变更动作码矩阵（迁移 0021 / 0022）
+
+> 下列权限码均为平台作用面（`surface=admin`、`category=admin`），仅平台角色可配置，组织角色不可配置；迁移 [0021adminmodulepermissions](../api/alembic/versions/0021adminmodulepermissions_admin_module_permissions.py) 与 [0022modelreleasepermissions](../api/alembic/versions/0022modelreleasepermissions_model_release_permissions.py) 写入权限目录、迁移平台角色旧码映射并补齐平台内置 `admin` / `super_admin` 默认授权。平台管理员无对应读码时前端不发起请求并提示无权限；仅有读码时隐藏写入口并提示只读。
+
+| 权限码 | 所属模块 / 页面码 | 动作类型 | 对应接口（`ROUTE_POLICIES`） | 前端门控与行为 | 委派 / 边界说明 |
+| --- | --- | --- | --- | --- | --- |
+| `admin.organizations.read` | 用户管理-组织管理 / `page.admin.organizations` | 查看 | `GET /admin/organizations`；平台管理员查看 `GET /admin/organizations/{org_id}`、`/members`、`/users`、`/roles` 时通过 `platform_admin_code` 同码校验 | `UserOrganizationPanel` 无读码提示无权限且不请求列表；平台管理员只读展示列表/详情/成员，写入口隐藏 | 平台码可配置；组织成员仍按 `org.read` / `org.user.read` + active 成员关系；组织创建 / 删除仍为 `admin.users.write` 超管专属；订阅变更走 `billing.plan.manage` |
+| `admin.skill.read` | 技能管理 / `page.admin.skills` | 查看 | `GET /admin/skills`、`/usage-stats`、`/catalog/usage-stats`、`/import-report`、`/{skill_id}/versions`、`/{skill_id}/versions/{version_id}`、`/{name}/content` | `SkillManagement` 无读码提示无权限且不请求列表/统计/版本；只读可查看详情与版本 | 平台码可配置；系统技能业务数据仍受所有者 / 技能作用域规则约束；公开审核另走 `admin.content.review.*` |
+| `admin.skill.write` | 技能管理 / `page.admin.skills` | 编辑 / 管理 | `POST /admin/skills/{skill_id}/publish`、`/{name}/content`、`/{name}/enable`、`/{name}/disable`；前端编辑/启停/回滚走技能业务接口并先校验本码 | 无写码只读隐藏启停开关、编辑、发布、回滚入口并提示只读 | 平台码可配置；`asset.skill.*` 保留给组织业务能力，不再作为管理模块策略码 |
+| `admin.bot.read` | Bot 管理 / `page.admin.bots` | 查看 | `GET /bots/shadow-diff`（管理端路由）；Bot 业务读接口保持 owner / ACL 可见性校验 | `BotManagement` 无读码不请求列表与运行时默认值并提示无权限；只读可看列表/详情/版本/ACL（仅 `can_manage` 可读 ACL） | 平台码可配置；业务 Bot API 不属于 admin 路由策略，仍由 owner / ACL + 后端 `can_manage` / `can_admin_operate` 判定 |
+| `admin.bot.write` | Bot 管理 / `page.admin.bots` | 编辑 / 管理 | `POST /admin/bots/{bot_id}/transfer`（仍为超管专属）；创建、版本发布、启停、ACL 授权由业务 Bot API 在 owner / ACL / 管理员治理边界下执行 | 无写码只读隐藏创建、新建/编辑/发布版本、启停、ACL 授权入口；写操作前校验本码 | 平台码可配置；ACL `manage` 不包含 `use`；管理员对他人 Bot 仅可停用 / 归档（不可启用或改配置） |
+| `admin.mcp.read` | 能力接入-服务管理-MCP / `page.admin.services` | 查看 | `GET /admin/mcp-servers`、`/health`、`/{server_name}/tools`；`GET /app-config/mcp-servers` | 服务管理按读码过滤子标签；无 `admin.mcp.read` 不显示 MCP 标签、不请求 MCP 列表/健康/工具 | 平台码可配置；工具包读取独立使用 `admin.tools.read` |
+| `admin.mcp.write` | 能力接入-服务管理-MCP / `page.admin.services` | 编辑 / 管理 | `POST/PUT/DELETE /admin/mcp-servers*`、`PUT /admin/mcp-servers/{server_name}/enabled`；`POST /app-config/mcp-servers*`；`POST /admin/user-services/mcp-servers/{server_id}/enabled` | 无写码只读隐藏新增/编辑/删除/类别切换并禁用启停开关，提示只读 | 已移出 `SUPER_ADMIN_ONLY_ROUTES`，可由平台管理员持码委派；用户服务所有权转移仍超管专属 |
+| `admin.a2a.read` | 能力接入-服务管理-A2A / `page.admin.services` | 查看 | `GET /admin/a2a-servers`；`GET /app-config/a2a-servers` | 服务管理按读码过滤子标签；无 `admin.a2a.read` 不显示 A2A 标签、不请求 A2A 列表 | 平台码可配置 |
+| `admin.a2a.write` | 能力接入-服务管理-A2A / `page.admin.services` | 编辑 / 管理 | `POST/PUT/DELETE /admin/a2a-servers*`、`PUT /admin/a2a-servers/{a2a_id}/enabled`；`POST /app-config/a2a-servers*`；`POST /admin/user-services/a2a-servers/{server_id}/enabled` | 无写码只读隐藏新增/编辑/删除/类别切换并禁用启停开关，提示只读 | 已移出 `SUPER_ADMIN_ONLY_ROUTES`，可由平台管理员持码委派；用户服务所有权转移仍超管专属 |
+| `admin.server.overview.read` | 能力接入-服务管理-服务使用情况 / `page.admin.services` | 查看 | `GET /admin/user-services/usage` | `UserServiceUsage` 无读码提示无权限且不请求；服务管理按该码过滤“服务使用情况”标签 | 平台码可配置；用户自建 MCP / A2A 启停分别按 `admin.mcp.write` / `admin.a2a.write` 校验 |
+| `admin.tools.read` | 能力接入-工具包 / `page.admin.toolpacks` | 查看 | `GET /admin/tool-packs`、`GET /admin/tool-loading` | `ToolPackManagement` 无读码提示无权限且不请求 | 平台码可配置；当前模块只读，无写码 |
+| `admin.content.governance.read` | 内容管理-内容治理 / `page.admin.content` | 查看 | `GET /admin/content/memories`、`GET /admin/content/skills` | `ContentGovernance` 无读码提示无权限且不请求记忆/技能总览 | 平台码可配置；跨用户治理视角只读展示 |
+| `admin.content.governance.write` | 内容管理-内容治理 / `page.admin.content` | 编辑 / 处置 | `POST /admin/content/memories/{memory_id}/archive`、`POST /admin/content/skills/{skill_id}/archive` | 无写码只读隐藏归档按钮并提示只读 | 由原 `admin.content.write` 重命名；迁移 0021 将平台角色旧码映射到本码并退役旧码 |
+| `admin.content.review.read` | 内容管理-内容审核 / `page.admin.reviews` | 查看 | `GET /admin/skills/reviews` | `SkillReviewQueue` 无读码提示无权限且不请求审核队列 | 平台码可配置；审核队列属于内容审核模块，不再复用 `asset.skill.read` |
+| `admin.content.review.write` | 内容管理-内容审核 / `page.admin.reviews` | 编辑 / 审核 | `POST /admin/skills/reviews/{skill_id}/approve`、`POST /admin/skills/reviews/{skill_id}/reject` | 无写码只读隐藏通过 / 驳回按钮并提示只读 | 平台码可配置；不再复用 `asset.skill.write` |
+| `admin.asset.overview.read` | 资产总览 / `page.admin.assets` | 查看 | `GET /admin/assets/overview` | `AssetOverview` 无读码提示无权限且不请求资产汇总/属主明细 | 按命名规范为资产总览新增；已移出 `SUPER_ADMIN_ONLY_ROUTES`；页面码默认仅超管持有、可由平台角色配置 |
+| `admin.asset.orphans.read` | 孤儿资产 / `page.admin.orphans` | 查看 | `GET /admin/assets/orphans` | `OrphanAssets` 无读码提示无权限且不请求孤儿资产报告 | 按命名规范为孤儿资产新增；已移出 `SUPER_ADMIN_ONLY_ROUTES`；页面码默认仅超管持有、可由平台角色配置 |
+| `admin.asset.orphans.write` | 孤儿资产 / `page.admin.orphans` | 编辑 / 处置 | `POST /admin/assets/orphans/skills/archive` | 无写码只读隐藏“归档孤儿技能”入口并提示只读 | 按命名规范为孤儿资产新增；已移出 `SUPER_ADMIN_ONLY_ROUTES` |
+| `admin.model.read` | 能力接入-模型供应商 / `page.admin.model` | 查看 | `GET /app-config/models`、`/classification`、`/usage`、`/audit` | `ModelCatalogAdmin` 无读码提示无权限且不请求模型目录 / 分类 / 用量 / 审计；只读可查看配置与用量 | 迁移 0022 从 `admin.settings.read` 拆出；平台角色旧码映射补齐；个人模型路由 `/app-config/my-models*` 仍为登录豁免 |
+| `admin.model.write` | 能力接入-模型供应商 / `page.admin.model` | 编辑 / 管理 | `POST /app-config/models`；`PUT\|DELETE /app-config/models/classification`；`PUT\|DELETE /app-config/models/{model_id}`；`POST /app-config/models/{model_id}/enabled`、`/default`、`/probe`、`POST /app-config/models/test` | 无写码只读隐藏新增 / 编辑 / 删除 / 启停 / 默认 / 巡检 / 测试入口并提示只读 | 迁移 0022 从 `admin.settings.write` 拆出；可委派、不在超管专属名单 |
+| `admin.releases.read` | 平台设置-版本管理 / `page.admin.releases` | 查看 | `GET /admin/desktop-releases` | `DesktopReleaseManager` 无读码提示无权限且不请求发布记录；只读可查看发布历史 | 迁移 0022 从 `admin.settings.read` 拆出；平台角色旧码映射补齐 |
+| `admin.releases.write` | 平台设置-版本管理 / `page.admin.releases` | 编辑 / 管理 | `POST /admin/desktop-releases`、`DELETE /admin/desktop-releases/{release_id}` | 无写码只读隐藏上传 / 发布与删除入口并提示只读 | 迁移 0022 从 `admin.settings.write` 拆出；可委派、不在超管专属名单 |
+
+#### 3.3.2 其他新增 / 委派权限与存量核查
+
+| 权限码 | 模块 / 页面码 | 动作类型 | 对应接口 | 前端门控与边界 |
+| --- | --- | --- | --- | --- |
+| `admin.permissions.org.read` | 角色管理-组织角色权限视图 / `page.admin.roles` | 查看 | `GET /admin/permissions/organization` | 平台角色可配置；组织角色不可配置；无码时角色管理不请求组织角色权限目录并提示无权限；组织模式（`/organization`）仍走 `org.read`；不要求组织成员关系 |
+| `billing.plan.manage` | 订阅计划（用户中心附加，无页面码；受 `subscription_plan` 开关保护） | 管理 | `GET /admin/plans`、`PUT /admin/plans/{plan_key}`、`PUT /admin/users/{user_id}/subscription`、`PUT /admin/organizations/{org_id}/subscription` | 平台角色可配置；超管或持码平台管理员显示计划分区，可编辑计划权益并分配用户 / 组织订阅；不在 `SUPER_ADMIN_ONLY_ROUTES`；`org.plan.manage` 为组织侧预留码（当前无路由消费） |
+| `admin.audit.read` | 平台授权审计（当前无独立页面码 / 导航入口） | 查看（只读） | `GET /admin/authz-audit` | 存量权限核查：仅对应平台授权审计查询接口（只读分页、时间倒序；支持 `action` / `actor_user_id` / `target_user_id` / `from` / `to` 筛选，`page/page_size` 上限 200）；平台作用域按码判定、超管直通；无写操作；组织审计另走 `org.audit.read` 与 `page.organization.audit` |
 
 ### 3.4 前端门控规则
 
@@ -157,8 +195,9 @@
   1. 无读码：不发起对应读取请求，渲染明确的“无权限”提示（如 `admin.*.noReadPermission`），不得依赖后端 403 兜底或 shadow 放行来展示数据。
   2. 仅有读码：渲染数据，禁用输入、隐藏保存 / 删除 / 重算等写入口，并显示只读提示（如 `*.readonlyHint`）。
   3. 读 + 写码：允许提交，服务端仍按同一动作码校验，前端隐藏不构成安全边界。
-- 页面入口只判断 `page.admin.*` / `page.organization.*` 与功能开关；读取码、写入码与附属目录码分层判断。典型依赖：角色页目录需 `admin.permissions.read`、权限面板分配需 `admin.roles.write` + `admin.roles.read`、用户详情平台角色列表需 `admin.roles.read`。
-- 身份布尔仅用于**超管专属路由 / 既有服务层不变量**：如计划与订阅、待注销处置、A2A 权限、平台角色授予、组织创建删除、服务转移、高敏配置分区，以及平台管理员 MCP 仅密钥模式。不得用 `isPlatformAdmin` / `isSuperAdmin` 隐藏或放行本应由 `admin.*.write` 控制的可委派操作。
+- 页面入口只判断 `page.admin.*` / `page.organization.*` 与功能开关；读取码、写入码与附属目录码分层判断。典型依赖：角色页平台角色权限目录需 `admin.permissions.read`、组织角色权限目录需 `admin.permissions.org.read`、权限面板分配需 `admin.roles.write` + `admin.roles.read`、用户详情平台角色列表需 `admin.roles.read`。
+- 角色权限矩阵必须按角色作用域过滤：平台角色只展示 `admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`，组织角色只展示 `org.*` / `page.organization.*` / `asset.*`；不得让平台角色展示组织面权限或反之。后端同规则校验（`is_platform_role_configurable_code` / `is_organization_configurable_code`），组织权限目录接口只返回组织可配置码。
+- 身份布尔仅用于**超管专属路由 / 既有服务层不变量**：如待注销处置、A2A 权限、平台角色授予、组织创建删除、服务所有权转移、高敏配置分区，以及平台管理员 MCP 仅密钥模式与 Bot 管理员治理边界。不得用 `isPlatformAdmin` / `isSuperAdmin` 隐藏或放行本应由 `admin.*.write` / `billing.plan.manage` 控制的可委派操作（MCP / A2A 服务配置、资产总览 / 孤儿资产已按模块码委派）。
 - 受保护账户：非超管不展示超管行的编辑 / 删除 / 查看会话入口（后端同步拒绝）。
 - 每次新增页面 / 动作 / 权限门控需同步：`en-US` 与 `zh-CN` 文案、权限目录标签映射、组件测试（无读 / 只读 / 读写三态）、策略与执行器测试，并更新 §3.3 矩阵。
 
@@ -201,7 +240,7 @@
 | POST | `/app-config/a2a-servers/{a2a_id}/delete`       | 删除 A2A 服务     |
 | POST | `/app-config/a2a-servers/{a2a_id}/enabled`      | 更新 A2A 启用状态   |
 
-> 权限码：Agent 配置（`/app-config/agent`）为 `admin.settings.read/write`；MCP / A2A 服务配置为 `asset.mcp.read/write`、`asset.a2a.read/write`；通用配置中的品牌 / 导航 / 登录 / SMTP / 身份源与 MCP / A2A 部分写路由仍按 `SUPER_ADMIN_ONLY_ROUTES` 超管专属，详见 §3.3。
+> 权限码：Agent 配置（`/app-config/agent`）为 `admin.settings.read/write`；模型目录（`/app-config/models*`）为 `admin.model.read/write`；桌面版本管理（`/admin/desktop-releases*`）为 `admin.releases.read/write`；MCP / A2A 服务配置为 `admin.mcp.read/write`、`admin.a2a.read/write`；通用配置中的品牌 / 导航 / 登录 / SMTP / 身份源写路由仍按 `SUPER_ADMIN_ONLY_ROUTES` 超管专属，详见 §3.3。
 
 ### 用户与组织（组织 / RBAC / 订阅计划）
 
@@ -209,23 +248,25 @@
 
 | 方法   | 路径                                                    | 说明                       | 权限码 / 准入 |
 | ---- | ----------------------------------------------------- | ------------------------ | --------- |
-| GET  | `/admin/organizations`                                | 组织列表（分页 + 关键词 + 状态）      | `admin.users.read`（platform） |
+| GET  | `/admin/organizations`                                | 组织列表（分页 + 关键词 + 状态）      | `admin.organizations.read`（platform） |
 | POST | `/admin/organizations`                                | 新建组织（自动加入属主并授予 owner）    | `admin.users.write`；超管专属 |
 | PUT  | `/admin/organizations/{org_id}`                       | 改名 / 归档 / 转移属主           | `org.write`（organization，需成员关系） |
-| GET  | `/admin/organizations/{org_id}/members`               | 成员列表（含组织内角色）             | `org.read`；平台管理员可只读跨组织查看 |
+| GET  | `/admin/organizations/{org_id}/members`               | 成员列表（含组织内角色）             | `org.read`（organization）；平台管理员只读跨组织查看仍需 `admin.organizations.read` |
 | POST | `/admin/organizations/{org_id}/members`               | 添加成员并授予组织内角色             | `org.member.invite` |
 | DELETE | `/admin/organizations/{org_id}/members/{user_id}`   | 移除成员（同时撤销组织内角色）         | `org.member.remove` |
 | GET  | `/admin/permissions`                                  | 权限码目录（只读，按分类分组）          | `admin.permissions.read` |
+| GET  | `/admin/permissions/organization`                     | 组织角色可配置权限目录（平台作用域只读，供角色管理查看组织角色权限） | `admin.permissions.org.read` |
 | GET  | `/admin/roles?org_id=`                                | 角色列表（空 org_id 返回系统模板）    | `admin.roles.read`（platform） |
 | POST | `/admin/roles`                                        | 新建平台角色（组织角色走 `/organization/**`） | `admin.roles.write`；非超管受自身权限子集限制 |
 | PUT  | `/admin/roles/{role_id}`                              | 更新角色（权限码全量覆盖；`super_admin` 角色只读） | `admin.roles.write`；非超管受自身权限子集限制 |
 | DELETE | `/admin/roles/{role_id}`                            | 删除自定义角色（系统角色 / 占用中拒绝） | `admin.roles.write` |
 | PUT  | `/admin/users/{user_id}/roles`                        | 覆盖用户在指定作用域内的角色授予        | `admin.roles.write`；超管专属 |
 | GET  | `/admin/users/{user_id}/effective-access?org_id=`     | 有效权限 + 有效权益（只读预览，不参与鉴权） | `admin.users.read` |
-| GET  | `/admin/plans`                                        | 计划列表 + 权益矩阵              | `billing.plan.manage`；超管专属 |
-| PUT  | `/admin/plans/{plan_key}`                             | 更新计划与权益（值必须是标量）         | `billing.plan.manage`；超管专属 |
-| PUT  | `/admin/users/{user_id}/subscription`                 | 分配用户订阅                   | `billing.plan.manage`；超管专属 |
-| PUT  | `/admin/organizations/{org_id}/subscription`          | 分配组织订阅（解析时优先于用户订阅）      | `org.plan.manage`；超管专属 |
+| GET  | `/admin/plans`                                        | 计划列表 + 权益矩阵              | `billing.plan.manage`（平台码，超管直通） |
+| PUT  | `/admin/plans/{plan_key}`                             | 更新计划与权益（值必须是标量）         | `billing.plan.manage`（平台码，超管直通） |
+| PUT  | `/admin/users/{user_id}/subscription`                 | 分配用户订阅                   | `billing.plan.manage`（平台码，超管直通） |
+| PUT  | `/admin/organizations/{org_id}/subscription`          | 分配组织订阅（解析时优先于用户订阅）      | `billing.plan.manage`（平台码，超管直通） |
+| GET  | `/admin/authz-audit`                                  | 平台授权审计事件（只读分页 / 筛选；无独立前端页面） | `admin.audit.read`（平台码，超管直通） |
 
 ### 文件模块
 

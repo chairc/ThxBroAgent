@@ -34,6 +34,17 @@ const PERMISSION = {
   is_builtin: true,
 }
 
+const ADMIN_PERMISSION = {
+  code: 'admin.users.write',
+  resource: 'admin.users',
+  action: 'write',
+  category: 'admin',
+  surface: 'admin',
+  name: 'Edit users',
+  description: '',
+  is_builtin: true,
+}
+
 const PAGE_PERMISSION = {
   code: 'page.organization.overview',
   resource: 'page.organization',
@@ -120,12 +131,17 @@ describe('UserPermissionPanel', () => {
     expect(screen.getByText('org.read')).toBeInTheDocument()
   })
 
-  it('平台管理员角色可在权限管理中勾选并保存', async () => {
+  it('平台管理员角色可在权限管理中勾选并保存，且只显示平台类权限', async () => {
+    mocks.listPermissions.mockResolvedValue({
+      permissions: [PERMISSION, ADMIN_PERMISSION],
+      categories: { organization: [PERMISSION], admin: [ADMIN_PERMISSION] },
+    })
     renderPanel()
 
     fireEvent.click(await screen.findByRole('button', { name: /分配权限/ }))
 
-    const checkbox = await screen.findByRole('checkbox')
+    const checkbox = await screen.findByRole('checkbox', { name: /admin\.users\.write/ })
+    expect(screen.queryByRole('checkbox', { name: /org\.read/ })).toBeNull()
     await waitFor(() => expect(checkbox).not.toBeDisabled())
     fireEvent.click(checkbox)
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
@@ -133,7 +149,7 @@ describe('UserPermissionPanel', () => {
     await waitFor(() => expect(mocks.updateRole).toHaveBeenCalled())
     expect(mocks.updateRole).toHaveBeenCalledWith(
       PLATFORM_ADMIN_ROLE.role_id,
-      { permission_codes: [PERMISSION.code] },
+      { permission_codes: [ADMIN_PERMISSION.code] },
     )
   })
 

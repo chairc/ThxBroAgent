@@ -81,6 +81,10 @@ export const PERMISSION_TEXT_KEYS: Readonly<
     'admin.identity.permissions.item.admin.permissions.read.name',
     'admin.identity.permissions.item.admin.permissions.read.description',
   ],
+  'admin.permissions.org.read': [
+    'admin.identity.permissions.item.admin.permissions.org.read.name',
+    'admin.identity.permissions.item.admin.permissions.org.read.description',
+  ],
   'admin.drive.read': [
     'admin.identity.permissions.item.admin.drive.read.name',
     'admin.identity.permissions.item.admin.drive.read.description',
@@ -113,9 +117,93 @@ export const PERMISSION_TEXT_KEYS: Readonly<
     'admin.identity.permissions.item.admin.settings.write.name',
     'admin.identity.permissions.item.admin.settings.write.description',
   ],
-  'admin.content.write': [
-    'admin.identity.permissions.item.admin.content.write.name',
-    'admin.identity.permissions.item.admin.content.write.description',
+  'admin.model.read': [
+    'admin.identity.permissions.item.admin.model.read.name',
+    'admin.identity.permissions.item.admin.model.read.description',
+  ],
+  'admin.model.write': [
+    'admin.identity.permissions.item.admin.model.write.name',
+    'admin.identity.permissions.item.admin.model.write.description',
+  ],
+  'admin.releases.read': [
+    'admin.identity.permissions.item.admin.releases.read.name',
+    'admin.identity.permissions.item.admin.releases.read.description',
+  ],
+  'admin.releases.write': [
+    'admin.identity.permissions.item.admin.releases.write.name',
+    'admin.identity.permissions.item.admin.releases.write.description',
+  ],
+  'admin.organizations.read': [
+    'admin.identity.permissions.item.admin.organizations.read.name',
+    'admin.identity.permissions.item.admin.organizations.read.description',
+  ],
+  'admin.skill.read': [
+    'admin.identity.permissions.item.admin.skill.read.name',
+    'admin.identity.permissions.item.admin.skill.read.description',
+  ],
+  'admin.skill.write': [
+    'admin.identity.permissions.item.admin.skill.write.name',
+    'admin.identity.permissions.item.admin.skill.write.description',
+  ],
+  'admin.bot.read': [
+    'admin.identity.permissions.item.admin.bot.read.name',
+    'admin.identity.permissions.item.admin.bot.read.description',
+  ],
+  'admin.bot.write': [
+    'admin.identity.permissions.item.admin.bot.write.name',
+    'admin.identity.permissions.item.admin.bot.write.description',
+  ],
+  'admin.mcp.read': [
+    'admin.identity.permissions.item.admin.mcp.read.name',
+    'admin.identity.permissions.item.admin.mcp.read.description',
+  ],
+  'admin.mcp.write': [
+    'admin.identity.permissions.item.admin.mcp.write.name',
+    'admin.identity.permissions.item.admin.mcp.write.description',
+  ],
+  'admin.a2a.read': [
+    'admin.identity.permissions.item.admin.a2a.read.name',
+    'admin.identity.permissions.item.admin.a2a.read.description',
+  ],
+  'admin.a2a.write': [
+    'admin.identity.permissions.item.admin.a2a.write.name',
+    'admin.identity.permissions.item.admin.a2a.write.description',
+  ],
+  'admin.server.overview.read': [
+    'admin.identity.permissions.item.admin.server.overview.read.name',
+    'admin.identity.permissions.item.admin.server.overview.read.description',
+  ],
+  'admin.tools.read': [
+    'admin.identity.permissions.item.admin.tools.read.name',
+    'admin.identity.permissions.item.admin.tools.read.description',
+  ],
+  'admin.content.governance.read': [
+    'admin.identity.permissions.item.admin.content.governance.read.name',
+    'admin.identity.permissions.item.admin.content.governance.read.description',
+  ],
+  'admin.content.governance.write': [
+    'admin.identity.permissions.item.admin.content.governance.write.name',
+    'admin.identity.permissions.item.admin.content.governance.write.description',
+  ],
+  'admin.content.review.read': [
+    'admin.identity.permissions.item.admin.content.review.read.name',
+    'admin.identity.permissions.item.admin.content.review.read.description',
+  ],
+  'admin.content.review.write': [
+    'admin.identity.permissions.item.admin.content.review.write.name',
+    'admin.identity.permissions.item.admin.content.review.write.description',
+  ],
+  'admin.asset.overview.read': [
+    'admin.identity.permissions.item.admin.asset.overview.read.name',
+    'admin.identity.permissions.item.admin.asset.overview.read.description',
+  ],
+  'admin.asset.orphans.read': [
+    'admin.identity.permissions.item.admin.asset.orphans.read.name',
+    'admin.identity.permissions.item.admin.asset.orphans.read.description',
+  ],
+  'admin.asset.orphans.write': [
+    'admin.identity.permissions.item.admin.asset.orphans.write.name',
+    'admin.identity.permissions.item.admin.asset.orphans.write.description',
   ],
   'billing.plan.manage': [
     'admin.identity.permissions.item.billing.plan.manage.name',

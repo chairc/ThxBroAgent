@@ -12,6 +12,7 @@ import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { adminApi } from '@/lib/api'
+import { useAuth } from '@/providers/auth-provider'
 import type { UserServiceUsageData, UserServiceUsageItem } from '@/lib/api/types'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 
@@ -62,6 +63,10 @@ function healthBadge(
  */
 export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolean }) {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.server.overview.read')
+  const canWriteMcp = can('admin.mcp.write')
+  const canWriteA2a = can('admin.a2a.write')
   const [kind, setKind] = useState<'mcp' | 'a2a'>('mcp')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -73,6 +78,10 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
   const [transferItem, setTransferItem] = useState<UserServiceUsageItem | null>(null)
 
   const load = useCallback(async (nextPage: number) => {
+    if (!canRead) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
       const result = await adminApi.listUserServiceUsage({
@@ -88,21 +97,24 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
     } finally {
       setLoading(false)
     }
-  }, [kind, search, t])
+  }, [canRead, kind, search, t])
 
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 进入页面时拉取第 1 页
     void load(1)
-  }, [load])
+  }, [canRead, load])
 
   const { refreshing, refresh } = useRefresh(useCallback(() => load(page), [load, page]))
 
   const items = data?.items ?? []
   const pagination = data?.pagination
   const kindLabel = kind === 'mcp' ? 'MCP' : 'A2A'
+  const canToggleCurrent = kind === 'mcp' ? canWriteMcp : canWriteA2a
 
   /** 启停自建服务: 仅改启用状态, 配置与凭证不变 */
   const handleToggleEnabled = async (item: UserServiceUsageItem) => {
+    if (!(item.kind === 'mcp' ? canWriteMcp : canWriteA2a)) return
     const key = `${item.kind}:${item.resource_id}`
     setBusyId(key)
     try {
@@ -128,6 +140,16 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
     } finally {
       setBusyId(null)
     }
+  }
+
+  if (!canRead) {
+    return (
+      <div className="space-y-4">
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          {t('admin.users.usage.noReadPermission')}
+        </p>
+      </div>
+    )
   }
 
   return (
@@ -167,6 +189,9 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
           </Button>
         </div>
       </div>
+      {!canToggleCurrent && (
+        <p className="text-xs text-muted-foreground">{t('admin.users.usage.readonlyHint')}</p>
+      )}
 
       <RefreshableContent refreshing={refreshing && data !== null}>
       {loading && !data ? (
@@ -222,16 +247,18 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
                 </div>
               )}
               <div className="mt-2 flex items-center justify-end gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="cursor-pointer"
-                  disabled={busyId === `${item.kind}:${item.resource_id}`}
-                  onClick={() => void handleToggleEnabled(item)}
-                >
-                  <Power className="mr-1 h-3.5 w-3.5" />
-                  {item.enabled ? t('admin.users.usage.disabled') : t('admin.users.usage.enabled')}
-                </Button>
+                {canToggleCurrent && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="cursor-pointer"
+                    disabled={busyId === `${item.kind}:${item.resource_id}`}
+                    onClick={() => void handleToggleEnabled(item)}
+                  >
+                    <Power className="mr-1 h-3.5 w-3.5" />
+                    {item.enabled ? t('admin.users.usage.disabled') : t('admin.users.usage.enabled')}
+                  </Button>
+                )}
                 {canTransfer && (
                   <Button
                     variant="outline"

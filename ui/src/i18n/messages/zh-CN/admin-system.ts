@@ -7,6 +7,7 @@ export const adminSystem = {
   'admin.system.saving': '保存中...',
   'admin.system.loadFailed': '加载通用配置失败',
   'admin.system.noPermission': '您没有查看或编辑通用配置的权限。',
+  'admin.system.assets.noReadPermission': '您没有查看资产总览的权限。',
 
   'admin.system.tabs.ariaLabel': '通用配置分类',
   'admin.system.tabs.brandLabel': '平台品牌',

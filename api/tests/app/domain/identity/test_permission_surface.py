@@ -5,6 +5,7 @@ import pytest
 from app.domain.identity.models.permission import (
     is_organization_configurable_code,
     is_platform_privileged_code,
+    is_platform_role_configurable_code,
     resolve_permission_surface,
 )
 
@@ -37,9 +38,56 @@ def test_platform_privileged_code_only_matches_admin_surface():
     assert is_platform_privileged_code("library.write") is False
 
 
-def test_organization_configurable_code_excludes_admin_surface():
-    """组织可配置码排除平台管理面"""
+def test_organization_configurable_code_only_matches_org_scope_and_assets():
+    """组织角色可配置码仅含 org.* / page.organization.* / asset.*"""
     assert is_organization_configurable_code("org.read") is True
+    assert is_organization_configurable_code("page.organization.members") is True
     assert is_organization_configurable_code("asset.skill.write") is True
     assert is_organization_configurable_code("admin.roles.write") is False
     assert is_organization_configurable_code("page.admin.users") is False
+    assert is_organization_configurable_code("admin.permissions.org.read") is False
+    assert is_organization_configurable_code("billing.plan.manage") is False
+    assert is_organization_configurable_code("library.read") is False
+
+
+def test_platform_role_configurable_code_only_matches_admin_scope_and_assets():
+    """平台角色可配置码含 admin.* / page.admin.* / asset.* 与 billing.plan.manage"""
+    assert is_platform_role_configurable_code("admin.users.write") is True
+    assert is_platform_role_configurable_code("admin.permissions.org.read") is True
+    assert is_platform_role_configurable_code("page.admin.config") is True
+    assert is_platform_role_configurable_code("asset.mcp.read") is True
+    assert is_platform_role_configurable_code("billing.plan.manage") is True
+    assert is_platform_role_configurable_code("org.read") is False
+    assert is_platform_role_configurable_code("page.organization.overview") is False
+    assert is_platform_role_configurable_code("library.read") is False
+
+
+def test_module_permission_codes_are_platform_scoped():
+    """系统管理模块专用码属平台作用面且仅平台角色可配置"""
+    for code in (
+        "admin.organizations.read",
+        "admin.skill.read",
+        "admin.skill.write",
+        "admin.bot.read",
+        "admin.bot.write",
+        "admin.mcp.read",
+        "admin.mcp.write",
+        "admin.a2a.read",
+        "admin.a2a.write",
+        "admin.server.overview.read",
+        "admin.tools.read",
+        "admin.content.governance.read",
+        "admin.content.governance.write",
+        "admin.content.review.read",
+        "admin.content.review.write",
+        "admin.asset.overview.read",
+        "admin.asset.orphans.read",
+        "admin.asset.orphans.write",
+        "admin.model.read",
+        "admin.model.write",
+        "admin.releases.read",
+        "admin.releases.write",
+    ):
+        assert resolve_permission_surface(code) == "admin"
+        assert is_platform_role_configurable_code(code) is True
+        assert is_organization_configurable_code(code) is False

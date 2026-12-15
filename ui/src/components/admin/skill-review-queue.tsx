@@ -21,6 +21,7 @@ import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { adminApi } from '@/lib/api'
+import { useAuth } from '@/providers/auth-provider'
 import type { AdminSkillReviewItem, AdminSkillReviewListData } from '@/lib/api/types'
 
 /** 技能审核每页数量(4 列 × 4 行) */
@@ -71,6 +72,9 @@ function formatTime(value: string | null): string {
  */
 export function SkillReviewQueue() {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.content.review.read')
+  const canWrite = can('admin.content.review.write')
   const [status, setStatus] = useState<ReviewStatus>('pending')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<AdminSkillReviewListData | null>(null)
@@ -83,6 +87,10 @@ export function SkillReviewQueue() {
   const [rejecting, setRejecting] = useState(false)
 
   const load = useCallback(async (nextPage: number) => {
+    if (!canRead) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -98,16 +106,18 @@ export function SkillReviewQueue() {
     } finally {
       setLoading(false)
     }
-  }, [status, t])
+  }, [canRead, status, t])
 
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 审核状态切换时拉取对应队列
     void load(1)
-  }, [load])
+  }, [canRead, load])
 
   const { refreshing, refresh } = useRefresh(useCallback(() => load(page), [load, page]))
 
   const handleApprove = async (item: AdminSkillReviewItem) => {
+    if (!canWrite) return
     setBusyId(item.skill_id)
     try {
       await adminApi.approveSkillReview(item.skill_id)
@@ -126,7 +136,7 @@ export function SkillReviewQueue() {
   }
 
   const handleReject = async () => {
-    if (!rejectTarget) return
+    if (!rejectTarget || !canWrite) return
     if (!rejectReason.trim()) {
       toast.error(t('admin.skills.review.toast.reasonRequired'))
       return
@@ -162,6 +172,16 @@ export function SkillReviewQueue() {
   const total = data?.total ?? 0
   const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
 
+  if (!canRead) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {t('admin.skills.review.noReadPermission')}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -183,6 +203,9 @@ export function SkillReviewQueue() {
       </div>
 
       <p className="text-xs text-muted-foreground">{activeTab.hint}</p>
+      {!canWrite && (
+        <p className="text-xs text-muted-foreground">{t('admin.skills.review.readonlyHint')}</p>
+      )}
 
       {/* 卡片网格区: 仅此区域滚动, 分页固定在底部 */}
       <RefreshableContent
@@ -236,7 +259,7 @@ export function SkillReviewQueue() {
                 )}
                 {/* 属主/提交时间固定在卡片底部, 不受描述长度影响 */}
                 <div className="mt-auto space-y-2 pt-3">
-                  {item.review_status === 'pending' && (
+                  {item.review_status === 'pending' && canWrite && (
                     <div className="flex justify-end gap-2">
                       <Button
                         size="sm"

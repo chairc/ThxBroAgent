@@ -13,6 +13,7 @@ import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
+import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import { playContentEnter } from '@/lib/ui/motion-transition'
 import type { MessageKey } from '@/i18n/types'
@@ -45,6 +46,9 @@ type PendingDispose =
  */
 export function ContentGovernance() {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.content.governance.read')
+  const canWrite = can('admin.content.governance.write')
   const [section, setSection] = useState<'memories' | 'skills'>('memories')
   const [memories, setMemories] = useState<AdminMemoryItem[]>([])
   const [skills, setSkills] = useState<AdminPersonalSkillItem[]>([])
@@ -68,6 +72,10 @@ export function ContentGovernance() {
   }, [section, motionEnabled])
 
   const loadAll = useCallback(async () => {
+    if (!canRead) {
+      setLoading(false)
+      return
+    }
     try {
       setLoading(true)
       // 双列表并行加载(总览接口轻量, 一次拉全供本地过滤)
@@ -82,7 +90,7 @@ export function ContentGovernance() {
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [canRead, t])
 
   /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
   const refreshAll = useCallback(async () => {
@@ -93,12 +101,13 @@ export function ContentGovernance() {
   const { refreshing, refresh } = useRefresh(refreshAll)
 
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 首次挂载拉取治理总览
     loadAll()
-  }, [loadAll])
+  }, [canRead, loadAll])
 
   const handleDispose = async () => {
-    if (!pendingDispose) return
+    if (!pendingDispose || !canWrite) return
     setDisposing(true)
     try {
       if (pendingDispose.kind === 'memory') {
@@ -115,6 +124,16 @@ export function ContentGovernance() {
     } finally {
       setDisposing(false)
     }
+  }
+
+  if (!canRead) {
+    return (
+      <div className="flex flex-col gap-4 pb-6">
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {t('admin.skills.governance.noReadPermission')}
+        </p>
+      </div>
+    )
   }
 
   const visibleMemories = activeOnly ? memories.filter((m) => m.status === 'active') : memories
@@ -158,6 +177,11 @@ export function ContentGovernance() {
           <RefreshIcon spinning={refreshing} className="size-3.5" />
           {t('admin.skills.action.refresh')}
         </Button>
+        {!canWrite && (
+          <span className="text-xs text-muted-foreground">
+            {t('admin.skills.governance.readonlyHint')}
+          </span>
+        )}
       </div>
 
       {/* 分区内容: 切换记忆 / 技能时整块入场, 与内页左侧标签动效一致 */}
@@ -194,7 +218,7 @@ export function ContentGovernance() {
                       {t(MEMORY_STATUS_META[m.status].labelKey)}
                     </Badge>
                   )}
-                  {m.status === 'active' && (
+                  {m.status === 'active' && canWrite && (
                     <Button
                       variant="ghost"
                       size="sm"
@@ -235,7 +259,7 @@ export function ContentGovernance() {
                     {t(PERSONAL_SKILL_STATUS_META[s.status].labelKey)}
                   </Badge>
                 )}
-                {s.status === 'enabled' && (
+                {s.status === 'enabled' && canWrite && (
                     <Button
                       variant="ghost"
                       size="sm"

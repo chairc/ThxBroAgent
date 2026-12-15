@@ -36,6 +36,8 @@ export const adminBots = {
   'admin.bots.toast.revokeFailed': 'Failed to revoke grant',
   'admin.bots.header.description':
     'Bot management: create / publish versions / enable and disable / ACL grants (manage does not include use; admins can only disable or archive bots owned by others)',
+  'admin.bots.noReadPermission': 'You do not have permission to view Bot management.',
+  'admin.bots.readonlyHint': 'Read-only: you can view bots but cannot edit them.',
   'admin.bots.action.refresh': 'Refresh',
   'admin.bots.action.enable': 'Enable',
   'admin.bots.action.disable': 'Disable',

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/select'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
+import { useAuth } from '@/providers/auth-provider'
 import type { MessageKey } from '@/i18n/types'
 import { botApi, adminApi } from '@/lib/api'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
@@ -110,6 +111,9 @@ function StatusBadge({ bot }: { bot: AdminBot }) {
  */
 export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }) {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.bot.read')
+  const canWrite = can('admin.bot.write')
   const [bots, setBots] = useState<AdminBot[]>([])
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
@@ -159,6 +163,10 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   const [granting, setGranting] = useState(false)
 
   const loadBots = useCallback(async () => {
+    if (!canRead) {
+      setListLoading(false)
+      return
+    }
     try {
       setListLoading(true)
       setListError(null)
@@ -171,7 +179,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
     } finally {
       setListLoading(false)
     }
-  }, [t])
+  }, [canRead, t])
 
   const loadDetail = useCallback(async (botId: string): Promise<AdminBot | null> => {
     try {
@@ -220,11 +228,13 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   }, [t])
 
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 首次挂载拉取 Bot 列表
     loadBots()
-  }, [loadBots])
+  }, [canRead, loadBots])
 
   useEffect(() => {
+    if (!canRead) return
     // 全局默认只影响“继承自全局”的回显；拉取失败不阻塞编辑，降级为空默认
     let alive = true
     botApi.getRuntimeDefaults()
@@ -237,7 +247,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
     return () => {
       alive = false
     }
-  }, [])
+  }, [canRead])
 
   const selectBot = useCallback((botId: string) => {
     setSelectedId(botId)
@@ -249,16 +259,16 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
     // ACL 仅对配置管理者加载；管理员看他人 Bot 时后端会拒绝读取
     void (async () => {
       const data = await loadDetail(botId)
-      if (data?.can_manage) await loadAcl(botId)
+      if (canWrite && data?.can_manage) await loadAcl(botId)
     })()
-  }, [loadDetail, loadVersions, loadAcl])
+  }, [canWrite, loadDetail, loadVersions, loadAcl])
 
   const refreshDetail = useCallback(async () => {
     if (!selectedId) return
     const data = await loadDetail(selectedId)
     await loadVersions(selectedId)
-    if (data?.can_manage) await loadAcl(selectedId)
-  }, [selectedId, loadDetail, loadVersions, loadAcl])
+    if (canWrite && data?.can_manage) await loadAcl(selectedId)
+  }, [canWrite, selectedId, loadDetail, loadVersions, loadAcl])
 
   /** 刷新列表与当前选中详情 */
   const refreshAll = useCallback(async () => {
@@ -277,6 +287,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   )
 
   const handleCreate = useCallback(async () => {
+    if (!canWrite) return
     if (!createForm.slug.trim() || !createForm.name.trim()) {
       toast.error(t('admin.bots.toast.createMissingFields'))
       return
@@ -308,7 +319,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   }, [createForm, loadBots, selectBot, t])
 
   const handleStatus = useCallback(async (status: 'active' | 'disabled' | 'archived') => {
-    if (!selectedId) return
+    if (!selectedId || !canWrite) return
     try {
       await botApi.setStatus(selectedId, status)
       const labelKey: MessageKey =
@@ -334,7 +345,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   }, [selectedId, loadBots, loadDetail])
 
   const handleSaveDraft = useCallback(async () => {
-    if (!selectedId || !versionDraft) return
+    if (!selectedId || !versionDraft || !canWrite) return
     const target = versions.find((item) => item.id === versionDraft.versionId)
     if (!target) return
     // 保存前校验：非法值直接拒绝并给出可读原因，不发请求
@@ -373,7 +384,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   }, [selectedId, versionDraft, versions, loadVersions, budgetForm, approvalForm, t])
 
   const handlePublish = useCallback(async (versionId: string) => {
-    if (!selectedId) return
+    if (!selectedId || !canWrite) return
     try {
       await botApi.publishVersion(selectedId, versionId)
       toast.success(t('admin.bots.toast.published'))
@@ -385,7 +396,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   }, [selectedId, refreshDetail, loadBots, t])
 
   const handleSwitchActive = useCallback(async (versionId: string) => {
-    if (!selectedId) return
+    if (!selectedId || !canWrite) return
     try {
       await botApi.switchActiveVersion(selectedId, versionId)
       toast.success(t('admin.bots.toast.activeSwitched'))
@@ -397,7 +408,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   }, [selectedId, refreshDetail, loadBots, t])
 
   const handleGrant = useCallback(async () => {
-    if (!selectedId) return
+    if (!selectedId || !canWrite) return
     if (!grantForm.subject_id.trim()) {
       toast.error(t('admin.bots.toast.grantSubjectRequired'))
       return
@@ -418,7 +429,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   }, [selectedId, grantForm, loadAcl, t])
 
   const handleRevoke = useCallback(async (grant: AdminBotAclGrant) => {
-    if (!selectedId) return
+    if (!selectedId || !canWrite) return
     try {
       await botApi.revokeAcl(selectedId, grant)
       toast.success(t('admin.bots.toast.revoked'))
@@ -429,8 +440,8 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
   }, [selectedId, loadAcl, t])
 
   // 入口能力完全依据后端返回：管理员对他人 Bot 只能停用/归档
-  const canManageSelected = Boolean(detail?.can_manage)
-  const canOperateSelected = Boolean(detail?.can_manage || detail?.can_admin_operate)
+  const canManageSelected = canWrite && Boolean(detail?.can_manage)
+  const canOperateSelected = canWrite && Boolean(detail?.can_manage || detail?.can_admin_operate)
 
   const startEditDraft = (version: AdminBotVersion) => {
     setVersionDraft({
@@ -443,12 +454,36 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
     setFormErrors([])
   }
 
+  if (!canRead) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h3 className="text-base font-medium">{t('admin.system.panel.view.bots')}</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t('admin.bots.header.description')}
+          </p>
+        </div>
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          {t('admin.bots.noReadPermission')}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          {t('admin.bots.header.description')}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-base font-medium">{t('admin.system.panel.view.bots')}</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t('admin.bots.header.description')}
+          </p>
+          {!canWrite && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {t('admin.bots.readonlyHint')}
+            </p>
+          )}
+        </div>
         <Button
           variant="outline"
           size="sm"
@@ -462,6 +497,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
       </div>
 
       {/* 创建 Bot */}
+      {canWrite && (
       <section className="rounded-lg border bg-card p-4 space-y-3">
         <h3 className="text-sm font-medium">{t('admin.bots.create.title')}</h3>
         <div className="grid gap-3 md:grid-cols-2">
@@ -529,6 +565,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
           {creating ? t('admin.bots.create.submitting') : t('admin.bots.create.submit')}
         </Button>
       </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
         {/* Bot 列表 */}

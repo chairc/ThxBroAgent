@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""迁移 0015 / 0016 / 0019 数据变更契约测试。
+"""迁移 0015 / 0016 / 0019 / 0020 数据变更契约测试。
 
 迁移脚本不在应用包内，无法随应用测试自然导入；这里按文件加载并以记录型
 连接断言 upgrade / downgrade 对目录、模板、退役码与组织属主修复的实际数据
@@ -54,6 +54,8 @@ class _RecordingBind:
             return _Result(scalar_value=f"role-{values.get('scope')}-{values.get('key')}")
         if sql.startswith("SELECT code FROM permissions"):
             return _Result(values=_ALL_CODES)
+        if sql.startswith("SELECT rp.role_id FROM role_permissions rp"):
+            return _Result(values=[("role-platform-admin",), ("role-platform-custom",)])
         if sql.startswith("SELECT permission_code FROM role_permissions"):
             return _Result(values=[])
         return _Result()
@@ -211,6 +213,137 @@ def test_drive_code_migration_retires_and_restores_library_codes(monkeypatch):
     module.downgrade()
     assert {"library.read", "library.write"} <= set(
         upgrade_bind.params_for("INSERT INTO permissions", "code"),
+    )
+
+
+def test_permissions_org_read_migration_adds_and_removes_code(monkeypatch):
+    """0020：新增 admin.permissions.org.read 并挂载 super_admin，降级可逆"""
+    module = _load(
+        "migration_0020",
+        "0020permissionsorgread_admin_permissions_org_read.py",
+    )
+    upgrade_bind = _run(module, monkeypatch, "upgrade")
+    assert "admin.permissions.org.read" in upgrade_bind.params_for(
+        "INSERT INTO permissions", "code",
+    )
+    assert "admin.permissions.org.read" in upgrade_bind.params_for(
+        "INSERT INTO role_permissions", "code",
+    )
+    assert "role-platform-super_admin" in upgrade_bind.params_for(
+        "INSERT INTO role_permissions", "role_id",
+    )
+
+    monkeypatch.setattr(module.op, "get_bind", lambda: upgrade_bind)
+    module.downgrade()
+    assert "admin.permissions.org.read" in upgrade_bind.params_for(
+        "DELETE FROM role_permissions", "code",
+    )
+    assert "admin.permissions.org.read" in upgrade_bind.params_for(
+        "DELETE FROM permissions", "code",
+    )
+
+
+def test_admin_module_permissions_migration_maps_and_retires_content_write(monkeypatch):
+    """0021：新增模块权限码、映射平台角色旧码并移除 admin.content.write"""
+    module = _load(
+        "migration_0021",
+        "0021adminmodulepermissions_admin_module_permissions.py",
+    )
+    upgrade_bind = _run(module, monkeypatch, "upgrade")
+    inserted_codes = set(upgrade_bind.params_for("INSERT INTO permissions", "code"))
+    assert {
+        "admin.organizations.read",
+        "admin.skill.read",
+        "admin.skill.write",
+        "admin.bot.read",
+        "admin.bot.write",
+        "admin.mcp.read",
+        "admin.mcp.write",
+        "admin.a2a.read",
+        "admin.a2a.write",
+        "admin.server.overview.read",
+        "admin.tools.read",
+        "admin.content.governance.read",
+        "admin.content.governance.write",
+        "admin.content.review.read",
+        "admin.content.review.write",
+        "admin.asset.overview.read",
+        "admin.asset.orphans.read",
+        "admin.asset.orphans.write",
+    } <= inserted_codes
+    assert "admin.content.write" not in inserted_codes
+
+    role_code_pairs = {
+        (params.get("role_id"), params.get("code"))
+        for sql, params in upgrade_bind.calls
+        if sql.startswith("INSERT INTO role_permissions")
+    }
+    assert ("role-platform-custom", "admin.content.governance.write") in role_code_pairs
+    assert ("role-platform-custom", "admin.content.governance.read") in role_code_pairs
+    assert ("role-platform-custom", "admin.skill.read") in role_code_pairs
+    assert ("role-platform-custom", "admin.tools.read") in role_code_pairs
+    assert ("role-platform-admin", "admin.bot.write") in role_code_pairs
+    assert ("role-platform-super_admin", "admin.asset.orphans.write") in role_code_pairs
+    assert "admin.content.write" in upgrade_bind.params_for(
+        "DELETE FROM permissions", "code",
+    )
+    assert "admin.content.write" in upgrade_bind.params_for(
+        "DELETE FROM role_permissions", "code",
+    )
+    assert any(
+        sql.startswith("UPDATE users SET authz_version = authz_version + 1")
+        for sql, _ in upgrade_bind.calls
+    )
+
+    monkeypatch.setattr(module.op, "get_bind", lambda: upgrade_bind)
+    module.downgrade()
+    downgrade_inserts = set(upgrade_bind.params_for("INSERT INTO permissions", "code"))
+    assert "admin.content.write" in downgrade_inserts
+    downgrade_deletes = set(upgrade_bind.params_for("DELETE FROM permissions", "code"))
+    assert {
+        "admin.content.governance.write",
+        "admin.skill.read",
+        "admin.asset.orphans.write",
+    } <= downgrade_deletes
+
+
+def test_model_release_permissions_migration_splits_settings_codes(monkeypatch):
+    """0022：新增模型供应商 / 版本管理权限码，按 settings 映射补齐并支持降级"""
+    module = _load(
+        "migration_0022",
+        "0022modelreleasepermissions_model_release_permissions.py",
+    )
+    upgrade_bind = _run(module, monkeypatch, "upgrade")
+    inserted_codes = set(upgrade_bind.params_for("INSERT INTO permissions", "code"))
+    new_codes = {
+        "admin.model.read",
+        "admin.model.write",
+        "admin.releases.read",
+        "admin.releases.write",
+    }
+    assert new_codes <= inserted_codes
+
+    role_code_pairs = {
+        (params.get("role_id"), params.get("code"))
+        for sql, params in upgrade_bind.calls
+        if sql.startswith("INSERT INTO role_permissions")
+    }
+    assert ("role-platform-admin", "admin.model.read") in role_code_pairs
+    assert ("role-platform-admin", "admin.releases.read") in role_code_pairs
+    assert ("role-platform-custom", "admin.model.write") in role_code_pairs
+    assert ("role-platform-custom", "admin.releases.write") in role_code_pairs
+    assert ("role-platform-super_admin", "admin.model.write") in role_code_pairs
+    assert ("role-platform-super_admin", "admin.releases.write") in role_code_pairs
+    assert any(
+        sql.startswith("UPDATE users SET authz_version = authz_version + 1")
+        for sql, _ in upgrade_bind.calls
+    )
+
+    monkeypatch.setattr(module.op, "get_bind", lambda: upgrade_bind)
+    module.downgrade()
+    assert new_codes <= set(upgrade_bind.params_for("DELETE FROM permissions", "code"))
+    assert new_codes <= set(
+        upgrade_bind.params_for("DELETE FROM role_permissions", "code"),
     )
 
 

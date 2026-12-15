@@ -3,7 +3,8 @@
 """角色与权限路由。
 
 平台作用域的 `/admin/roles|permissions` 按 `admin.roles.read` / `admin.permissions.read`
-读取、`admin.roles.write` 写入（角色授予仍仅超管）；组织作用域的
+读取、`admin.roles.write` 写入（角色授予仍仅超管）；`GET /admin/permissions/organization`
+按 `admin.permissions.org.read` 提供组织角色权限目录；组织作用域的
 `/admin/organizations/{org_id}/roles|permissions` 由组织 owner/admin 通过组织权限码自助管理。
 """
 import logging
@@ -46,6 +47,25 @@ async def list_permissions(
         admin_service: 管理服务
     """
     return Response.success(data=await admin_service.list_permissions())
+
+
+@router.get(
+    path="/permissions/organization",
+    response_model=Response[AdminPermissionListResponse],
+    summary="组织角色权限目录(admin.permissions.org.read)",
+    description="平台作用域只读目录，仅返回组织角色可配置权限码，供角色管理查看组织角色权限",
+)
+async def list_organization_role_permissions(
+        admin_service: AdminService = Depends(get_admin_service),
+) -> Response[AdminPermissionListResponse]:
+    """查询组织角色可配置权限目录
+
+    Args:
+        admin_service: 管理服务
+    """
+    return Response.success(
+        data=await admin_service.list_organization_role_permissions(),
+    )
 
 
 @router.get(

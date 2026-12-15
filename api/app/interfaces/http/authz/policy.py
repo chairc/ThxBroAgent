@@ -54,6 +54,7 @@ class PermissionPolicy:
         super_admin_only: 是否仅超级管理员可调用（不可委派能力）
         platform_admin_readonly: 平台管理员可只读放行（用于跨组织查看，
             写方法仍按成员关系与权限码拒绝）
+        platform_admin_code: 平台管理员只读查看时改为校验的平台权限码
     """
 
     code: str
@@ -62,6 +63,7 @@ class PermissionPolicy:
     deny_status: int = 403
     super_admin_only: bool = False
     platform_admin_readonly: bool = False
+    platform_admin_code: Optional[str] = None
 
 
 def _platform(code: str, deny_status: int = 403) -> PermissionPolicy:
@@ -89,15 +91,21 @@ def _organization(code: str, deny_status: int = 403) -> PermissionPolicy:
     )
 
 
-def _organization_readable(code: str, deny_status: int = 403) -> PermissionPolicy:
+def _organization_readable(
+        code: str,
+        deny_status: int = 403,
+        platform_admin_code: Optional[str] = None,
+) -> PermissionPolicy:
     """构造平台管理员可只读查看的组织作用域策略
 
     组织 owner/admin 仍按成员关系与权限码判定；平台管理员（role=admin）
-    跨组织只读查看时免成员关系与组织权限码，写方法不适用本标记。
+    跨组织只读查看时免成员关系与组织权限码；声明 `platform_admin_code`
+    时平台管理员仍需持有该平台权限码。写方法不适用本标记。
 
     Args:
         code: 权限码
         deny_status: 缺少权限时的状态码
+        platform_admin_code: 平台管理员只读查看所需平台权限码
     """
     return PermissionPolicy(
         code=code,
@@ -105,6 +113,7 @@ def _organization_readable(code: str, deny_status: int = 403) -> PermissionPolic
         membership=True,
         deny_status=deny_status,
         platform_admin_readonly=True,
+        platform_admin_code=platform_admin_code,
     )
 
 
@@ -127,47 +136,55 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("PUT", "/admin/users/{user_id}/a2a-permissions"): _platform("asset.a2a.write"),
 
     # ==================== MCP / A2A 服务与资产 ====================
-    ("GET", "/admin/mcp-servers"): _platform("asset.mcp.read"),
-    ("GET", "/admin/mcp-servers/health"): _platform("asset.mcp.read"),
-    ("GET", "/admin/mcp-servers/{server_name}/tools"): _platform("asset.mcp.read"),
-    ("POST", "/admin/mcp-servers"): _platform("asset.mcp.write"),
-    ("PUT", "/admin/mcp-servers/{server_name}"): _platform("asset.mcp.write"),
-    ("DELETE", "/admin/mcp-servers/{server_name}"): _platform("asset.mcp.write"),
-    ("PUT", "/admin/mcp-servers/{server_name}/enabled"): _platform("asset.mcp.write"),
-    ("GET", "/admin/a2a-servers"): _platform("asset.a2a.read"),
-    ("POST", "/admin/a2a-servers"): _platform("asset.a2a.write"),
-    ("PUT", "/admin/a2a-servers/{a2a_id}"): _platform("asset.a2a.write"),
-    ("DELETE", "/admin/a2a-servers/{a2a_id}"): _platform("asset.a2a.write"),
-    ("PUT", "/admin/a2a-servers/{a2a_id}/enabled"): _platform("asset.a2a.write"),
-    ("GET", "/admin/tool-packs"): _platform("asset.mcp.read"),
-    ("GET", "/admin/tool-loading"): _platform("asset.mcp.read"),
-    ("GET", "/admin/user-services/usage"): _platform("admin.users.read"),
-    ("POST", "/admin/user-services/mcp-servers/{server_id}/enabled"): _platform("asset.mcp.write"),
-    ("POST", "/admin/user-services/a2a-servers/{server_id}/enabled"): _platform("asset.a2a.write"),
-    ("POST", "/admin/bots/{bot_id}/transfer"): _platform("admin.users.write"),
+    ("GET", "/admin/mcp-servers"): _platform("admin.mcp.read"),
+    ("GET", "/admin/mcp-servers/health"): _platform("admin.mcp.read"),
+    ("GET", "/admin/mcp-servers/{server_name}/tools"): _platform("admin.mcp.read"),
+    ("POST", "/admin/mcp-servers"): _platform("admin.mcp.write"),
+    ("PUT", "/admin/mcp-servers/{server_name}"): _platform("admin.mcp.write"),
+    ("DELETE", "/admin/mcp-servers/{server_name}"): _platform("admin.mcp.write"),
+    ("PUT", "/admin/mcp-servers/{server_name}/enabled"): _platform("admin.mcp.write"),
+    ("GET", "/admin/a2a-servers"): _platform("admin.a2a.read"),
+    ("POST", "/admin/a2a-servers"): _platform("admin.a2a.write"),
+    ("PUT", "/admin/a2a-servers/{a2a_id}"): _platform("admin.a2a.write"),
+    ("DELETE", "/admin/a2a-servers/{a2a_id}"): _platform("admin.a2a.write"),
+    ("PUT", "/admin/a2a-servers/{a2a_id}/enabled"): _platform("admin.a2a.write"),
+    ("GET", "/admin/tool-packs"): _platform("admin.tools.read"),
+    ("GET", "/admin/tool-loading"): _platform("admin.tools.read"),
+    ("GET", "/admin/user-services/usage"): _platform("admin.server.overview.read"),
+    ("POST", "/admin/user-services/mcp-servers/{server_id}/enabled"): _platform("admin.mcp.write"),
+    ("POST", "/admin/user-services/a2a-servers/{server_id}/enabled"): _platform("admin.a2a.write"),
+    ("POST", "/admin/bots/{bot_id}/transfer"): _platform("admin.bot.write"),
     ("POST", "/admin/user-services/mcp-servers/{server_name}/transfer"): _platform("admin.users.write"),
     ("POST", "/admin/user-services/a2a-servers/{server_id}/transfer"): _platform("admin.users.write"),
-    ("GET", "/admin/assets/overview"): _platform("admin.users.read"),
-    ("GET", "/admin/assets/orphans"): _platform("admin.users.read"),
-    ("POST", "/admin/assets/orphans/skills/archive"): _platform("asset.skill.write"),
-    ("GET", "/bots/shadow-diff"): _platform("asset.bot.read"),
+    ("GET", "/admin/assets/overview"): _platform("admin.asset.overview.read"),
+    ("GET", "/admin/assets/orphans"): _platform("admin.asset.orphans.read"),
+    ("POST", "/admin/assets/orphans/skills/archive"): _platform("admin.asset.orphans.write"),
+    ("GET", "/bots/shadow-diff"): _platform("admin.bot.read"),
 
     # ==================== 组织 / 角色 / 权限 / 计划 ====================
-    # 组织列表与只读查看路由：平台管理员持页面码可跨组织查看；写操作仍限超管/组织管理员
-    ("GET", "/admin/organizations"): _platform("admin.users.read"),
+    # 组织列表与只读查看路由：平台管理员持 admin.organizations.read 可跨组织查看；写操作仍限超管/组织管理员
+    ("GET", "/admin/organizations"): _platform("admin.organizations.read"),
     ("POST", "/admin/organizations"): _platform("admin.users.write"),
     ("DELETE", "/admin/organizations/{org_id}"): _platform("admin.users.write"),
-    ("GET", "/admin/organizations/{org_id}"): _organization_readable("org.read"),
+    ("GET", "/admin/organizations/{org_id}"): _organization_readable(
+        "org.read", platform_admin_code="admin.organizations.read",
+    ),
     ("PUT", "/admin/organizations/{org_id}"): _organization("org.write"),
-    ("GET", "/admin/organizations/{org_id}/members"): _organization_readable("org.read"),
+    ("GET", "/admin/organizations/{org_id}/members"): _organization_readable(
+        "org.read", platform_admin_code="admin.organizations.read",
+    ),
     ("POST", "/admin/organizations/{org_id}/members"): _organization("org.member.invite"),
     ("DELETE", "/admin/organizations/{org_id}/members/{user_id}"): _organization("org.member.remove"),
-    ("GET", "/admin/organizations/{org_id}/users"): _organization_readable("org.user.read"),
+    ("GET", "/admin/organizations/{org_id}/users"): _organization_readable(
+        "org.user.read", platform_admin_code="admin.organizations.read",
+    ),
     ("GET", "/admin/organizations/{org_id}/candidates"): _organization("org.member.invite"),
     ("POST", "/admin/organizations/{org_id}/users"): _organization("org.member.invite"),
     ("PUT", "/admin/organizations/{org_id}/users/{user_id}"): _organization("org.user.write"),
     ("DELETE", "/admin/organizations/{org_id}/users/{user_id}"): _organization("org.member.remove"),
-    ("GET", "/admin/organizations/{org_id}/roles"): _organization_readable("org.read"),
+    ("GET", "/admin/organizations/{org_id}/roles"): _organization_readable(
+        "org.read", platform_admin_code="admin.organizations.read",
+    ),
     ("POST", "/admin/organizations/{org_id}/roles"): _organization("org.role.manage"),
     ("PUT", "/admin/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("DELETE", "/admin/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
@@ -189,6 +206,8 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("DELETE", "/organization/organizations/{org_id}/roles/{role_id}"): _organization("org.role.manage"),
     ("GET", "/organization/organizations/{org_id}/authz-audit"): _organization("org.audit.read"),
     ("GET", "/admin/permissions"): _platform("admin.permissions.read"),
+    # 角色管理查看组织角色权限目录：平台作用域，不要求组织成员关系
+    ("GET", "/admin/permissions/organization"): _platform("admin.permissions.org.read"),
     ("GET", "/admin/roles"): _platform("admin.roles.read"),
     ("POST", "/admin/roles"): _platform("admin.roles.write"),
     ("PUT", "/admin/roles/{role_id}"): _platform("admin.roles.write"),
@@ -198,27 +217,27 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("GET", "/admin/plans"): _platform("billing.plan.manage"),
     ("PUT", "/admin/plans/{plan_key}"): _platform("billing.plan.manage"),
     ("PUT", "/admin/users/{user_id}/subscription"): _platform("billing.plan.manage"),
-    ("PUT", "/admin/organizations/{org_id}/subscription"): _organization("org.plan.manage"),
+    ("PUT", "/admin/organizations/{org_id}/subscription"): _platform("billing.plan.manage"),
 
     # ==================== 内容治理 / 系统技能 / 资料库配额 ====================
-    ("GET", "/admin/content/memories"): _platform("admin.users.read"),
-    ("POST", "/admin/content/memories/{memory_id}/archive"): _platform("admin.content.write"),
-    ("GET", "/admin/content/skills"): _platform("admin.users.read"),
-    ("POST", "/admin/content/skills/{skill_id}/archive"): _platform("admin.content.write"),
-    ("GET", "/admin/skills"): _platform("asset.skill.read"),
-    ("GET", "/admin/skills/usage-stats"): _platform("asset.skill.read"),
-    ("GET", "/admin/skills/catalog/usage-stats"): _platform("asset.skill.read"),
-    ("GET", "/admin/skills/import-report"): _platform("asset.skill.read"),
-    ("GET", "/admin/skills/reviews"): _platform("asset.skill.read"),
-    ("POST", "/admin/skills/reviews/{skill_id}/approve"): _platform("asset.skill.write"),
-    ("POST", "/admin/skills/reviews/{skill_id}/reject"): _platform("asset.skill.write"),
-    ("GET", "/admin/skills/{skill_id}/versions"): _platform("asset.skill.read"),
-    ("GET", "/admin/skills/{skill_id}/versions/{version_id}"): _platform("asset.skill.read"),
-    ("POST", "/admin/skills/{skill_id}/publish"): _platform("asset.skill.write"),
-    ("GET", "/admin/skills/{name}/content"): _platform("asset.skill.read"),
-    ("POST", "/admin/skills/{name}/content"): _platform("asset.skill.write"),
-    ("POST", "/admin/skills/{name}/enable"): _platform("asset.skill.write"),
-    ("POST", "/admin/skills/{name}/disable"): _platform("asset.skill.write"),
+    ("GET", "/admin/content/memories"): _platform("admin.content.governance.read"),
+    ("POST", "/admin/content/memories/{memory_id}/archive"): _platform("admin.content.governance.write"),
+    ("GET", "/admin/content/skills"): _platform("admin.content.governance.read"),
+    ("POST", "/admin/content/skills/{skill_id}/archive"): _platform("admin.content.governance.write"),
+    ("GET", "/admin/skills"): _platform("admin.skill.read"),
+    ("GET", "/admin/skills/usage-stats"): _platform("admin.skill.read"),
+    ("GET", "/admin/skills/catalog/usage-stats"): _platform("admin.skill.read"),
+    ("GET", "/admin/skills/import-report"): _platform("admin.skill.read"),
+    ("GET", "/admin/skills/reviews"): _platform("admin.content.review.read"),
+    ("POST", "/admin/skills/reviews/{skill_id}/approve"): _platform("admin.content.review.write"),
+    ("POST", "/admin/skills/reviews/{skill_id}/reject"): _platform("admin.content.review.write"),
+    ("GET", "/admin/skills/{skill_id}/versions"): _platform("admin.skill.read"),
+    ("GET", "/admin/skills/{skill_id}/versions/{version_id}"): _platform("admin.skill.read"),
+    ("POST", "/admin/skills/{skill_id}/publish"): _platform("admin.skill.write"),
+    ("GET", "/admin/skills/{name}/content"): _platform("admin.skill.read"),
+    ("POST", "/admin/skills/{name}/content"): _platform("admin.skill.write"),
+    ("POST", "/admin/skills/{name}/enable"): _platform("admin.skill.write"),
+    ("POST", "/admin/skills/{name}/disable"): _platform("admin.skill.write"),
     # 资料库配额：页面入口由 page.admin.drivequota 控制，接口按读写动作码判定
     ("GET", "/admin/drive/users"): _platform("admin.drive.read"),
     ("GET", "/admin/drive/default-quota"): _platform("admin.drive.read"),
@@ -231,27 +250,27 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("POST", "/app-config/agent"): _platform("admin.settings.write"),
     ("GET", "/app-config/auth"): _platform("admin.settings.read"),
     ("POST", "/app-config/auth"): _platform("admin.settings.write"),
-    ("GET", "/app-config/mcp-servers"): _platform("asset.mcp.read"),
-    ("POST", "/app-config/mcp-servers"): _platform("asset.mcp.write"),
-    ("POST", "/app-config/mcp-servers/{server_name}/delete"): _platform("asset.mcp.write"),
-    ("POST", "/app-config/mcp-servers/{server_name}/enabled"): _platform("asset.mcp.write"),
-    ("GET", "/app-config/a2a-servers"): _platform("asset.a2a.read"),
-    ("POST", "/app-config/a2a-servers"): _platform("asset.a2a.write"),
-    ("POST", "/app-config/a2a-servers/{a2a_id}/delete"): _platform("asset.a2a.write"),
-    ("POST", "/app-config/a2a-servers/{a2a_id}/enabled"): _platform("asset.a2a.write"),
-    ("GET", "/app-config/models"): _platform("admin.settings.read"),
-    ("POST", "/app-config/models"): _platform("admin.settings.write"),
-    ("GET", "/app-config/models/classification"): _platform("admin.settings.read"),
-    ("PUT", "/app-config/models/classification"): _platform("admin.settings.write"),
-    ("DELETE", "/app-config/models/classification"): _platform("admin.settings.write"),
-    ("PUT", "/app-config/models/{model_id}"): _platform("admin.settings.write"),
-    ("DELETE", "/app-config/models/{model_id}"): _platform("admin.settings.write"),
-    ("POST", "/app-config/models/{model_id}/enabled"): _platform("admin.settings.write"),
-    ("POST", "/app-config/models/{model_id}/default"): _platform("admin.settings.write"),
-    ("POST", "/app-config/models/test"): _platform("admin.settings.write"),
-    ("POST", "/app-config/models/{model_id}/probe"): _platform("admin.settings.write"),
-    ("GET", "/app-config/models/usage"): _platform("admin.settings.read"),
-    ("GET", "/app-config/models/audit"): _platform("admin.settings.read"),
+    ("GET", "/app-config/mcp-servers"): _platform("admin.mcp.read"),
+    ("POST", "/app-config/mcp-servers"): _platform("admin.mcp.write"),
+    ("POST", "/app-config/mcp-servers/{server_name}/delete"): _platform("admin.mcp.write"),
+    ("POST", "/app-config/mcp-servers/{server_name}/enabled"): _platform("admin.mcp.write"),
+    ("GET", "/app-config/a2a-servers"): _platform("admin.a2a.read"),
+    ("POST", "/app-config/a2a-servers"): _platform("admin.a2a.write"),
+    ("POST", "/app-config/a2a-servers/{a2a_id}/delete"): _platform("admin.a2a.write"),
+    ("POST", "/app-config/a2a-servers/{a2a_id}/enabled"): _platform("admin.a2a.write"),
+    ("GET", "/app-config/models"): _platform("admin.model.read"),
+    ("POST", "/app-config/models"): _platform("admin.model.write"),
+    ("GET", "/app-config/models/classification"): _platform("admin.model.read"),
+    ("PUT", "/app-config/models/classification"): _platform("admin.model.write"),
+    ("DELETE", "/app-config/models/classification"): _platform("admin.model.write"),
+    ("PUT", "/app-config/models/{model_id}"): _platform("admin.model.write"),
+    ("DELETE", "/app-config/models/{model_id}"): _platform("admin.model.write"),
+    ("POST", "/app-config/models/{model_id}/enabled"): _platform("admin.model.write"),
+    ("POST", "/app-config/models/{model_id}/default"): _platform("admin.model.write"),
+    ("POST", "/app-config/models/test"): _platform("admin.model.write"),
+    ("POST", "/app-config/models/{model_id}/probe"): _platform("admin.model.write"),
+    ("GET", "/app-config/models/usage"): _platform("admin.model.read"),
+    ("GET", "/app-config/models/audit"): _platform("admin.model.read"),
     ("GET", "/admin/system-settings"): _platform("admin.settings.read"),
     ("PUT", "/admin/system-settings"): _platform("admin.settings.write"),
     ("GET", "/admin/email-config"): _platform("admin.settings.read"),
@@ -264,20 +283,14 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("POST", "/admin/identity-providers/{provider_id}/test"): _platform("admin.settings.write"),
 
     # ==================== 桌面端发布管理 ====================
-    ("GET", "/admin/desktop-releases"): _platform("admin.settings.read"),
-    ("POST", "/admin/desktop-releases"): _platform("admin.settings.write"),
-    ("DELETE", "/admin/desktop-releases/{release_id}"): _platform("admin.settings.write"),
+    ("GET", "/admin/desktop-releases"): _platform("admin.releases.read"),
+    ("POST", "/admin/desktop-releases"): _platform("admin.releases.write"),
+    ("DELETE", "/admin/desktop-releases/{release_id}"): _platform("admin.releases.write"),
 }
 
 # 仅超级管理员可调用的不可委派路由：按路由而非权限码声明，因为同一个码
-# （如 `asset.mcp.write`）既有管理员可用路由，也有超管专属路由
+# （如 `admin.users.write`）既有管理员可用路由，也有超管专属路由
 SUPER_ADMIN_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
-    ("POST", "/admin/a2a-servers"),
-    ("PUT", "/admin/a2a-servers/{a2a_id}"),
-    ("DELETE", "/admin/a2a-servers/{a2a_id}"),
-    ("GET", "/admin/assets/overview"),
-    ("GET", "/admin/assets/orphans"),
-    ("POST", "/admin/assets/orphans/skills/archive"),
     ("POST", "/admin/bots/{bot_id}/transfer"),
     ("PUT", "/admin/email-config"),
     ("POST", "/admin/email-config/test"),
@@ -286,14 +299,8 @@ SUPER_ADMIN_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("PUT", "/admin/identity-providers/{provider_id}"),
     ("DELETE", "/admin/identity-providers/{provider_id}"),
     ("POST", "/admin/identity-providers/{provider_id}/test"),
-    ("POST", "/admin/mcp-servers"),
-    ("PUT", "/admin/mcp-servers/{server_name}"),
-    ("DELETE", "/admin/mcp-servers/{server_name}"),
     ("POST", "/admin/organizations"),
     ("DELETE", "/admin/organizations/{org_id}"),
-    ("PUT", "/admin/organizations/{org_id}/subscription"),
-    ("GET", "/admin/plans"),
-    ("PUT", "/admin/plans/{plan_key}"),
     ("GET", "/admin/system-settings"),
     ("PUT", "/admin/system-settings"),
     ("POST", "/admin/user-services/mcp-servers/{server_name}/transfer"),
@@ -303,7 +310,6 @@ SUPER_ADMIN_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("GET", "/admin/users/{user_id}/a2a-permissions"),
     ("PUT", "/admin/users/{user_id}/a2a-permissions"),
     ("PUT", "/admin/users/{user_id}/roles"),
-    ("PUT", "/admin/users/{user_id}/subscription"),
     ("POST", "/app-config/auth"),
 })
 

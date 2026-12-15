@@ -10,6 +10,7 @@
 """
 import inspect
 import logging
+from dataclasses import replace
 from typing import Optional
 
 from fastapi import HTTPException
@@ -25,7 +26,10 @@ from app.core.i18n import localized
 from app.core.metrics.authz import AUTHZ_DENIALS
 from app.domain.identity.models.organization import OrganizationMemberStatus
 from app.domain.identity.models.user import User, UserRole
-from app.domain.identity.services.access_resolver import SCOPE_ORGANIZATION
+from app.domain.identity.services.access_resolver import (
+    SCOPE_ORGANIZATION,
+    SCOPE_PLATFORM,
+)
 from app.infrastructure.storage.postgres import get_uow
 from app.interfaces.http.authz.policy import (
     PermissionPolicy,
@@ -280,8 +284,16 @@ async def enforce_route_permission(connection: HTTPConnection) -> None:
         _deny_or_shadow(mode, connection, policy, user, None, "super_admin_only")
         return
     if policy.platform_admin_readonly and user.role is UserRole.ADMIN:
-        # 平台管理员跨组织只读查看：免成员关系与组织权限码；写方法不走本分支
-        return
+        # 平台管理员跨组织只读查看：未声明平台码时免成员关系与组织权限码；
+        # 声明 platform_admin_code 时改为按该平台权限码校验。写方法不走本分支
+        if policy.platform_admin_code is None:
+            return
+        policy = replace(
+            policy,
+            code=policy.platform_admin_code,
+            scope=SCOPE_PLATFORM,
+            platform_admin_readonly=False,
+        )
 
     org_id = _resolve_org_id(connection) if policy.scope == SCOPE_ORGANIZATION else None
     if policy.scope == SCOPE_ORGANIZATION and org_id is None:

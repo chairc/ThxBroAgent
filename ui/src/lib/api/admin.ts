@@ -604,6 +604,10 @@ export const adminApi = {
   listOrganizationPermissions: (orgId: string): Promise<AdminPermissionListData> =>
     get<AdminPermissionListData>(`/admin/organizations/${orgId}/permissions`),
 
+  /** 组织角色权限目录（平台作用域，按 admin.permissions.org.read 判定） */
+  listOrganizationRolePermissions: (): Promise<AdminPermissionListData> =>
+    get<AdminPermissionListData>("/admin/permissions/organization"),
+
   /** 新建组织角色 */
   createOrganizationRole: (orgId: string, params: CreateRoleParams): Promise<AdminRole> =>
     post<AdminRole>(`/admin/organizations/${orgId}/roles`, params),

@@ -198,6 +198,8 @@ export const adminUsers = {
   'admin.users.transfer.failed': 'Transfer failed',
   'admin.users.transfer.loadFailed': 'Failed to load the user list',
   'admin.users.usage.tabMcp': 'MCP services',
+  'admin.users.usage.noReadPermission': 'You do not have permission to view service usage.',
+  'admin.users.usage.readonlyHint': 'Read-only: you can view service usage but cannot toggle services.',
   'admin.users.usage.tabA2a': 'A2A services',
   'admin.users.usage.searchPlaceholder': 'Service name/username/display name/phone',
   'admin.users.usage.empty': 'No user-created {kind} services',

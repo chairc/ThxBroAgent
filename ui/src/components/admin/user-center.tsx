@@ -33,7 +33,7 @@ import {
 /**
  * 用户与组织域外壳
  *
- * 平台超管/平台管理员（/admin）：四模块 + 可选计划；
+ * 平台超管/平台管理员（/admin）：四模块 + 可选计划（计划对超管或持 billing.plan.manage 者可见）；
  * 组织 owner/admin（/organization）：仅四模块，且所有数据限定当前组织，顶部提供组织切换。
  * 组织管理员经 `/organization` 独立路由进入，不再落入 `/admin`。
  */
@@ -61,13 +61,13 @@ export function UserCenter({
   const scopeOrgId = orgMode ? (activeOrg?.org_id ?? null) : null
 
   // 平台模式按页面码过滤；组织管理模式由 UserCenter 内部四模块承接
-  // 「计划」对应平台超管专属接口；「组织」按页面码判定（平台管理员持码只读查看）
+  // 「计划」按超管或 billing.plan.manage（平台码）判定；「组织」按页面码判定（平台管理员持码只读查看）
   const sections = visibleUserCenterSections({
     orgMode,
     subscriptionPlan: features.subscription_plan,
   }).filter((item) => {
     if (orgMode) return true
-    if (item.value === 'plans') return isSuperAdmin
+    if (item.value === 'plans') return isSuperAdmin || can('billing.plan.manage')
     if (item.value === 'organizations') return isSuperAdmin || can('page.admin.organizations')
     const code = USER_CENTER_SECTION_PERMISSION_CODES[item.value]
     return code ? can(code) : false
@@ -95,6 +95,9 @@ export function UserCenter({
 
   // 平台单视图（无组织管理需求）时不渲染侧边栏
   if (!orgMode && sections.length <= 1) {
+    if (sections.length === 1 && sections[0].value === 'plans') {
+      return <UserPlanPanel />
+    }
     return <UserManagement mcpServers={mcpServers} a2aServers={a2aServers} />
   }
 

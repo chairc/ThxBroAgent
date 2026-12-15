@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
+import { useAuth } from '@/providers/auth-provider'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -126,12 +127,18 @@ function ToolPackCard({ pack }: { pack: AdminToolPack }) {
  */
 export function ToolPackManagement() {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.tools.read')
   const [packs, setPacks] = useState<AdminToolPack[]>([])
   const [status, setStatus] = useState<AdminToolLoadingStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
+    if (!canRead) {
+      setLoading(false)
+      return
+    }
     try {
       setLoading(true)
       setError(null)
@@ -149,17 +156,31 @@ export function ToolPackManagement() {
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [canRead, t])
 
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 首次挂载拉取描述符清单
     load()
-  }, [load])
+  }, [canRead, load])
 
   const { refreshing, refresh } = useRefresh(load)
 
   const corePacks = packs.filter((p) => !p.optional)
   const optionalPacks = packs.filter((p) => p.optional)
+
+  if (!canRead) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          {t('admin.integrations.toolPacks.headerDescription')}
+        </p>
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          {t('admin.integrations.toolPacks.noReadPermission')}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">

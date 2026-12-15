@@ -36,6 +36,8 @@ export const adminBots = {
   'admin.bots.toast.revokeFailed': '撤销授权失败',
   'admin.bots.header.description':
     'Bot 管理：创建 / 发布版本 / 启停 / ACL 授权（manage 不包含 use；管理员对他人 Bot 仅可停用/归档）',
+  'admin.bots.noReadPermission': '您没有查看 Bot 管理的权限。',
+  'admin.bots.readonlyHint': '只读模式：可查看 Bot，无编辑权限。',
   'admin.bots.action.refresh': '刷新',
   'admin.bots.action.enable': '启用',
   'admin.bots.action.disable': '停用',

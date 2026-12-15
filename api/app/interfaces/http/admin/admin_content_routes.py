@@ -3,7 +3,7 @@
 """管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置
 
 路由前缀: /admin/content, tags=["管理端-内容治理"]
-鉴权: 路由策略 admin.users.read / admin.content.write（全局权限依赖）
+鉴权: 路由策略 admin.content.governance.read / admin.content.governance.write（全局权限依赖）
 """
 import logging
 

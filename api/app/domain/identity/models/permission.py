@@ -31,6 +31,10 @@ class PermissionSurface(str, Enum):
 
 _ADMIN_CODE_PREFIXES = ("page.admin.", "admin.")
 _ORGANIZATION_CODE_PREFIXES = ("page.organization.", "org.")
+# 角色配置范围：平台角色 = 管理面 + 资产业务码 + 计划/订阅管理；组织角色 = 组织面 + 资产业务码
+_PLATFORM_ROLE_CODE_PREFIXES = (*_ADMIN_CODE_PREFIXES, "asset.")
+_PLATFORM_ROLE_EXACT_CODES = frozenset({"billing.plan.manage"})
+_ORGANIZATION_ROLE_CODE_PREFIXES = (*_ORGANIZATION_CODE_PREFIXES, "asset.")
 
 
 def resolve_permission_surface(code: str) -> str:
@@ -59,12 +63,21 @@ def is_platform_privileged_code(code: str) -> bool:
 
 
 def is_organization_configurable_code(code: str) -> bool:
-    """判断权限码是否可由组织角色配置（组织面或业务能力）
+    """判断权限码是否可由组织角色配置（org.* / page.organization.* / asset.*）
 
     Args:
         code: 权限码
     """
-    return resolve_permission_surface(code) != PermissionSurface.ADMIN.value
+    return code.startswith(_ORGANIZATION_ROLE_CODE_PREFIXES)
+
+
+def is_platform_role_configurable_code(code: str) -> bool:
+    """判断权限码是否可由平台角色配置（admin.* / page.admin.* / asset.* / billing.plan.manage）
+
+    Args:
+        code: 权限码
+    """
+    return code in _PLATFORM_ROLE_EXACT_CODES or code.startswith(_PLATFORM_ROLE_CODE_PREFIXES)
 
 
 class Permission(BaseModel):

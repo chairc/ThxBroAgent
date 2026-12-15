@@ -24,7 +24,10 @@ api/
         ├── 0016authzdrivecodes_retire_library_codes.py  # 资料库配额改用 admin.drive.* 后退役 library.read/write
         ├── 0017authzaudit_add_authz_audit_events.py  # 授权审计事件表（append-only）
         ├── 0018authzversion_add_authz_version.py  # 用户授权快照版本列（权限缓存键版本化）
-        └── 0019orgownerfix_transfer_admin_owned_orgs.py  # 属主为管理员/超管的组织自动转移或删除（数据修复，downgrade 空操作）
+        ├── 0019orgownerfix_transfer_admin_owned_orgs.py  # 属主为管理员/超管的组织自动转移或删除（数据修复，downgrade 空操作）
+        ├── 0020permissionsorgread_admin_permissions_org_read.py  # 新增 admin.permissions.org.read（角色管理查看组织角色权限）
+        ├── 0021adminmodulepermissions_admin_module_permissions.py  # 新增系统管理模块动作码并重命名 admin.content.write
+        └── 0022modelreleasepermissions_model_release_permissions.py  # 新增 admin.model.* / admin.releases.*（从 admin.settings.* 拆分）
 ```
 
 | 文件/目录 | 作用 |

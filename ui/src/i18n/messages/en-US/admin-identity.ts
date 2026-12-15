@@ -20,6 +20,7 @@ export const adminIdentity = {
   'admin.identity.org.title': 'Organizations',
   'admin.identity.org.description':
     'Organizations are permission boundaries. Members join an organization, then receive roles inside it.',
+  'admin.identity.org.noReadPermission': 'You do not have permission to view organization management.',
   'admin.identity.org.searchPlaceholder': 'Search name or slug',
   'admin.identity.org.statusAll': 'All statuses',
   'admin.identity.org.statusActive': 'Active',
@@ -229,13 +230,76 @@ export const adminIdentity = {
     'Create, edit and disable users',
   'admin.identity.permissions.item.admin.settings.read.name': 'View settings',
   'admin.identity.permissions.item.admin.settings.read.description':
-    'View Agent config, model catalog and desktop releases (sensitive settings remain super-admin-only)',
+    'View Agent general config and other platform settings (sensitive settings remain super-admin-only)',
   'admin.identity.permissions.item.admin.settings.write.name': 'Edit settings',
   'admin.identity.permissions.item.admin.settings.write.description':
-    'Edit Agent config, model catalog and desktop releases (sensitive settings remain super-admin-only)',
-  'admin.identity.permissions.item.admin.content.write.name': 'Moderate content',
-  'admin.identity.permissions.item.admin.content.write.description':
-    'Archive user memories and skills',
+    'Edit Agent general config and other platform settings (sensitive settings remain super-admin-only)',
+  'admin.identity.permissions.item.admin.model.read.name': 'View model providers',
+  'admin.identity.permissions.item.admin.model.read.description':
+    'View model provider catalog, classification, usage and audit records',
+  'admin.identity.permissions.item.admin.model.write.name': 'Manage model providers',
+  'admin.identity.permissions.item.admin.model.write.description':
+    'Create, edit, toggle, probe or delete model provider configurations',
+  'admin.identity.permissions.item.admin.releases.read.name': 'View desktop releases',
+  'admin.identity.permissions.item.admin.releases.read.description':
+    'View desktop release records',
+  'admin.identity.permissions.item.admin.releases.write.name': 'Manage desktop releases',
+  'admin.identity.permissions.item.admin.releases.write.description':
+    'Publish or delete desktop release records',
+  'admin.identity.permissions.item.admin.organizations.read.name': 'View organization management',
+  'admin.identity.permissions.item.admin.organizations.read.description':
+    'View organizations and member details in organization management',
+  'admin.identity.permissions.item.admin.skill.read.name': 'View skill management',
+  'admin.identity.permissions.item.admin.skill.read.description':
+    'View skills, details and versions in skill management',
+  'admin.identity.permissions.item.admin.skill.write.name': 'Edit skill management',
+  'admin.identity.permissions.item.admin.skill.write.description':
+    'Edit, publish, enable, disable or roll back skills',
+  'admin.identity.permissions.item.admin.bot.read.name': 'View Bot management',
+  'admin.identity.permissions.item.admin.bot.read.description':
+    'View bots, versions and ACL grants in Bot management',
+  'admin.identity.permissions.item.admin.bot.write.name': 'Edit Bot management',
+  'admin.identity.permissions.item.admin.bot.write.description':
+    'Create bots, publish versions, toggle status and configure ACL grants',
+  'admin.identity.permissions.item.admin.mcp.read.name': 'View MCP management',
+  'admin.identity.permissions.item.admin.mcp.read.description':
+    'View MCP services, health status and tool lists',
+  'admin.identity.permissions.item.admin.mcp.write.name': 'Edit MCP management',
+  'admin.identity.permissions.item.admin.mcp.write.description':
+    'Create, edit, delete or toggle MCP services',
+  'admin.identity.permissions.item.admin.a2a.read.name': 'View A2A management',
+  'admin.identity.permissions.item.admin.a2a.read.description':
+    'View A2A services and configuration details',
+  'admin.identity.permissions.item.admin.a2a.write.name': 'Edit A2A management',
+  'admin.identity.permissions.item.admin.a2a.write.description':
+    'Create, edit, delete or toggle A2A services',
+  'admin.identity.permissions.item.admin.server.overview.read.name': 'View service usage',
+  'admin.identity.permissions.item.admin.server.overview.read.description':
+    'View user-created MCP / A2A service calls and status',
+  'admin.identity.permissions.item.admin.tools.read.name': 'View tool packs',
+  'admin.identity.permissions.item.admin.tools.read.description':
+    'View tool packs and tool loading status',
+  'admin.identity.permissions.item.admin.content.governance.read.name': 'View content governance',
+  'admin.identity.permissions.item.admin.content.governance.read.description':
+    'View cross-user memories and personal skills',
+  'admin.identity.permissions.item.admin.content.governance.write.name': 'Edit content governance',
+  'admin.identity.permissions.item.admin.content.governance.write.description':
+    'Archive user memories and personal skills',
+  'admin.identity.permissions.item.admin.content.review.read.name': 'View content review',
+  'admin.identity.permissions.item.admin.content.review.read.description':
+    'View the content review queue',
+  'admin.identity.permissions.item.admin.content.review.write.name': 'Edit content review',
+  'admin.identity.permissions.item.admin.content.review.write.description':
+    'Approve or reject content review submissions',
+  'admin.identity.permissions.item.admin.asset.overview.read.name': 'View asset overview',
+  'admin.identity.permissions.item.admin.asset.overview.read.description':
+    'View platform asset overview and ownership distribution',
+  'admin.identity.permissions.item.admin.asset.orphans.read.name': 'View orphan assets',
+  'admin.identity.permissions.item.admin.asset.orphans.read.description':
+    'View the orphan asset report',
+  'admin.identity.permissions.item.admin.asset.orphans.write.name': 'Manage orphan assets',
+  'admin.identity.permissions.item.admin.asset.orphans.write.description':
+    'Archive orphan skills',
   'admin.identity.permissions.item.billing.plan.manage.name': 'Manage plans',
   'admin.identity.permissions.item.billing.plan.manage.description':
     'Edit plans and subscriptions',
@@ -248,6 +312,10 @@ export const adminIdentity = {
   'admin.identity.permissions.item.admin.permissions.read.name': 'View permission catalog',
   'admin.identity.permissions.item.admin.permissions.read.description':
     'View the permission catalog',
+  'admin.identity.permissions.item.admin.permissions.org.read.name':
+    'View organization role permissions',
+  'admin.identity.permissions.item.admin.permissions.org.read.description':
+    'View permissions available to organization roles',
   'admin.identity.permissions.item.admin.drive.read.name': 'View drive quotas',
   'admin.identity.permissions.item.admin.drive.read.description':
     'View drive usage and quotas',

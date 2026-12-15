@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   isSuperAdmin: false,
   isAdmin: true,
   subscriptionPlan: false,
+  canReadOrganizations: true,
 }))
 
 vi.mock('next/navigation', () => ({
@@ -19,7 +20,9 @@ vi.mock('@/providers/auth-provider', () => ({
     isSuperAdmin: state.isSuperAdmin,
     isAdmin: state.isAdmin,
     isOrgManager: false,
-    can: (code: string) => state.isSuperAdmin || code === 'page.admin.organizations',
+    can: (code: string) => state.isSuperAdmin
+      || code === 'page.admin.organizations'
+      || (code === 'admin.organizations.read' && state.canReadOrganizations),
     activeOrganization: null,
     managedOrganizations: [],
     switchOrganization: vi.fn(),
@@ -86,11 +89,23 @@ describe('UserOrganizationPanel（平台管理员只读）', () => {
     state.isSuperAdmin = false
     state.isAdmin = true
     state.subscriptionPlan = false
+    state.canReadOrganizations = true
     ;[
       listOrganizations, deleteOrganization, listUsers, listOrganizationUsers,
       listOrganizationRoles, updateOrganization, assignOrganizationSubscription, listPlans,
       getOrganization, searchOrganizationCandidates, addOrganizationUser,
     ].forEach((fn) => fn.mockReset())
+  })
+
+  it('缺少 admin.organizations.read 时提示无权限且不请求组织列表', async () => {
+    state.isSuperAdmin = false
+    state.isAdmin = true
+    state.canReadOrganizations = false
+
+    renderPanel()
+
+    expect(await screen.findByText('您没有查看组织管理的权限。')).toBeInTheDocument()
+    expect(listOrganizations).not.toHaveBeenCalled()
   })
 
   it('非超管隐藏新建/导入/归档与批量选择，仅保留列表与成员查看', async () => {

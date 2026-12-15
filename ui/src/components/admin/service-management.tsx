@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { Activity, Network, Plug } from 'lucide-react'
 import type { AdminMCPServer, AdminA2AServer } from '@/lib/api/types'
 import { useI18n } from '@/i18n/provider'
+import { useAuth } from '@/providers/auth-provider'
 import type { MessageKey } from '@/i18n/types'
 import { AdminSectionLayout, type AdminSectionTab } from './admin-section-layout'
 import { McpManagement } from './mcp-management'
@@ -68,43 +69,66 @@ export function ServiceManagement({
   canTransfer,
 }: ServiceManagementProps) {
   const { t } = useI18n()
+  const { can } = useAuth()
   const [activeTab, setActiveTab] = useState<ServiceTabKey>('mcp')
   /** 已挂载的分类(懒加载: 首次访问才挂载, 之后保持) */
   const [mountedTabs, setMountedTabs] = useState<Set<ServiceTabKey>>(() => new Set())
 
-  const tabs = useMemo<AdminSectionTab<ServiceTabKey>[]>(
-    () => SERVICE_TABS.map((tab) => ({ ...tab, label: t(tab.label), hint: t(tab.hint) })),
-    [t],
+  const canReadMcp = can('admin.mcp.read')
+  const canReadA2a = can('admin.a2a.read')
+  const canReadUsage = can('admin.server.overview.read')
+  const visibleTabs = useMemo<AdminSectionTab<ServiceTabKey>[]>(
+    () => SERVICE_TABS
+      .filter((tab) => (
+        tab.value === 'mcp'
+          ? canReadMcp
+          : tab.value === 'a2a'
+            ? canReadA2a
+            : canReadUsage
+      ))
+      .map((tab) => ({ ...tab, label: t(tab.label), hint: t(tab.hint) })),
+    [canReadMcp, canReadA2a, canReadUsage, t],
   )
+  const currentTab = visibleTabs.some((tab) => tab.value === activeTab)
+    ? activeTab
+    : (visibleTabs[0]?.value ?? 'mcp')
 
   /** 是否挂载该分类: 已访问过(保活) 或 当前分类 */
-  const isMounted = (tab: ServiceTabKey) => tab === activeTab || mountedTabs.has(tab)
+  const isMounted = (tab: ServiceTabKey) => tab === currentTab || mountedTabs.has(tab)
 
   const handleTabChange = (next: ServiceTabKey) => {
-    if (next === activeTab) return
-    setMountedTabs((prev) => new Set(prev).add(activeTab))
+    if (next === currentTab) return
+    setMountedTabs((prev) => new Set(prev).add(currentTab))
     setActiveTab(next)
+  }
+
+  if (visibleTabs.length === 0) {
+    return (
+      <div className="py-16 text-center text-sm text-muted-foreground">
+        {t('admin.integrations.services.noPermission')}
+      </div>
+    )
   }
 
   return (
     <AdminSectionLayout
       ariaLabel={t('admin.integrations.tabs.ariaLabel')}
-      tabs={tabs}
-      value={activeTab}
+      tabs={visibleTabs}
+      value={currentTab}
       onChange={handleTabChange}
     >
       {isMounted('mcp') && (
-        <div className={activeTab === 'mcp' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+        <div className={currentTab === 'mcp' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
           <McpManagement servers={mcpServers} loading={mcpLoading} onRefresh={refreshMCPServers} />
         </div>
       )}
       {isMounted('a2a') && (
-        <div className={activeTab === 'a2a' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+        <div className={currentTab === 'a2a' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
           <A2aManagement servers={a2aServers} loading={a2aLoading} onRefresh={refreshA2AServers} />
         </div>
       )}
       {isMounted('usage') && (
-        <div className={activeTab === 'usage' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+        <div className={currentTab === 'usage' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
           <UserServiceUsage canTransfer={canTransfer} />
         </div>
       )}

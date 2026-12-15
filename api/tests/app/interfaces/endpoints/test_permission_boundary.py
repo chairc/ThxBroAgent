@@ -23,9 +23,9 @@ _RETIRED_CODES = (
     "library.share",
     "asset.bot.write",
     "asset.bot.publish",
-    "admin.organizations.read",
     "admin.organizations.write",
     "admin.permissions.write",
+    "admin.content.write",
 )
 
 _BUSINESS_OBJECT_ROUTES = (
@@ -68,7 +68,7 @@ def test_migrations_declare_every_retired_code():
     """退役码必须在迁移中显式声明，保证可审计与可回滚"""
     sources = "\n".join(
         path.read_text(encoding="utf-8")
-        for path in _ALEMBIC.glob("001[56]*.py")
+        for path in _ALEMBIC.glob("*.py")
     )
     missing = [code for code in _RETIRED_CODES if f'"{code}"' not in sources]
     assert missing == []

@@ -8,7 +8,7 @@
   (AuthMiddleware白名单放行, 见 interfaces/middleware/auth.py; 白名单路径为
   /api/desktop/latest-release, 该子路由挂在无鉴权router下而非admin_router)
 
-鉴权: 管理端端点由路由策略 admin.settings.read/write 判定（超管专属）;
+鉴权: 管理端端点由路由策略 admin.releases.read/write 判定;
 latest-release 免鉴权
 (未登录的桌面端也需引导升级, 且响应仅含版本元信息无敏感数据)。
 """

@@ -3,7 +3,7 @@
 """平台授权审计查询路由。
 
 路由前缀: /admin/authz-audit, tags=["管理端-授权审计"]
-鉴权: 路由策略 admin.audit.read（仅超管持有）。
+鉴权: 路由策略 admin.audit.read（平台作用域；超管直通，持码平台管理员可读）。
 """
 import logging
 from datetime import datetime
@@ -31,7 +31,7 @@ router = APIRouter(prefix="/admin", tags=["系统管理"])
     path="/authz-audit",
     response_model=Response[AuthzAuditListResponse],
     summary="平台授权审计",
-    description="按时间倒序分页返回平台作用域的授权变更事件；仅超管可读",
+    description="按时间倒序分页返回平台作用域的授权变更事件；按 admin.audit.read 判定",
 )
 async def list_authz_audit(
         action: Optional[str] = Query(default=None, description="动作筛选"),

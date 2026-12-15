@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""订阅计划路由（超级管理员，受 SUBSCRIPTION_PLAN_ENABLED 开关保护）。
+"""订阅计划路由（按 billing.plan.manage 判定，受 SUBSCRIPTION_PLAN_ENABLED 开关保护）。
 
 计划只承载权益（配额与能力上限），不产出权限码；
 订阅主体可为用户或组织，组织订阅在解析时优先于用户订阅。
@@ -33,7 +33,7 @@ router = APIRouter(prefix="/admin", tags=["系统管理"])
 @router.get(
     path="/plans",
     response_model=Response[AdminPlanListResponse],
-    summary="订阅计划列表(超级管理员)",
+    summary="订阅计划列表",
     description="返回全部计划与权益矩阵，按档位排序",
 )
 async def list_plans(
@@ -53,7 +53,7 @@ async def list_plans(
 @router.put(
     path="/plans/{plan_key}",
     response_model=Response[AdminPlanItem],
-    summary="更新订阅计划(超级管理员)",
+    summary="更新订阅计划",
     description="更新名称、描述、可见性与权益；权益非标量值会被拒绝",
 )
 async def update_plan(
@@ -83,7 +83,7 @@ async def update_plan(
 @router.put(
     path="/users/{user_id}/subscription",
     response_model=Response[AdminSubscriptionItem],
-    summary="分配用户订阅(超级管理员)",
+    summary="分配用户订阅",
     description="分配或变更用户订阅；同一用户仅保留一条生效订阅",
 )
 async def assign_user_subscription(
@@ -114,7 +114,7 @@ async def assign_user_subscription(
 @router.put(
     path="/organizations/{org_id}/subscription",
     response_model=Response[AdminSubscriptionItem],
-    summary="分配组织订阅(超级管理员)",
+    summary="分配组织订阅",
     description="分配或变更组织订阅；组织订阅在权益解析时优先于用户订阅",
 )
 async def assign_organization_subscription(

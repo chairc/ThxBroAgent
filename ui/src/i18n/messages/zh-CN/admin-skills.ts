@@ -36,6 +36,8 @@ export const adminSkills = {
   'admin.skills.status.disabled': '已停用',
 
   'admin.skills.management.aria.scopeTabs': '技能作用域',
+  'admin.skills.management.noReadPermission': '您没有查看技能管理的权限。',
+  'admin.skills.management.readonlyHint': '只读模式：可查看技能，无编辑权限。',
   'admin.skills.management.action.importReport': '导入报告',
   'admin.skills.management.searchPlaceholder': '搜索{label}名称/描述/分类',
   'admin.skills.management.empty.noMatch': '未匹配到{label}',
@@ -122,6 +124,8 @@ export const adminSkills = {
   'admin.skills.review.action.reject': '驳回',
   'admin.skills.review.owner': '属主ID: {owner} · 提交于: {time}',
   'admin.skills.review.paginationAria': '技能审核分页',
+  'admin.skills.review.noReadPermission': '您没有查看内容审核的权限。',
+  'admin.skills.review.readonlyHint': '只读模式：可查看审核队列，无审核操作权限。',
   'admin.skills.review.reject.title': '驳回「{name}」',
   'admin.skills.review.reject.description':
     '驳回后技能回退为个人技能，原因会原样转达作者，建议说明需要修改的内容。',
@@ -143,6 +147,8 @@ export const adminSkills = {
   'admin.skills.governance.aria.sections': '内容治理分区',
   'admin.skills.governance.filter.activeOnly': '仅生效中',
   'admin.skills.governance.loading': '加载中…',
+  'admin.skills.governance.noReadPermission': '您没有查看内容治理的权限。',
+  'admin.skills.governance.readonlyHint': '只读模式：可查看治理内容，无处置权限。',
   'admin.skills.governance.empty.memories': '暂无生效中的用户记忆',
   'admin.skills.governance.empty.skills': '暂无生效中的个人技能',
   'admin.skills.governance.userLine': '用户 {id}… · {source} · {time}',

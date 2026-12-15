@@ -226,8 +226,8 @@ function validateForm(form: AdminForm): MessageKey | null {
 export function ModelCatalogAdmin() {
   const { t, locale } = useI18n()
   const { can } = useAuth()
-  const canRead = can('admin.settings.read')
-  const canWrite = can('admin.settings.write')
+  const canRead = can('admin.model.read')
+  const canWrite = can('admin.model.write')
   const [view, setView] = useState<AdminView>('official')
   const [models, setModels] = useState<AdminLLMModel[]>([])
   const [classification, setClassification] = useState<AdminLLMModel | null>(null)

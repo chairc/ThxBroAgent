@@ -25,6 +25,10 @@ export const adminIntegrations = {
   'admin.integrations.common.disabledBadge': 'Disabled',
 
   'admin.integrations.tabs.ariaLabel': 'Service management categories',
+  'admin.integrations.services.noPermission': 'You do not have permission to view any service management module.',
+  'admin.integrations.mcp.readonlyHint': 'Read-only: you can view MCP services but cannot edit them.',
+  'admin.integrations.a2a.readonlyHint': 'Read-only: you can view A2A services but cannot edit them.',
+  'admin.integrations.toolPacks.noReadPermission': 'You do not have permission to view tool packs.',
   'admin.integrations.tabs.mcpLabel': 'MCP management',
   'admin.integrations.tabs.mcpHint':
     'Onboarding, enablement, and health of platform-level MCP services',

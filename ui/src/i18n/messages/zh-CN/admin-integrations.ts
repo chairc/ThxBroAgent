@@ -25,6 +25,10 @@ export const adminIntegrations = {
   'admin.integrations.common.disabledBadge': '已停用',
 
   'admin.integrations.tabs.ariaLabel': '服务管理分类',
+  'admin.integrations.services.noPermission': '您没有查看服务管理任一模块的权限。',
+  'admin.integrations.mcp.readonlyHint': '只读模式：可查看 MCP 服务，无编辑权限。',
+  'admin.integrations.a2a.readonlyHint': '只读模式：可查看 A2A 服务，无编辑权限。',
+  'admin.integrations.toolPacks.noReadPermission': '您没有查看工具包的权限。',
   'admin.integrations.tabs.mcpLabel': 'MCP 管理',
   'admin.integrations.tabs.mcpHint': '平台级 MCP 服务的接入、启停与健康度',
   'admin.integrations.tabs.a2aLabel': 'A2A 管理',

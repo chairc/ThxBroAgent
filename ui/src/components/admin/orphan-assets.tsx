@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
+import { useAuth } from '@/providers/auth-provider'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -82,6 +83,9 @@ function GroupCard({
  */
 export function OrphanAssets() {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.asset.orphans.read')
+  const canWrite = can('admin.asset.orphans.write')
   const [data, setData] = useState<AdminOrphanAssets | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -89,6 +93,10 @@ export function OrphanAssets() {
   const [archiving, setArchiving] = useState(false)
 
   const load = useCallback(async () => {
+    if (!canRead) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -98,16 +106,18 @@ export function OrphanAssets() {
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [canRead, t])
 
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 进入页面时拉取孤儿资产报告
     void load()
-  }, [load])
+  }, [canRead, load])
 
   const { refreshing, refresh } = useRefresh(load)
 
   const handleArchive = async () => {
+    if (!canWrite) return
     setArchiving(true)
     try {
       const result = await adminApi.archiveOrphanSkills()
@@ -125,6 +135,22 @@ export function OrphanAssets() {
     ? Object.values(data).reduce((sum, group) => sum + group.total, 0)
     : 0
 
+  if (!canRead) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h3 className="text-base font-medium">{t('admin.release.orphan.title')}</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t('admin.release.orphan.description', { count: totalOrphans })}
+          </p>
+        </div>
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          {t('admin.release.orphan.noReadPermission')}
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -133,17 +159,24 @@ export function OrphanAssets() {
           <p className="mt-0.5 text-xs text-muted-foreground">
             {t('admin.release.orphan.description', { count: totalOrphans })}
           </p>
+          {!canWrite && (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {t('admin.release.orphan.readonlyHint')}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading || !data || data.skills.total === 0}
-            onClick={() => setConfirmOpen(true)}
-          >
-            <Archive className="mr-1 h-4 w-4" />
-            {t('admin.release.orphan.action.archive')}
-          </Button>
+          {canWrite && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={loading || !data || data.skills.total === 0}
+              onClick={() => setConfirmOpen(true)}
+            >
+              <Archive className="mr-1 h-4 w-4" />
+              {t('admin.release.orphan.action.archive')}
+            </Button>
+          )}
           <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading || refreshing}>
             <RefreshIcon spinning={refreshing} className="mr-1 h-4 w-4" />
             {t('admin.release.action.refresh')}

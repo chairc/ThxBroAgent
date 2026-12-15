@@ -6,8 +6,22 @@ import { ContentGovernance } from './content-governance'
 const state = vi.hoisted(() => ({
   /** 动效总开关 */
   motionEnabled: true,
+  canRead: true,
+  canWrite: true,
   listAllMemories: vi.fn(),
   listAllPersonalSkills: vi.fn(),
+}))
+
+vi.mock('@/providers/auth-provider', () => ({
+  useAuth: () => ({
+    can: (code: string) => (
+      code === 'admin.content.governance.read'
+        ? state.canRead
+        : code === 'admin.content.governance.write'
+          ? state.canWrite
+          : true
+    ),
+  }),
 }))
 
 vi.mock('@/providers/motion-provider', () => ({
@@ -62,6 +76,8 @@ function renderGovernance() {
 
 beforeEach(() => {
   state.motionEnabled = true
+  state.canRead = true
+  state.canWrite = true
   state.listAllMemories.mockReset().mockResolvedValue({ memories: [] })
   state.listAllPersonalSkills.mockReset().mockResolvedValue({ skills: [] })
 })
@@ -71,6 +87,15 @@ afterEach(() => {
 })
 
 describe('ContentGovernance 分区切换', () => {
+  it('缺少 admin.content.governance.read 时提示无权限且不请求数据', async () => {
+    state.canRead = false
+    renderGovernance()
+
+    expect(await screen.findByText('您没有查看内容治理的权限。')).toBeInTheDocument()
+    expect(state.listAllMemories).not.toHaveBeenCalled()
+    expect(state.listAllPersonalSkills).not.toHaveBeenCalled()
+  })
+
   it('动效开启时切换记忆 / 技能播放内容入场', async () => {
     const animate = stubAnimate()
     renderGovernance()

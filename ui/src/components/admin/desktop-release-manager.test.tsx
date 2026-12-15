@@ -36,16 +36,18 @@ describe('DesktopReleaseManager', () => {
     mocks.listDesktopReleases.mockResolvedValue({ releases: [] })
   })
 
-  it('缺少 admin.settings.read 时提示无权限且不请求发布记录', async () => {
-    auth.can.mockImplementation((code: string) => code === 'page.admin.releases')
+  it('缺少 admin.releases.read 时提示无权限且不请求发布记录', async () => {
+    auth.can.mockImplementation(
+      (code: string) => code === 'page.admin.releases' || code === 'admin.settings.read',
+    )
     renderPanel()
 
     expect(await screen.findByText('您没有查看桌面端发布记录的权限。')).toBeInTheDocument()
     expect(mocks.listDesktopReleases).not.toHaveBeenCalled()
   })
 
-  it('仅有 admin.settings.read 时只读展示且隐藏发布入口', async () => {
-    auth.can.mockImplementation((code: string) => code === 'admin.settings.read')
+  it('仅有 admin.releases.read 时只读展示且隐藏发布入口', async () => {
+    auth.can.mockImplementation((code: string) => code === 'admin.releases.read')
     renderPanel()
 
     expect(await screen.findByText('只读模式：可查看发布记录，无发布或删除权限。')).toBeInTheDocument()

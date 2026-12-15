@@ -75,7 +75,16 @@ if [[ -z "${SERVICE}" ]]; then
   exit 0
 fi
 
-CONTAINER="${PROJECT_NAME}-${SERVICE}-1"
+# 按 compose 标签解析服务实际容器 ID, 不依赖 <project>-<service>-1 固定名:
+# compose 重建期间容器可能处于 <旧容器短ID>_<原名称> 临时名状态,
+# 按固定名 inspect 会查不到而误判为 missing
+resolve_container() {
+  "${DOCKER[@]}" ps -aq \
+    --filter "label=com.docker.compose.project=${PROJECT_NAME}" \
+    --filter "label=com.docker.compose.service=${SERVICE}" \
+    --filter "label=com.docker.compose.oneoff=False" \
+    2>/dev/null | head -n 1 || true
+}
 
 before_id="$("${DOCKER[@]}" images -q "${SERVICE}:latest" 2>/dev/null | head -n 1 || true)"
 echo "==> Image ID before build: ${before_id:-<none>}"
@@ -86,7 +95,11 @@ compose build "${SERVICE}"
 after_id="$("${DOCKER[@]}" images -q "${SERVICE}:latest" 2>/dev/null | head -n 1 || true)"
 echo "==> Image ID after build: ${after_id:-<none>}"
 
-container_running="$("${DOCKER[@]}" inspect "${CONTAINER}" --format '{{.State.Running}}' 2>/dev/null || echo false)"
+container_id="$(resolve_container)"
+container_running="false"
+if [[ -n "${container_id}" ]]; then
+  container_running="$("${DOCKER[@]}" inspect "${container_id}" --format '{{.State.Running}}' 2>/dev/null || echo false)"
+fi
 
 if [[ -n "${before_id}" && "${before_id}" == "${after_id}" && "${container_running}" == "true" ]]; then
   echo "==> Image unchanged and container running, skipping rebuild"
@@ -103,10 +116,15 @@ if [[ "${SERVICE}" == "api-migrate" ]]; then
   status="unknown"
   exit_code=""
   for _ in $(seq 1 60); do
-    status="$("${DOCKER[@]}" inspect "${CONTAINER}" --format '{{.State.Status}}' 2>/dev/null || echo missing)"
+    container_id="$(resolve_container)"
+    if [[ -z "${container_id}" ]]; then
+      status="missing"
+      break
+    fi
+    status="$("${DOCKER[@]}" inspect "${container_id}" --format '{{.State.Status}}' 2>/dev/null || echo missing)"
     case "${status}" in
       exited)
-        exit_code="$("${DOCKER[@]}" inspect "${CONTAINER}" --format '{{.State.ExitCode}}' 2>/dev/null || echo 1)"
+        exit_code="$("${DOCKER[@]}" inspect "${container_id}" --format '{{.State.ExitCode}}' 2>/dev/null || echo 1)"
         break
         ;;
       running|created|restarting)
@@ -119,18 +137,27 @@ if [[ "${SERVICE}" == "api-migrate" ]]; then
   done
   compose ps "${SERVICE}" || true
   if [[ "${status}" != "exited" || "${exit_code}" != "0" ]]; then
-    echo "==> Failed: ${CONTAINER} status ${status} exit ${exit_code:-unknown}, check logs:" >&2
-    echo "    ${DOCKER[*]} logs --tail=100 ${CONTAINER}" >&2
+    echo "==> Failed: ${SERVICE} container${container_id:+ (${container_id})} status ${status} exit ${exit_code:-unknown}, check logs:" >&2
+    if [[ -n "${container_id}" ]]; then
+      echo "    ${DOCKER[*]} logs --tail=100 ${container_id}" >&2
+    else
+      echo "    ${DOCKER[*]} ps -a --filter label=com.docker.compose.service=${SERVICE}" >&2
+    fi
     exit 1
   fi
-  echo "==> Done: ${CONTAINER} migration completed (exit 0)"
+  echo "==> Done: ${SERVICE} migration completed (exit 0)"
 fi
 
 if [[ "${skip_health_check}" == "false" ]]; then
   echo "==> Waiting for container health check"
   health="unknown"
   for _ in $(seq 1 30); do
-    health="$("${DOCKER[@]}" inspect "${CONTAINER}" \
+    container_id="$(resolve_container)"
+    if [[ -z "${container_id}" ]]; then
+      health="missing"
+      break
+    fi
+    health="$("${DOCKER[@]}" inspect "${container_id}" \
       --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' \
       2>/dev/null || echo "missing")"
     case "${health}" in
@@ -144,11 +171,15 @@ if [[ "${skip_health_check}" == "false" ]]; then
 
   case "${health}" in
     healthy|running)
-      echo "==> Done: ${CONTAINER} status ${health}"
+      echo "==> Done: ${SERVICE} container (${container_id}) status ${health}"
       ;;
     *)
-      echo "==> Failed: ${CONTAINER} status ${health}, check logs:" >&2
-      echo "    ${DOCKER[*]} logs --tail=100 ${CONTAINER}" >&2
+      echo "==> Failed: ${SERVICE} container${container_id:+ (${container_id})} status ${health}, check logs:" >&2
+      if [[ -n "${container_id}" ]]; then
+        echo "    ${DOCKER[*]} logs --tail=100 ${container_id}" >&2
+      else
+        echo "    ${DOCKER[*]} ps -a --filter label=com.docker.compose.service=${SERVICE}" >&2
+      fi
       exit 1
       ;;
   esac
@@ -165,6 +196,7 @@ else
 fi
 
 if [[ "$LOG_FLAG" == true ]]; then
+  container_id="$(resolve_container)"
   echo "==> Following logs (Ctrl+C to exit)"
-  "${DOCKER[@]}" logs -f --tail=50 "${CONTAINER}"
+  "${DOCKER[@]}" logs -f --tail=50 "${container_id}"
 fi

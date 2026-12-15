@@ -407,18 +407,38 @@ async def test_internal_error_fails_closed(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_platform_admin_readonly_org_routes_pass(monkeypatch):
-    """平台管理员持页面码可跨组织只读查看（免成员关系与组织权限码）"""
-    monkeypatch.setattr(enforcer, "get_permission_enforce_mode", lambda: PermissionEnforceMode.ON)
-    monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.ADMIN)))
-    monkeypatch.setattr(
-        enforcer,
-        "get_uow",
-        lambda: (_ for _ in ()).throw(AssertionError("should not query")),
+    """平台管理员持 admin.organizations.read 可跨组织只读查看（免成员关系与组织权限码）"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.ADMIN),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.organizations.read"]),
+        ]),
     )
 
     await enforcer.enforce_route_permission(
         _request(path="/api/admin/organizations/{org_id}/users"),
     )
+
+
+@pytest.mark.asyncio
+async def test_platform_admin_readonly_org_routes_require_org_read_code(monkeypatch):
+    """平台管理员缺少 admin.organizations.read 时跨组织只读查看被拒绝"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(UserRole.ADMIN),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.users.read"]),
+        ]),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(path="/api/admin/organizations/{org_id}/users"),
+        )
+    assert error.value.status_code == 403
 
 
 @pytest.mark.asyncio
@@ -556,7 +576,7 @@ async def test_platform_admin_cannot_call_super_admin_only_route(monkeypatch):
 
     with pytest.raises(HTTPException) as error:
         await enforcer.enforce_route_permission(
-            _request(path="/api/admin/mcp-servers", method="POST"),
+            _request(path="/api/admin/organizations", method="POST"),
         )
     assert error.value.status_code == 403
 
@@ -569,7 +589,7 @@ async def test_super_admin_only_route_shadow_only_logs(monkeypatch, caplog):
 
     with caplog.at_level(logging.WARNING, logger=enforcer.logger.name):
         await enforcer.enforce_route_permission(
-            _request(path="/api/admin/mcp-servers", method="POST"),
+            _request(path="/api/admin/organizations", method="POST"),
         )
 
     assert any("super_admin_only" in record.getMessage() for record in caplog.records)
@@ -582,7 +602,7 @@ async def test_super_admin_passes_super_admin_only_route(monkeypatch):
     monkeypatch.setattr(enforcer, "_load_user", _async_return(_user(UserRole.SUPER_ADMIN)))
 
     await enforcer.enforce_route_permission(
-        _request(path="/api/admin/mcp-servers", method="POST"),
+        _request(path="/api/admin/organizations", method="POST"),
     )
 
 
@@ -594,7 +614,7 @@ async def test_content_and_drive_routes_align_with_rbac_after_guard_removal(monk
         mode=PermissionEnforceMode.ON,
         user=_user(),
         uow=_FakeUoW(platform_roles=[
-            _platform_role(["admin.users.read", "admin.drive.read"]),
+            _platform_role(["admin.content.governance.read", "admin.drive.read"]),
         ]),
     )
 
@@ -743,3 +763,129 @@ async def test_drive_admin_routes_require_drive_codes(monkeypatch):
     await enforcer.enforce_route_permission(
         _request(path="/api/admin/drive/default-quota", method="PUT"),
     )
+
+
+@pytest.mark.asyncio
+async def test_organization_role_permission_catalog_follows_dedicated_code(monkeypatch):
+    """组织角色权限目录按 admin.permissions.org.read 判定，其他权限码不可替代"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.permissions.org.read"]),
+        ]),
+    )
+
+    await enforcer.enforce_route_permission(
+        _request(path="/api/admin/permissions/organization"),
+    )
+
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["admin.permissions.read", "admin.roles.read"]),
+        ]),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        await enforcer.enforce_route_permission(
+            _request(path="/api/admin/permissions/organization"),
+        )
+    assert error.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_module_routes_follow_dedicated_codes(monkeypatch):
+    """系统管理模块接口按专属读写码判定，MCP/资产路由不再限制超管专属"""
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role([
+                "admin.mcp.write",
+                "admin.a2a.write",
+                "admin.asset.overview.read",
+                "admin.asset.orphans.read",
+                "admin.asset.orphans.write",
+                "admin.content.governance.write",
+                "admin.content.review.read",
+                "admin.content.review.write",
+                "admin.skill.write",
+            ]),
+        ]),
+    )
+
+    await enforcer.enforce_route_permission(
+        _request(path="/api/admin/mcp-servers", method="POST"),
+    )
+    await enforcer.enforce_route_permission(
+        _request(path="/api/admin/a2a-servers", method="POST"),
+    )
+    await enforcer.enforce_route_permission(_request(path="/api/admin/assets/overview"))
+    await enforcer.enforce_route_permission(_request(path="/api/admin/assets/orphans"))
+    await enforcer.enforce_route_permission(
+        _request(path="/api/admin/assets/orphans/skills/archive", method="POST"),
+    )
+    await enforcer.enforce_route_permission(
+        _request(
+            path="/api/admin/content/memories/{memory_id}/archive",
+            method="POST",
+            path_params={"memory_id": "m1"},
+        ),
+    )
+    await enforcer.enforce_route_permission(_request(path="/api/admin/skills/reviews"))
+    await enforcer.enforce_route_permission(
+        _request(
+            path="/api/admin/skills/{skill_id}/publish",
+            method="POST",
+            path_params={"skill_id": "s1"},
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_plan_and_subscription_routes_follow_billing_plan_manage(monkeypatch):
+    """套餐与订阅接口按 billing.plan.manage 判定：持码平台管理员可调用，缺码拒绝"""
+    requests = (
+        ("/api/admin/plans", "GET", None),
+        ("/api/admin/plans/{plan_key}", "PUT", {"plan_key": "pro"}),
+        ("/api/admin/users/{user_id}/subscription", "PUT", {"user_id": "u2"}),
+        (
+            "/api/admin/organizations/{org_id}/subscription",
+            "PUT",
+            {"org_id": "org-1"},
+        ),
+    )
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["billing.plan.manage"]),
+        ]),
+    )
+
+    for path, method, params in requests:
+        await enforcer.enforce_route_permission(
+            _request(path=path, method=method, path_params=params),
+        )
+
+    _patch(
+        monkeypatch,
+        mode=PermissionEnforceMode.ON,
+        user=_user(),
+        uow=_FakeUoW(platform_roles=[
+            _platform_role(["page.admin.items"]),
+        ]),
+    )
+
+    for path, method, params in requests:
+        with pytest.raises(HTTPException) as error:
+            await enforcer.enforce_route_permission(
+                _request(path=path, method=method, path_params=params),
+            )
+        assert error.value.status_code == 403

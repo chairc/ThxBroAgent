@@ -30,7 +30,9 @@ from app.application.errors.exceptions import (
 from app.application.identity.authz_audit_service import record_authz_event
 from app.core.i18n import localized
 from app.domain.identity.models.permission import (
+    Permission,
     is_organization_configurable_code,
+    is_platform_role_configurable_code,
     resolve_permission_surface,
 )
 from app.domain.identity.models.role import Role
@@ -52,24 +54,21 @@ class AccessAdminService(AdminSubService):
         """查询权限码目录（按分类分组）"""
         async with self._uow_factory() as uow:
             permissions = await uow.access_control.list_permissions()
+        return self._permission_list_response(permissions)
 
-        items = [
-            AdminPermissionItem(
-                code=permission.code,
-                resource=permission.resource,
-                action=permission.action,
-                category=permission.category,
-                surface=resolve_permission_surface(permission.code),
-                name=permission.name,
-                description=permission.description,
-                is_builtin=permission.is_builtin,
-            )
-            for permission in permissions
-        ]
-        categories: dict[str, List[AdminPermissionItem]] = {}
-        for item in items:
-            categories.setdefault(item.category, []).append(item)
-        return AdminPermissionListResponse(permissions=items, categories=categories)
+    async def list_organization_role_permissions(self) -> AdminPermissionListResponse:
+        """查询组织角色可配置权限目录（平台作用域）
+
+        仅返回组织角色可配置码（org.* / page.organization.* / asset.*），供平台
+        角色管理查看组织角色权限；接口按 `admin.permissions.org.read` 判定，不要求
+        调用者属于目标组织。
+        """
+        async with self._uow_factory() as uow:
+            permissions = await uow.access_control.list_permissions()
+        return self._permission_list_response([
+            permission for permission in permissions
+            if is_organization_configurable_code(permission.code)
+        ])
 
     async def list_organization_permissions(
         self, org_id: str, operator: User,
@@ -83,25 +82,10 @@ class AccessAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             await require_organization_access(uow, operator, org_id, "org.read")
             permissions = await uow.access_control.list_permissions()
-
-        items = [
-            AdminPermissionItem(
-                code=permission.code,
-                resource=permission.resource,
-                action=permission.action,
-                category=permission.category,
-                surface=resolve_permission_surface(permission.code),
-                name=permission.name,
-                description=permission.description,
-                is_builtin=permission.is_builtin,
-            )
-            for permission in permissions
+        return self._permission_list_response([
+            permission for permission in permissions
             if is_organization_configurable_code(permission.code)
-        ]
-        categories: dict[str, List[AdminPermissionItem]] = {}
-        for item in items:
-            categories.setdefault(item.category, []).append(item)
-        return AdminPermissionListResponse(permissions=items, categories=categories)
+        ])
 
     async def list_roles(
         self, org_id: Optional[str] = None, scope: str = "organization",
@@ -166,6 +150,7 @@ class AccessAdminService(AdminSubService):
                 if any(role.key == normalized_key for role in existing):
                     raise ConflictError(localized("Role [{key}] already exists", key=normalized_key))
                 codes = await self._require_permission_codes(uow, permission_codes or [])
+                self._reject_platform_role_codes(codes)
                 if operator is not None:
                     await ensure_platform_permission_subset(uow, operator, codes)
                 role = Role(
@@ -197,7 +182,7 @@ class AccessAdminService(AdminSubService):
             if any(role.key == normalized_key for role in existing):
                 raise ConflictError(localized("Role [{key}] already exists in this organization", key=normalized_key))
             codes = await self._require_permission_codes(uow, permission_codes or [])
-            self._reject_platform_codes(codes)
+            self._reject_organization_role_codes(codes)
             if operator is not None:
                 await ensure_permission_subset(uow, operator, org_id, codes)
 
@@ -295,17 +280,19 @@ class AccessAdminService(AdminSubService):
                     uow, permission_codes,
                 )
                 if role.scope == "organization":
-                    self._reject_platform_codes(role.permission_codes)
+                    self._reject_organization_role_codes(role.permission_codes)
                     if operator is not None:
                         scope_org_id = role.org_id or org_id
                         if scope_org_id:
                             await ensure_permission_subset(
                                 uow, operator, scope_org_id, role.permission_codes,
                             )
-                elif operator is not None:
-                    await ensure_platform_permission_subset(
-                        uow, operator, role.permission_codes,
-                    )
+                else:
+                    self._reject_platform_role_codes(role.permission_codes)
+                    if operator is not None:
+                        await ensure_platform_permission_subset(
+                            uow, operator, role.permission_codes,
+                        )
             await uow.access_control.save_role(role)
             if permission_codes is not None:
                 holder_ids = set(await uow.access_control.list_role_holder_ids(role.id))
@@ -534,6 +521,33 @@ class AccessAdminService(AdminSubService):
     # ==================== 内部工具方法 ====================
 
     @staticmethod
+    def _permission_list_response(
+            permissions: List[Permission],
+    ) -> AdminPermissionListResponse:
+        """把权限领域模型组装为管理端权限目录响应
+
+        Args:
+            permissions: 权限领域模型列表
+        """
+        items = [
+            AdminPermissionItem(
+                code=permission.code,
+                resource=permission.resource,
+                action=permission.action,
+                category=permission.category,
+                surface=resolve_permission_surface(permission.code),
+                name=permission.name,
+                description=permission.description,
+                is_builtin=permission.is_builtin,
+            )
+            for permission in permissions
+        ]
+        categories: dict[str, List[AdminPermissionItem]] = {}
+        for item in items:
+            categories.setdefault(item.category, []).append(item)
+        return AdminPermissionListResponse(permissions=items, categories=categories)
+
+    @staticmethod
     def _role_item(role: Role, assignment_count: int) -> AdminRoleItem:
         """角色领域模型转管理端列表项"""
         return AdminRoleItem(
@@ -549,20 +563,39 @@ class AccessAdminService(AdminSubService):
         )
 
     @staticmethod
-    def _reject_platform_codes(codes: List[str]) -> None:
-        """拒绝组织角色持有平台管理面权限码
+    def _reject_organization_role_codes(codes: List[str]) -> None:
+        """拒绝组织角色不可用的权限码
 
         Args:
             codes: 组织角色权限码
 
         Raises:
-            BadRequestError: 含 `admin.*` 或 `page.admin.*`
+            BadRequestError: 存在不在 org.* / page.organization.* / asset.* 范围内的码
         """
         blocked = [code for code in codes if not is_organization_configurable_code(code)]
         if blocked:
             raise BadRequestError(
                 localized(
                     "Permission code [{code}] is not available for organization roles",
+                    code=blocked[0],
+                ),
+            )
+
+    @staticmethod
+    def _reject_platform_role_codes(codes: List[str]) -> None:
+        """拒绝平台角色不可用的权限码
+
+        Args:
+            codes: 平台角色权限码
+
+        Raises:
+            BadRequestError: 存在不在 admin.* / page.admin.* / asset.* 范围内的码
+        """
+        blocked = [code for code in codes if not is_platform_role_configurable_code(code)]
+        if blocked:
+            raise BadRequestError(
+                localized(
+                    "Permission code [{code}] is not available for platform roles",
                     code=blocked[0],
                 ),
             )

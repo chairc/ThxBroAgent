@@ -14,7 +14,7 @@ desktop_release/
 
 | 文件 | 职责 |
 | --- | --- |
-| `desktop_release_routes.py` | 桌面端版本管理路由(AV轮): 管理端发布/历史/删除 + 匿名最新版查询 |
+| `desktop_release_routes.py` | 桌面端版本管理路由(AV轮): 管理端发布/历史/删除 + 匿名最新版查询；管理端接口按 `admin.releases.read/write` 判定 |
 
 ## 依赖与边界
 

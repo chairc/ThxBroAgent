@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { adminApi } from '@/lib/api'
+import { useAuth } from '@/providers/auth-provider'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -85,6 +86,8 @@ const OWNER_COLUMNS: { key: keyof AdminAssetOwnerItem; labelKey: MessageKey }[] 
  */
 export function AssetOverview() {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.asset.overview.read')
   const [data, setData] = useState<AdminAssetOverview | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -96,6 +99,10 @@ export function AssetOverview() {
   const seqRef = useRef(0)
 
   const load = useCallback(async (targetPage: number) => {
+    if (!canRead) {
+      setLoading(false)
+      return
+    }
     const seq = ++seqRef.current
     setLoading(true)
     setError(null)
@@ -114,7 +121,7 @@ export function AssetOverview() {
     } finally {
       if (seq === seqRef.current) setLoading(false)
     }
-  }, [searchQuery, roleFilter, t])
+  }, [canRead, searchQuery, roleFilter, t])
 
   // 搜索输入防抖(300ms), 与用户管理保持一致
   useEffect(() => {
@@ -124,10 +131,11 @@ export function AssetOverview() {
 
   // 筛选条件变化回到第1页重新加载
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 筛选变化时重置页码并拉取
     setPage(1)
     void load(1)
-  }, [load])
+  }, [canRead, load])
 
   const { refreshing, refresh } = useRefresh(useCallback(() => load(page), [load, page]))
 
@@ -144,6 +152,22 @@ export function AssetOverview() {
     if (target < 1 || target > totalPages) return
     setPage(target)
     void load(target)
+  }
+
+  if (!canRead) {
+    return (
+      <div className="space-y-4">
+        <div>
+          <h3 className="text-base font-medium">{t('admin.system.assets.title')}</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {t('admin.system.assets.description')}
+          </p>
+        </div>
+        <p className="py-12 text-center text-sm text-muted-foreground">
+          {t('admin.system.assets.noReadPermission')}
+        </p>
+      </div>
+    )
   }
 
   return (

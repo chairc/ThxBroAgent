@@ -168,6 +168,118 @@ def test_role_crud_routes_follow_roles_write_without_super_admin_gate():
     assert ROUTE_POLICIES[("PUT", "/admin/users/{user_id}/roles")].super_admin_only is True
 
 
+def test_organization_role_permissions_route_uses_dedicated_platform_code():
+    """组织角色权限目录使用独立平台码，供角色管理查看组织角色权限"""
+    policy = ROUTE_POLICIES[("GET", "/admin/permissions/organization")]
+    assert policy.code == "admin.permissions.org.read"
+    assert policy.scope == "platform"
+    assert policy.super_admin_only is False
+
+
+def test_plan_and_subscription_routes_follow_billing_plan_manage():
+    """套餐与订阅路由按 billing.plan.manage 判定，不再限超管专属"""
+    plan_routes = (
+        ("GET", "/admin/plans"),
+        ("PUT", "/admin/plans/{plan_key}"),
+        ("PUT", "/admin/users/{user_id}/subscription"),
+        ("PUT", "/admin/organizations/{org_id}/subscription"),
+    )
+    for key in plan_routes:
+        policy = ROUTE_POLICIES[key]
+        assert policy.code == "billing.plan.manage"
+        assert policy.scope == "platform"
+        assert policy.super_admin_only is False
+        assert key not in SUPER_ADMIN_ONLY_ROUTES
+
+
+def test_admin_module_routes_use_dedicated_codes():
+    """系统管理各模块路由使用专属读写码，MCP/A2A/资产处置不再限超管专属"""
+    expected = {
+        ("GET", "/admin/organizations"): "admin.organizations.read",
+        ("GET", "/admin/content/memories"): "admin.content.governance.read",
+        ("POST", "/admin/content/memories/{memory_id}/archive"): "admin.content.governance.write",
+        ("GET", "/admin/content/skills"): "admin.content.governance.read",
+        ("POST", "/admin/content/skills/{skill_id}/archive"): "admin.content.governance.write",
+        ("GET", "/admin/skills"): "admin.skill.read",
+        ("POST", "/admin/skills/{skill_id}/publish"): "admin.skill.write",
+        ("GET", "/admin/skills/reviews"): "admin.content.review.read",
+        ("POST", "/admin/skills/reviews/{skill_id}/approve"): "admin.content.review.write",
+        ("POST", "/admin/skills/reviews/{skill_id}/reject"): "admin.content.review.write",
+        ("GET", "/admin/mcp-servers"): "admin.mcp.read",
+        ("POST", "/admin/mcp-servers"): "admin.mcp.write",
+        ("GET", "/admin/a2a-servers"): "admin.a2a.read",
+        ("POST", "/admin/a2a-servers"): "admin.a2a.write",
+        ("GET", "/admin/tool-packs"): "admin.tools.read",
+        ("GET", "/admin/tool-loading"): "admin.tools.read",
+        ("GET", "/admin/user-services/usage"): "admin.server.overview.read",
+        ("POST", "/admin/user-services/mcp-servers/{server_id}/enabled"): "admin.mcp.write",
+        ("POST", "/admin/user-services/a2a-servers/{server_id}/enabled"): "admin.a2a.write",
+        ("GET", "/admin/assets/overview"): "admin.asset.overview.read",
+        ("GET", "/admin/assets/orphans"): "admin.asset.orphans.read",
+        ("POST", "/admin/assets/orphans/skills/archive"): "admin.asset.orphans.write",
+        ("GET", "/bots/shadow-diff"): "admin.bot.read",
+        ("POST", "/admin/bots/{bot_id}/transfer"): "admin.bot.write",
+        ("GET", "/app-config/mcp-servers"): "admin.mcp.read",
+        ("GET", "/app-config/a2a-servers"): "admin.a2a.read",
+    }
+    for key, code in expected.items():
+        assert ROUTE_POLICIES[key].code == code
+    for key in (
+        ("POST", "/admin/mcp-servers"),
+        ("PUT", "/admin/mcp-servers/{server_name}"),
+        ("DELETE", "/admin/mcp-servers/{server_name}"),
+        ("POST", "/admin/a2a-servers"),
+        ("PUT", "/admin/a2a-servers/{a2a_id}"),
+        ("DELETE", "/admin/a2a-servers/{a2a_id}"),
+        ("GET", "/admin/assets/overview"),
+        ("GET", "/admin/assets/orphans"),
+        ("POST", "/admin/assets/orphans/skills/archive"),
+    ):
+        assert ROUTE_POLICIES[key].super_admin_only is False
+        assert key not in SUPER_ADMIN_ONLY_ROUTES
+
+
+def test_model_and_desktop_release_routes_use_dedicated_codes():
+    """模型供应商与桌面版本管理按独立读写码判定，不再复用 admin.settings.*"""
+    expected = {
+        ("GET", "/app-config/models"): "admin.model.read",
+        ("GET", "/app-config/models/classification"): "admin.model.read",
+        ("GET", "/app-config/models/usage"): "admin.model.read",
+        ("GET", "/app-config/models/audit"): "admin.model.read",
+        ("POST", "/app-config/models"): "admin.model.write",
+        ("PUT", "/app-config/models/classification"): "admin.model.write",
+        ("DELETE", "/app-config/models/classification"): "admin.model.write",
+        ("PUT", "/app-config/models/{model_id}"): "admin.model.write",
+        ("DELETE", "/app-config/models/{model_id}"): "admin.model.write",
+        ("POST", "/app-config/models/{model_id}/enabled"): "admin.model.write",
+        ("POST", "/app-config/models/{model_id}/default"): "admin.model.write",
+        ("POST", "/app-config/models/test"): "admin.model.write",
+        ("POST", "/app-config/models/{model_id}/probe"): "admin.model.write",
+        ("GET", "/admin/desktop-releases"): "admin.releases.read",
+        ("POST", "/admin/desktop-releases"): "admin.releases.write",
+        ("DELETE", "/admin/desktop-releases/{release_id}"): "admin.releases.write",
+    }
+    for key, code in expected.items():
+        policy = ROUTE_POLICIES[key]
+        assert policy.code == code
+        assert policy.scope == "platform"
+        assert policy.super_admin_only is False
+        assert key not in SUPER_ADMIN_ONLY_ROUTES
+
+
+def test_organization_platform_read_routes_require_org_management_read_code():
+    """平台管理员只读组织详情/成员/用户/角色时仍需 admin.organizations.read"""
+    for key in (
+        ("GET", "/admin/organizations/{org_id}"),
+        ("GET", "/admin/organizations/{org_id}/members"),
+        ("GET", "/admin/organizations/{org_id}/users"),
+        ("GET", "/admin/organizations/{org_id}/roles"),
+    ):
+        policy = ROUTE_POLICIES[key]
+        assert policy.platform_admin_readonly is True
+        assert policy.platform_admin_code == "admin.organizations.read"
+
+
 def test_super_admin_only_flag_is_applied_to_policies():
     """策略对象上的 super_admin_only 与常量集合一致"""
     flagged = {key for key, policy in ROUTE_POLICIES.items() if policy.super_admin_only}

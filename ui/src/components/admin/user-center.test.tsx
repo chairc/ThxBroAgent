@@ -135,6 +135,18 @@ describe('UserCenter', () => {
     expect(screen.queryByTitle('计划')).toBeNull()
   })
 
+  it('平台管理员持 billing.plan.manage 时展示计划分区', () => {
+    state.features = { subscription_plan: true }
+    state.isSuperAdmin = false
+    state.isAdmin = true
+    state.isOrgManager = false
+    state.canCodes = ['billing.plan.manage']
+
+    renderCenter()
+
+    expect(screen.getByTestId('plans-view')).toBeTruthy()
+  })
+
   it('平台管理员持组织页面码时展示组织管理分区', () => {
     state.features = { subscription_plan: false }
     state.isSuperAdmin = false

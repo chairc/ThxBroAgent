@@ -36,8 +36,8 @@ export function formatSize(bytes: number): string {
 export function DesktopReleaseManager() {
   const { t } = useI18n()
   const { can } = useAuth()
-  const canRead = can('admin.settings.read')
-  const canWrite = can('admin.settings.write')
+  const canRead = can('admin.releases.read')
+  const canWrite = can('admin.releases.write')
   const [releases, setReleases] = useState<AdminDesktopReleaseItem[]>([])
   const [loading, setLoading] = useState(true)
   // 上传表单

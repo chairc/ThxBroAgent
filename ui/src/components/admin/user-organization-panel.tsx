@@ -53,6 +53,8 @@ export function UserOrganizationPanel({ orgId }: { orgId?: string | null }) {
 /** 平台侧组织列表（超级管理员全量管理；平台管理员只读查看） */
 function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
   const { t } = useI18n()
+  const { can } = useAuth()
+  const canRead = can('admin.organizations.read')
   const features = useUiFeatures()
   const selection = useRowSelection()
   const [organizations, setOrganizations] = useState<AdminOrganization[]>([])
@@ -78,6 +80,10 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
   const importSlugRef = useRef<Set<string>>(new Set())
 
   const load = useCallback(async (targetPage: number) => {
+    if (!canRead) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setFailed(false)
     try {
@@ -96,7 +102,7 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
     } finally {
       setLoading(false)
     }
-  }, [search, status, pageSize])
+  }, [canRead, search, status, pageSize])
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(searchInput.trim()), 300)
@@ -104,12 +110,13 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
   }, [searchInput])
 
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 筛选变化时回到第一页并清空选择
     setPage(1)
     selection.clear()
     deferTask(() => load(1))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 筛选变化时回到第一页并清空选择
-  }, [search, status, pageSize])
+  }, [canRead, search, status, pageSize])
 
   /** 通用刷新：动效开启时展示毛玻璃遮罩与最短展示时长 */
   const refreshAction = useCallback(() => load(page), [load, page])
@@ -220,6 +227,16 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
   const pageOrganizationIds = organizations.map((org) => org.org_id)
   const allSelected = pageOrganizationIds.length > 0
     && pageOrganizationIds.every((id) => selection.selected.has(id))
+
+  if (!canRead) {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {t('admin.identity.org.noReadPermission')}
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -694,7 +711,7 @@ function CreateOrganizationDialog({
  * 编辑组织弹窗：标识、名称、描述与计划
  *
  * 描述类字段走 `PUT /admin/organizations/{org_id}`；计划属订阅语义，变更时
- * 调用组织订阅端点（接口层按 `org.plan.manage` 判定）。
+ * 调用组织订阅端点（接口层按平台码 `billing.plan.manage` 判定）。
  */
 function EditOrganizationDialog({
   organization,

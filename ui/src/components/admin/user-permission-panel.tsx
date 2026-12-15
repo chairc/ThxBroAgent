@@ -38,6 +38,7 @@ import { useRefresh } from '@/hooks/use-refresh'
 import { useAuth } from '@/providers/auth-provider'
 import { permissionCategoryKey } from './permission-category'
 import { permissionText } from './permission-label'
+import { filterRolePermissionCatalog, filterRolePermissionCodes } from './role-permission-scope'
 import { roleDisplayName } from './role-label'
 
 /** 渲染权限分类文案 */
@@ -360,6 +361,7 @@ function AssignPermissionDialog({
   }, [open, scopeOrgId])
 
   const selectedRole = roles.find((role) => role.role_id === roleId) ?? null
+  const roleScope = scopeOrgId ? 'organization' : 'platform'
   /** 平台 super_admin 恒为全部权限、只读；组织内置角色名称只读但权限可配置 */
   const readOnly = Boolean(
     selectedRole && selectedRole.scope === 'platform' && selectedRole.key === 'super_admin',
@@ -367,8 +369,8 @@ function AssignPermissionDialog({
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 选中角色变化时同步权限草稿
-    setCodes(selectedRole?.permission_codes ?? [])
-  }, [selectedRole])
+    setCodes(filterRolePermissionCodes(selectedRole?.permission_codes ?? [], roleScope))
+  }, [roleScope, selectedRole])
 
   const toggleCode = (code: string) => {
     setCodes((current) => (
@@ -396,7 +398,9 @@ function AssignPermissionDialog({
     }
   }
 
-  const categories = Object.entries(catalog?.categories ?? {})
+  const categories = Object.entries(
+    filterRolePermissionCatalog(catalog, roleScope)?.categories ?? {},
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

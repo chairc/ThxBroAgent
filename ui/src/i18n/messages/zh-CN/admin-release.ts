@@ -59,6 +59,8 @@ export const adminRelease = {
   'admin.release.replay.empty': '该会话暂无对话轮次',
 
   'admin.release.orphan.title': '孤儿资产报告',
+  'admin.release.orphan.noReadPermission': '您没有查看孤儿资产的权限。',
+  'admin.release.orphan.readonlyHint': '只读模式：可查看孤儿资产，无归档处置权限。',
   'admin.release.orphan.description':
     '盘点属主已不存在的资产，共 {count} 项；本页只读，不会自动删除任何数据。',
   'admin.release.orphan.action.archive': '归档孤儿技能',

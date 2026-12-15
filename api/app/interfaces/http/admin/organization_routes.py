@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 """组织管理路由。
 
-平台超管可维护组织目录；组织 owner/admin 通过组织作用域接口自助管理
-成员与组织角色，数据严格限定在当前组织。
+平台组织列表按 `admin.organizations.read`，平台管理员跨组织只读查看仍需该码；
+超管可创建/删除组织；组织 owner/admin 通过组织作用域接口自助管理成员与组织角色，
+数据严格限定在当前组织。
 """
 import logging
 from typing import Optional

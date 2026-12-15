@@ -141,6 +141,7 @@ docker compose --env-file .env -f docker/docker-compose.yml exec \
 
 - `build.sh` 基于 `docker/docker-compose.yml`，可构建 `api` / `pgbouncer` / `sandbox` 等基础服务；`ui` 只在生产覆盖文件中定义，请用 `./deploy.sh production` 或 prod Compose 构建。
 - 镜像内容未变化且容器运行中时会跳过重建；构建完成后自动清理悬空镜像。
+- 容器通过 compose 标签（project / service / oneoff=False）解析实际容器 ID，不依赖固定容器名，避免重建期间出现临时名（`<旧容器短ID>_<原名称>`）时健康检查误判。
 - `api/config.yaml` 通过 bind mount 挂载，修改后重启 API 容器即可生效，无需重建镜像。
 
 ## Nginx 模式

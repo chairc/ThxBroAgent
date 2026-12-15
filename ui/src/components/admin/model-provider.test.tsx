@@ -156,12 +156,23 @@ describe('ModelCatalogAdmin', () => {
     mocks.testAdminModel.mockResolvedValue({ success: true, message: 'ok', latency_ms: 42 })
   })
 
-  it('缺少 admin.settings.read 时提示无权限且不请求模型目录', async () => {
-    auth.can.mockImplementation((code: string) => code === 'page.admin.model')
+  it('缺少 admin.model.read 时提示无权限且不请求模型目录', async () => {
+    auth.can.mockImplementation(
+      (code: string) => code === 'page.admin.model' || code === 'admin.settings.read',
+    )
     renderAdmin()
 
     expect(await screen.findByText('您没有查看模型目录的权限。')).toBeInTheDocument()
     expect(mocks.listAdminModels).not.toHaveBeenCalled()
+  })
+
+  it('仅有 admin.model.read 时只读展示且隐藏写入口', async () => {
+    auth.can.mockImplementation((code: string) => code === 'admin.model.read')
+    renderAdmin()
+
+    expect(await screen.findByText('只读模式：可查看模型配置，无编辑权限。')).toBeInTheDocument()
+    expect(mocks.listAdminModels).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: '新增官方模型' })).toBeNull()
   })
 
   it('展示统计条、配额与健康状态', async () => {

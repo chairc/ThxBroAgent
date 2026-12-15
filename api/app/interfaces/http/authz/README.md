@@ -18,8 +18,9 @@
 - `PERMISSION_ENFORCE_MODE` 默认 `on`；`shadow` 保留用于灰度观察；`off` 已退役，配置为 `off` 或非法值时按 `on` 处理（fail-closed）。
 - 先执行仍存在的功能开关守卫（`require_subscription_plan_enabled` / `require_drive_admin_enabled` / `require_bot_registry_enabled`），保留"关闭即 404"。
 - 超管（`users.role=super_admin`）直接放行；平台管理员必须命中平台角色权限码。
-- 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；集合与策略标记由覆盖测试断言一致。组织列表（`GET /admin/organizations`）按 `admin.users.read` 判定，不在此集合。
-- 平台管理员跨组织只读查看：`platform_admin_readonly` 标记的组织 GET 路由（组织详情/成员/用户/角色列表）对 `role=admin` 免成员关系与组织权限码；写方法不适用，仍按成员关系拒绝。服务层 `require_organization_access` 同步放行平台管理员读取。
+- 不可委派能力按路由声明：`SUPER_ADMIN_ONLY_ROUTES` 中的策略带 `super_admin_only`，非超管即使持有同码也被拒绝；集合与策略标记由覆盖测试断言一致。组织列表（`GET /admin/organizations`）按 `admin.organizations.read` 判定，不在此集合。
+- 系统管理模块使用独立平台动作码：`admin.organizations.read`、`admin.skill.*`、`admin.bot.*`、`admin.mcp.*`、`admin.a2a.*`、`admin.server.overview.read`、`admin.tools.read`、`admin.model.*`、`admin.releases.*`、`admin.content.governance.*`、`admin.content.review.*`、`admin.asset.overview.read`、`admin.asset.orphans.*`；MCP / A2A 服务配置与资产总览 / 孤儿资产已移出超管专属名单，由对应读写码委派；模型供应商与桌面版本管理分别从 `admin.settings.*` 拆分为 `admin.model.read/write`、`admin.releases.read/write`（迁移 0022）；`admin.content.write` 已重命名为 `admin.content.governance.write`。
+- 平台管理员跨组织只读查看：`platform_admin_readonly` 标记的组织 GET 路由（组织详情/成员/用户/角色列表）对 `role=admin` 免成员关系与组织权限码；声明 `platform_admin_code` 时仍须持有该平台码（组织管理路由要求 `admin.organizations.read`）。写方法不适用，仍按成员关系拒绝。服务层 `require_organization_access` 同步放行平台管理员读取。
 - 组织作用域优先取路径 `org_id`，其次查询参数，最后请求头 `X-Org-Id`；并校验 active 成员关系。
 - 平台作用域不并入组织内授予，避免组织自定义角色放大平台接口。
 - 有效权限码由 `AuthzSnapshotService` 解析：`AUTHZ_REDIS_CACHE_ENABLED=on` 时读取按 `users.authz_version` 版本化的快照（TTL 30 秒），Redis 异常回源数据库；数据库异常仍 fail-closed 返回 503。
@@ -34,7 +35,7 @@
 - **码体系**：动作码 `<resource>.<action>`；页面码 `page.admin.*`（平台）与 `page.organization.*`（组织）。目录元数据带 `surface`（`admin` / `organization` / `business` / `retired`），组织目录服务端白名单剔除平台码；退役码不再出现在目录、模板与前端。
 - **执行链路**：`AuthMiddleware`（JWT / `auth_version` / 单请求用户复用）→ 功能开关守卫（关闭即 404）→ 本层策略校验 → 路由处理器（业务不变量 + 审计）。
 - **组织控制台**：`/api/organization/**` 独立于 `/admin/**`，仅组织作用域权限码 + active 成员校验；`ORGANIZATION_CONSOLE_ENABLED` 关闭时全部 404。
-- **授权审计**：角色 / 授予 / 成员变更与业务同事务写 `authz_audit_events`；查询按 `admin.audit.read` 或 `org.audit.read` 授权并按作用域强制过滤。
+- **授权审计**：角色 / 授予 / 成员变更与业务同事务写 `authz_audit_events`；平台 `GET /admin/authz-audit` 按 `admin.audit.read`（只读分页查询，超管直通，当前无独立前端页面），组织 `GET /organization/organizations/{org_id}/authz-audit` 按 `org.audit.read` 并强制按组织过滤。
 - **权限快照**：`users.authz_version` 随授权变更同事务递增；快照键版本化、TTL 30 秒；`AUTHZ_REDIS_CACHE_ENABLED` 默认关闭，Redis 异常回源，数据库异常 503。
 - **运维开关**：`PERMISSION_ENFORCE_MODE`、`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY`、`ORGANIZATION_CONSOLE_ENABLED`、`AUTHZ_REDIS_CACHE_ENABLED`、`AUTHZ_AUDIT_REQUIRED`；关闭态均有与现状一致的断言测试。
 

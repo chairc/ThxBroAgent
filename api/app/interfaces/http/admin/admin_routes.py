@@ -3,10 +3,13 @@
 """系统管理路由 - 用户管理/MCP&A2A配置管理/权限分配
 
 权限分级（由 `authz.policy` 路由策略统一判定）:
-- 超管专属路由（`SUPER_ADMIN_ONLY_ROUTES`）：系统 MCP/A2A 配置、用户 A2A 授权、
-  资产总览与孤儿资产、所有权转移、待注销账户处置。
-- 管理端路由：用户列表/会话/服务用量与启停，可写范围由权限码决定；
-  MCP 用户授权对平台管理员只允许维护个人密钥（授权勾选保持现状）。
+- 超管专属路由（`SUPER_ADMIN_ONLY_ROUTES`）：Bot / 用户服务所有权转移、
+  用户 A2A 授权、待注销账户处置、平台角色授予等不可委派能力。
+- 管理端路由：用户管理按 `admin.users.read/write`；MCP / A2A 服务配置按
+  `admin.mcp.*` / `admin.a2a.*`；工具包按 `admin.tools.read`；服务使用情况按
+  `admin.server.overview.read`（启停按服务类型走 MCP / A2A 写码）；资产总览 /
+  孤儿资产按 `admin.asset.overview.read` / `admin.asset.orphans.*`。
+- MCP 用户授权对平台管理员只允许维护个人密钥（授权勾选保持现状）。
 """
 import logging
 import os

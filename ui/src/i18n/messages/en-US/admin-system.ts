@@ -5,6 +5,7 @@ export const adminSystem = {
   'admin.system.saving': 'Saving...',
   'admin.system.loadFailed': 'Failed to load general config',
   'admin.system.noPermission': 'You do not have permission to view or edit general settings.',
+  'admin.system.assets.noReadPermission': 'You do not have permission to view the asset overview.',
 
   'admin.system.tabs.ariaLabel': 'General config categories',
   'admin.system.tabs.brandLabel': 'Platform branding',

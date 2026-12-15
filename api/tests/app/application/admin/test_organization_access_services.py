@@ -712,14 +712,16 @@ async def test_platform_role_permissions_are_editable_except_super_admin():
     service = _access_service(uow)
 
     renamed = await service.update_role("role-platform-user", name="Member Plus")
-    updated = await service.update_role("role-platform-user", permission_codes=["org.read"])
+    updated = await service.update_role("role-platform-user", permission_codes=["admin.users.write"])
 
     assert renamed.name == "Member Plus"
-    assert updated.permission_codes == ["org.read"]
-    assert uow.access_control.roles["role-platform-user"].permission_codes == ["org.read"]
+    assert updated.permission_codes == ["admin.users.write"]
+    assert uow.access_control.roles["role-platform-user"].permission_codes == ["admin.users.write"]
 
     with pytest.raises(BadRequestError):
-        await service.update_role("role-platform-super_admin", permission_codes=["org.read"])
+        await service.update_role("role-platform-user", permission_codes=["org.read"])
+    with pytest.raises(BadRequestError):
+        await service.update_role("role-platform-super_admin", permission_codes=["admin.users.write"])
     with pytest.raises(BadRequestError):
         await service.delete_role("role-platform-user")
 
@@ -733,11 +735,11 @@ async def test_effective_access_includes_platform_role_permissions():
         roles=[*_system_roles(), *_platform_roles()],
     )
     service = _access_service(uow)
-    await service.update_role("role-platform-user", permission_codes=["library.read"])
+    await service.update_role("role-platform-user", permission_codes=["admin.users.write"])
 
     access = await service.get_effective_access("u1")
 
-    assert access.permissions == ["library.read"]
+    assert access.permissions == ["admin.users.write"]
 
 
 @pytest.mark.asyncio
@@ -845,11 +847,11 @@ async def test_platform_custom_role_crud():
 
     role = await service.create_role(
         org_id=None, key="auditor", name="Auditor",
-        permission_codes=["library.read"],
+        permission_codes=["admin.users.write"],
     )
 
     assert role.scope == "platform"
-    assert role.permission_codes == ["library.read"]
+    assert role.permission_codes == ["admin.users.write"]
     assert any(item.key == "auditor" for item in uow.access_control.roles.values())
 
     renamed = await service.update_role(role.role_id, name="Auditor Plus")
@@ -945,6 +947,10 @@ async def test_organization_permission_catalog_excludes_platform_codes():
                 code="page.organization.members", resource="page.organization.members",
                 action="view", category="page",
             ),
+            Permission(
+                code="asset.mcp.read", resource="asset.mcp",
+                action="read", category="asset",
+            ),
         ],
         roles=_system_roles(),
     )
@@ -957,9 +963,46 @@ async def test_organization_permission_catalog_excludes_platform_codes():
     )
     codes = {item.code for item in response.permissions}
 
+    assert "org.read" in codes
     assert "page.organization.members" in codes
-    assert "library.read" in codes
+    assert "asset.mcp.read" in codes
+    assert "library.read" not in codes
     assert not [code for code in codes if code.startswith(("admin.", "page.admin."))]
+
+
+@pytest.mark.asyncio
+async def test_organization_role_permission_catalog_is_platform_readable():
+    """平台组织角色权限目录仅返回组织可配置码，不要求指定组织"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            *_permissions(),
+            Permission(
+                code="admin.permissions.org.read", resource="admin.permissions.org",
+                action="read", category="admin",
+            ),
+            Permission(
+                code="page.organization.members", resource="page.organization.members",
+                action="view", category="page",
+            ),
+            Permission(
+                code="asset.mcp.read", resource="asset.mcp",
+                action="read", category="asset",
+            ),
+        ],
+        roles=_system_roles(),
+    )
+
+    response = await _access_service(uow).list_organization_role_permissions()
+    codes = {item.code for item in response.permissions}
+
+    assert codes == {
+        "org.read",
+        "org.member.remove",
+        "page.organization.members",
+        "asset.mcp.read",
+    }
+    assert response.categories.get("organization")
 
 
 @pytest.mark.asyncio
@@ -976,6 +1019,52 @@ async def test_organization_role_rejects_platform_permission_codes():
             key="auditor",
             name="Auditor",
             permission_codes=["admin.users.write"],
+        )
+    with pytest.raises(BadRequestError):
+        await _access_service(uow).create_role(
+            org_id=org.org_id,
+            key="billing",
+            name="Billing",
+            permission_codes=["library.read"],
+        )
+    with pytest.raises(BadRequestError):
+        await _access_service(uow).create_role(
+            org_id=None,
+            key="platform-org-code",
+            name="Platform Org Code",
+            permission_codes=["org.read"],
+        )
+
+
+@pytest.mark.asyncio
+async def test_platform_role_accepts_billing_plan_manage():
+    """平台角色可配置 billing.plan.manage，组织角色仍不可配置"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            *_permissions(),
+            Permission(
+                code="billing.plan.manage", resource="billing.plan",
+                action="manage", category="billing",
+            ),
+        ],
+        roles=[*_system_roles(), *_platform_roles()],
+    )
+    service = _access_service(uow)
+
+    created = await service.create_role(
+        org_id=None, key="billing", name="Billing",
+        permission_codes=["billing.plan.manage"],
+    )
+    assert created.permission_codes == ["billing.plan.manage"]
+
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    with pytest.raises(BadRequestError):
+        await service.create_role(
+            org_id=org.org_id, key="org-billing", name="Org Billing",
+            permission_codes=["billing.plan.manage"],
         )
 
 

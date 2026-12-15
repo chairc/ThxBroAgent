@@ -108,7 +108,9 @@ const PAGE_SIZE = 12
  */
 export function SkillManagement() {
   const { t } = useI18n()
-  const { user } = useAuth()
+  const { user, can } = useAuth()
+  const canRead = can('admin.skill.read')
+  const canWrite = can('admin.skill.write')
   const [scope, setScope] = useState<SkillScope>('personal')
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [stats, setStats] = useState<SkillUsageStatItem[]>([])
@@ -161,6 +163,10 @@ export function SkillManagement() {
   }
 
   const loadAll = useCallback(async () => {
+    if (!canRead) {
+      setLoading(false)
+      return
+    }
     try {
       setLoading(true)
       const [skillData, statData] = await Promise.all([
@@ -175,7 +181,7 @@ export function SkillManagement() {
     } finally {
       setLoading(false)
     }
-  }, [scope, page, q, t])
+  }, [canRead, scope, page, q, t])
 
   /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
   const refreshAll = useCallback(async () => {
@@ -195,9 +201,10 @@ export function SkillManagement() {
   }, [query])
 
   useEffect(() => {
+    if (!canRead) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 作用域/页码/搜索变化时拉取对应页
     loadAll()
-  }, [loadAll])
+  }, [canRead, loadAll])
 
   const handleScopeChange = (next: SkillScope) => {
     if (next === scope) return
@@ -207,11 +214,13 @@ export function SkillManagement() {
 
   // D5: 系统技能由管理员治理；其余技能仅属主可修改，管理员不再代改他人内容
   const canManageSkill = (skill: Pick<SkillItem, 'scope' | 'owner_user_id'>) => {
+    if (!canWrite) return false
     if (skill.scope === 'system') return true
     return Boolean(user) && skill.owner_user_id === user?.user_id
   }
 
   const handleToggle = async (skill: SkillItem) => {
+    if (!canWrite) return
     try {
       setToggling(skill.skill_id)
       await skillCenterApi.setEnabled(skill.skill_id, !skill.enabled)
@@ -225,6 +234,7 @@ export function SkillManagement() {
   }
 
   const handleOpenEdit = async (skill: SkillItem) => {
+    if (!canWrite) return
     try {
       setEditLoading(true)
       setEditing({
@@ -282,7 +292,7 @@ export function SkillManagement() {
   }
 
   const handleSaveEdit = async () => {
-    if (!editing) return
+    if (!editing || !canWrite) return
     if (!editing.description.trim()) {
       toast.error(t('admin.skills.edit.toast.descriptionRequired'))
       return
@@ -340,7 +350,7 @@ export function SkillManagement() {
   }
 
   const handlePublish = async () => {
-    if (!versionTarget?.skill_id) return
+    if (!versionTarget?.skill_id || !canWrite) return
     try {
       await adminApi.publishSystemSkill(versionTarget.skill_id)
       toast.success(t('admin.skills.versions.toast.published', { name: versionTarget.name }))
@@ -351,7 +361,7 @@ export function SkillManagement() {
   }
 
   const handleRollbackVersion = async (versionId: string) => {
-    if (!versionTarget?.skill_id) return
+    if (!versionTarget?.skill_id || !canWrite) return
     try {
       const result = await adminApi.rollbackSystemSkill(versionTarget.skill_id, versionId)
       toast.success(t('admin.skills.versions.toast.rolledBack', { version: result.version_no }))
@@ -388,6 +398,14 @@ export function SkillManagement() {
     listScrollRef.current?.scrollTo({ top: 0 })
   }, [page])
 
+  if (!canRead) {
+    return (
+      <div className="py-16 text-center text-sm text-muted-foreground">
+        {t('admin.skills.management.noReadPermission')}
+      </div>
+    )
+  }
+
   return (
     <>
       <AdminSectionLayout
@@ -407,14 +425,21 @@ export function SkillManagement() {
           </>
         }
       >
-        <div className="relative max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('admin.skills.management.searchPlaceholder', { label: activeTab.label })}
-            className="pl-9"
-          />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative max-w-sm min-w-[180px] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('admin.skills.management.searchPlaceholder', { label: activeTab.label })}
+              className="pl-9"
+            />
+          </div>
+          {!canWrite && (
+            <span className="text-xs text-muted-foreground">
+              {t('admin.skills.management.readonlyHint')}
+            </span>
+          )}
         </div>
 
         <RefreshableContent

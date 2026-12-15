@@ -3,7 +3,8 @@
 """管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计
 
 路由前缀: /admin/skills, tags=["管理端-系统技能"]
-鉴权: 路由策略 asset.skill.read / asset.skill.write（全局权限依赖）
+鉴权: 路由策略 admin.skill.read / admin.skill.write（审核路由为
+admin.content.review.read / admin.content.review.write，全局权限依赖）
 
 写操作链路: 写SKILL.md → SkillService.refresh(双层指南缓存) →
 SkillsPromptCache.refresh(提示词索引热更新), 变更即时生效无需重启。

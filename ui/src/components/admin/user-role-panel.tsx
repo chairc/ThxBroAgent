@@ -41,6 +41,7 @@ import { useAuth } from '@/providers/auth-provider'
 import { useRefresh } from '@/hooks/use-refresh'
 import { permissionCategoryKey } from './permission-category'
 import { permissionText } from './permission-label'
+import { filterRolePermissionCatalog, filterRolePermissionCodes } from './role-permission-scope'
 import { roleDisplayDescription, roleDisplayName } from './role-label'
 
 const ROLE_KEY_PATTERN = /^[a-z][a-z0-9-]{1,63}$/
@@ -82,6 +83,7 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     orgId ? 'organization' : 'platform',
   )
   const draftBaselineRef = useRef({ name: '', description: '' })
+  const draftCodesBaselineRef = useRef<string[]>([])
 
   const scopedOrgId = orgId ?? (roleScope === 'organization' ? selectedOrgId : null)
   const selectedRole = useMemo(
@@ -101,12 +103,12 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
 
   /** 角色列表读取：平台按 admin.roles.read，组织按 org.read */
   const canRead = orgId ? can('org.read', orgId) : can('admin.roles.read')
-  /** 权限目录读取：平台角色按 admin.permissions.read；组织角色按对应组织 org.read */
+  /** 权限目录读取：平台角色 admin.permissions.read；平台视图的组织角色 admin.permissions.org.read；组织模式 org.read */
   const canReadCatalog = orgId
     ? can('org.read', orgId)
     : roleScope === 'platform'
       ? can('admin.permissions.read')
-      : Boolean(selectedOrgId) && can('org.read', selectedOrgId)
+      : can('admin.permissions.org.read')
 
   /** 当前角色是否可写（超管的 `can()` 恒真） */
   const canWrite = useMemo(() => {
@@ -124,29 +126,42 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     && (selectedRole.scope !== 'platform' || selectedRole.key === 'super_admin'),
   )
   const codesReadOnly = !canWrite || !canReadCatalog || isSuperAdminRole
+  const selectedRoleScope = selectedRole?.scope === 'organization' ? 'organization' : 'platform'
+  /** 当前角色作用域下可显示的权限目录（平台角色不显示组织面码，反之亦然） */
+  const displayCatalog = useMemo(
+    () => filterRolePermissionCatalog(catalog, selectedRoleScope),
+    [catalog, selectedRoleScope],
+  )
+  /** 新建角色弹窗使用当前作用域对应的权限目录 */
+  const createCategories = useMemo(
+    () => filterRolePermissionCatalog(catalog, roleScope)?.categories ?? {},
+    [catalog, roleScope],
+  )
   const checkedCodes = useMemo(
     () => (isSuperAdminRole
-      ? (catalog?.permissions ?? []).map((item) => item.code)
+      ? (displayCatalog?.permissions ?? []).map((item) => item.code)
       : draftCodes),
-    [isSuperAdminRole, catalog, draftCodes],
+    [isSuperAdminRole, displayCatalog, draftCodes],
   )
 
   /* -------------------- 数据加载 -------------------- */
 
-  const loadCatalog = useCallback(async (targetOrgId: string | null) => {
+  const loadCatalog = useCallback(async () => {
     if (!canRead || !canReadCatalog) {
       setCatalog(null)
       return
     }
     try {
-      const data = targetOrgId
-        ? await adminApi.listOrganizationPermissions(targetOrgId)
-        : await adminApi.listPermissions()
+      const data = orgId
+        ? await adminApi.listOrganizationPermissions(orgId)
+        : roleScope === 'platform'
+          ? await adminApi.listPermissions()
+          : await adminApi.listOrganizationRolePermissions()
       setCatalog(data)
     } catch {
       setCatalog(null)
     }
-  }, [canRead, canReadCatalog])
+  }, [canRead, canReadCatalog, orgId, roleScope])
 
   const loadRoles = useCallback(async () => {
     if (!canRead) {
@@ -195,10 +210,9 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     })
   }, [canRead, orgId])
 
-  const catalogOrgId = scopedOrgId && (orgId || roleScope === 'organization') ? scopedOrgId : null
   useEffect(() => {
-    deferTask(() => loadCatalog(catalogOrgId))
-  }, [catalogOrgId, loadCatalog])
+    deferTask(() => loadCatalog())
+  }, [loadCatalog])
 
   useEffect(() => {
     if (roleScope === 'organization' && !scopedOrgId) {
@@ -219,14 +233,20 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
       setDraftDescription('')
       setDraftCodes([])
       draftBaselineRef.current = { name: '', description: '' }
+      draftCodesBaselineRef.current = []
       return
     }
     const name = roleDisplayName(t, selectedRole)
     const description = roleDisplayDescription(t, selectedRole)
+    const visibleCodes = filterRolePermissionCodes(
+      selectedRole.permission_codes,
+      selectedRole.scope === 'organization' ? 'organization' : 'platform',
+    )
     setDraftName(name)
     setDraftDescription(description)
-    setDraftCodes(selectedRole.permission_codes)
+    setDraftCodes(visibleCodes)
     draftBaselineRef.current = { name, description }
+    draftCodesBaselineRef.current = visibleCodes
   }, [selectedRole, t])
 
   /* -------------------- 操作 -------------------- */
@@ -250,8 +270,9 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
       if (description !== draftBaselineRef.current.description) payload.description = description
     }
     if (!codesReadOnly) {
-      const changed = draftCodes.length !== selectedRole.permission_codes.length
-        || draftCodes.some((code) => !selectedRole.permission_codes.includes(code))
+      const baseline = draftCodesBaselineRef.current
+      const changed = draftCodes.length !== baseline.length
+        || draftCodes.some((code) => !baseline.includes(code))
       if (changed) payload.permission_codes = draftCodes
     }
     if (Object.keys(payload).length === 0) return
@@ -298,7 +319,7 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     return adminApi.createRole(params)
   }
 
-  const categories = catalog?.categories ?? {}
+  const categories = displayCatalog?.categories ?? {}
   const canCreate = roleScope === 'platform'
     ? can('admin.roles.write') && canReadCatalog
     : Boolean(scopedOrgId) && can('org.role.manage', scopedOrgId ?? undefined)
@@ -521,7 +542,7 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
         open={createOpen}
         onOpenChange={setCreateOpen}
         orgId={roleScope === 'organization' ? scopedOrgId : null}
-        categories={categories}
+        categories={createCategories}
         onCreated={() => void loadRoles()}
         createRole={createRole}
       />

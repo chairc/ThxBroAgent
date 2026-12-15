@@ -35,6 +35,8 @@ export const adminSkills = {
   'admin.skills.status.disabled': 'Disabled',
 
   'admin.skills.management.aria.scopeTabs': 'Skill scopes',
+  'admin.skills.management.noReadPermission': 'You do not have permission to view skill management.',
+  'admin.skills.management.readonlyHint': 'Read-only: you can view skills but cannot edit them.',
   'admin.skills.management.action.importReport': 'Import report',
   'admin.skills.management.searchPlaceholder': 'Search {label} name / description / category',
   'admin.skills.management.empty.noMatch': 'No {label} matched',
@@ -126,6 +128,8 @@ export const adminSkills = {
   'admin.skills.review.action.reject': 'Reject',
   'admin.skills.review.owner': 'Owner ID: {owner} · Submitted: {time}',
   'admin.skills.review.paginationAria': 'Skill review pagination',
+  'admin.skills.review.noReadPermission': 'You do not have permission to view content review.',
+  'admin.skills.review.readonlyHint': 'Read-only: you can view the review queue but cannot review items.',
   'admin.skills.review.reject.title': 'Reject "{name}"',
   'admin.skills.review.reject.description':
     'After rejection the skill reverts to a personal skill and the reason is sent to the author verbatim; describe what needs to change.',
@@ -147,6 +151,8 @@ export const adminSkills = {
   'admin.skills.governance.aria.sections': 'Content governance sections',
   'admin.skills.governance.filter.activeOnly': 'Active only',
   'admin.skills.governance.loading': 'Loading…',
+  'admin.skills.governance.noReadPermission': 'You do not have permission to view content governance.',
+  'admin.skills.governance.readonlyHint': 'Read-only: you can view governance items but cannot moderate them.',
   'admin.skills.governance.empty.memories': 'No active user memories',
   'admin.skills.governance.empty.skills': 'No active personal skills',
   'admin.skills.governance.userLine': 'User {id}… · {source} · {time}',

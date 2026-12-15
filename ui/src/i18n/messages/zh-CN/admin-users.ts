@@ -183,6 +183,8 @@ export const adminUsers = {
   'admin.users.transfer.failed': '转移失败',
   'admin.users.transfer.loadFailed': '加载用户列表失败',
   'admin.users.usage.tabMcp': 'MCP 服务',
+  'admin.users.usage.noReadPermission': '您没有查看服务使用情况的权限。',
+  'admin.users.usage.readonlyHint': '只读模式：可查看服务使用情况，无启停权限。',
   'admin.users.usage.tabA2a': 'A2A 服务',
   'admin.users.usage.searchPlaceholder': '服务名/用户名/显示名/手机号',
   'admin.users.usage.empty': '暂无用户自建{kind}服务',

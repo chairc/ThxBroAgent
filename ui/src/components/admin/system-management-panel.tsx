@@ -95,13 +95,15 @@ export function SystemManagementPanel() {
     }
   }, [t])
 
-  // 挂载时加载MCP/A2A服务数据(供各子视图共享)；组织管理员不访问平台资产接口
+  // 挂载时加载MCP/A2A服务数据(供各子视图共享)；按读取码决定是否请求，组织管理员不访问平台资产接口
+  const canReadMcp = can('admin.mcp.read')
+  const canReadA2a = can('admin.a2a.read')
   useEffect(() => {
     if (!isAdmin) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时拉取共享的MCP/A2A服务列表
-    refreshMCPServers()
-    refreshA2AServers()
-  }, [isAdmin, refreshMCPServers, refreshA2AServers])
+    if (canReadMcp) refreshMCPServers()
+    if (canReadA2a) refreshA2AServers()
+  }, [isAdmin, canReadMcp, canReadA2a, refreshMCPServers, refreshA2AServers])
 
   // 保活: 记录 URL 驱动的当前视图, 切走后以 hidden 保留, 避免重复请求
   useEffect(() => {

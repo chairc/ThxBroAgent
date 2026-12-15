@@ -26,18 +26,18 @@ admin/
 
 | 文件 | 职责 |
 | --- | --- |
-| `access_routes.py` | 平台角色/权限目录与组织作用域角色配置：目录读取按 `admin.roles.read` / `admin.permissions.read`，角色 CRUD 按 `admin.roles.write`（非超管写入受自身权限子集限制，`super_admin` 角色只读）；平台角色授予仍超管专属；组织 owner/admin 通过 `/organizations/{org_id}/roles|permissions` 自助管理（内置角色名称只读、权限可配置） |
-| `admin_content_routes.py` | 管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置 |
+| `access_routes.py` | 平台角色/权限目录与组织作用域角色配置：目录读取按 `admin.roles.read` / `admin.permissions.read`，组织角色权限目录 `GET /admin/permissions/organization` 按 `admin.permissions.org.read`，角色 CRUD 按 `admin.roles.write`（非超管写入受自身权限子集限制，`super_admin` 角色只读）；平台角色授予仍超管专属；组织 owner/admin 通过 `/organizations/{org_id}/roles|permissions` 自助管理（内置角色名称只读、权限可配置） |
+| `admin_content_routes.py` | 管理端内容治理路由(M3)：用户记忆/个人技能跨用户总览与处置；读取按 `admin.content.governance.read`、归档按 `admin.content.governance.write` |
 | `admin_deletion_routes.py` | 待注销账户脱敏列表与恢复期撤销；审计不记录目标联系方式。 |
-| `admin_routes.py` | 系统管理路由 - 用户管理与平台管理员创建用户/MCP&A2A配置管理/权限分配；用户查看与增删改分别按 `admin.users.read` / `admin.users.write` 判定，超管账户受保护（不可改角色/状态/密码/删除）；用户会话列表对非超管屏蔽超管目标（403） |
-| `admin_skill_routes.py` | 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计 |
-| `app_config_routes.py` | 应用配置管理路由，校验注册渠道通知能力已就绪后才允许启用；`/models*` 为模型目录 CRUD/用量/审计，`/models/classification` 读写问题分类模型（fast 角色），`POST /models/{id}/probe` 立即巡检并回写健康状态。 |
-| `authz_audit_routes.py` | 平台授权审计查询：只读分页、动作 / 操作者 / 目标用户 / 时间筛选；仅 `admin.audit.read` 持有者可读。 |
+| `admin_routes.py` | 系统管理路由：用户管理按 `admin.users.read/write`；MCP/A2A 服务管理按 `admin.mcp.*` / `admin.a2a.*`；工具包按 `admin.tools.read`；服务使用情况按 `admin.server.overview.read`（启停按服务类型走 `admin.mcp.write` / `admin.a2a.write`）；资产总览按 `admin.asset.overview.read`、孤儿资产按 `admin.asset.orphans.read/write`；Bot 转移按 `admin.bot.write`（超管专属）；超管账户受保护（不可改角色/状态/密码/删除），用户会话列表对非超管屏蔽超管目标（403） |
+| `admin_skill_routes.py` | 管理端系统技能路由(C4技能自服务)：列表 / 版本 / 正文 / 启停 / 发布按 `admin.skill.read` / `admin.skill.write`；公开技能审核队列按 `admin.content.review.read` / `admin.content.review.write` |
+| `app_config_routes.py` | 应用配置管理路由，校验注册渠道通知能力已就绪后才允许启用；`/models*` 为模型目录 CRUD/用量/审计，按 `admin.model.read/write` 判定，`/models/classification` 读写问题分类模型（fast 角色），`POST /models/{id}/probe` 立即巡检并回写健康状态；MCP / A2A 服务配置按 `admin.mcp.*` / `admin.a2a.*` |
+| `authz_audit_routes.py` | 平台授权审计查询：`GET /admin/authz-audit` 只读分页、动作 / 操作者 / 目标用户 / 时间筛选；按平台码 `admin.audit.read` 判定（超管直通），当前无独立前端页面模块。 |
 | `drive_admin_routes.py` | 资料库配额管理：按 `admin.drive.read/write` 判定（平台管理员与超管均可按码访问）；全局默认配额读写、用户用量/配额列表、单用户配额设置与用量重算。 |
 | `email_config_routes.py` | SMTP 配置读写与超管专用测试邮件路由，密钥不回显。 |
 | `identity_provider_routes.py` | 第三方登录平台 CRUD/启停/删除保护/连通性测试（超管） |
-| `organization_routes.py` | 平台组织目录与组织作用域接口：列表按 `admin.users.read`；创建/删除/订阅为超管专属；组织详情/成员/用户/角色按组织权限码由 owner/admin 管理（平台管理员可跨组织只读），更新组织支持改标识/名称/描述与属主转移；候选用户查询支持 `search` 关键词与 `exact` 用户名/手机号精确匹配 |
-| `subscription_routes.py` | 计划列表/更新、用户与组织订阅分配，受 `SUBSCRIPTION_PLAN_ENABLED` 保护（关闭时 404） |
+| `organization_routes.py` | 平台组织目录与组织作用域接口：列表按 `admin.organizations.read`；创建/删除为超管专属（`admin.users.write`），组织订阅变更走平台码 `billing.plan.manage`；组织详情/成员/用户/角色按组织权限码由 owner/admin 管理，平台管理员跨组织只读查看仍需 `admin.organizations.read`；更新组织支持改标识/名称/描述与属主转移；候选用户查询支持 `search` 关键词与 `exact` 用户名/手机号精确匹配 |
+| `subscription_routes.py` | 计划列表/更新、用户与组织订阅分配，均按平台码 `billing.plan.manage` 判定（平台管理员持码与超管可用），受 `SUBSCRIPTION_PLAN_ENABLED` 保护（关闭时 404） |
 | `system_settings_routes.py` | 系统设置路由 |
 
 ## 依赖与边界
