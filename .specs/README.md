@@ -25,7 +25,7 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 ├── CONSTITUTION.md        # 项目开发约束（全栈硬规则，AI 必读）
 ├── APPLICATION_LAYOUT.md  # 应用层目录规范（门面 + 共享基座 + 能力子包）
 ├── INFRASTRUCTURE_LAYOUT.md # 基础设施层规范（端口适配器 + 持久化 + 外部能力）
-├── FRONTEND_GUIDE.md      # 前端细则（技术栈 / 组件规范 / 接口契约快照）
+├── FRONTEND_GUIDE.md      # 前端细则（技术栈 / 组件规范 / 权限规范 / 接口契约快照）
 ├── ASSESSMENT.md          # Spec Coding 适配度评估与备选约束方案
 ├── templates/
 │   ├── spec.md            # 规格模板

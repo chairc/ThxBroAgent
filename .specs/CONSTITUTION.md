@@ -164,6 +164,19 @@ README 与代码不一致视为"未完成"，与测试失败同等处理。
 - 与解析器强耦合的内部判定提示词就近维护 `_ZH`/`_EN`，按输入语言选择，不迁入 `fragments/`。
 - 例外：MCP 工具描述由外部服务提供，不本地翻译；A2A `_INBOUND_SUGGESTIONS` 为外部机器契约保持中文；技能条目的 `description` 属目录数据，不翻译。
 
+## 2.2 权限与授权（RBAC）约束
+
+权限体系以既有 RBAC（`users.role` 身份 + 平台 / 组织角色 + 路由策略 + 页面码）为唯一授权门；页面、按钮与 API 的详细矩阵见 [FRONTEND_GUIDE.md](./FRONTEND_GUIDE.md) §3。
+
+- **页面码只控入口**：`page.admin.*` / `page.organization.*` 仅控制前端导航、分区与布局可见性（叠加功能开关），不得替代接口动作码；每个 API 请求由全局执行器按路由策略独立校验动作码与作用域。
+- **页面三态门控**：前端必须按“页面码进入 → 读码加载 → 写码操作”渲染。无读码时不发起读取请求并显示无权限提示；仅有读码时只读展示、禁用输入并隐藏写入口；读写码齐备才允许提交。`PERMISSION_ENFORCE_MODE=shadow` 只用于观测，不构成放宽前端门控的理由。
+- **动作码与策略表**：管理端接口必须在 `api/app/interfaces/http/authz/policy.py` 的 `ROUTE_POLICIES` 登记动作码与作用域；`/admin/**`、`/app-config/**` 路由只能命中策略或 `ADMIN_PREFIX_EXEMPTIONS` 中的显式豁免。禁止新增 `require_admin` / `require_super_admin` 等身份守卫或绕过 `enforce_route_permission`。
+- **不可委派路由**：无法按码委派的能力登记在 `SUPER_ADMIN_ONLY_ROUTES`（按路由而非按码，因同一动作码可能同时覆盖可委派与超管专属路由）；前端对应入口保留超管身份判断，不展示必然 403 的操作。可委派接口不得加入该名单。当前高敏配置（`system-settings` 读写、`email-config` 写/测试、`identity-providers` 全部、登录方式 `POST /app-config/auth`）仍为超管专属。
+- **角色与授予边界**：`super_admin` 直通；`admin`（平台管理员）有效码 = 平台角色码 ∪ 平台级授予；`user`（普通用户）恒剔除 `page.admin.*` / `admin.*`（组织 owner/admin 亦不例外）。平台角色 CRUD 按 `admin.roles.write` 生效，非超管写入的权限码不得超出自身平台有效权限码；`super_admin` 角色只读；平台角色授予（`PUT /admin/users/{user_id}/roles`）保持超管专属；组织角色只能持有组织 / 业务面权限码且不得超过操作者组织权限子集。
+- **服务层不变量不因 RBAC 放松**：超管账户受保护（非超管不可改其角色 / 状态 / 密码 / 删除，不可查看其会话）、对象归属与 ACL、组织 active 成员关系、订阅权益、平台 / 组织角色作用域隔离仍由服务层执行；动作码不得作为绕过这些检查的手段。
+- **配置类动作码范围**：`admin.settings.read/write` 当前委派范围为 Agent 通用配置、模型目录与桌面发布；品牌 / 导航 / 登录方式 / SMTP / 身份源等高敏配置保持超管专属。
+- **变更同步**：新增或调整页面、动作码、路由策略与超管专属边界时，须同步更新权限目录 / 迁移与中英文案、`FRONTEND_GUIDE.md` §3 的页面矩阵、对应目录 README 与相关规格的偏差记录，并补齐策略覆盖、执行器与前端三态测试。
+
 ## 3. 前端约束（`ui/`）
 
 - TypeScript `strict`；禁止 `any`（必要时 `unknown` + 收窄）；优先 `type` 而非 `interface`。
@@ -176,6 +189,7 @@ README 与代码不一致视为"未完成"，与测试失败同等处理。
 - 新增交互必须有可访问性：按钮有 `aria-label`，点击区域 ≥ 32px，键盘可达。
 - 前端开关读取走 `use-ui-features`（模块级缓存、失败静默回落全 false，不 toast、不重试）。
 - 用户可见文案（含 `toast`、`placeholder`、`aria-label`、`title`、按钮与空状态）必须来自 `@/i18n` 字典；`en-US` 为源模板，新增文案先写英文再补 `zh-CN` 译文；组件内不得新增中文字面量，提交前跑 `pnpm lint:i18n`。
+- 权限准入遵循 §2.2 与 [FRONTEND_GUIDE.md](./FRONTEND_GUIDE.md) §3：页面码控入口，读码控加载，写码控操作；`isSuperAdmin` / `isPlatformAdmin` 只用于超管专属路由或既有身份不变量，不得用来替代可委派动作码。
 
 技术栈版本、组件 / 样式 / 导入顺序细则与前端已消费的后端契约清单见 [FRONTEND_GUIDE.md](./FRONTEND_GUIDE.md)；与本节冲突时以本节为准。
 
