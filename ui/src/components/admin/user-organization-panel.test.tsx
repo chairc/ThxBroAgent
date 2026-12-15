@@ -126,6 +126,54 @@ describe('UserOrganizationPanel（平台管理员只读）', () => {
     await waitFor(() => expect(deleteOrganization).toHaveBeenCalledWith('org-1'))
   })
 
+  it('编辑组织弹窗提交标识、名称与描述', async () => {
+    state.isSuperAdmin = true
+    state.subscriptionPlan = false
+    listOrganizations.mockResolvedValue({
+      organizations: [ORG],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+    updateOrganization.mockResolvedValue(ORG)
+
+    renderPanel()
+
+    fireEvent.click(await screen.findByLabelText('编辑组织'))
+    const slugInput = await screen.findByLabelText('标识（slug）')
+    fireEvent.change(slugInput, { target: { value: 'design-center' } })
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Design Center HQ' } })
+    fireEvent.change(screen.getByLabelText('描述'), { target: { value: 'Headquarters' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(updateOrganization).toHaveBeenCalledWith('org-1', {
+      slug: 'design-center',
+      name: 'Design Center HQ',
+      description: 'Headquarters',
+    }))
+    // 订阅开关关闭时不提交计划变更
+    expect(assignOrganizationSubscription).not.toHaveBeenCalled()
+  })
+
+  it('编辑组织弹窗在校验失败时提示且不提交', async () => {
+    state.isSuperAdmin = true
+    state.subscriptionPlan = false
+    listOrganizations.mockResolvedValue({
+      organizations: [ORG],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+
+    renderPanel()
+
+    fireEvent.click(await screen.findByLabelText('编辑组织'))
+    fireEvent.change(await screen.findByLabelText('标识（slug）'), {
+      target: { value: 'Bad Slug!' },
+    })
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(screen.getByText(/小写字母、数字与连字符/)).toBeTruthy())
+    expect(updateOrganization).not.toHaveBeenCalled()
+  })
+
   it('新建组织弹窗的属主候选只查询普通用户', async () => {
     state.isSuperAdmin = true
     listOrganizations.mockResolvedValue({

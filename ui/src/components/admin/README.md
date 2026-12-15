@@ -19,7 +19,7 @@
 | `user-center-nav.test.ts` | 分区模型断言：非法值回退、组织模式隐藏计划、越权分区收敛 |
 | `org-user-management.tsx` | 组织作用域用户管理：成员列表、搜索、添加普通用户、编辑组织角色、移除成员；与平台用户管理保持同一表格视觉，平台身份恒为普通用户 |
 | `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`（可按平台角色过滤，属主候选传 `role="user"` 仅列普通用户），组织模式复用 `adminApi.searchOrganizationCandidates`（只返回尚未加入的普通用户）；服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；选择后只回填用户 ID |
-| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、归档、删除、导入导出与成员管理；成员弹窗可转移属主）；平台管理员持 `page.admin.organizations` 只读查看（列表/详情/成员，写入口隐藏）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
+| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、编辑、归档、删除、导入导出与成员管理；编辑弹窗改标识/名称/描述/计划，成员弹窗可转移属主）；平台管理员持 `page.admin.organizations` 只读查看（列表/详情/成员，写入口隐藏）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
 | `user-role-panel.tsx` | 角色分区：平台模式读取需 `admin.roles.read`、权限目录需 `admin.permissions.read`、写操作需 `admin.roles.write`；组织模式读取需 `org.read`、写操作需 `org.role.manage`；内置角色名称只读、权限可配置，权限码矩阵按分类展示；缺少读取码显示无权限提示 |
 | `user-permission-panel.tsx` | 权限分区：平台读取需 `admin.permissions.read`、组织读取需 `org.read`；目录只读（作用面分区内再按分类分组，页面访问与管理操作分开；可按分类/作用面/关键词筛选，支持导出）+「分配权限」弹窗（平台角色需 `admin.roles.write` 且需 `admin.roles.read` 加载角色，组织角色需 `org.role.manage`）；缺少读取码显示无权限提示 |
 | `user-plan-panel.tsx` | 计划分区：权益值编辑（按原类型回写）与用户/组织订阅分配 |

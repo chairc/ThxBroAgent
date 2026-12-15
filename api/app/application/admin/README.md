@@ -37,7 +37,7 @@ settings/
 | `service.py` | `AdminService` | 系统管理门面 - 按资源组合用户/组织/RBAC/计划/资产/MCP/A2A/权限/用量子服务 |
 
 - `services/`：按资源拆分的十个管理端子服务，由 AdminService 门面装配（含第三方登录平台配置）
-- `services/organization_admin_service.py`：组织 CRUD（更新支持名称/描述/状态与属主转移，标识仅在创建时设定、创建时校验格式与唯一性；删除组织仅超管：级联清理成员/组织角色/授权并显式清理订阅，成员授权版本递增）、成员增删、组织订阅
+- `services/organization_admin_service.py`：组织 CRUD（更新支持标识/名称/描述与属主转移，标识校验格式与唯一性；删除组织仅超管：级联清理成员/组织角色/授权并显式清理订阅，成员授权版本递增）、成员增删、组织订阅
 - `services/access_admin_service.py`：角色 CRUD、权限码目录、角色授予与有效访问预览（只读）；`list_roles(scope)` 区分组织角色与平台身份角色；平台角色 CRUD 按 `admin.roles.write` 生效，非超管写入不得超出自身平台有效权限码，`super_admin` 角色只读，平台角色授予仍超管专属；组织内置角色（含 owner/admin）名称与描述只读、权限码可配置，自定义角色可增删改；权限目录项带 `surface`（`admin` / `organization` / `business`），组织目录只返回非 `admin` 面，组织角色保存拒绝 `admin.*` / `page.admin.*` 且不得超出操作者自身权限；角色权限、授予与成员变更在同一事务递增目标用户的 `authz_version`，使版本化权限快照自然失效
 - `services/subscription_admin_service.py`：计划读取/更新与用户订阅分配
 - `settings/`：系统设置覆盖项的读写与公开只读视图

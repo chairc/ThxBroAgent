@@ -139,6 +139,7 @@ async def update_organization(
         description=request.description,
         status=request.status,
         owner_user_id=request.owner_user_id,
+        slug=request.slug,
         operator=current_user,
     )
     return Response.success(data=organization, msg="Organization updated")
