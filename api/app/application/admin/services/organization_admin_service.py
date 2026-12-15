@@ -433,7 +433,8 @@ class OrganizationAdminService(AdminSubService):
 
     async def search_candidates(
         self, org_id: str, operator: User,
-        search: Optional[str] = None, page: int = 1, page_size: int = 20,
+        search: Optional[str] = None, exact: Optional[str] = None,
+        page: int = 1, page_size: int = 20,
     ) -> Tuple[List[AdminOrgUserCandidate], PaginationMeta]:
         """搜索可加入组织的普通用户
 
@@ -441,16 +442,18 @@ class OrganizationAdminService(AdminSubService):
             org_id: 组织 ID
             operator: 操作者
             search: 用户名/手机号/显示名关键词
+            exact: 用户名或手机号精确匹配
             page: 页码
             page_size: 每页数量
         """
         page = max(1, page)
         page_size = max(1, min(page_size, 100))
+        normalized_exact = exact.strip() if exact else None
         async with self._uow_factory() as uow:
             await require_organization_access(uow, operator, org_id, "org.member.invite")
             users, total = await uow.user.get_all_paginated(
                 (page - 1) * page_size, page_size,
-                role=UserRole.USER.value, search=search,
+                role=UserRole.USER.value, search=search, exact=normalized_exact or None,
             )
             members = await uow.organization.list_members(org_id)
             member_ids = {member.user_id for member in members}

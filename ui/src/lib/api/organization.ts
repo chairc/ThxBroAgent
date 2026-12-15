@@ -171,10 +171,11 @@ export const organizationApi = {
   /** 候选普通用户 */
   listCandidates: (
     orgId: string,
-    params?: { search?: string; page?: number; page_size?: number },
+    params?: { search?: string; exact?: string; page?: number; page_size?: number },
   ): Promise<OrganizationCandidateList> => {
     const query = new URLSearchParams()
     if (params?.search) query.set('search', params.search)
+    if (params?.exact) query.set('exact', params.exact)
     if (params?.page) query.set('page', String(params.page))
     if (params?.page_size) query.set('page_size', String(params.page_size))
     const qs = query.toString()

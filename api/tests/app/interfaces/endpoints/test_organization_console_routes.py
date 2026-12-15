@@ -11,6 +11,7 @@ from app.application.admin.models import (
     AdminPermissionItem,
     AdminPermissionListResponse,
     AdminRoleItem,
+    PaginationMeta,
 )
 from app.interfaces.http.authz.policy import (
     ORGANIZATION_SELF_SERVICE_ROUTES,
@@ -63,6 +64,12 @@ class _FakeConsoleService:
                 name="Member", scope="organization",
             ),
         ]
+
+    async def search_candidates(
+        self, org_id, operator, search=None, exact=None, page=1, page_size=20,
+    ):
+        self.calls.append(("search_candidates", org_id, search, exact))
+        return [], PaginationMeta(page=page, page_size=page_size, total=0, total_pages=0)
 
 
 def _operator() -> SimpleNamespace:
@@ -161,3 +168,16 @@ async def test_permission_response_excludes_platform_codes():
     codes = [item.code for item in response.data.permissions]
     assert codes == ["org.read"]
     assert all(not code.startswith(("admin.", "page.admin.")) for code in codes)
+
+
+@pytest.mark.asyncio
+async def test_candidate_search_forwards_exact_param():
+    """候选搜索路由透传用户名或手机号精确查询参数"""
+    service = _FakeConsoleService()
+
+    await organization_console.search_candidates(
+        org_id="org-1", search=None, exact="13800138000",
+        page=1, page_size=20, service=service, current_user=_operator(),
+    )
+
+    assert service.calls[-1] == ("search_candidates", "org-1", None, "13800138000")

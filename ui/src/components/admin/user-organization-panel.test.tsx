@@ -4,6 +4,7 @@ import { I18nProvider } from '@/i18n/provider'
 
 const state = vi.hoisted(() => ({
   isSuperAdmin: false,
+  isAdmin: true,
   subscriptionPlan: false,
 }))
 
@@ -16,7 +17,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/providers/auth-provider', () => ({
   useAuth: () => ({
     isSuperAdmin: state.isSuperAdmin,
-    isAdmin: true,
+    isAdmin: state.isAdmin,
     isOrgManager: false,
     can: (code: string) => state.isSuperAdmin || code === 'page.admin.organizations',
     activeOrganization: null,
@@ -37,6 +38,9 @@ const listOrganizationRoles = vi.fn()
 const updateOrganization = vi.fn()
 const assignOrganizationSubscription = vi.fn()
 const listPlans = vi.fn()
+const getOrganization = vi.fn()
+const searchOrganizationCandidates = vi.fn()
+const addOrganizationUser = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   adminApi: {
@@ -48,6 +52,9 @@ vi.mock('@/lib/api', () => ({
     updateOrganization: (...args: unknown[]) => updateOrganization(...args),
     assignOrganizationSubscription: (...args: unknown[]) => assignOrganizationSubscription(...args),
     listPlans: (...args: unknown[]) => listPlans(...args),
+    getOrganization: (...args: unknown[]) => getOrganization(...args),
+    searchOrganizationCandidates: (...args: unknown[]) => searchOrganizationCandidates(...args),
+    addOrganizationUser: (...args: unknown[]) => addOrganizationUser(...args),
   },
 }))
 
@@ -66,10 +73,10 @@ const ORG = {
   created_at: '2026-12-14T00:00:00Z',
 }
 
-function renderPanel() {
+function renderPanel(orgId?: string) {
   return render(
     <I18nProvider initialLocale="zh-CN">
-      <UserOrganizationPanel />
+      <UserOrganizationPanel orgId={orgId} />
     </I18nProvider>,
   )
 }
@@ -77,10 +84,12 @@ function renderPanel() {
 describe('UserOrganizationPanel（平台管理员只读）', () => {
   beforeEach(() => {
     state.isSuperAdmin = false
+    state.isAdmin = true
     state.subscriptionPlan = false
     ;[
       listOrganizations, deleteOrganization, listUsers, listOrganizationUsers,
       listOrganizationRoles, updateOrganization, assignOrganizationSubscription, listPlans,
+      getOrganization, searchOrganizationCandidates, addOrganizationUser,
     ].forEach((fn) => fn.mockReset())
   })
 
@@ -177,6 +186,100 @@ describe('UserOrganizationPanel（平台管理员只读）', () => {
     fireEvent.click(transferButtons[transferButtons.length - 1])
     await waitFor(() => expect(updateOrganization).toHaveBeenCalledWith(
       'org-1', { owner_user_id: 'u-bob' },
+    ))
+  })
+
+  it('超管编辑组织成员时可模糊搜索并添加用户', async () => {
+    state.isSuperAdmin = true
+    listOrganizations.mockResolvedValue({
+      organizations: [ORG],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+    listOrganizationUsers.mockResolvedValue({
+      org_id: 'org-1',
+      members: [{ user_id: 'u1', username: 'alice', display_name: '', email: '', platform_role: 'user', member_status: 'active', role_ids: ['role-owner'], roles: [{ role_id: 'role-owner', key: 'owner', name: 'Owner' }], joined_at: null }],
+    })
+    listOrganizationRoles.mockResolvedValue({
+      org_id: 'org-1',
+      roles: [{ role_id: 'role-member', org_id: 'org-1', key: 'member', name: 'Member', description: '', is_system: true, scope: 'organization', permission_codes: [], assignment_count: 0 }],
+    })
+    searchOrganizationCandidates.mockResolvedValue({
+      users: [{ user_id: 'u-carol', username: 'carol', display_name: 'Carol', email: null }],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+    addOrganizationUser.mockResolvedValue({
+      user_id: 'u-carol', username: 'carol', platform_role: 'user',
+      member_status: 'active', role_ids: [], roles: [], joined_at: null,
+    })
+
+    renderPanel()
+
+    fireEvent.click(await screen.findByText('成员'))
+    const input = await screen.findByPlaceholderText('搜索用户名、显示名或手机号')
+    expect(screen.queryByRole('button', { name: '搜索' })).toBeNull()
+    const addButton = screen.getByRole('button', { name: /添加成员/ })
+    expect(addButton).toBeDisabled()
+
+    fireEvent.change(input, { target: { value: 'car' } })
+    await waitFor(() => expect(searchOrganizationCandidates).toHaveBeenLastCalledWith(
+      'org-1',
+      expect.objectContaining({ search: 'car' }),
+    ), { timeout: 1500 })
+    fireEvent.click(await screen.findByText('carol · Carol'))
+
+    await waitFor(() => expect(addButton).not.toBeDisabled())
+    fireEvent.click(addButton)
+    await waitFor(() => expect(addOrganizationUser).toHaveBeenCalledWith(
+      'org-1',
+      { user_id: 'u-carol', role_ids: [] },
+    ))
+  })
+
+  it('普通用户身份的组织所有者仅可按完整用户名或手机号精确搜索并添加成员', async () => {
+    state.isSuperAdmin = false
+    state.isAdmin = false
+    getOrganization.mockResolvedValue(ORG)
+    listOrganizationUsers.mockResolvedValue({
+      org_id: 'org-1',
+      members: [{ user_id: 'u1', username: 'alice', display_name: '', email: '', platform_role: 'user', member_status: 'active', role_ids: ['role-owner'], roles: [{ role_id: 'role-owner', key: 'owner', name: 'Owner' }], joined_at: null }],
+    })
+    listOrganizationRoles.mockResolvedValue({
+      org_id: 'org-1',
+      roles: [{ role_id: 'role-member', org_id: 'org-1', key: 'member', name: 'Member', description: '', is_system: true, scope: 'organization', permission_codes: [], assignment_count: 0 }],
+    })
+    searchOrganizationCandidates.mockResolvedValue({
+      users: [{ user_id: 'u-carol', username: 'carol', display_name: 'Carol', email: null }],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+    addOrganizationUser.mockResolvedValue({
+      user_id: 'u-carol', username: 'carol', platform_role: 'user',
+      member_status: 'active', role_ids: [], roles: [], joined_at: null,
+    })
+
+    renderPanel('org-1')
+
+    fireEvent.click(await screen.findByRole('button', { name: /成员/ }))
+    const input = await screen.findByPlaceholderText('输入完整用户名或手机号')
+    const addButton = screen.getByRole('button', { name: /添加成员/ })
+    expect(addButton).toBeDisabled()
+
+    fireEvent.focus(input)
+    expect(searchOrganizationCandidates).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: '13800138000' } })
+    expect(searchOrganizationCandidates).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: '搜索' }))
+    await waitFor(() => expect(searchOrganizationCandidates).toHaveBeenCalledWith(
+      'org-1',
+      { page: 1, page_size: 20, exact: '13800138000' },
+    ))
+    fireEvent.click(await screen.findByText('carol · Carol'))
+
+    await waitFor(() => expect(addButton).not.toBeDisabled())
+    fireEvent.click(addButton)
+    await waitFor(() => expect(addOrganizationUser).toHaveBeenCalledWith(
+      'org-1',
+      { user_id: 'u-carol', role_ids: [] },
     ))
   })
 })

@@ -66,6 +66,8 @@ export const adminIdentity = {
   'admin.identity.org.addMemberTitle': 'Add member',
   'admin.identity.org.searchUser': 'Search user',
   'admin.identity.userPicker.searchPlaceholder': 'Search by username, display name or phone',
+  'admin.identity.userPicker.exactPlaceholder': 'Enter full username or phone number',
+  'admin.identity.userPicker.search': 'Search',
   'admin.identity.userPicker.empty': 'No matching users',
   'admin.identity.userPicker.loadFailed': 'Failed to load users',
   'admin.identity.userPicker.loadMore': 'Load more',

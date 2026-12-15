@@ -24,6 +24,13 @@ type UserPickerProps = Readonly<{
   placeholder?: string
   /** 组织 ID：提供时只搜索可加入该组织的普通用户 */
   orgId?: string
+  /**
+   * 组织候选搜索模式
+   *
+   * - `fuzzy`：关键词模糊搜索（平台管理员与超管编辑组织成员）
+   * - `exact`：完整用户名或手机号精确搜索（普通用户身份的组织 owner/admin 管理组织）
+   */
+  searchMode?: 'fuzzy' | 'exact'
   /** 平台角色过滤（如 `user`）：属主等场景仅允许普通用户候选 */
   role?: string
   /** 下拉框对齐方式（默认左对齐） */
@@ -33,10 +40,16 @@ type UserPickerProps = Readonly<{
 /**
  * 用户选择器
  *
- * 复用用户管理的分页查询接口（`adminApi.listUsers`，服务端分页 + 搜索）：
+ * 平台模式复用用户管理的分页查询接口（`adminApi.listUsers`，服务端分页 + 搜索）：
  * - 输入关键词 300ms 防抖后按页拉取；
  * - 列表滚动到底部自动加载下一页，直到最后一页；
  * - 选择后以「用户名 · 显示名」回填，只对外提供用户 ID。
+ *
+ * 组织模式复用 `adminApi.searchOrganizationCandidates`：
+ * - `searchMode="fuzzy"`（默认）：聚焦/输入后 300ms 防抖按关键词模糊搜索，滚动分页；
+ * - `searchMode="exact"`：聚焦与输入不自动请求、不弹出下拉框，输入完整用户名或手机号并点击
+ *   「搜索」（或按 Enter）后精确查询，仅在搜索后展开下拉框；
+ * - 选择后回填用户并关闭下拉框。
  */
 export function UserPicker({
   id,
@@ -45,13 +58,16 @@ export function UserPicker({
   disabled = false,
   placeholder,
   orgId,
+  searchMode = 'fuzzy',
   role,
   className,
 }: UserPickerProps) {
   const { t } = useI18n()
+  const isExactSearchMode = Boolean(orgId) && searchMode === 'exact'
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [keyword, setKeyword] = useState('')
+  const [searchedExact, setSearchedExact] = useState('')
   const [users, setUsers] = useState<AdminUser[]>([])
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
@@ -64,11 +80,12 @@ export function UserPicker({
   const seqRef = useRef(0)
 
   useEffect(() => {
+    if (isExactSearchMode) return
     const timer = setTimeout(() => setKeyword(query.trim()), 300)
     return () => clearTimeout(timer)
-  }, [query])
+  }, [query, isExactSearchMode])
 
-  const fetchPage = useCallback(async (targetPage: number, replace: boolean) => {
+  const fetchPage = useCallback(async (targetPage: number, replace: boolean, exactValue?: string) => {
     const seq = ++seqRef.current
     if (replace) {
       setLoading(true)
@@ -78,11 +95,12 @@ export function UserPicker({
     }
     try {
       if (orgId) {
-        const data = await adminApi.searchOrganizationCandidates(orgId, {
-          page: targetPage,
-          page_size: PAGE_SIZE,
-          search: keyword || undefined,
-        })
+        const data = await adminApi.searchOrganizationCandidates(
+          orgId,
+          isExactSearchMode
+            ? { page: targetPage, page_size: PAGE_SIZE, exact: exactValue ?? searchedExact }
+            : { page: targetPage, page_size: PAGE_SIZE, search: keyword || undefined },
+        )
         if (seq !== seqRef.current) return
         const list = (data.users ?? []).map((user): AdminUser => ({
           user_id: user.user_id,
@@ -93,6 +111,7 @@ export function UserPicker({
           display_name: user.display_name,
           email: user.email,
         }))
+
         setUsers((current) => (replace ? list : [...current, ...list]))
         setPage(targetPage)
         setTotalPages(data.pagination?.total_pages ?? 1)
@@ -119,18 +138,18 @@ export function UserPicker({
         setLoadingMore(false)
       }
     }
-  }, [keyword, orgId, role])
+  }, [isExactSearchMode, keyword, orgId, role, searchedExact])
 
-  // 打开或关键词变化时回到第一页
+  // 平台模式与组织模糊模式：打开或关键词变化时回到第一页
   useEffect(() => {
-    if (!open) return
+    if (isExactSearchMode || !open) return
     deferTask(() => fetchPage(1, true))
-  }, [open, fetchPage])
+  }, [open, isExactSearchMode, fetchPage])
 
   const loadMore = useCallback(() => {
     if (loading || loadingMore || page >= totalPages) return
-    void fetchPage(page + 1, false)
-  }, [loading, loadingMore, page, totalPages, fetchPage])
+    void fetchPage(page + 1, false, isExactSearchMode ? searchedExact : undefined)
+  }, [loading, loadingMore, page, totalPages, fetchPage, isExactSearchMode, searchedExact])
 
   const handleScroll = () => {
     const el = listRef.current
@@ -150,10 +169,50 @@ export function UserPicker({
     return () => document.removeEventListener('mousedown', handler)
   }, [open])
 
+  const handleInputChange = (next: string) => {
+    setQuery(next)
+    if (isExactSearchMode) {
+      seqRef.current += 1
+      setSearchedExact('')
+      setOpen(false)
+      setUsers([])
+      setFailed(false)
+      setLoading(false)
+      setLoadingMore(false)
+      return
+    }
+    setOpen(true)
+  }
+
+  const searchExact = () => {
+    const value = query.trim()
+    if (!value || disabled || !orgId || !isExactSearchMode) return
+    setSearchedExact(value)
+    setOpen(true)
+    void fetchPage(1, true, value)
+  }
+
+  const clearSelection = () => {
+    onChange(null)
+    setQuery('')
+    setSearchedExact('')
+    setOpen(false)
+    setUsers([])
+    setFailed(false)
+    setLoading(false)
+  }
+
   const selectUser = (user: AdminUser) => {
     onChange(user)
     setQuery('')
     setOpen(false)
+    if (isExactSearchMode) {
+      seqRef.current += 1
+      setSearchedExact('')
+      setUsers([])
+      setFailed(false)
+      setLoading(false)
+    }
   }
 
   /** 用户显示名：用户名 · 显示名 */
@@ -179,7 +238,7 @@ export function UserPicker({
             size="sm"
             className="h-7 px-2"
             disabled={disabled}
-            onClick={() => onChange(null)}
+            onClick={clearSelection}
           >
             <X className="h-4 w-4" />
             <span className="sr-only">{t('admin.identity.userPicker.clear')}</span>
@@ -187,20 +246,43 @@ export function UserPicker({
         </div>
       ) : (
         <>
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            id={id}
-            className="pl-8"
-            autoComplete="off"
-            value={query}
-            disabled={disabled}
-            placeholder={placeholder ?? t('admin.identity.userPicker.searchPlaceholder')}
-            onChange={(event) => {
-              setQuery(event.target.value)
-              setOpen(true)
-            }}
-            onFocus={() => setOpen(true)}
-          />
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id={id}
+                className="pl-8"
+                autoComplete="off"
+                value={query}
+                disabled={disabled}
+                placeholder={placeholder ?? t(isExactSearchMode
+                  ? 'admin.identity.userPicker.exactPlaceholder'
+                  : 'admin.identity.userPicker.searchPlaceholder')}
+                onChange={(event) => handleInputChange(event.target.value)}
+                onFocus={() => {
+                  if (!isExactSearchMode) setOpen(true)
+                }}
+                onKeyDown={(event) => {
+                  if (isExactSearchMode && event.key === 'Enter') {
+                    event.preventDefault()
+                    searchExact()
+                  }
+                }}
+              />
+            </div>
+            {isExactSearchMode && (
+              <Button
+                type="button"
+                variant="outline"
+                className="shrink-0"
+                disabled={disabled || loading || !query.trim()}
+                onClick={searchExact}
+              >
+                {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                {t('admin.identity.userPicker.search')}
+              </Button>
+            )}
+          </div>
           {open && (
             <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-md border bg-popover shadow-lg">
               <div ref={listRef} className="max-h-64 overflow-y-auto" onScroll={handleScroll}>

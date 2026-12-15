@@ -14,7 +14,7 @@ organization/
 
 | 文件 | 职责 |
 | --- | --- |
-| `service.py` | `OrganizationConsoleService` 门面：复用 `OrganizationAdminService` 与 `AccessAdminService`（同一套领域规则与 UoW），不经过 `AdminService` 门面，不复制 CRUD |
+| `service.py` | `OrganizationConsoleService` 门面：复用 `OrganizationAdminService` 与 `AccessAdminService`（同一套领域规则与 UoW），不经过 `AdminService` 门面，不复制 CRUD；候选用户查询透传 `search` 与 `exact`（用户名或手机号精确匹配）查询参数 |
 
 ## 边界
 

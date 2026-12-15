@@ -61,6 +61,8 @@ export const adminIdentity = {
   'admin.identity.org.addMemberTitle': '添加成员',
   'admin.identity.org.searchUser': '搜索用户',
   'admin.identity.userPicker.searchPlaceholder': '搜索用户名、显示名或手机号',
+  'admin.identity.userPicker.exactPlaceholder': '输入完整用户名或手机号',
+  'admin.identity.userPicker.search': '搜索',
   'admin.identity.userPicker.empty': '没有匹配的用户',
   'admin.identity.userPicker.loadFailed': '加载用户失败',
   'admin.identity.userPicker.loadMore': '加载更多',

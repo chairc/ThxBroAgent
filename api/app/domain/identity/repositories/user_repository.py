@@ -90,6 +90,7 @@ class UserRepository(Protocol):
         a2a_server: Optional[str] = None,
         role: Optional[str] = None,
         search: Optional[str] = None,
+        exact: Optional[str] = None,
     ) -> Tuple[List[User], int]:
         """分页查询用户
 
@@ -99,7 +100,8 @@ class UserRepository(Protocol):
             mcp_server: 参数
             a2a_server: 参数
             role: 角色
-            search: 参数
+            search: 关键词模糊匹配参数
+            exact: 用户名或手机号精确匹配
         """
         ...
     async def delete_by_id(self, user_id: str) -> None:

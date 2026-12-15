@@ -256,6 +256,7 @@ async def remove_organization_member(
 async def search_organization_candidates(
         org_id: str,
         search: Optional[str] = Query(default=None, description="用户名/手机号/显示名关键词"),
+        exact: Optional[str] = Query(default=None, description="用户名或手机号精确匹配"),
         page: int = Query(default=1, ge=1),
         page_size: int = Query(default=20, ge=1, le=100),
         admin_service: AdminService = Depends(get_admin_service),
@@ -266,6 +267,7 @@ async def search_organization_candidates(
     Args:
         org_id: 组织 ID
         search: 关键词
+        exact: 用户名或手机号精确匹配
         page: 页码
         page_size: 每页数量
         admin_service: 管理服务
@@ -273,7 +275,7 @@ async def search_organization_candidates(
     """
     users, pagination = await admin_service.search_organization_candidates(
         org_id=org_id, operator=current_user,
-        search=search, page=page, page_size=page_size,
+        search=search, exact=exact, page=page, page_size=page_size,
     )
     return Response.success(data=AdminOrgUserCandidateListResponse(
         users=users, pagination=pagination,

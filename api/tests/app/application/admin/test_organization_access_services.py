@@ -32,6 +32,28 @@ class FakeUserRepository:
         """按平台身份（users.role）查询用户"""
         return [user for user in self.users.values() if user.role.value == role]
 
+    async def get_all_paginated(
+        self, offset, limit, role=None, search=None, exact=None, **kwargs,
+    ):
+        """分页查询用户（支持角色、关键词模糊与用户名/手机号精确过滤）"""
+        values = list(self.users.values())
+        if role:
+            values = [user for user in values if user.role.value == role]
+        if search:
+            keyword = search.lower()
+            values = [
+                user for user in values
+                if keyword in user.username.lower()
+                or keyword in user.phone.lower()
+                or keyword in (user.display_name or "").lower()
+            ]
+        if exact:
+            values = [
+                user for user in values
+                if user.username == exact or user.phone == exact
+            ]
+        return values[offset:offset + limit], len(values)
+
     async def bump_authz_version(self, user_ids):
         """记录授权快照版本递增的目标用户"""
         self.bumped.extend(user_ids)
@@ -405,6 +427,40 @@ async def test_add_member_rejects_duplicate_membership():
 
     with pytest.raises(ConflictError):
         await _org_service(uow).add_member(item.org_id, "u1", ["role-viewer"])
+
+
+@pytest.mark.asyncio
+async def test_search_candidates_filters_by_exact_username_or_phone():
+    """候选用户支持用户名或手机号精确匹配，关键词模糊搜索语义保持不变"""
+    uow = _uow()
+    uow.user.users["u3"].phone = "13800138000"
+    uow.user.users["u4"] = User(
+        id="u4", username="dave", phone="13800138009", role=UserRole.USER,
+    )
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    operator = User(id="pa", username="pa", role=UserRole.ADMIN)
+
+    by_phone, _ = await _org_service(uow).search_candidates(
+        org.org_id, operator, exact=" 13800138000 ",
+    )
+    assert [item.user_id for item in by_phone] == ["u3"]
+
+    by_username, _ = await _org_service(uow).search_candidates(
+        org.org_id, operator, exact="bob",
+    )
+    assert [item.user_id for item in by_username] == ["u3"]
+
+    partial, _ = await _org_service(uow).search_candidates(
+        org.org_id, operator, exact="1380013",
+    )
+    assert partial == []
+
+    fuzzy, _ = await _org_service(uow).search_candidates(
+        org.org_id, operator, search="1380013",
+    )
+    assert {item.user_id for item in fuzzy} == {"u3", "u4"}
 
 
 @pytest.mark.asyncio

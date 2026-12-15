@@ -146,6 +146,7 @@ class OrganizationConsoleService:
             org_id: str,
             operator: User,
             search: Optional[str] = None,
+            exact: Optional[str] = None,
             page: int = 1,
             page_size: int = 20,
     ) -> Tuple[List[AdminOrgUserCandidate], object]:
@@ -155,6 +156,7 @@ class OrganizationConsoleService:
             org_id: 组织 ID
             operator: 当前用户
             search: 关键词
+            exact: 用户名或手机号精确匹配
             page: 页码
             page_size: 每页数量
         """
@@ -162,6 +164,7 @@ class OrganizationConsoleService:
             org_id=org_id,
             operator=operator,
             search=search,
+            exact=exact,
             page=page,
             page_size=page_size,
         )

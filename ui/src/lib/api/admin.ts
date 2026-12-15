@@ -577,12 +577,13 @@ export const adminApi = {
   /** 可加入组织的普通用户候选(组织 owner/admin) */
   searchOrganizationCandidates: (
     orgId: string,
-    params?: { page?: number; page_size?: number; search?: string },
+    params?: { page?: number; page_size?: number; search?: string; exact?: string },
   ): Promise<AdminOrgUserCandidateListData> => {
     const query = new URLSearchParams();
     if (params?.page) query.set("page", String(params.page));
     if (params?.page_size) query.set("page_size", String(params.page_size));
     if (params?.search) query.set("search", params.search);
+    if (params?.exact) query.set("exact", params.exact);
     const qs = query.toString();
     return get<AdminOrgUserCandidateListData>(
       qs

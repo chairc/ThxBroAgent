@@ -17,9 +17,10 @@
 | `user-center.test.tsx` | 外壳断言：默认四分区、计划开关追加计划、页面码裁剪分区、组织管理员使用组织用户视图 |
 | `user-center-nav.ts` | 用户域分区模型：取值与 `view` 解析、组织模式过滤与不可见分区回退、旧取值别名、平台分区 → 页面码映射 |
 | `user-center-nav.test.ts` | 分区模型断言：非法值回退、组织模式隐藏计划、越权分区收敛 |
-| `org-user-management.tsx` | 组织作用域用户管理：成员列表、搜索、添加普通用户、编辑组织角色、移除成员；与平台用户管理保持同一表格视觉，平台身份恒为普通用户 |
-| `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`（可按平台角色过滤，属主候选传 `role="user"` 仅列普通用户），组织模式复用 `adminApi.searchOrganizationCandidates`（只返回尚未加入的普通用户）；服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；选择后只回填用户 ID |
-| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、编辑、归档、删除、导入导出与成员管理；编辑弹窗改标识/名称/描述/计划，成员弹窗可转移属主）；平台管理员持 `page.admin.organizations` 只读查看（列表/详情/成员，写入口隐藏）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
+| `org-user-management.tsx` | 组织作用域用户管理：成员列表、搜索、添加普通用户（添加弹窗复用 `searchMode="exact"` 完整用户名或手机号精确搜索的用户选择器，选中用户后才可保存）、编辑组织角色、移除成员；与平台用户管理保持同一表格视觉，平台身份恒为普通用户 |
+| `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`（可按平台角色过滤，属主候选传 `role="user"` 仅列普通用户），服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；组织模式复用 `adminApi.searchOrganizationCandidates`，`searchMode="fuzzy"`（默认，平台管理员/超管）按关键词模糊搜索，`searchMode="exact"`（普通用户身份的组织 owner/admin）聚焦与输入不请求、不展开下拉框，输入完整用户名或手机号点击「搜索」或按 Enter 后按 `exact` 精确查询并展示结果；选择后只回填用户 ID |
+| `user-picker.test.tsx` | 用户选择器断言：组织模糊模式关键词搜索、组织精确模式延迟搜索与完整用户名/手机号参数、搜索结果选择、空输入禁用搜索、平台模式自动加载行为不变 |
+| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、编辑、归档、删除、导入导出与成员管理；编辑弹窗改标识/名称/描述/计划，成员弹窗可转移属主，添加成员时平台管理员/超管可模糊搜索，普通用户身份的组织 owner/admin 仅可按完整用户名或手机号精确搜索并选中用户后才可点击添加）；平台管理员持 `page.admin.organizations` 只读查看（列表/详情/成员，写入口隐藏）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
 | `user-role-panel.tsx` | 角色分区：平台模式读取需 `admin.roles.read`、权限目录需 `admin.permissions.read`、写操作需 `admin.roles.write`；组织模式读取需 `org.read`、写操作需 `org.role.manage`；内置角色名称只读、权限可配置，权限码矩阵按分类展示；缺少读取码显示无权限提示 |
 | `user-permission-panel.tsx` | 权限分区：平台读取需 `admin.permissions.read`、组织读取需 `org.read`；目录只读（作用面分区内再按分类分组，页面访问与管理操作分开；可按分类/作用面/关键词筛选，支持导出）+「分配权限」弹窗（平台角色需 `admin.roles.write` 且需 `admin.roles.read` 加载角色，组织角色需 `org.role.manage`）；缺少读取码显示无权限提示 |
 | `user-plan-panel.tsx` | 计划分区：权益值编辑（按原类型回写）与用户/组织订阅分配 |
@@ -63,7 +64,7 @@
 | `model-provider.test.tsx` | 模型供应商断言：读取码门控、统计条/健康状态展示、官方与个人模型视图、编辑回填与 Gemini 协议预设 |
 | `permission-gate.test.tsx` | 权限闸门断言：有权限渲染子节点，无权限渲染替代内容或空 |
 | `system-management-panel.test.tsx` | 面板容器断言：动效开/关下 `?tab=` 切换与内容区入场过渡 |
-| `user-organization-panel.test.tsx` | 组织分区断言：平台管理员只读、超管完整入口、新建组织属主仅普通用户、成员所有权转移 |
+| `user-organization-panel.test.tsx` | 组织分区断言：平台管理员只读、超管完整入口、新建组织属主仅普通用户、成员所有权转移、超管成员弹窗模糊搜索、普通用户身份的组织所有者仅可按完整用户名或手机号精确搜索并选中后添加成员 |
 | `user-permission-panel.test.tsx` | 权限分区断言：读取码门控、按作用面与分类展示、平台/组织角色分配保存 |
 | `user-plan-panel.test.tsx` | 计划分区断言：数字权益按数值回写、字符串权益保持字符串 |
 | `user-role-panel.test.tsx` | 角色分区断言：读取码门控、权限码全量提交、组织内置角色权限可配置且名称只读 |

@@ -294,7 +294,13 @@ function MemberRoleDialog({
           {!member && (
             <div className="space-y-1.5">
               <Label htmlFor="org-member-user">{t('admin.identity.org.searchUser')}</Label>
-              <UserPicker id="org-member-user" orgId={orgId} value={user} onChange={setUser} />
+              <UserPicker
+                id="org-member-user"
+                orgId={orgId}
+                searchMode="exact"
+                value={user}
+                onChange={setUser}
+              />
             </div>
           )}
           <div className="flex flex-wrap gap-3">
@@ -321,7 +327,7 @@ function MemberRoleDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('admin.identity.cancel')}
           </Button>
-          <Button onClick={() => void save()} disabled={saving}>
+          <Button onClick={() => void save()} disabled={saving || (!member && !user)}>
             {saving ? t('admin.identity.saving') : t('admin.identity.save')}
           </Button>
         </DialogFooter>

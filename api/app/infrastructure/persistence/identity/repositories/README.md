@@ -28,7 +28,7 @@ repositories/
 | `db_organization_repository.py` | 组织分页检索、成员关系增删、成员数按组织/按用户批量统计、按 ID 删除组织（成员/组织角色/授权由数据库级联清理） |
 | `db_user_contact_repository.py` | 已验证联系方式保存、唯一值查询、用户列表、按渠道删除与整体删除 |
 | `db_user_identity_repository.py` | 绑定查询/写入/解绑，唯一约束冲突转 `ConflictError` |
-| `db_user_repository.py` | 用户仓库PostgreSQL实现；用户名/手机号/邮箱查询、角色与待注销查询、唯一约束冲突转换与授权快照版本批量递增 |
+| `db_user_repository.py` | 用户仓库PostgreSQL实现；用户名/手机号/邮箱查询、角色与待注销查询、分页用户查询（关键词模糊与用户名/手机号精确过滤）、唯一约束冲突转换与授权快照版本批量递增 |
 
 ## 依赖与边界
 

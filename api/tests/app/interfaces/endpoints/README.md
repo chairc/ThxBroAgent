@@ -11,7 +11,7 @@
 | `test_permission_enforcer_modes.py` | 鉴权执行依赖：默认 on / shadow 观测、超管直通、平台管理员只读组织、组织作用域与成员校验、404 策略与 503 fail-closed、管理前缀默认拒绝与不可委派路由 |
 | `test_permission_boundary.py` | 权限边界与退役码收口：RBAC 只覆盖管理端路由，业务对象仍走 ACL / 归属校验 |
 | `test_admin_platform_scope.py` | 平台作用域权限码与平台管理员可访问范围 |
-| `test_organization_console_routes.py` | 组织控制台路由契约与组织作用域策略覆盖 |
+| `test_organization_console_routes.py` | 组织控制台路由契约、候选搜索精确匹配参数透传与组织作用域策略覆盖 |
 | `test_drive_admin_routes.py` | 管理端资料库配额路由：默认配额读写、单用户配额与重算 |
 | `test_registration_methods.py` | 公开注册能力查询接口契约 |
 | `test_admin_auth_config.py` | 注册渠道启用前通知能力校验 |

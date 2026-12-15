@@ -141,6 +141,7 @@ class DBUserRepository:
         a2a_server: Optional[str] = None,
         role: Optional[str] = None,
         search: Optional[str] = None,
+        exact: Optional[str] = None,
     ) -> Tuple[List[User], int]:
         """分页查询用户
 
@@ -150,7 +151,8 @@ class DBUserRepository:
             mcp_server: 参数
             a2a_server: 参数
             role: 参数
-            search: 参数
+            search: 关键词模糊匹配参数
+            exact: 用户名或手机号精确匹配
         """
         stmt = select(UserModel)
         count_stmt = select(func.count()).select_from(UserModel)
@@ -196,6 +198,15 @@ class DBUserRepository:
             )
             stmt = stmt.where(search_filter)
             count_stmt = count_stmt.where(search_filter)
+
+        # 按用户名或手机号精确匹配
+        if exact:
+            exact_filter = (
+                (UserModel.username == exact) |
+                (UserModel.phone == exact)
+            )
+            stmt = stmt.where(exact_filter)
+            count_stmt = count_stmt.where(exact_filter)
 
         total = (await self._session.execute(count_stmt)).scalar() or 0
 

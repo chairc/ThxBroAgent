@@ -343,12 +343,13 @@ class AdminService:
 
     async def search_organization_candidates(
             self, org_id: str, operator: User,
-            search: Optional[str] = None, page: int = 1, page_size: int = 20,
+            search: Optional[str] = None, exact: Optional[str] = None,
+            page: int = 1, page_size: int = 20,
     ) -> Tuple[List[AdminOrgUserCandidate], PaginationMeta]:
         """委托至 OrganizationAdminService。"""
         return await self._organizations.search_candidates(
             org_id=org_id, operator=operator,
-            search=search, page=page, page_size=page_size,
+            search=search, exact=exact, page=page, page_size=page_size,
         )
 
     async def assign_organization_subscription(

@@ -862,6 +862,7 @@ function OrganizationMembersDialog({
   onChanged: () => void
 }) {
   const { t } = useI18n()
+  const { isAdmin } = useAuth()
   const [members, setMembers] = useState<Awaited<ReturnType<typeof adminApi.listOrganizationMembers>>['members']>([])
   const [roles, setRoles] = useState<AdminRole[]>([])
   const [loading, setLoading] = useState(false)
@@ -1013,24 +1014,27 @@ function OrganizationMembersDialog({
           <div className="space-y-3">
             {readOnly ? null : (
               <div className="rounded-md border p-3">
-                <div className="flex flex-wrap items-start gap-2">
-                  <div className="min-w-[220px] flex-1 space-y-1">
-                    <Label htmlFor="org-member-search">{t('admin.identity.org.searchUser')}</Label>
+                <div className="space-y-1">
+                  <Label htmlFor="org-member-search">{t('admin.identity.org.searchUser')}</Label>
+                  <div className="flex flex-wrap items-center gap-2">
                     <UserPicker
                       id="org-member-search"
+                      className="min-w-[240px] flex-1"
                       value={selectedUser}
                       onChange={setSelectedUser}
                       orgId={organization?.org_id}
+                      searchMode={isAdmin ? 'fuzzy' : 'exact'}
                     />
+                    <Button
+                      size="sm"
+                      className="h-9"
+                      onClick={() => void addMember()}
+                      disabled={submitting || !selectedUser}
+                    >
+                      <UserPlus className="mr-1 h-4 w-4" />
+                      {t('admin.identity.org.addMember')}
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    onClick={() => void addMember()}
-                    disabled={submitting}
-                  >
-                    <UserPlus className="mr-1 h-4 w-4" />
-                    {t('admin.identity.org.addMember')}
-                  </Button>
                 </div>
                 {addError && <p className="mt-1 text-xs text-destructive">{addError}</p>}
                 <div className="mt-2 flex flex-wrap gap-3">
