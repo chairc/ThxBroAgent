@@ -2154,7 +2154,7 @@ type UserSessionDetailDialogProps = Readonly<{
 function UserSessionDetailDialog({ open, onOpenChange, session }: UserSessionDetailDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-6xl h-[85vh] p-0 gap-0 flex flex-col overflow-hidden">
+      <DialogContent className="w-[80vw] max-w-none sm:max-w-none h-[85vh] p-0 gap-0 flex flex-col overflow-hidden">
         {session ? (
           <UserSessionDetailContent
             key={session.session_id}
@@ -2218,9 +2218,9 @@ function UserSessionDetailContent({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
         {/* 左侧: 消息时间线 / 聚合复盘(S2审计) */}
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <div className="flex shrink-0 items-center gap-1 border-b px-4 py-2">
             <Button
               size="sm"
