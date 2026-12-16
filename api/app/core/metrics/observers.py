@@ -1,5 +1,19 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
+# Copyright 2026 ThxBro Contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """SSE、缓存、任务、会话锁与排队的观测函数。"""
 from app.core.metrics.agent import AGENT_QUEUE_CANCELED, AGENT_QUEUE_CLAIM_CONFLICT, AGENT_QUEUE_DEPTH, AGENT_QUEUE_DISPATCHED, AGENT_QUEUE_DISPATCH_FAILED, AGENT_QUEUE_ENQUEUED, AGENT_QUEUE_EXPIRED, AGENT_QUEUE_RECOVERED, AGENT_QUEUE_REJECTED, AGENT_QUEUE_WAIT_SECONDS, SESSION_LOCK_LOST, SESSION_LOCK_REJECTED, SESSION_LOCK_RENEWED, SESSION_LOCK_RENEW_FAILED
 from app.core.metrics.runtime import TASKS_ACTIVE

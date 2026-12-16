@@ -1,5 +1,19 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
+# Copyright 2026 ThxBro Contributors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 """沙箱、交付、工具、Worker、A2A、Bot 预算与运行时 gauge 刷新。"""
 from app.core.metrics.agent import AGENT_A2A_DELEGATION_BLOCKED, AGENT_ASYNC_TOOL, AGENT_DELIVERY_GUARD, AGENT_DELIVERY_SIGNAL, AGENT_TOOL_APPROVAL, AGENT_WORKER_SESSIONS
 from app.core.metrics.automation import A2A_INBOUND_LEASE_EVENTS, A2A_INBOUND_RATE_LIMIT_FALLBACK, BOT_BUDGET_CONSUMED, BOT_BUDGET_EVENTS
