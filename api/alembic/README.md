@@ -27,7 +27,8 @@ api/
         ├── 0019orgownerfix_transfer_admin_owned_orgs.py  # 属主为管理员/超管的组织自动转移或删除（数据修复，downgrade 空操作）
         ├── 0020permissionsorgread_admin_permissions_org_read.py  # 新增 admin.permissions.org.read（角色管理查看组织角色权限）
         ├── 0021adminmodulepermissions_admin_module_permissions.py  # 新增系统管理模块动作码并重命名 admin.content.write
-        └── 0022modelreleasepermissions_model_release_permissions.py  # 新增 admin.model.* / admin.releases.*（从 admin.settings.* 拆分）
+        ├── 0022modelreleasepermissions_model_release_permissions.py  # 新增 admin.model.* / admin.releases.*（从 admin.settings.* 拆分）
+        └── 0023assetfrontendpermissions_asset_frontend_permissions.py  # 新增前台 asset.* 权限码、恢复 asset.bot.write 并补齐默认角色授予
 ```
 
 | 文件/目录 | 作用 |

@@ -35,7 +35,7 @@ _RETIRED_CODES = (
     "library.read",
     "library.write",
     "library.share",
-    "asset.bot.write",
+    # asset.bot.write 已由迁移 0023 重新启用为前台 Bot 写码
     "asset.bot.publish",
     "admin.organizations.write",
     "admin.permissions.write",

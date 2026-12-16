@@ -14,6 +14,7 @@
 
 - 策略表路径不含 `/api` 前缀；运行时由 `resolve_policy` 自动剥离。
 - 无策略的路由默认放行；公开路由（auth/status/public/webhook/internal/metrics）不得登记策略。
+- 前台业务页面的 `asset.*` 权限码（任务 / 自动化 / 资料库 / 技能 / Bot / MCP / A2A，迁移 0023）按方案 A 仅用于前端 UI 门控，不登记 `ROUTE_POLICIES`；业务接口仍由登录态 + owner / ACL 与服务层不变量校验，详见 `.specs/FRONTEND_GUIDE.md` §3.3.3。
 - 管理前缀（`/admin/**`、`/app-config/**`）下的路由必须"有策略"或"在 `ADMIN_PREFIX_EXEMPTIONS` 中"；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY` 打开后未分类路由按 403 拒绝（`shadow` 只记 `unregistered_admin_route`），超级管理员与豁免路由不受影响。
 - `PERMISSION_ENFORCE_MODE` 默认 `on`；`shadow` 保留用于灰度观察；`off` 已退役，配置为 `off` 或非法值时按 `on` 处理（fail-closed）。
 - 先执行仍存在的功能开关守卫（`require_subscription_plan_enabled` / `require_drive_admin_enabled` / `require_bot_registry_enabled`），保留"关闭即 404"。

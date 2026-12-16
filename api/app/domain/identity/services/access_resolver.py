@@ -31,6 +31,19 @@ USER_ROLE = "user"
 SCOPE_PLATFORM = "platform"
 SCOPE_ORGANIZATION = "organization"
 MANAGER_ROLE_KEYS = frozenset({"owner", "admin"})
+ASSET_CODE_PREFIX = "asset."
+
+
+def _is_asset_code(code: str) -> bool:
+    """判断权限码是否属于 asset 业务域
+
+    Args:
+        code: 权限码
+
+    Returns:
+        是否以 `asset.` 开头
+    """
+    return code.startswith(ASSET_CODE_PREFIX)
 
 
 def _drop_platform_privileged_codes(platform_role: str, codes: Iterable[str]) -> List[str]:
@@ -103,7 +116,9 @@ def resolve_scoped_permission_codes(
     """按作用域计算用于接口鉴权的有效权限码（去重并排序）
 
     与预览用的 `resolve_effective_permission_codes` 不同，本函数不会把
-    其他组织的授予并入平台作用域，避免"某组织内的自定义角色"影响平台级接口
+    其他组织的授予并入平台作用域，避免"某组织内的自定义角色"影响平台级接口；
+    asset 业务码按作用域独立：组织作用域只取目标组织授予的 `asset.*` 码，
+    不并入平台角色或平台级授予中的 `asset.*` 码，平台作用域只取平台侧授予
 
     Args:
         platform_role: 平台身份（super_admin/admin/user）
@@ -119,10 +134,21 @@ def resolve_scoped_permission_codes(
     if platform_role == SUPER_ADMIN_ROLE and all_permission_codes is not None:
         return sorted(set(all_permission_codes))
 
-    codes: set[str] = set(platform_role_codes)
+    is_org_scope = scope == SCOPE_ORGANIZATION
+    codes: set[str] = set()
+    for code in platform_role_codes:
+        if is_org_scope and _is_asset_code(code):
+            continue
+        codes.add(code)
     for assignment in assignments:
         if assignment.org_id is None:
-            codes.update(assignment.role.permission_codes)
-        elif scope == SCOPE_ORGANIZATION and org_id is not None and assignment.org_id == org_id:
+            if is_org_scope:
+                codes.update(
+                    code for code in assignment.role.permission_codes
+                    if not _is_asset_code(code)
+                )
+            else:
+                codes.update(assignment.role.permission_codes)
+        elif is_org_scope and org_id is not None and assignment.org_id == org_id:
             codes.update(assignment.role.permission_codes)
     return sorted(_drop_platform_privileged_codes(platform_role, codes))

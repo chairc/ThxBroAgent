@@ -361,6 +361,65 @@ def test_model_release_permissions_migration_splits_settings_codes(monkeypatch):
     )
 
 
+def test_asset_frontend_permissions_migration_seeds_roles_and_downgrades(monkeypatch):
+    """0023：新增前台 asset 权限码、补齐默认角色映射并支持降级"""
+    module = _load(
+        "migration_0023",
+        "0023assetfrontendpermissions_asset_frontend_permissions.py",
+    )
+    upgrade_bind = _run(module, monkeypatch, "upgrade")
+    inserted_codes = set(upgrade_bind.params_for("INSERT INTO permissions", "code"))
+    new_codes = {
+        "asset.task.read",
+        "asset.task.write",
+        "asset.task.overview.read",
+        "asset.automation.read",
+        "asset.automation.write",
+        "asset.library.knowledge.read",
+        "asset.library.knowledge.write",
+        "asset.library.drive.read",
+        "asset.library.drive.write",
+        "asset.bot.write",
+    }
+    assert new_codes <= inserted_codes
+
+    role_code_pairs = {
+        (params.get("role_id"), params.get("code"))
+        for sql, params in upgrade_bind.calls
+        if sql.startswith("INSERT INTO role_permissions")
+    }
+    assert ("role-platform-user", "asset.task.read") in role_code_pairs
+    assert ("role-platform-user", "asset.task.write") in role_code_pairs
+    assert ("role-platform-user", "asset.mcp.read") in role_code_pairs
+    assert ("role-platform-admin", "asset.task.write") in role_code_pairs
+    assert ("role-platform-super_admin", "asset.bot.write") in role_code_pairs
+    assert ("role-organization-owner", "asset.library.knowledge.write") in role_code_pairs
+    assert ("role-organization-member", "asset.automation.write") in role_code_pairs
+    assert ("role-organization-reading_member", "asset.task.read") in role_code_pairs
+    assert (
+        "role-organization-reading_member",
+        "asset.task.write",
+    ) not in role_code_pairs
+    assert any(
+        sql.startswith("UPDATE users SET authz_version = authz_version + 1")
+        for sql, _ in upgrade_bind.calls
+    )
+
+    monkeypatch.setattr(module.op, "get_bind", lambda: upgrade_bind)
+    module.downgrade()
+    assert new_codes <= set(upgrade_bind.params_for("DELETE FROM permissions", "code"))
+    assert new_codes <= set(
+        upgrade_bind.params_for("DELETE FROM role_permissions", "code"),
+    )
+    deleted_user_codes = {
+        params.get("code")
+        for sql, params in upgrade_bind.calls
+        if sql.startswith("DELETE FROM role_permissions WHERE role_id = :role_id")
+        and params.get("role_id") == "role-platform-user"
+    }
+    assert "asset.mcp.read" in deleted_user_codes
+
+
 def test_org_owner_migration_transfers_to_earliest_regular_member(monkeypatch):
     """0019：管理员属主的组织转移给最早加入的普通用户成员，原属主退出组织"""
     module = _load("migration_0019", "0019orgownerfix_transfer_admin_owned_orgs.py")
