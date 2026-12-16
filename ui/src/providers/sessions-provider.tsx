@@ -29,6 +29,7 @@ import {
 } from '@/lib/session/session-completion'
 import {notifySessionEnd} from '@/lib/ui/web-notify'
 import {useUiFeatures} from '@/hooks/use-ui-features'
+import {useAuth} from '@/providers/auth-provider'
 import {resolveClientLocale} from '@/i18n/client'
 import {translate} from '@/i18n/translate'
 
@@ -111,6 +112,10 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
   const optimisticIdsRef = useRef<Set<string>>(new Set())
 
   const uiFeatures = useUiFeatures()
+  const {can} = useAuth()
+  // 前台任务权限: 无读码不请求会话列表与 SSE, 无写码拒绝本地写操作
+  const canReadTask = can('asset.task.read')
+  const canWriteTask = can('asset.task.write')
   const pathname = usePathname()
   const router = useRouter()
   /** SSE 回调只创建一次, 用 ref 读取最新开关/路由, 避免开关到达后重建长连接 */
@@ -193,6 +198,7 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
 
   // ---------- 手动刷新 ----------
   const refresh = useCallback(async () => {
+    if (!canReadTask) return
     try {
       setLoading(true)
       setError(null)
@@ -204,10 +210,11 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [setSessionsFromServer])
+  }, [canReadTask, setSessionsFromServer])
 
   // ---------- 初始 REST 请求（仅一次） ----------
   useEffect(() => {
+    if (!canReadTask) return
     if (initialFetchedRef.current) return
     initialFetchedRef.current = true
 
@@ -227,10 +234,11 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
         setLoading(false)
       })
     // setSessionsFromServer为稳定引用(useCallback空依赖),不触发重复执行
-  }, [setSessionsFromServer])
+  }, [canReadTask, setSessionsFromServer])
 
   // ---------- SSE 实时订阅 ----------
   useEffect(() => {
+    if (!canReadTask) return undefined
     let mounted = true
     let retryCount = 0
 
@@ -297,10 +305,11 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
       }
     }
     // setSessionsFromServer为稳定引用(useCallback空依赖),不触发SSE重连
-  }, [setSessionsFromServer])
+  }, [canReadTask, setSessionsFromServer])
 
   // ---------- 删除会话 ----------
   const deleteSession = useCallback(async (sessionId: string): Promise<boolean> => {
+    if (!canWriteTask) return false
     try {
       await sessionApi.deleteSession(sessionId)
       setSessions((prev) => prev.filter((s) => s.session_id !== sessionId))
@@ -308,10 +317,11 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
     } catch {
       return false
     }
-  }, [])
+  }, [canWriteTask])
 
   // ---------- 修改会话标题 ----------
   const renameSession = useCallback(async (sessionId: string, title: string): Promise<boolean> => {
+    if (!canWriteTask) return false
     try {
       await sessionApi.updateTitle(sessionId, title)
       // 本地同步(后端虽会推 SSE 列表, 但推送有间隔, 乐观更新让侧边栏即时生效)
@@ -320,10 +330,11 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
     } catch {
       return false
     }
-  }, [])
+  }, [canWriteTask])
 
   // ---------- 批量删除自动化任务关联会话 ----------
   const deleteSessionsByTaskId = useCallback(async (automationTaskId: string): Promise<boolean> => {
+    if (!canWriteTask) return false
     try {
       await sessionApi.batchDeleteSessions({automation_task_id: automationTaskId})
       setSessions((prev) => prev.filter((s) => s.automation_task_id !== automationTaskId))
@@ -331,10 +342,20 @@ export function SessionsProvider({children}: { children: React.ReactNode }) {
     } catch {
       return false
     }
-  }, [])
+  }, [canWriteTask])
 
   return (
-    <SessionsContext.Provider value={{sessions, loading, error, refresh, prependSession, deleteSession, renameSession, deleteSessionsByTaskId, unseenSessionIds}}>
+    <SessionsContext.Provider value={{
+      sessions: canReadTask ? sessions : [],
+      loading: canReadTask ? loading : false,
+      error: canReadTask ? error : null,
+      refresh,
+      prependSession,
+      deleteSession,
+      renameSession,
+      deleteSessionsByTaskId,
+      unseenSessionIds,
+    }}>
       {children}
     </SessionsContext.Provider>
   )

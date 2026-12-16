@@ -59,7 +59,13 @@ function formatTime(value: string | null): string {
  * 只使用既有的 Bot 目录与入站凭证接口（GET/POST/DELETE /bots/{id}/inbound-clients），
  * 展示 Bot 对外地址、凭证状态与调用示例；凭证明文只在下发响应中出现一次。
  */
-export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
+export function BotInboundPanel({
+  bots,
+  canWrite = true,
+}: {
+  bots: AdminBot[]
+  canWrite?: boolean
+}) {
   const { t } = useI18n()
   const manageable = useMemo(() => bots.filter((bot) => bot.can_manage), [bots])
   /** 站点源: 水合后读取, 渲染期派生(服务端首帧为空, 与改造前一致) */
@@ -129,7 +135,7 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
   }
 
   const issue = async () => {
-    if (!selected || issuing) return
+    if (!canWrite || !selected || issuing) return
     setIssuing(true)
     try {
       const created = await botApi.issueInboundClient(selected.id, {
@@ -149,7 +155,7 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
   }
 
   const revoke = async (client: BotInboundClient) => {
-    if (!selected) return
+    if (!canWrite || !selected) return
     try {
       const data = await botApi.revokeInboundClient(selected.id, client.id)
       setClients(data.clients)
@@ -265,6 +271,7 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
           <section className="rounded-lg border bg-card p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium">{t('bots.inbound.section.credentials')}</h3>
+              {canWrite && (
               <div className="flex flex-wrap items-center gap-2">
                 <Input
                   value={name}
@@ -300,9 +307,10 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
                   {t('bots.inbound.issue')}
                 </Button>
               </div>
+              )}
             </div>
 
-            {issued && (
+            {canWrite && issued && (
               <div className="mb-3 rounded-lg border border-primary/40 bg-primary/5 p-3 text-xs">
                 <div className="mb-1 font-medium">{t('bots.inbound.issuedOnce')}</div>
                 <div className="flex items-center gap-2">
@@ -368,7 +376,7 @@ export function BotInboundPanel({ bots }: { bots: AdminBot[] }) {
                       <span className="text-muted-foreground">
                         {t('bots.inbound.createdAt', { time: formatTime(client.created_at) })}
                       </span>
-                      {active && (
+                      {active && canWrite && (
                         <Button
                           size="sm"
                           variant="ghost"

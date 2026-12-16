@@ -28,7 +28,7 @@
 | `batch-action-bar.tsx` | 批量操作条：展示选中数量、承载批量动作与清空选择 |
 | `csv-import-dialog.tsx` | 通用 CSV 导入弹窗：模板下载、逐行校验预览、顺序执行与成功/失败汇总 |
 | `permission-category.ts` | 权限分类 → 文案键的显式映射，避免模板字符串拼动态键 |
-| `permission-label.ts` | 内置权限码 → 名称/说明文案键的显式映射（覆盖全部内置码含页面访问/审计/配额码）；未登记权限码回退后端英文种子 |
+| `permission-label.ts` | 内置权限码 → 名称/说明文案键的显式映射（覆盖全部内置码含页面访问/审计/配额码与前台 asset 任务/自动化/资料库码）；未登记权限码回退后端英文种子 |
 | `role-label.ts` | 角色名称/描述的多语言展示：组织系统模板恒本地化，平台角色仅在仍为默认英文名时本地化，管理员改名后原样展示 |
 | `role-permission-scope.ts` | 角色作用域权限过滤：`isRolePermissionCode` / `filterRolePermissionCodes` / `filterRolePermissionCatalog`，平台角色仅保留 `admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`，组织角色仅保留 `org.*` / `page.organization.*` / `asset.*` |
 | `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式、注册方式、邮箱 SMTP 与 Agent 配置；品牌/导航/登录/SMTP 仍超管专属，Agent 配置按 `admin.settings.read` 加载、`admin.settings.write` 编辑（无读码提示无权限，无写码只读禁用并隐藏保存）；开关文案不绑定控件，图片上传使用本地化按钮 |

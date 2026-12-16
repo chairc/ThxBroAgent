@@ -35,7 +35,7 @@ const PAGE_SIZE = 20
  * 按日期分组(今天/昨天/更早), 每条: 状态图标/任务名/触发方式/开始时间/耗时。
  * 支持单条删除, 点击记录跳转对应会话。
  */
-export function ExecutionHistoryList() {
+export function ExecutionHistoryList({ canWrite }: Readonly<{ canWrite: boolean }>) {
   const router = useRouter()
   const { t } = useI18n()
   const [statusFilter, setStatusFilter] = useState('')
@@ -78,7 +78,7 @@ export function ExecutionHistoryList() {
 
   /** 确认删除(弹窗确认按钮) */
   const confirmDelete = async () => {
-    if (!deleteTarget) return
+    if (!canWrite || !deleteTarget) return
     setDeleting(true)
     try {
       await taskExecutionApi.delete(deleteTarget.execution_id)
@@ -258,14 +258,16 @@ export function ExecutionHistoryList() {
                     </div>
                   </div>
 
-                  {/* 删除按钮(hover显示) */}
-                  <button
-                    onClick={(e) => handleDeleteClick(exec, e)}
-                    className="p-1.5 rounded cursor-pointer opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
-                    title={t('common.delete')}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {/* 删除按钮(hover显示; 仅写码显示) */}
+                  {canWrite && (
+                    <button
+                      onClick={(e) => handleDeleteClick(exec, e)}
+                      className="p-1.5 rounded cursor-pointer opacity-0 group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive transition-all"
+                      title={t('common.delete')}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               )
             })}
@@ -276,15 +278,17 @@ export function ExecutionHistoryList() {
       {renderPagination()}
 
       {/* 删除确认弹窗 */}
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-        description={t('automation.history.deleteConfirm', {
-          name: deleteTarget?.task_name || t('automation.history.unknownTask'),
-        })}
-        loading={deleting}
-        onConfirm={confirmDelete}
-      />
+      {canWrite && (
+        <ConfirmDialog
+          open={deleteTarget !== null}
+          onOpenChange={(open) => !open && setDeleteTarget(null)}
+          description={t('automation.history.deleteConfirm', {
+            name: deleteTarget?.task_name || t('automation.history.unknownTask'),
+          })}
+          loading={deleting}
+          onConfirm={confirmDelete}
+        />
+      )}
     </div>
   )
 }

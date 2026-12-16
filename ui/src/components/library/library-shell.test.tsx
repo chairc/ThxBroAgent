@@ -20,6 +20,11 @@ import { LibraryShell } from './library-shell'
 
 const mocks = vi.hoisted(() => ({
   features: { current: {} as UiFeatures },
+  can: vi.fn<(code: string) => boolean>(() => true),
+}))
+
+vi.mock('@/providers/auth-provider', () => ({
+  useAuth: () => ({ can: mocks.can }),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -57,6 +62,8 @@ function renderShell() {
 describe('LibraryShell', () => {
   beforeEach(() => {
     mocks.features.current = { ...DEFAULT_UI_FEATURES, library: false }
+    mocks.can.mockReset()
+    mocks.can.mockReturnValue(true)
   })
 
   it('开关关闭时退化为原知识库页面', () => {
@@ -88,5 +95,37 @@ describe('LibraryShell', () => {
 
     expect(screen.getByText('drive-mock-true')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: '文件库' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('无知识库与文件库读码时不挂载面板并提示无权限', () => {
+    mocks.features.current = { ...DEFAULT_UI_FEATURES, library: true }
+    mocks.can.mockReturnValue(false)
+    renderShell()
+
+    expect(screen.getByText('暂无访问该页面的权限。')).toBeInTheDocument()
+    expect(screen.queryByText('knowledge-mock')).toBeNull()
+    expect(screen.queryByText(/drive-mock/)).toBeNull()
+  })
+
+  it('仅有文件库读码时只展示文件库标签与面板', () => {
+    mocks.features.current = { ...DEFAULT_UI_FEATURES, library: true }
+    mocks.can.mockImplementation(
+      (code: string) => code === 'asset.library.drive.read'
+    )
+    renderShell()
+
+    expect(screen.queryByRole('tab', { name: '知识库' })).toBeNull()
+    expect(screen.getByRole('tab', { name: '文件库' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('knowledge-mock')).toBeNull()
+    expect(screen.getByText('drive-mock-false')).toBeInTheDocument()
+  })
+
+  it('资料库开关关闭且无知识库读码时不渲染知识库面板', () => {
+    mocks.features.current = { ...DEFAULT_UI_FEATURES, library: false }
+    mocks.can.mockReturnValue(false)
+    renderShell()
+
+    expect(screen.getByText('暂无访问该页面的权限。')).toBeInTheDocument()
+    expect(screen.queryByText('knowledge-mock')).toBeNull()
   })
 })

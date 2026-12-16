@@ -42,6 +42,11 @@ const mocks = vi.hoisted(() => ({
   },
   session: { getSessions: vi.fn() },
   toast: { success: vi.fn(), error: vi.fn() },
+  auth: { can: vi.fn<(code: string) => boolean>(() => true) },
+}))
+
+vi.mock('@/providers/auth-provider', () => ({
+  useAuth: () => ({ can: mocks.auth.can }),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -80,6 +85,8 @@ describe('DriveManager', () => {
     Object.values(mocks.drive).forEach((fn) => fn.mockReset())
     mocks.toast.success.mockReset()
     mocks.toast.error.mockReset()
+    mocks.auth.can.mockReset()
+    mocks.auth.can.mockReturnValue(true)
     sessionStorage.clear()
     mocks.drive.listEntries.mockImplementation(
       async (params?: { parent_id?: string | null; filter?: string }) => {
@@ -213,5 +220,27 @@ describe('DriveManager', () => {
     // 会话附件链路按 FileInfo 读取, 必须把 file_id 映射为 id
     expect(pending[0]).toMatchObject({ id: 'snap1', filename: 'notes.md', size: 12 })
     window.removeEventListener('drive:attach', listener)
+  })
+
+  it('无文件库读码时不请求并展示无权限提示', () => {
+    mocks.auth.can.mockReturnValue(false)
+    renderManager()
+
+    expect(screen.getByText('暂无访问该页面的权限。')).toBeInTheDocument()
+    expect(mocks.drive.listEntries).not.toHaveBeenCalled()
+    expect(mocks.drive.getUsage).not.toHaveBeenCalled()
+    expect(screen.queryByText('notes.md')).toBeNull()
+  })
+
+  it('仅有读码时只读展示并隐藏写入口', async () => {
+    mocks.auth.can.mockImplementation((code: string) => code === 'asset.library.drive.read')
+    renderManager()
+
+    expect(await screen.findByText('notes.md')).toBeInTheDocument()
+    expect(screen.getByText('只读模式：可查看内容，不可进行修改操作。')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '上传' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '新建文件夹' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '删除' })).toBeNull()
+    expect(screen.getByRole('button', { name: '加入对话' })).toBeInTheDocument()
   })
 })

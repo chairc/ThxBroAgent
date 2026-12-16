@@ -137,7 +137,17 @@ export function LeftPanel() {
   const router = useRouter()
   const pathname = usePathname()
   const { t } = useI18n()
-  const { user, logout, isAdmin, isOrgManager, isAuthenticated } = useAuth()
+  const { user, logout, isAdmin, isOrgManager, isAuthenticated, can } = useAuth()
+  // 前台 asset 权限：入口按读码显隐，新建任务需写码
+  const canReadTask = can('asset.task.read')
+  const canWriteTask = can('asset.task.write')
+  const canReadTaskOverview = can('asset.task.overview.read')
+  const canReadAutomation = can('asset.automation.read')
+  const canReadKnowledge = can('asset.library.knowledge.read')
+  const canReadDrive = can('asset.library.drive.read')
+  const canReadSkills = can('asset.skill.read')
+  const canReadBots = can('asset.bot.read')
+  const canReadServices = can('asset.mcp.read') || can('asset.a2a.read')
   // 管理入口: 平台管理员进 /admin; 组织 owner/admin 进独立的 /organization (URL 与平台管理区分)
   const canEnterAdmin = isAdmin || isOrgManager
   const isOrgOnlyManager = isOrgManager && !isAdmin
@@ -269,6 +279,7 @@ export function LeftPanel() {
    * 与首页发送走同一创建接口; 不读取、不阻塞任何正在执行的任务。
    */
   const handleQuickNewSession = async () => {
+    if (!canWriteTask) return
     if (quickCreateLockRef.current) return
     quickCreateLockRef.current = true
     try {
@@ -299,6 +310,10 @@ export function LeftPanel() {
   }
 
   // 资料库开关开启时, 知识库入口升级为资料库(单入口双标签); 关闭时保持原知识库入口
+  // 入口还需对应 asset 读码: 资料库需知识库或文件库任一读码, 关闭开关时仅知识库读码
+  const showKnowledgeEntry = nav.knowledge && (
+    uiFeatures.library ? (canReadKnowledge || canReadDrive) : canReadKnowledge
+  )
   const knowledgeEntry: EntryItem = uiFeatures.library
     ? {
         key: 'library',
@@ -316,19 +331,24 @@ export function LeftPanel() {
       }
 
   // 基础功能: 知识库/技能/插件显隐由后台「通用配置」控制(DB > config.yaml > 代码默认值)
+  // 同时按前台 asset 读/写码过滤入口: 无读码隐藏入口, 新建任务需写码
   // 快捷键统一 Alt+字母: 避开浏览器默认键(Firefox菜单F/E/V/S/B/T/H、Chrome的Alt+D/E/F/方向键)
   // 与 Windows 输入法切换(Alt+Shift/Ctrl+Shift)
   const legacyEntryItems: EntryItem[] = [
-    { key: 'new-task', label: t('nav.newTask'), icon: Plus, onClick: () => router.push('/'), hotkey: 'n' },
-    ...(taskLedgerEnabled ? [taskLedgerEntry] : []),
-    { key: 'automation', label: t('nav.automation'), icon: CalendarClock, onClick: () => router.push('/automation'), hotkey: 'a' },
-    ...(nav.knowledge
-      ? [knowledgeEntry]
+    ...(canWriteTask
+      ? [{ key: 'new-task', label: t('nav.newTask'), icon: Plus, onClick: () => router.push('/'), hotkey: 'n' }]
       : []),
-    ...(nav.skills
+    ...(taskLedgerEnabled && canReadTaskOverview ? [taskLedgerEntry] : []),
+    ...(canReadAutomation
+      ? [{ key: 'automation', label: t('nav.automation'), icon: CalendarClock, onClick: () => router.push('/automation'), hotkey: 'a' }]
+      : []),
+    ...(showKnowledgeEntry ? [knowledgeEntry] : []),
+    ...(nav.skills && canReadSkills
       ? [{ key: 'skill', label: t('nav.skills'), icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
       : []),
-    { key: 'bot-group', label: t('nav.bots'), icon: Users, onClick: () => router.push('/bots'), hotkey: 'b' },
+    ...(canReadBots
+      ? [{ key: 'bot-group', label: t('nav.bots'), icon: Users, onClick: () => router.push('/bots'), hotkey: 'b' }]
+      : []),
     ...(nav.plugins ? [{ key: 'plugin', label: t('nav.plugins'), icon: Puzzle, hotkey: 'p' }] : []),
   ]
 
@@ -339,20 +359,22 @@ export function LeftPanel() {
     {
       title: t('nav.groups.workspace'),
       items: [
-        { key: 'new-task', label: t('nav.newTask'), icon: Plus, onClick: () => router.push('/'), hotkey: 'n' },
-        ...(taskLedgerEnabled ? [taskLedgerEntry] : []),
-        {
-          key: 'automation',
-          label: t('nav.automation'),
-          icon: CalendarClock,
-          onClick: () => router.push('/automation'),
-          hotkey: 'a',
-          hint: t('nav.automation.hint'),
-        },
-        ...(nav.knowledge
-          ? [knowledgeEntry]
+        ...(canWriteTask
+          ? [{ key: 'new-task', label: t('nav.newTask'), icon: Plus, onClick: () => router.push('/'), hotkey: 'n' }]
           : []),
-        ...(nav.skills
+        ...(taskLedgerEnabled && canReadTaskOverview ? [taskLedgerEntry] : []),
+        ...(canReadAutomation
+          ? [{
+              key: 'automation',
+              label: t('nav.automation'),
+              icon: CalendarClock,
+              onClick: () => router.push('/automation'),
+              hotkey: 'a',
+              hint: t('nav.automation.hint'),
+            }]
+          : []),
+        ...(showKnowledgeEntry ? [knowledgeEntry] : []),
+        ...(nav.skills && canReadSkills
           ? [{ key: 'skill', label: t('nav.skills'), icon: Sparkles, onClick: () => router.push('/skills'), hotkey: 'j' }]
           : []),
       ],
@@ -360,21 +382,25 @@ export function LeftPanel() {
     {
       title: t('nav.groups.collaboration'),
       items: [
-        {
-          key: 'bot-group',
-          label: t('nav.bots'),
-          icon: Users,
-          onClick: () => router.push('/bots'),
-          hotkey: 'b',
-          hint: t('nav.bots.hint'),
-        },
-        {
-          key: 'services',
-          label: t('nav.services'),
-          icon: Server,
-          onClick: () => router.push('/services'),
-          hint: t('nav.services.hint'),
-        },
+        ...(canReadBots
+          ? [{
+              key: 'bot-group',
+              label: t('nav.bots'),
+              icon: Users,
+              onClick: () => router.push('/bots'),
+              hotkey: 'b',
+              hint: t('nav.bots.hint'),
+            }]
+          : []),
+        ...(canReadServices
+          ? [{
+              key: 'services',
+              label: t('nav.services'),
+              icon: Server,
+              onClick: () => router.push('/services'),
+              hint: t('nav.services.hint'),
+            }]
+          : []),
       ],
     },
   ]
@@ -413,6 +439,17 @@ export function LeftPanel() {
       // 被后台隐藏的条目同样不响应快捷键
       if ((actionId === 'k' && !nav.knowledge) || (actionId === 'j' && !nav.skills)) return
 
+      // 导航快捷键与入口显隐保持一致: 无对应 asset 权限的页面不跳转
+      const shortcutAllowed: Record<string, boolean> = {
+        n: canWriteTask,
+        t: canReadTaskOverview,
+        a: canReadAutomation,
+        k: showKnowledgeEntry,
+        j: nav.skills && canReadSkills,
+        b: canReadBots,
+      }
+      if (actionId in shortcutAllowed && !shortcutAllowed[actionId]) return
+
       const route = HOTKEY_ROUTE_MAP[actionId]
       if (!route) return
       event.preventDefault()
@@ -421,7 +458,20 @@ export function LeftPanel() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [router, nav.knowledge, nav.skills, nav.more, shortcutBindings, isAdminConsole])
+  }, [
+    router,
+    nav.knowledge,
+    nav.skills,
+    nav.more,
+    shortcutBindings,
+    isAdminConsole,
+    canWriteTask,
+    canReadTaskOverview,
+    canReadAutomation,
+    showKnowledgeEntry,
+    canReadSkills,
+    canReadBots,
+  ])
 
   /**
    * 图标 + 平台名称
@@ -622,7 +672,7 @@ export function LeftPanel() {
                 onMouseEnter={openMoreMenu}
                 onMouseLeave={closeMoreMenuSoon}
               >
-                {!discoveryEnabled && (
+                {!discoveryEnabled && canReadServices && (
                   <DropdownMenuItem className="cursor-pointer" onClick={() => router.push('/services')}>
                     {t('nav.more.services')}
                   </DropdownMenuItem>
@@ -639,7 +689,8 @@ export function LeftPanel() {
         {/* 第二部分: 项目 */}
         <ProjectList />
 
-        {/* 第三部分: 任务(点击标题可收起/展开) */}
+        {/* 第三部分: 任务(点击标题可收起/展开; 无 asset.task.read 时不渲染列表) */}
+        {canReadTask && (
         <div className={`flex flex-col min-h-0 ${tasksCollapsed ? 'shrink-0' : 'flex-1'}`}>
           <div className="flex items-center justify-between px-2 mb-1 shrink-0">
             <button
@@ -658,7 +709,7 @@ export function LeftPanel() {
               </span>
             </button>
             <div className="flex items-center gap-1 shrink-0">
-              {quickNewSessionEnabled && (
+              {quickNewSessionEnabled && canWriteTask && (
                 <button
                   type="button"
                   data-testid="new-session-quick"
@@ -692,6 +743,7 @@ export function LeftPanel() {
             </div>
           </CollapsibleBlock>
         </div>
+        )}
           </>
         )}
         </div>

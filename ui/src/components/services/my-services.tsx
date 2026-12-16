@@ -45,6 +45,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
 import { userServiceApi } from '@/lib/api'
 import { useRefresh } from '@/hooks/use-refresh'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
+import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
 import type {
   CreateUserA2AServerParams,
   CreateUserMCPServerParams,
@@ -85,6 +87,14 @@ function formatHeaders(headers: Record<string, string> | undefined): string {
 export function MyServices() {
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
+  const { canRead: canReadMcp, canWrite: canWriteMcp } = useAssetPermission(
+    'asset.mcp.read',
+    'asset.mcp.write',
+  )
+  const { canRead: canReadA2a, canWrite: canWriteA2a } = useAssetPermission(
+    'asset.a2a.read',
+    'asset.a2a.write',
+  )
   const [tab, setTab] = useState<ServiceTab>('mcp')
   const [mcpServers, setMcpServers] = useState<UserMCPServer[]>([])
   const [a2aServers, setA2aServers] = useState<UserA2AServer[]>([])
@@ -116,30 +126,42 @@ export function MyServices() {
   const [a2aDeleteTarget, setA2aDeleteTarget] = useState<UserA2AServer | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const loadAll = useCallback(async () => {
+  const loadAllowed = useCallback(async () => {
+    if (!canReadMcp && !canReadA2a) return
     setLoading(true)
     try {
       const [mcpData, a2aData] = await Promise.all([
-        userServiceApi.listMCPServers(),
-        userServiceApi.listA2AServers(),
+        canReadMcp ? userServiceApi.listMCPServers() : Promise.resolve(null),
+        canReadA2a ? userServiceApi.listA2AServers() : Promise.resolve(null),
       ])
-      setMcpServers(mcpData.mcp_servers)
-      setA2aServers(a2aData.a2a_servers)
+      if (mcpData) setMcpServers(mcpData.mcp_servers)
+      if (a2aData) setA2aServers(a2aData.a2a_servers)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('services.list.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [canReadMcp, canReadA2a, t])
 
   useEffect(() => {
-    deferTask(loadAll)
-  }, [loadAll])
+    if (!canReadMcp && !canReadA2a) return undefined
+    deferTask(loadAllowed)
+  }, [canReadMcp, canReadA2a, loadAllowed])
 
-  const { refreshing, refresh } = useRefresh(loadAll)
+  const { refreshing, refresh } = useRefresh(loadAllowed)
+
+  if (!canReadMcp && !canReadA2a) {
+    return <AssetNoPermission />
+  }
+
+  const activeTab: ServiceTab = tab === 'mcp'
+    ? (canReadMcp ? 'mcp' : 'a2a')
+    : (canReadA2a ? 'a2a' : 'mcp')
+  const canWriteActive = activeTab === 'mcp' ? canWriteMcp : canWriteA2a
 
   // ---------- MCP 操作 ----------
   const openCreateMcp = () => {
+    if (!canWriteMcp) return
     setEditingMcp(null)
     setMcpName('')
     setMcpUrl('')
@@ -151,6 +173,7 @@ export function MyServices() {
   }
 
   const openEditMcp = (server: UserMCPServer) => {
+    if (!canWriteMcp) return
     setEditingMcp(server)
     setMcpName(server.server_name)
     setMcpUrl(server.url ?? '')
@@ -162,6 +185,7 @@ export function MyServices() {
   }
 
   const saveMcp = async () => {
+    if (!canWriteMcp) return
     const headers = parseHeaders(mcpHeaders)
     if (editingMcp) {
       const params: Partial<CreateUserMCPServerParams> = {
@@ -176,7 +200,7 @@ export function MyServices() {
         await userServiceApi.updateMCPServer(editingMcp.server_name, params)
         toast.success(t('services.mcp.updated'))
         setMcpDialogOpen(false)
-        await loadAll()
+        await loadAllowed()
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t('services.list.updateFailed'))
       } finally {
@@ -198,7 +222,7 @@ export function MyServices() {
       await userServiceApi.createMCPServer(params)
       toast.success(t('services.mcp.created'))
       setMcpDialogOpen(false)
-      await loadAll()
+      await loadAllowed()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('services.list.createFailed'))
     } finally {
@@ -207,6 +231,7 @@ export function MyServices() {
   }
 
   const toggleMcp = async (server: UserMCPServer) => {
+    if (!canWriteMcp) return
     try {
       await userServiceApi.setMCPServerEnabled(server.server_name, !server.enabled)
       toast.success(
@@ -214,20 +239,20 @@ export function MyServices() {
           name: server.server_name,
         }),
       )
-      await loadAll()
+      await loadAllowed()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('services.list.actionFailed'))
     }
   }
 
   const deleteMcp = async () => {
-    if (!mcpDeleteTarget) return
+    if (!canWriteMcp || !mcpDeleteTarget) return
     setDeleting(true)
     try {
       await userServiceApi.deleteMCPServer(mcpDeleteTarget.server_name)
       toast.success(t('services.mcp.deleted'))
       setMcpDeleteTarget(null)
-      await loadAll()
+      await loadAllowed()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('services.list.deleteFailed'))
     } finally {
@@ -237,6 +262,7 @@ export function MyServices() {
 
   // ---------- A2A 操作 ----------
   const openCreateA2a = () => {
+    if (!canWriteA2a) return
     setEditingA2a(null)
     setA2aBaseUrl('')
     setA2aAuthScheme('bearer_token')
@@ -246,6 +272,7 @@ export function MyServices() {
   }
 
   const openEditA2a = (server: UserA2AServer) => {
+    if (!canWriteA2a) return
     setEditingA2a(server)
     setA2aBaseUrl(server.base_url)
     setA2aAuthScheme(server.auth_scheme)
@@ -276,6 +303,7 @@ export function MyServices() {
   }
 
   const saveA2a = async () => {
+    if (!canWriteA2a) return
     if (editingA2a) {
       setA2aSaving(true)
       try {
@@ -287,7 +315,7 @@ export function MyServices() {
         })
         toast.success(t('services.a2a.updated'))
         setA2aDialogOpen(false)
-        await loadAll()
+        await loadAllowed()
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t('services.list.updateFailed'))
       } finally {
@@ -307,7 +335,7 @@ export function MyServices() {
       await userServiceApi.createA2AServer(params)
       toast.success(t('services.a2a.created'))
       setA2aDialogOpen(false)
-      await loadAll()
+      await loadAllowed()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('services.list.createFailed'))
     } finally {
@@ -316,6 +344,7 @@ export function MyServices() {
   }
 
   const toggleA2a = async (server: UserA2AServer) => {
+    if (!canWriteA2a) return
     try {
       await userServiceApi.setA2AServerEnabled(server.id, !server.enabled)
       toast.success(
@@ -323,20 +352,20 @@ export function MyServices() {
           name: server.name || server.id,
         }),
       )
-      await loadAll()
+      await loadAllowed()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('services.list.actionFailed'))
     }
   }
 
   const deleteA2a = async () => {
-    if (!a2aDeleteTarget) return
+    if (!canWriteA2a || !a2aDeleteTarget) return
     setDeleting(true)
     try {
       await userServiceApi.deleteA2AServer(a2aDeleteTarget.id)
       toast.success(t('services.a2a.deleted'))
       setA2aDeleteTarget(null)
-      await loadAll()
+      await loadAllowed()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('services.list.deleteFailed'))
     } finally {
@@ -377,29 +406,37 @@ export function MyServices() {
           <Button variant="outline" size="icon" onClick={() => void refresh()} disabled={loading || refreshing}>
             <RefreshIcon spinning={refreshing} className="h-4 w-4" />
           </Button>
-          <Button onClick={tab === 'mcp' ? openCreateMcp : openCreateA2a}>
-            <Plus className="mr-1 h-4 w-4" />
-            {t('services.list.create', { name: tab === 'mcp' ? 'MCP' : 'A2A' })}
-          </Button>
+          {canWriteActive && (
+            <Button onClick={activeTab === 'mcp' ? openCreateMcp : openCreateA2a}>
+              <Plus className="mr-1 h-4 w-4" />
+              {t('services.list.create', { name: activeTab === 'mcp' ? 'MCP' : 'A2A' })}
+            </Button>
+          )}
         </div>
       </div>
 
       <div className="flex gap-2 border-b px-4 py-2">
-        <Button
-          variant={tab === 'mcp' ? 'secondary' : 'ghost'}
-          size="sm"
-          onClick={() => setTab('mcp')}
-        >
-          {t('services.list.tabMcp', { count: mcpServers.length })}
-        </Button>
-        <Button
-          variant={tab === 'a2a' ? 'secondary' : 'ghost'}
-          size="sm"
-          onClick={() => setTab('a2a')}
-        >
-          {t('services.list.tabA2a', { count: a2aServers.length })}
-        </Button>
+        {canReadMcp && (
+          <Button
+            variant={activeTab === 'mcp' ? 'secondary' : 'ghost'}
+            size="sm"
+            onClick={() => setTab('mcp')}
+          >
+            {t('services.list.tabMcp', { count: mcpServers.length })}
+          </Button>
+        )}
+        {canReadA2a && (
+          <Button
+            variant={activeTab === 'a2a' ? 'secondary' : 'ghost'}
+            size="sm"
+            onClick={() => setTab('a2a')}
+          >
+            {t('services.list.tabA2a', { count: a2aServers.length })}
+          </Button>
+        )}
       </div>
+
+      {!canWriteActive && <AssetReadonlyHint className="mx-4 mt-3" />}
 
       <RefreshableContent
         refreshing={refreshing && (mcpServers.length > 0 || a2aServers.length > 0)}
@@ -408,7 +445,7 @@ export function MyServices() {
       >
         {loading && mcpServers.length === 0 && a2aServers.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
-        ) : tab === 'mcp' ? (
+        ) : activeTab === 'mcp' ? (
           visibleMcp.length === 0 ? (
             <EmptyHint text={t('services.list.emptyMcp')} motion={motionEnabled} />
           ) : (
@@ -439,10 +476,12 @@ export function MyServices() {
                       </p>
                       <p className="mt-1 truncate text-xs text-muted-foreground">{server.url}</p>
                     </div>
-                    <Switch
-                      checked={server.enabled}
-                      onCheckedChange={() => void toggleMcp(server)}
-                    />
+                    {canWriteMcp && (
+                      <Switch
+                        checked={server.enabled}
+                        onCheckedChange={() => void toggleMcp(server)}
+                      />
+                    )}
                   </div>
                   <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
                     <span>
@@ -453,18 +492,20 @@ export function MyServices() {
                           : t('services.list.authNotConfigured'),
                       })}
                     </span>
-                    <div className="flex items-center gap-1">
-                      <Button variant="ghost" size="icon" onClick={() => openEditMcp(server)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setMcpDeleteTarget(server)}
-                      >
-                        <Trash className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
+                    {canWriteMcp && (
+                      <div className="flex items-center gap-1">
+                        <Button variant="ghost" size="icon" onClick={() => openEditMcp(server)}>
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setMcpDeleteTarget(server)}
+                        >
+                          <Trash className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -499,10 +540,12 @@ export function MyServices() {
                       {server.base_url}
                     </p>
                   </div>
-                  <Switch
-                    checked={server.enabled}
-                    onCheckedChange={() => void toggleA2a(server)}
-                  />
+                  {canWriteA2a && (
+                    <Switch
+                      checked={server.enabled}
+                      onCheckedChange={() => void toggleA2a(server)}
+                    />
+                  )}
                 </div>
                 <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
                   <span>
@@ -512,18 +555,20 @@ export function MyServices() {
                         : t('services.list.authNotConfigured'),
                     })}
                   </span>
-                  <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon" onClick={() => openEditA2a(server)}>
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => setA2aDeleteTarget(server)}
-                    >
-                      <Trash className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
+                  {canWriteA2a && (
+                    <div className="flex items-center gap-1">
+                      <Button variant="ghost" size="icon" onClick={() => openEditA2a(server)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setA2aDeleteTarget(server)}
+                      >
+                        <Trash className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}

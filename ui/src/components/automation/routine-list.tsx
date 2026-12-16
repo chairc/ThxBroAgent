@@ -40,7 +40,7 @@ import { formatDateTime } from './schedule-desc'
  * 卡片: 名称/描述/模板摘要({{槽位}}高亮)/槽位数/绑定任务数/来源会话
  * 操作: 启停(Switch)/删除(有绑定时后端拒绝); 创建=从既有会话蒸馏
  */
-export function RoutineList() {
+export function RoutineList({ canWrite }: Readonly<{ canWrite: boolean }>) {
   const { enabled: motionEnabled } = useMotion()
   const { t } = useI18n()
   const [routines, setRoutines] = useState<Routine[]>([])
@@ -70,6 +70,7 @@ export function RoutineList() {
   }, [fetchRoutines])
 
   const handleToggle = async (routine: Routine) => {
+    if (!canWrite) return
     try {
       if (routine.enabled) {
         await routineApi.disable(routine.routine_id)
@@ -85,7 +86,7 @@ export function RoutineList() {
   }
 
   const handleDelete = async () => {
-    if (!deleteTarget) return
+    if (!canWrite || !deleteTarget) return
     setDeleting(true)
     try {
       await routineApi.delete(deleteTarget.routine_id)
@@ -105,10 +106,12 @@ export function RoutineList() {
         <p className="text-sm text-muted-foreground">
           {loading ? t('common.loading') : t('automation.routine.total', { count: routines.length })}
         </p>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          {t('automation.routine.create')}
-        </Button>
+        {canWrite && (
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {t('automation.routine.create')}
+          </Button>
+        )}
       </div>
 
       {routines.length === 0 && !loading ? (
@@ -173,6 +176,7 @@ export function RoutineList() {
                 </div>
               </div>
 
+              {canWrite && (
               <div className="flex items-center gap-2">
                 <Switch
                   checked={routine.enabled}
@@ -195,35 +199,40 @@ export function RoutineList() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+              )}
             </div>
           ))}
         </div>
       )}
 
-      <RoutineCreateDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onSuccess={fetchRoutines}
-      />
+      {canWrite && (
+        <>
+          <RoutineCreateDialog
+            open={createOpen}
+            onOpenChange={setCreateOpen}
+            onSuccess={fetchRoutines}
+          />
 
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title={t('automation.routine.deleteTitle')}
-        description={
-          deleteTarget
-            ? `${t('automation.routine.deleteConfirm', { name: deleteTarget.name })}${
-                deleteTarget.task_binding_count > 0
-                  ? t('automation.routine.deleteBoundNote', { count: deleteTarget.task_binding_count })
-                  : ''
-              }`
-            : ''
-        }
-        confirmText={t('common.delete')}
-        destructive
-        loading={deleting}
-        onConfirm={handleDelete}
-      />
+          <ConfirmDialog
+            open={deleteTarget !== null}
+            onOpenChange={(open) => !open && setDeleteTarget(null)}
+            title={t('automation.routine.deleteTitle')}
+            description={
+              deleteTarget
+                ? `${t('automation.routine.deleteConfirm', { name: deleteTarget.name })}${
+                    deleteTarget.task_binding_count > 0
+                      ? t('automation.routine.deleteBoundNote', { count: deleteTarget.task_binding_count })
+                      : ''
+                  }`
+                : ''
+            }
+            confirmText={t('common.delete')}
+            destructive
+            loading={deleting}
+            onConfirm={handleDelete}
+          />
+        </>
+      )}
     </div>
   )
 }

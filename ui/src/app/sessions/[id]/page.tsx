@@ -17,6 +17,8 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { SessionDetailView } from '@/components/chat/session-detail-view'
+import { AssetNoPermission } from '@/components/asset-permission-gate'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
 import type { LocalScopePrefs } from '@/lib/local/local-scope'
 import { useI18n } from '@/i18n/provider'
 
@@ -35,6 +37,7 @@ type PageProps = Readonly<{
 export default function SessionDetailPage({ params }: PageProps) {
   const searchParams = useSearchParams()
   const { t } = useI18n()
+  const { canRead, canWrite } = useAssetPermission('asset.task.read', 'asset.task.write')
   const [sessionData, setSessionData] = useState<{
     id: string
     readOnly: boolean
@@ -87,6 +90,10 @@ export default function SessionDetailPage({ params }: PageProps) {
     })
   }, [params, searchParams])
 
+  if (!canRead) {
+    return <AssetNoPermission />
+  }
+
   if (!sessionData) {
     return <div className="flex items-center justify-center h-full">{t('common.loading')}</div>
   }
@@ -100,7 +107,7 @@ export default function SessionDetailPage({ params }: PageProps) {
       initialLocalPrefs={sessionData.initialLocalPrefs}
       initialSkillIds={sessionData.initialSkillIds}
       hasInitialMessage={sessionData.hasInitialMessage}
-      readOnly={sessionData.readOnly}
+      readOnly={sessionData.readOnly || !canWrite}
     />
   )
 }

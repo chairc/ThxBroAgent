@@ -27,6 +27,7 @@ import { I18nProvider } from '@/i18n/provider'
 import type { SupportedLocale } from '@/i18n/config'
 import { Toaster } from '@/components/ui/sonner'
 import { LeftPanel } from '@/components/sessions/left-panel'
+import { FrontendRouteGuard } from '@/components/frontend-route-guard'
 import { Skeleton } from '@/components/ui/skeleton'
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
@@ -110,7 +111,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
         >
           <LeftPanel />
           <div className="flex-1 bg-background h-full overflow-hidden">
-            {children}
+            <FrontendRouteGuard>{children}</FrontendRouteGuard>
           </div>
         </SidebarProvider>
       </ProjectsProvider>

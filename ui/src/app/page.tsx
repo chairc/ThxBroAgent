@@ -23,6 +23,8 @@ import {SuggestedQuestions} from '@/components/chat/suggested-questions'
 import {sessionApi} from '@/lib/api/session'
 import {useSessions} from '@/hooks/use-sessions'
 import {useUiFeatures} from '@/hooks/use-ui-features'
+import {useAssetPermission} from '@/hooks/use-asset-permission'
+import {AssetNoPermission, AssetReadonlyHint} from '@/components/asset-permission-gate'
 import {writeModelChoice} from '@/lib/chat/model-selection'
 import type {LocalScopePrefs} from '@/lib/local/local-scope'
 import type {FileInfo} from '@/lib/api/types'
@@ -38,6 +40,10 @@ export default function Page() {
   const {t} = useI18n()
   const router = useRouter()
   const {refresh, prependSession} = useSessions()
+  const {canRead: canReadTask, canWrite: canWriteTask} = useAssetPermission(
+    'asset.task.read',
+    'asset.task.write',
+  )
   const chatInputRef = useRef<ChatInputRef>(null)
   const [sending, setSending] = useState(false)
   /** 新建任务时选择的模型; 建会话后写入该会话的本地记忆, 首条消息即携带 */
@@ -63,6 +69,7 @@ export default function Page() {
   }, [])
 
   const handleSend = async (message: string, files: FileInfo[], localPrefs?: LocalScopePrefs, skillIds?: string[]) => {
+    if (!canWriteTask) return
     // 同步锁: ref检查在函数入口立即生效,不受React批处理延迟影响
     if (creatingRef.current) return
     creatingRef.current = true
@@ -116,6 +123,10 @@ export default function Page() {
     }
   }
 
+  if (!canReadTask) {
+    return <AssetNoPermission />
+  }
+
   return (
     <div className="h-full flex flex-col">
       {/* 顶部header */}
@@ -138,13 +149,14 @@ export default function Page() {
               {t('common.home.subtitle')}
             </p>
           </div>
+          {!canWriteTask && <AssetReadonlyHint className="mb-4" />}
           {/* 对话框 */}
           <ChatInput
             ref={chatInputRef}
             className={`mb-4 sm:mb-6 ${motionEnabled ? 'motion-fade-up' : ''}`}
             style={{'--motion-index': '2'} as CSSProperties}
             onSend={handleSend}
-            disabled={sending}
+            disabled={sending || !canWriteTask}
             modelPicker={
               uiFeatures.model_chat_selector ? (
                 <ModelPicker
@@ -157,12 +169,14 @@ export default function Page() {
             kbIds={kbIds}
             onKbIdsChange={setKbIds}
           />
-          {/* 推荐对话内容 */}
-          <SuggestedQuestions
-            className={motionEnabled ? 'motion-fade-up' : undefined}
-            style={{'--motion-index': '3'} as CSSProperties}
-            onQuestionClick={handleQuestionClick}
-          />
+          {/* 推荐对话内容(写入口: 仅写码可用时展示) */}
+          {canWriteTask && (
+            <SuggestedQuestions
+              className={motionEnabled ? 'motion-fade-up' : undefined}
+              style={{'--motion-index': '3'} as CSSProperties}
+              onQuestionClick={handleQuestionClick}
+            />
+          )}
         </div>
       </div>
     </div>

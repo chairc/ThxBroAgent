@@ -188,6 +188,25 @@
 | `billing.plan.manage` | 订阅计划（用户中心附加，无页面码；受 `subscription_plan` 开关保护） | 管理 | `GET /admin/plans`、`PUT /admin/plans/{plan_key}`、`PUT /admin/users/{user_id}/subscription`、`PUT /admin/organizations/{org_id}/subscription` | 平台角色可配置；超管或持码平台管理员显示计划分区，可编辑计划权益并分配用户 / 组织订阅；不在 `SUPER_ADMIN_ONLY_ROUTES`；`org.plan.manage` 为组织侧预留码（当前无路由消费） |
 | `admin.audit.read` | 平台授权审计（当前无独立页面码 / 导航入口） | 查看（只读） | `GET /admin/authz-audit` | 存量权限核查：仅对应平台授权审计查询接口（只读分页、时间倒序；支持 `action` / `actor_user_id` / `target_user_id` / `from` / `to` 筛选，`page/page_size` 上限 200）；平台作用域按码判定、超管直通；无写操作；组织审计另走 `org.audit.read` 与 `page.organization.audit` |
 
+#### 3.3.3 前台业务页面资产权限矩阵（迁移 0023）
+
+> 下列权限码均为业务作用面（`surface=business`、`category=asset`），平台角色与组织角色均可配置。按 **方案 A** 仅用于前台 UI 门控，不登记 `ROUTE_POLICIES`；业务接口仍由登录态 + owner / ACL + 服务层不变量校验，前端隐藏不构成安全边界（遗留项见 `202612-asset-frontend-permissions` 规格）。
+
+| 权限码 | 前台入口 / 组件 | 读码行为（无读码） | 写码行为（仅读码） |
+| --- | --- | --- | --- |
+| `asset.task.read` / `asset.task.write` | 左侧导航任务区、`/` 新建任务、`/sessions/[id]`、`SessionsProvider` | 不请求会话列表与 SSE，不挂载详情，隐藏任务入口与任务列表并提示无权限 | 隐藏新建任务/新建会话入口；首页输入禁用并提示只读；会话详情复用 `readOnly` 只读态 |
+| `asset.task.overview.read` | `/tasks` → `TaskLedgerView` | 不订阅 `useTaskLedger`（零请求）并提示无权限 | 本页只读，无写码 |
+| `asset.automation.read` / `asset.automation.write` | `/automation` → `TaskManagementPanel` 及定时任务/执行历史/任务模板/例程子视图 | 不挂载子视图（零请求）并提示无权限 | 隐藏新建、启停、触发、编辑、删除入口并提示只读 |
+| `asset.library.knowledge.read` / `asset.library.knowledge.write` | `/knowledge`、`/library` 知识库标签 → `KnowledgeManager` + `DocumentDetailView` | 不请求知识库/文档列表并提示无权限 | 隐藏新建、编辑设置、启停、删除、导入文档、文档删除与分块/向量写入口 |
+| `asset.library.drive.read` / `asset.library.drive.write` | `/library` 文件库标签 → `DriveManager` + `DrivePreview` | 不请求目录/配额并提示无权限 | 隐藏上传、新建文件夹/文件、编辑、删除、共享、收藏、Agent 授权；保留查看/搜索/下载/加入对话 |
+| `asset.skill.read` / `asset.skill.write` | `/skills` → `SkillManager` | 不请求技能列表并提示无权限 | 隐藏新建、上传技能包、安装/卸载、收藏、编辑、删除、提交审核、回滚 |
+| `asset.bot.read` / `asset.bot.write` | `/bots` → Bot 群聊页 + `BotInboundPanel` | 不请求 Bot 列表并提示无权限 | 隐藏/禁用群聊选择与创建；隐藏入站凭证签发与撤销 |
+| `asset.mcp.read` / `asset.mcp.write`、`asset.a2a.read` / `asset.a2a.write` | `/services` → `MyServices`（按标签分别门控） | 无读码标签不展示且不请求对应列表；均无读码提示无权限 | 无写码标签隐藏新建、启停、编辑、删除并提示只读 |
+
+**作用域规则**：asset 码按作用域独立——平台普通用户未加入组织（或未选中组织）时按平台 asset 权限生效；加入并选中组织后按组织 asset 权限生效（组织作用域不并入平台角色/平台级授予中的 `asset.*` 码，实现见 `access_resolver.resolve_scoped_permission_codes`）。公开外链 `/drive/public/[token]` 不挂权限码。`asset.library` 仅作为命名分段，不设无消费点的父码；`asset.bot.write` 由迁移 0023 重新引入。
+
+**路由访问控制**：布局层 `FrontendRouteGuard` 通过 `@/lib/access/frontend-route-access` 的路径 → 读码规则表统一校验当前路径，缺码时不挂载页面子节点并提示无权限（覆盖直接 URL、前进后退与快捷键）；左侧导航入口与导航快捷键按同一组读码显隐/拦截；页面组件内门控保留为二次防护。`/admin`、`/organization` 仍由 `AuthGuard` 单独守卫，`/drive/public/[token]` 等公共页不在规则表内。
+
 ### 3.4 前端门控规则
 
 - 统一使用 `useAuth().can(code, orgId?)`；单动作按钮可用 `PermissionGate code="..."` 包裹。`super_admin` 的 `can()` 恒真，无需再写 `isSuperAdmin || ...` 冗余分支。

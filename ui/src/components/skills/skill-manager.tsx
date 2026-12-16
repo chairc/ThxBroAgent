@@ -40,6 +40,8 @@ import { MarkdownContent } from '@/components/markdown/markdown-content'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
+import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
 import { useMotion } from '@/providers/motion-provider'
 import {
   skillCenterApi,
@@ -87,6 +89,7 @@ export function SkillManager() {
   const { t } = useI18n()
   const [tab, setTab] = useState<TabKey>('all')
   const { user } = useAuth()
+  const { canRead, canWrite } = useAssetPermission('asset.skill.read', 'asset.skill.write')
   const [q, setQ] = useState('')
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -125,6 +128,7 @@ export function SkillManager() {
 
   /** 拉取指定页(服务端分页); replace=true 用于切换页签/搜索 */
   const fetchPage = useCallback(async (targetPage: number, replace: boolean, generation: number) => {
+    if (!canRead) return
     try {
       if (replace) setLoading(true)
       else setLoadingMore(true)
@@ -152,10 +156,11 @@ export function SkillManager() {
         setLoadingMore(false)
       }
     }
-  }, [tab, q, t])
+  }, [canRead, tab, q, t])
 
   // 页签/搜索变化: 防抖后从第 1 页重新加载
   useEffect(() => {
+    if (!canRead) return undefined
     const generation = ++generationRef.current
     const timer = window.setTimeout(() => {
       setSkills([])
@@ -164,7 +169,7 @@ export function SkillManager() {
       void fetchPage(1, true, generation)
     }, 250)
     return () => window.clearTimeout(timer)
-  }, [tab, q, fetchPage])
+  }, [canRead, tab, q, fetchPage])
 
   /** 静默重载第 1 页(增删改后调用, 不触发刷新动效) */
   const reloadList = useCallback(() => {
@@ -192,6 +197,7 @@ export function SkillManager() {
 
   // 滑动懒加载: 哨兵进入滚动容器可视区时加载下一页
   useEffect(() => {
+    if (!canRead) return
     const root = scrollRef.current
     const target = sentinelRef.current
     if (!root || !target || !hasMore) return
@@ -203,7 +209,7 @@ export function SkillManager() {
     )
     observer.observe(target)
     return () => observer.disconnect()
-  }, [hasMore, loadMore, skills.length])
+  }, [canRead, hasMore, loadMore, skills.length])
 
   const openDetail = async (skill: SkillItem) => {
     setDetailLoading(true)
@@ -223,6 +229,7 @@ export function SkillManager() {
   }
 
   const toggleInstall = async (skill: SkillItem) => {
+    if (!canWrite) return
     setBusyId(skill.skill_id)
     try {
       if (skill.state.installed) {
@@ -241,6 +248,7 @@ export function SkillManager() {
   }
 
   const toggleFavorite = async (skill: SkillItem) => {
+    if (!canWrite) return
     setBusyId(skill.skill_id)
     try {
       if (skill.state.favorite) {
@@ -256,9 +264,13 @@ export function SkillManager() {
     }
   }
 
-  const openCreate = () => setForm({ ...EMPTY_FORM })
+  const openCreate = () => {
+    if (!canWrite) return
+    setForm({ ...EMPTY_FORM })
+  }
 
   const openEdit = async (skill: SkillItem) => {
+    if (!canWrite) return
     let full = skill
     if (!full.content) {
       try {
@@ -280,7 +292,7 @@ export function SkillManager() {
   }
 
   const submitForm = async () => {
-    if (!form) return
+    if (!canWrite || !form) return
     if (!SKILL_NAME_PATTERN.test(form.name.trim())) {
       toast.error(t('skills.manager.toast.invalidName'))
       return
@@ -325,7 +337,7 @@ export function SkillManager() {
   }
 
   const handleDelete = async () => {
-    if (!pendingDelete) return
+    if (!canWrite || !pendingDelete) return
     setDeleting(true)
     try {
       await skillCenterApi.deleteSkill(pendingDelete.skill_id)
@@ -342,7 +354,7 @@ export function SkillManager() {
 
   /** 提交公开审核: 通过后其他人可见; 审核期间仅本人可见, 不要重复提交 */
   const handleSubmitReview = async () => {
-    if (!pendingReview) return
+    if (!canWrite || !pendingReview) return
     setReviewSubmitting(true)
     try {
       await skillCenterApi.submitReview(pendingReview.skill_id)
@@ -358,7 +370,7 @@ export function SkillManager() {
   }
 
   const handlePickFiles = async (files: File[]) => {
-    if (files.length === 0) return
+    if (!canWrite || files.length === 0) return
     setUploadFiles(files)
     setParsed(null)
     setParsing(true)
@@ -373,7 +385,7 @@ export function SkillManager() {
   }
 
   const handleSavePackage = async () => {
-    if (!parsed?.valid) return
+    if (!canWrite || !parsed?.valid) return
     setUploadSaving(true)
     try {
       await skillCenterApi.savePackage(uploadFiles)
@@ -401,7 +413,7 @@ export function SkillManager() {
   }
 
   const handleRollback = async (versionId: string) => {
-    if (!detail) return
+    if (!canWrite || !detail) return
     try {
       await skillCenterApi.rollback(detail.skill.skill_id, versionId)
       toast.success(t('skills.manager.toast.rollbackSuccess'))
@@ -457,12 +469,18 @@ export function SkillManager() {
     return t('skills.manager.stats', { installs, favorites, uses })
   }, [t])
 
+  if (!canRead) {
+    return <AssetNoPermission />
+  }
+
   return (
     <div className="flex h-full flex-col">
       <PageHeader
         title={t('skills.manager.title')}
         description={t('skills.manager.description')}
       />
+
+      {!canWrite && <AssetReadonlyHint className="mx-6 mt-3" />}
 
       <section className="shrink-0 px-6 pt-4 pb-4">
         <div className="flex flex-col gap-3">
@@ -478,12 +496,16 @@ export function SkillManager() {
               </Button>
             ))}
             <div className="ml-auto flex items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => setUploadOpen(true)}>
-                <Upload className="mr-1 h-4 w-4" /> {t('skills.manager.action.uploadPackage')}
-              </Button>
-              <Button size="sm" onClick={openCreate}>
-                <Plus className="mr-1 h-4 w-4" /> {t('skills.manager.action.newSkill')}
-              </Button>
+              {canWrite && (
+                <>
+                  <Button size="sm" variant="outline" onClick={() => setUploadOpen(true)}>
+                    <Upload className="mr-1 h-4 w-4" /> {t('skills.manager.action.uploadPackage')}
+                  </Button>
+                  <Button size="sm" onClick={openCreate}>
+                    <Plus className="mr-1 h-4 w-4" /> {t('skills.manager.action.newSkill')}
+                  </Button>
+                </>
+              )}
               <Button size="sm" variant="ghost" onClick={() => void refresh()} disabled={loading || refreshing}>
                 <RefreshIcon spinning={refreshing} className="h-4 w-4" />
               </Button>
@@ -538,15 +560,17 @@ export function SkillManager() {
                         {skill.description}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void toggleFavorite(skill)}
-                      disabled={busyId === skill.skill_id}
-                      title={skill.state.favorite ? t('skills.manager.favorite.remove') : t('skills.manager.favorite.add')}
-                      className="shrink-0 cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-accent"
-                    >
-                      <Star className={`h-4 w-4 ${skill.state.favorite ? 'fill-amber-400 text-amber-500' : ''}`} />
-                    </button>
+                    {canWrite && (
+                      <button
+                        type="button"
+                        onClick={() => void toggleFavorite(skill)}
+                        disabled={busyId === skill.skill_id}
+                        title={skill.state.favorite ? t('skills.manager.favorite.remove') : t('skills.manager.favorite.add')}
+                        className="shrink-0 cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-accent"
+                      >
+                        <Star className={`h-4 w-4 ${skill.state.favorite ? 'fill-amber-400 text-amber-500' : ''}`} />
+                      </button>
+                    )}
                   </div>
 
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
@@ -580,28 +604,32 @@ export function SkillManager() {
                     <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => void openDetail(skill)}>
                       {t('skills.manager.action.detail')}
                     </Button>
-                    <Button
-                      size="sm"
-                      variant={skill.state.installed ? 'secondary' : 'default'}
-                      className="h-7 px-2"
-                      disabled={busyId === skill.skill_id}
-                      onClick={() => void toggleInstall(skill)}
-                    >
-                      {skill.state.installed ? t('skills.manager.action.uninstall') : <><Download className="mr-1 h-3.5 w-3.5" />{t('skills.manager.action.install')}</>}
-                    </Button>
-                    {canManage(skill) && (
+                    {canWrite && (
                       <>
-                        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => void openEdit(skill)}>
-                          <Pencil className="mr-1 h-3.5 w-3.5" />{t('skills.manager.action.edit')}
-                        </Button>
                         <Button
                           size="sm"
-                          variant="ghost"
-                          className="h-7 px-2 text-destructive hover:text-destructive"
-                          onClick={() => setPendingDelete(skill)}
+                          variant={skill.state.installed ? 'secondary' : 'default'}
+                          className="h-7 px-2"
+                          disabled={busyId === skill.skill_id}
+                          onClick={() => void toggleInstall(skill)}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          {skill.state.installed ? t('skills.manager.action.uninstall') : <><Download className="mr-1 h-3.5 w-3.5" />{t('skills.manager.action.install')}</>}
                         </Button>
+                        {canManage(skill) && (
+                          <>
+                            <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => void openEdit(skill)}>
+                              <Pencil className="mr-1 h-3.5 w-3.5" />{t('skills.manager.action.edit')}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 px-2 text-destructive hover:text-destructive"
+                              onClick={() => setPendingDelete(skill)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </>
+                        )}
                       </>
                     )}
                   </div>
@@ -656,7 +684,7 @@ export function SkillManager() {
                         ? t('skills.manager.detail.hint.rejected')
                         : t('skills.manager.detail.hint.draft')}
                 </p>
-                {canManage(detail.skill) && detail.skill.review_status !== 'pending' && (
+                {canWrite && canManage(detail.skill) && detail.skill.review_status !== 'pending' && (
                   <Button
                     size="sm"
                     className="h-7 px-2"
@@ -709,7 +737,7 @@ export function SkillManager() {
                         >
                           {t('skills.manager.detail.viewContent')}
                         </Button>
-                        {canManage(detail.skill) && v.version_no !== detail.skill.current_version_no && (
+                        {canWrite && canManage(detail.skill) && v.version_no !== detail.skill.current_version_no && (
                           <Button
                             size="sm"
                             variant="ghost"

@@ -69,6 +69,8 @@ import type {
 } from '@/lib/api/types'
 import { cn, formatFileSize } from '@/lib/utils'
 import { useIsWideScreen } from '@/hooks/use-mobile'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
+import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
 import { DriveEditor } from './drive-editor'
 import { DrivePreview } from './drive-preview'
 import { DriveQuotaBar } from './drive-quota-bar'
@@ -94,6 +96,10 @@ export function DriveManager({
   const { enabled: motionEnabled } = useMotion()
   /** 宽屏: 详情以可拖拽分栏呈现; 窄屏: 全屏覆盖层, 避免重复挂载编辑器 */
   const wideScreen = useIsWideScreen()
+  const { canRead, canWrite } = useAssetPermission(
+    'asset.library.drive.read',
+    'asset.library.drive.write',
+  )
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [filter, setFilter] = useState<DriveEntryFilter>('all')
@@ -130,6 +136,7 @@ export function DriveManager({
   const refresh = useCallback(() => setRefreshKey((value) => value + 1), [])
 
   useEffect(() => {
+    if (!canRead) return
     let alive = true
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 目录/筛选变化时拉取列表并显示加载态
     setLoading(true)
@@ -150,9 +157,10 @@ export function DriveManager({
     return () => {
       alive = false
     }
-  }, [currentFolder, filter, refreshKey])
+  }, [canRead, currentFolder, filter, refreshKey])
 
   useEffect(() => {
+    if (!canRead) return
     let alive = true
     Promise.all([driveApi.getUsage(), driveApi.listEntries({ filter: 'favorite' })])
       .then(([usageData, favorites]) => {
@@ -167,7 +175,7 @@ export function DriveManager({
     return () => {
       alive = false
     }
-  }, [refreshKey])
+  }, [canRead, refreshKey])
 
   const openEntry = useCallback(
     (entry: DriveEntry) => {
@@ -202,6 +210,7 @@ export function DriveManager({
   )
 
   const handleUpload = async (files: FileList | File[]) => {
+    if (!canWrite) return
     const list = Array.from(files)
     if (list.length === 0) return
     setBusy(true)
@@ -229,7 +238,7 @@ export function DriveManager({
   }
 
   const createFolder = async () => {
-    if (!folderName.trim()) return
+    if (!canWrite || !folderName.trim()) return
     setBusy(true)
     try {
       await driveApi.createFolder({
@@ -252,7 +261,7 @@ export function DriveManager({
   }
 
   const createFile = async () => {
-    if (!fileName.trim()) return
+    if (!canWrite || !fileName.trim()) return
     setBusy(true)
     try {
       const created = await driveApi.createTextFile({
@@ -280,7 +289,7 @@ export function DriveManager({
   }
 
   const removeEntry = async () => {
-    if (!deleteTarget) return
+    if (!canWrite || !deleteTarget) return
     setBusy(true)
     try {
       await driveApi.deleteEntry(deleteTarget.entry_id)
@@ -303,6 +312,7 @@ export function DriveManager({
   }
 
   const toggleFavorite = async (entry: DriveEntry) => {
+    if (!canWrite) return
     const favorite = !favoriteIds.has(entry.entry_id)
     try {
       await driveApi.setFavorite(entry.entry_id, favorite)
@@ -365,6 +375,7 @@ export function DriveManager({
   }
 
   const openAgentDialog = async () => {
+    if (!canWrite) return
     setAgentOpen(true)
     try {
       const data = await sessionApi.getSessions()
@@ -376,7 +387,7 @@ export function DriveManager({
   }
 
   const grantAgent = async () => {
-    if (!selected || !sessionId) return
+    if (!canWrite || !selected || !sessionId) return
     setBusy(true)
     try {
       await driveApi.grantAgentWrite(selected.entry_id, sessionId)
@@ -409,9 +420,13 @@ export function DriveManager({
 
   const visibleEntries = searchResults ?? entries
 
+  if (!canRead) {
+    return <AssetNoPermission />
+  }
+
   // 详情内容只定义一次, 宽屏分栏与窄屏覆盖层二选一渲染, 不重复挂载编辑器/预览
   const detailContent = selected ? (
-    editing && selected.content_kind !== 'binary' ? (
+    canWrite && editing && selected.content_kind !== 'binary' ? (
       <DriveEditor
         entry={selected}
         initialContent={content?.text_content ?? ''}
@@ -441,6 +456,7 @@ export function DriveManager({
         onShare={() => setShareOpen(true)}
         onAgent={() => void openAgentDialog()}
         onToggleFavorite={() => void toggleFavorite(selected)}
+        canWrite={canWrite}
       />
     )
   ) : null
@@ -449,18 +465,22 @@ export function DriveManager({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => fileInputRef.current?.click()} disabled={busy}>
-            <Upload className="size-4" />
-            {t('library.actions.upload')}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setFolderDialogOpen(true)}>
-            <FolderPlus className="size-4" />
-            {t('library.actions.newFolder')}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setFileDialogOpen(true)}>
-            <FilePlus2 className="size-4" />
-            {t('library.actions.newFile')}
-          </Button>
+          {canWrite && (
+            <>
+              <Button size="sm" onClick={() => fileInputRef.current?.click()} disabled={busy}>
+                <Upload className="size-4" />
+                {t('library.actions.upload')}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setFolderDialogOpen(true)}>
+                <FolderPlus className="size-4" />
+                {t('library.actions.newFolder')}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setFileDialogOpen(true)}>
+                <FilePlus2 className="size-4" />
+                {t('library.actions.newFile')}
+              </Button>
+            </>
+          )}
           <Button variant="ghost" size="icon-sm" onClick={refresh} aria-label={t('library.common.refresh')}>
             <RefreshCw className="size-4" />
           </Button>
@@ -494,6 +514,8 @@ export function DriveManager({
           <DriveQuotaBar usage={usage} />
         </div>
       </div>
+
+      {!canWrite && <AssetReadonlyHint className="mx-4 mt-3" />}
 
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-44 shrink-0 flex-col gap-2 overflow-y-auto border-r p-2 md:flex">
@@ -613,22 +635,24 @@ export function DriveManager({
 
                   {entry.entry_type === 'file' && (
                     <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={
-                          favoriteIds.has(entry.entry_id)
-                            ? t('library.actions.unfavorite')
-                            : t('library.actions.favorite')
-                        }
-                        onClick={() => void toggleFavorite(entry)}
-                      >
-                        {favoriteIds.has(entry.entry_id) ? (
-                          <Star className="size-4 fill-current" />
-                        ) : (
-                          <StarOff className="size-4" />
-                        )}
-                      </Button>
+                      {canWrite && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={
+                            favoriteIds.has(entry.entry_id)
+                              ? t('library.actions.unfavorite')
+                              : t('library.actions.favorite')
+                          }
+                          onClick={() => void toggleFavorite(entry)}
+                        >
+                          {favoriteIds.has(entry.entry_id) ? (
+                            <Star className="size-4 fill-current" />
+                          ) : (
+                            <StarOff className="size-4" />
+                          )}
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -645,41 +669,47 @@ export function DriveManager({
                       >
                         <MessageSquarePlus className="size-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t('library.actions.share')}
-                        onClick={() => {
-                          setSelected(entry)
-                          setShareOpen(true)
-                        }}
-                      >
-                        <Share2 className="size-4" />
-                      </Button>
-                      {entry.content_kind !== 'binary' && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t('library.actions.open')}
-                          onClick={() => {
-                            openEntry(entry)
-                            setEditing(true)
-                          }}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
+                      {canWrite && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t('library.actions.share')}
+                            onClick={() => {
+                              setSelected(entry)
+                              setShareOpen(true)
+                            }}
+                          >
+                            <Share2 className="size-4" />
+                          </Button>
+                          {entry.content_kind !== 'binary' && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t('library.actions.open')}
+                              onClick={() => {
+                                openEntry(entry)
+                                setEditing(true)
+                              }}
+                            >
+                              <Pencil className="size-4" />
+                            </Button>
+                          )}
+                        </>
                       )}
                     </div>
                   )}
 
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t('library.common.delete')}
-                    onClick={() => setDeleteTarget(entry)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
+                  {canWrite && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t('library.common.delete')}
+                      onClick={() => setDeleteTarget(entry)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  )}
                 </div>
               ))}
           </div>
@@ -738,7 +768,7 @@ export function DriveManager({
         }}
       />
 
-      <Dialog open={folderDialogOpen} onOpenChange={setFolderDialogOpen}>
+      <Dialog open={canWrite && folderDialogOpen} onOpenChange={setFolderDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t('library.create.folderTitle')}</DialogTitle>
@@ -763,7 +793,7 @@ export function DriveManager({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={fileDialogOpen} onOpenChange={setFileDialogOpen}>
+      <Dialog open={canWrite && fileDialogOpen} onOpenChange={setFileDialogOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{t('library.create.fileTitle')}</DialogTitle>
@@ -823,7 +853,7 @@ export function DriveManager({
       </Dialog>
 
       <ConfirmDialog
-        open={deleteTarget !== null}
+        open={canWrite && deleteTarget !== null}
         onOpenChange={(open) => (!open ? setDeleteTarget(null) : undefined)}
         description={t('library.confirm.delete', { name: deleteTarget?.name ?? '' })}
         loading={busy}
@@ -831,13 +861,13 @@ export function DriveManager({
       />
 
       <DriveShareDialog
-        entry={selected}
-        open={shareOpen}
+        entry={canWrite ? selected : null}
+        open={canWrite && shareOpen}
         onClose={() => setShareOpen(false)}
         shareLinkEnabled={shareLinkEnabled}
       />
 
-      <Dialog open={agentOpen} onOpenChange={setAgentOpen}>
+      <Dialog open={canWrite && agentOpen} onOpenChange={setAgentOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t('library.agent.title')}</DialogTitle>

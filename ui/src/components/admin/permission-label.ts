@@ -51,6 +51,10 @@ export const PERMISSION_TEXT_KEYS: Readonly<
     'admin.identity.permissions.item.asset.bot.read.name',
     'admin.identity.permissions.item.asset.bot.read.description',
   ],
+  'asset.bot.write': [
+    'admin.identity.permissions.item.asset.bot.write.name',
+    'admin.identity.permissions.item.asset.bot.write.description',
+  ],
   'asset.mcp.read': [
     'admin.identity.permissions.item.asset.mcp.read.name',
     'admin.identity.permissions.item.asset.mcp.read.description',
@@ -74,6 +78,42 @@ export const PERMISSION_TEXT_KEYS: Readonly<
   'asset.skill.write': [
     'admin.identity.permissions.item.asset.skill.write.name',
     'admin.identity.permissions.item.asset.skill.write.description',
+  ],
+  'asset.task.read': [
+    'admin.identity.permissions.item.asset.task.read.name',
+    'admin.identity.permissions.item.asset.task.read.description',
+  ],
+  'asset.task.write': [
+    'admin.identity.permissions.item.asset.task.write.name',
+    'admin.identity.permissions.item.asset.task.write.description',
+  ],
+  'asset.task.overview.read': [
+    'admin.identity.permissions.item.asset.task.overview.read.name',
+    'admin.identity.permissions.item.asset.task.overview.read.description',
+  ],
+  'asset.automation.read': [
+    'admin.identity.permissions.item.asset.automation.read.name',
+    'admin.identity.permissions.item.asset.automation.read.description',
+  ],
+  'asset.automation.write': [
+    'admin.identity.permissions.item.asset.automation.write.name',
+    'admin.identity.permissions.item.asset.automation.write.description',
+  ],
+  'asset.library.knowledge.read': [
+    'admin.identity.permissions.item.asset.library.knowledge.read.name',
+    'admin.identity.permissions.item.asset.library.knowledge.read.description',
+  ],
+  'asset.library.knowledge.write': [
+    'admin.identity.permissions.item.asset.library.knowledge.write.name',
+    'admin.identity.permissions.item.asset.library.knowledge.write.description',
+  ],
+  'asset.library.drive.read': [
+    'admin.identity.permissions.item.asset.library.drive.read.name',
+    'admin.identity.permissions.item.asset.library.drive.read.description',
+  ],
+  'asset.library.drive.write': [
+    'admin.identity.permissions.item.asset.library.drive.write.name',
+    'admin.identity.permissions.item.asset.library.drive.write.description',
   ],
   'admin.users.read': [
     'admin.identity.permissions.item.admin.users.read.name',

@@ -169,9 +169,9 @@ export const adminIdentity = {
   'admin.identity.permissions.searchPlaceholder': 'Search permission code',
   'admin.identity.permissions.empty': 'No permissions match the query',
   'admin.identity.permissions.builtin': 'Built-in',
-  'admin.identity.permissions.category.page': 'Page access',
+  'admin.identity.permissions.category.page': 'Admin page access',
   'admin.identity.permissions.category.organization': 'Organization',
-  'admin.identity.permissions.category.asset': 'Assets',
+  'admin.identity.permissions.category.asset': 'Frontend assets',
   'admin.identity.permissions.category.library': 'Library',
   'admin.identity.permissions.category.session': 'Sessions',
   'admin.identity.permissions.category.admin': 'Administration',
@@ -221,6 +221,40 @@ export const adminIdentity = {
   'admin.identity.permissions.item.asset.skill.write.name': 'Edit skills',
   'admin.identity.permissions.item.asset.skill.write.description':
     'Create and edit skills',
+  'admin.identity.permissions.item.asset.task.read.name': 'View tasks',
+  'admin.identity.permissions.item.asset.task.read.description':
+    'View the task list and session details',
+  'admin.identity.permissions.item.asset.task.write.name': 'Manage tasks',
+  'admin.identity.permissions.item.asset.task.write.description':
+    'Create tasks and send messages, rename, fork or delete tasks',
+  'admin.identity.permissions.item.asset.task.overview.read.name':
+    'View task overview',
+  'admin.identity.permissions.item.asset.task.overview.read.description':
+    'View the read-only task ledger overview',
+  'admin.identity.permissions.item.asset.automation.read.name':
+    'View automation',
+  'admin.identity.permissions.item.asset.automation.read.description':
+    'View scheduled tasks, execution history, templates and routines',
+  'admin.identity.permissions.item.asset.automation.write.name':
+    'Manage automation',
+  'admin.identity.permissions.item.asset.automation.write.description':
+    'Create, edit, toggle, trigger or delete automation tasks',
+  'admin.identity.permissions.item.asset.library.knowledge.read.name':
+    'View knowledge bases',
+  'admin.identity.permissions.item.asset.library.knowledge.read.description':
+    'View knowledge bases, documents and chunks',
+  'admin.identity.permissions.item.asset.library.knowledge.write.name':
+    'Manage knowledge bases',
+  'admin.identity.permissions.item.asset.library.knowledge.write.description':
+    'Create, edit or delete knowledge bases, documents and chunks',
+  'admin.identity.permissions.item.asset.library.drive.read.name':
+    'View drive files',
+  'admin.identity.permissions.item.asset.library.drive.read.description':
+    'View and download files in the drive',
+  'admin.identity.permissions.item.asset.library.drive.write.name':
+    'Manage drive files',
+  'admin.identity.permissions.item.asset.library.drive.write.description':
+    'Upload, edit, delete, share or grant drive files',
   'admin.identity.permissions.item.library.read.name': 'View library',
   'admin.identity.permissions.item.library.read.description':
     'Browse and download library files',

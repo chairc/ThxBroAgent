@@ -11,7 +11,8 @@
 ## 依赖边界
 
 - 仅依赖 `@/components/library/library-shell`；页面级逻辑（开关降级、标签切换）全部在组件内，不在此处复制。
-- `/knowledge` 保持可用，开关关闭时导航与页面均与改造前一致。
+- 标签显隐与面板挂载按 `asset.library.knowledge.read` / `asset.library.drive.read` 门控；均无读码时提示无权限。
+- `/knowledge` 保持可用，开关关闭时导航与页面均与改造前一致（按 `asset.library.knowledge.read` 门控）。
 
 ## 验证方式
 

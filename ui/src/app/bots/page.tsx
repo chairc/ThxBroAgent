@@ -24,6 +24,8 @@ import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
 import { BotInboundPanel } from '@/components/bots/bot-inbound-panel'
+import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { useRefresh } from '@/hooks/use-refresh'
@@ -54,6 +56,7 @@ export default function BotGroupPage() {
   const { t } = useI18n()
   // U6: 开关关闭时保持改动前行为（无页签、无引导）
   const uiFeatures = useUiFeatures()
+  const { canRead, canWrite } = useAssetPermission('asset.bot.read', 'asset.bot.write')
   const showDiscovery = uiFeatures.discovery_guide
   const [tab, setTab] = useState<'group' | 'inbound'>('group')
   const [bots, setBots] = useState<AdminBot[]>([])
@@ -65,6 +68,7 @@ export default function BotGroupPage() {
   const loadSeqRef = useRef(0)
 
   const loadBots = useCallback(async () => {
+    if (!canRead) return
     const seq = ++loadSeqRef.current
     setLoading(true)
     try {
@@ -87,9 +91,10 @@ export default function BotGroupPage() {
     } finally {
       if (seq === loadSeqRef.current) setLoading(false)
     }
-  }, [t])
+  }, [canRead, t])
 
   useEffect(() => {
+    if (!canRead) return undefined
     deferTask(loadBots)
     return () => {
       loadSeqRef.current += 1
@@ -120,6 +125,7 @@ export default function BotGroupPage() {
   }
 
   const toggle = (botId: string) => {
+    if (!canWrite) return
     setSelected((prev) => {
       const next = prev.includes(botId)
         ? prev.filter((id) => id !== botId)
@@ -133,7 +139,7 @@ export default function BotGroupPage() {
   }
 
   const createGroup = async () => {
-    if (selected.length < 2 || creating) return
+    if (!canWrite || selected.length < 2 || creating) return
     setCreating(true)
     try {
       const group = await botGroupApi.createGroup({
@@ -153,6 +159,10 @@ export default function BotGroupPage() {
     } finally {
       setCreating(false)
     }
+  }
+
+  if (!canRead) {
+    return <AssetNoPermission />
   }
 
   const usableCount = bots.filter(isUsable).length
@@ -201,7 +211,7 @@ export default function BotGroupPage() {
           >
             <RefreshIcon spinning={refreshing} />
           </Button>
-          {tab === 'group' && (
+          {tab === 'group' && canWrite && (
             <Button
               size="sm"
               className="cursor-pointer"
@@ -214,6 +224,8 @@ export default function BotGroupPage() {
           )}
         </div>
       </div>
+
+      {!canWrite && <AssetReadonlyHint className="mx-4 mt-3" />}
 
       <RefreshableContent
         refreshing={refreshing && bots.length > 0}
@@ -235,7 +247,7 @@ export default function BotGroupPage() {
                 {t('bots.page.empty')}
               </div>
             )}
-            {!disabled && bots.length > 0 && <BotInboundPanel bots={bots} />}
+            {!disabled && bots.length > 0 && <BotInboundPanel bots={bots} canWrite={canWrite} />}
           </>
         ) : (
           <>
@@ -293,7 +305,7 @@ export default function BotGroupPage() {
                   <button
                     key={bot.id}
                     type="button"
-                    disabled={!usable}
+                    disabled={!usable || !canWrite}
                     onClick={() => toggle(bot.id)}
                     className={`${[
                       'flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors',

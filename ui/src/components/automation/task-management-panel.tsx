@@ -17,6 +17,8 @@
 import { useState } from 'react'
 import { PageHeader } from '@/components/ui/page-header'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { ScheduledTaskList } from './scheduled-task-list'
@@ -44,6 +46,14 @@ const VIEW_OPTIONS: { value: ViewType; key: MessageKey }[] = [
 export function TaskManagementPanel() {
   const { t } = useI18n()
   const [view, setView] = useState<ViewType>('scheduled')
+  const { canRead, canWrite } = useAssetPermission(
+    'asset.automation.read',
+    'asset.automation.write',
+  )
+
+  if (!canRead) {
+    return <AssetNoPermission />
+  }
 
   return (
     <div className="flex flex-col h-full">
@@ -62,12 +72,14 @@ export function TaskManagementPanel() {
         />
       </div>
 
+      {!canWrite && <AssetReadonlyHint className="mx-6 mt-3" />}
+
       {/* 内容区 */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        {view === 'scheduled' && <ScheduledTaskList />}
-        {view === 'history' && <ExecutionHistoryList />}
-        {view === 'template' && <TemplateTaskList />}
-        {view === 'routine' && <RoutineList />}
+        {view === 'scheduled' && <ScheduledTaskList canWrite={canWrite} />}
+        {view === 'history' && <ExecutionHistoryList canWrite={canWrite} />}
+        {view === 'template' && <TemplateTaskList canWrite={canWrite} />}
+        {view === 'routine' && <RoutineList canWrite={canWrite} />}
       </div>
     </div>
   )

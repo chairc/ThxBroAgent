@@ -18,6 +18,7 @@
  * 该文件是消息键与类型的唯一基准: 新增文案先在这里写英文,
  * 再在同级 zh-CN 目录补译文; 键名统一采用 `域.组件.语义`。
  */
+import { asset } from './asset'
 import { auth } from './auth'
 import { adminBots } from './admin-bots'
 import { adminIdentity } from './admin-identity'
@@ -51,6 +52,7 @@ import { vnc } from './vnc'
 
 export const messages = {
   ...common,
+  ...asset,
   ...errors,
   ...nav,
   ...auth,

@@ -39,7 +39,7 @@ import { formatDateTime } from './schedule-desc'
  *
  * 展示模板卡片: 名称/指令摘要/附件数/最近触发时间, 操作: 触发/编辑/删除
  */
-export function TemplateTaskList() {
+export function TemplateTaskList({ canWrite }: Readonly<{ canWrite: boolean }>) {
   const { enabled: motionEnabled } = useMotion()
   const { t } = useI18n()
   const [tasks, setTasks] = useState<TemplateTask[]>([])
@@ -90,7 +90,7 @@ export function TemplateTaskList() {
 
   /** 确认删除(弹窗确认按钮) */
   const handleDelete = async () => {
-    if (!deleteTarget) return
+    if (!canWrite || !deleteTarget) return
     setDeleting(true)
     try {
       await templateTaskApi.delete(deleteTarget.task_id)
@@ -110,10 +110,12 @@ export function TemplateTaskList() {
         <p className="text-sm text-muted-foreground">
           {loading ? t('common.loading') : t('automation.template.total', { count: tasks.length })}
         </p>
-        <Button size="sm" onClick={handleCreate}>
-          <Plus className="h-4 w-4" />
-          {t('automation.template.create')}
-        </Button>
+        {canWrite && (
+          <Button size="sm" onClick={handleCreate}>
+            <Plus className="h-4 w-4" />
+            {t('automation.template.create')}
+          </Button>
+        )}
       </div>
 
       {tasks.length === 0 && !loading ? (
@@ -149,6 +151,7 @@ export function TemplateTaskList() {
                 </div>
               </div>
 
+              {canWrite && (
               <div className="flex items-center gap-1">
                 <Button
                   variant="outline"
@@ -180,32 +183,37 @@ export function TemplateTaskList() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+              )}
             </div>
           ))}
         </div>
       )}
 
-      <TemplateTaskFormDialog
-        open={formOpen}
-        onOpenChange={setFormOpen}
-        editingTask={editingTask}
-        onSuccess={fetchTasks}
-      />
-      <TemplateTriggerDialog
-        open={triggerOpen}
-        onOpenChange={setTriggerOpen}
-        task={triggerTask}
-        onSuccess={fetchTasks}
-      />
+      {canWrite && (
+        <>
+          <TemplateTaskFormDialog
+            open={formOpen}
+            onOpenChange={setFormOpen}
+            editingTask={editingTask}
+            onSuccess={fetchTasks}
+          />
+          <TemplateTriggerDialog
+            open={triggerOpen}
+            onOpenChange={setTriggerOpen}
+            task={triggerTask}
+            onSuccess={fetchTasks}
+          />
 
-      {/* 删除确认弹窗 */}
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-        description={t('automation.template.deleteConfirm', { name: deleteTarget?.name ?? '' })}
-        loading={deleting}
-        onConfirm={handleDelete}
-      />
+          {/* 删除确认弹窗 */}
+          <ConfirmDialog
+            open={deleteTarget !== null}
+            onOpenChange={(open) => !open && setDeleteTarget(null)}
+            description={t('automation.template.deleteConfirm', { name: deleteTarget?.name ?? '' })}
+            loading={deleting}
+            onConfirm={handleDelete}
+          />
+        </>
+      )}
     </div>
   )
 }

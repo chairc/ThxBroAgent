@@ -26,6 +26,7 @@
 
 - 数据经 `@/hooks/use-sessions`、`@/providers/projects-provider`、`@/lib/api`，组件内不直接拼请求。
 - 管理台导航复用 `@/components/admin/admin-navigation` 的可见性与 `?tab=` 解析，不复制分组表。
+- 前台入口按 asset 读/写码过滤：新建任务需 `asset.task.write`，任务列表/任务区需 `asset.task.read`，任务总览/自动化/资料库/技能/Bot/我的服务入口分别按对应读码显隐；无读码时任务区不渲染 `SessionList`。
 - 用户可见文案全部来自 `@/i18n`，禁止硬编码中文或英文。
 
 ## 验证方式

@@ -33,6 +33,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
+import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { useRefresh } from '@/hooks/use-refresh'
 import { resolveClientLocale } from '@/i18n/client'
 import { useI18n } from '@/i18n/provider'
@@ -113,6 +115,10 @@ function InfoItem({ label, value }: { label: string; value: string }) {
 export function KnowledgeManager() {
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
+  const { canRead, canWrite } = useAssetPermission(
+    'asset.library.knowledge.read',
+    'asset.library.knowledge.write',
+  )
   const [kbs, setKbs] = useState<KnowledgeBase[]>([])
   const [loading, setLoading] = useState(true)
   const [activeKbId, setActiveKbId] = useState<string | null>(null)
@@ -192,6 +198,7 @@ export function KnowledgeManager() {
 
   /** 加载选中库的文档列表(结果带归属库id, 供渲染期派生loading) */
   useEffect(() => {
+    if (!canRead) return
     if (!activeKbId) return
     const kbId = activeKbId
     const seq = ++docsLoadSeqRef.current
@@ -213,10 +220,11 @@ export function KnowledgeManager() {
     return () => {
       docsLoadSeqRef.current += 1 // 卸载/切换库时使未完成请求失效
     }
-  }, [activeKbId])
+  }, [canRead, activeKbId])
 
   // 初始加载(kb列表; 文档列表由activeKbId effect驱动)
   useEffect(() => {
+    if (!canRead) return
     let cancelled = false
     knowledgeApi
       .listKnowledgeBases()
@@ -237,7 +245,7 @@ export function KnowledgeManager() {
     return () => {
       cancelled = true
     }
-  }, [applyKnowledgeBaseList])
+  }, [canRead, applyKnowledgeBaseList])
 
   /** 刷新选中库的文档列表(导入/删除后复用, 事件路径setState合法) */
   const refreshDocuments = useCallback(async (kbId: string) => {
@@ -280,7 +288,7 @@ export function KnowledgeManager() {
     chunk_size: number;
     chunk_overlap: number;
   }): Promise<boolean> => {
-    if (!editing) return false
+    if (!canWrite || !editing) return false
     try {
       await knowledgeApi.updateKnowledgeBase(editing.kb_id, data)
       toast.success(t('knowledge.list.updateSuccess'))
@@ -298,7 +306,7 @@ export function KnowledgeManager() {
 
   /** 删除知识库(级联删除文档与索引) */
   const handleKbDelete = async () => {
-    if (!kbDeleteTarget || deleting) return
+    if (!canWrite || !kbDeleteTarget || deleting) return
     setDeleting(true)
     try {
       await knowledgeApi.deleteKnowledgeBase(kbDeleteTarget.kb_id)
@@ -318,7 +326,7 @@ export function KnowledgeManager() {
   /** 切换知识库启停(进行中守卫防连击竞态) */
   const [togglingKbId, setTogglingKbId] = useState<string | null>(null)
   const handleToggleEnabled = async (kb: KnowledgeBase) => {
-    if (togglingKbId) return
+    if (!canWrite || togglingKbId) return
     setTogglingKbId(kb.kb_id)
     try {
       await knowledgeApi.updateKnowledgeBase(kb.kb_id, { enabled: !kb.enabled })
@@ -335,7 +343,7 @@ export function KnowledgeManager() {
 
   /** 导入文档(文本直读或base64二进制通道, encoding透传服务端) */
   const handleImport = async (filename: string, content: string, encoding: 'text' | 'base64') => {
-    if (!activeKbId) return false
+    if (!canWrite || !activeKbId) return false
     try {
       const created = await knowledgeApi.importDocument(activeKbId, {
         filename,
@@ -356,7 +364,7 @@ export function KnowledgeManager() {
 
   /** 删除文档 */
   const handleDocDelete = async () => {
-    if (!activeKbId || !docDeleteTarget || deleting) return
+    if (!canWrite || !activeKbId || !docDeleteTarget || deleting) return
     setDeleting(true)
     try {
       await knowledgeApi.deleteDocument(activeKbId, docDeleteTarget.doc_id)
@@ -371,6 +379,10 @@ export function KnowledgeManager() {
     } finally {
       setDeleting(false)
     }
+  }
+
+  if (!canRead) {
+    return <AssetNoPermission />
   }
 
   return (
@@ -394,17 +406,19 @@ export function KnowledgeManager() {
             >
               <RefreshIcon spinning={refreshing} />
             </Button>
-            <Button
-              size="icon-xs"
-              className="cursor-pointer"
-              title={t('knowledge.common.newKnowledgeBase')}
-              onClick={() => {
-                setEditing(null)
-                setCreating(true)
-              }}
-            >
-              <Plus />
-            </Button>
+            {canWrite && (
+              <Button
+                size="icon-xs"
+                className="cursor-pointer"
+                title={t('knowledge.common.newKnowledgeBase')}
+                onClick={() => {
+                  setEditing(null)
+                  setCreating(true)
+                }}
+              >
+                <Plus />
+              </Button>
+            )}
           </div>
         </div>
         <RefreshableContent
@@ -486,7 +500,8 @@ export function KnowledgeManager() {
 
       {/* 右侧: 统一承载新建/管理/设置/文档详情 */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {creating ? (
+        {!canWrite && <AssetReadonlyHint className="mx-4 mt-3" />}
+        {canWrite && creating ? (
           <KnowledgeCreateWizard
             onCancel={() => setCreating(false)}
             onCreated={async (kbId) => {
@@ -496,7 +511,7 @@ export function KnowledgeManager() {
               await refreshDocuments(kbId)
             }}
           />
-        ) : editing ? (
+        ) : canWrite && editing ? (
           <KnowledgeSettingsForm
             key={editing.kb_id}
             editing={editing}
@@ -507,6 +522,7 @@ export function KnowledgeManager() {
           <DocumentDetailView
             kbId={activeKb.kb_id}
             document={detailDoc}
+            readOnly={!canWrite}
             onBack={() => setDetailDoc(null)}
             onChanged={() => void refreshDocuments(activeKb.kb_id)}
           />
@@ -520,10 +536,12 @@ export function KnowledgeManager() {
                   {t('knowledge.list.emptyDescription')}
                 </p>
               </div>
-              <Button className="cursor-pointer" onClick={() => setCreating(true)}>
-                <Plus />
-                {t('knowledge.common.newKnowledgeBase')}
-              </Button>
+              {canWrite && (
+                <Button className="cursor-pointer" onClick={() => setCreating(true)}>
+                  <Plus />
+                  {t('knowledge.common.newKnowledgeBase')}
+                </Button>
+              )}
             </div>
           ) : (
             <div className="flex h-full min-h-0 flex-col">
@@ -637,6 +655,7 @@ export function KnowledgeManager() {
                     </p>
                   </div>
                 </div>
+                {canWrite && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Button
                     size="sm"
@@ -671,6 +690,7 @@ export function KnowledgeManager() {
                     {t('common.delete')}
                   </Button>
                 </div>
+                )}
               </div>
             </div>
 
@@ -754,26 +774,28 @@ export function KnowledgeManager() {
                         })}
                       </span>
                     </div>
-                    <Button
-                      size="sm"
-                      className="cursor-pointer"
-                      disabled={!activeKb.enabled}
-                      title={
-                        activeKb.enabled
-                          ? t('knowledge.common.importDocuments')
-                          : t('knowledge.list.docs.importDisabled')
-                      }
-                      onClick={() => setImportOpen((open) => !open)}
-                    >
-                      <Plus />
-                      {importOpen
-                        ? t('knowledge.list.docs.collapseImport')
-                        : t('knowledge.common.importDocuments')}
-                    </Button>
+                    {canWrite && (
+                      <Button
+                        size="sm"
+                        className="cursor-pointer"
+                        disabled={!activeKb.enabled}
+                        title={
+                          activeKb.enabled
+                            ? t('knowledge.common.importDocuments')
+                            : t('knowledge.list.docs.importDisabled')
+                        }
+                        onClick={() => setImportOpen((open) => !open)}
+                      >
+                        <Plus />
+                        {importOpen
+                          ? t('knowledge.list.docs.collapseImport')
+                          : t('knowledge.common.importDocuments')}
+                      </Button>
+                    )}
                   </div>
 
                   {/* 内嵌导入面板(非弹窗) */}
-                  {importOpen && (
+                  {canWrite && importOpen && (
                     <div className="border-b p-3">
                       <DocumentImportPanel
                         kbName={activeKb.name}
@@ -815,15 +837,17 @@ export function KnowledgeManager() {
                         <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
                           {formatTime(doc.created_at)}
                         </span>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive"
-                          title={t('knowledge.list.docs.delete')}
-                          onClick={() => setDocDeleteTarget(doc)}
-                        >
-                          <Trash />
-                        </Button>
+                        {canWrite && (
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            className="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive"
+                            title={t('knowledge.list.docs.delete')}
+                            onClick={() => setDocDeleteTarget(doc)}
+                          >
+                            <Trash />
+                          </Button>
+                        )}
                       </div>
                     ))
                   )}
@@ -835,34 +859,38 @@ export function KnowledgeManager() {
       </div>
 
       {/* 知识库删除确认 */}
-      <ConfirmDialog
-        open={!!kbDeleteTarget}
-        onOpenChange={(open) => {
-          if (!open) setKbDeleteTarget(null)
-        }}
-        title={t('knowledge.list.deleteKb.title')}
-        description={t('knowledge.list.deleteKb.description', {
-          name: kbDeleteTarget?.name ?? '',
-        })}
-        confirmText={t('common.confirmDelete')}
-        loading={deleting}
-        onConfirm={() => void handleKbDelete()}
-      />
+      {canWrite && (
+        <>
+          <ConfirmDialog
+            open={!!kbDeleteTarget}
+            onOpenChange={(open) => {
+              if (!open) setKbDeleteTarget(null)
+            }}
+            title={t('knowledge.list.deleteKb.title')}
+            description={t('knowledge.list.deleteKb.description', {
+              name: kbDeleteTarget?.name ?? '',
+            })}
+            confirmText={t('common.confirmDelete')}
+            loading={deleting}
+            onConfirm={() => void handleKbDelete()}
+          />
 
-      {/* 文档删除确认 */}
-      <ConfirmDialog
-        open={!!docDeleteTarget}
-        onOpenChange={(open) => {
-          if (!open) setDocDeleteTarget(null)
-        }}
-        title={t('knowledge.list.deleteDoc.title')}
-        description={t('knowledge.list.deleteDoc.description', {
-          name: docDeleteTarget?.filename ?? '',
-        })}
-        confirmText={t('common.confirmDelete')}
-        loading={deleting}
-        onConfirm={() => void handleDocDelete()}
-      />
+          {/* 文档删除确认 */}
+          <ConfirmDialog
+            open={!!docDeleteTarget}
+            onOpenChange={(open) => {
+              if (!open) setDocDeleteTarget(null)
+            }}
+            title={t('knowledge.list.deleteDoc.title')}
+            description={t('knowledge.list.deleteDoc.description', {
+              name: docDeleteTarget?.filename ?? '',
+            })}
+            confirmText={t('common.confirmDelete')}
+            loading={deleting}
+            onConfirm={() => void handleDocDelete()}
+          />
+        </>
+      )}
     </div>
   )
 }

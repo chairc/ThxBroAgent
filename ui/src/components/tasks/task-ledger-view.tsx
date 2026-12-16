@@ -24,6 +24,8 @@ import {
 } from 'lucide-react'
 
 import { SessionStatusBadge } from '@/components/tasks/session-status-badge'
+import { AssetNoPermission } from '@/components/asset-permission-gate'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { Button } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/page-header'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
@@ -256,14 +258,20 @@ export function TaskLedgerView() {
   const { enabled: motionEnabled } = useMotion()
   const uiFeatures = useUiFeatures()
   const { t, locale } = useI18n()
+  const { canRead } = useAssetPermission('asset.task.overview.read')
   const { data, loading, disabled, refresh: refreshLedger } = useTaskLedger({
     recent: 12,
     artifacts: 20,
+    enabled: canRead,
     intervalMs: AUTO_REFRESH_MS,
     errorMessage: t('tasks.loadFailed'),
   })
   // 手动刷新统一走 useRefresh: 动效开启时保证反馈时长, 关闭时直接等待请求完成
   const { refreshing, refresh } = useRefresh(refreshLedger)
+
+  if (!canRead) {
+    return <AssetNoPermission />
+  }
 
   const openSession = (sessionId: string) => router.push(`/sessions/${sessionId}`)
 

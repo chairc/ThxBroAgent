@@ -24,6 +24,14 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   /** 动效总开关: 默认关闭, 与未挂载 Provider 时的兜底一致 */
   motionEnabled: false,
+  /** 授权码集合; null 表示放行全部 */
+  allowedCodes: null as string[] | null,
+  /** 任务总览开关 */
+  taskLedger: false,
+  /** 发现引导开关(分组入口形态) */
+  discoveryGuide: false,
+  /** 快捷键绑定（默认无绑定，测试按需注入） */
+  bindings: {} as Record<string, string>,
 }))
 
 vi.mock('@/providers/motion-provider', () => ({
@@ -41,6 +49,7 @@ vi.mock('@/providers/auth-provider', () => ({
     logout: vi.fn(),
     isAdmin: true,
     isAuthenticated: true,
+    can: (code: string) => !mocks.allowedCodes || mocks.allowedCodes.includes(code),
   }),
 }))
 
@@ -67,14 +76,14 @@ vi.mock('@/hooks/use-sessions', () => ({
 vi.mock('@/hooks/use-ui-features', () => ({
   useUiFeatures: () => ({
     library: false,
-    discovery_guide: false,
-    task_ledger: false,
+    discovery_guide: mocks.discoveryGuide,
+    task_ledger: mocks.taskLedger,
     parallel_dispatch: false,
   }),
 }))
 
 vi.mock('@/hooks/use-shortcut-bindings', () => ({
-  useShortcutBindings: () => ({}),
+  useShortcutBindings: () => mocks.bindings,
 }))
 
 vi.mock('@/components/sessions/session-list', () => ({
@@ -167,6 +176,10 @@ describe('LeftPanel 管理态', () => {
     mocks.push.mockReset()
     mocks.replace.mockReset()
     mocks.motionEnabled = false
+    mocks.allowedCodes = null
+    mocks.taskLedger = false
+    mocks.discoveryGuide = false
+    mocks.bindings = {}
     stubMatchMedia()
   })
 
@@ -200,6 +213,73 @@ describe('LeftPanel 管理态', () => {
     expect(screen.getByText('session-list-mock')).toBeInTheDocument()
     expect(screen.queryByText('admin-nav-tree-mock')).toBeNull()
     expect(screen.queryByText('返回前台')).toBeNull()
+  })
+
+  it('无 asset 读码时隐藏前台入口与任务列表', () => {
+    mocks.pathname = '/'
+    mocks.allowedCodes = []
+    renderPanel()
+
+    expect(screen.queryByText('新建任务')).toBeNull()
+    expect(screen.queryByText('自动化任务')).toBeNull()
+    expect(screen.queryByText('Bot 群聊')).toBeNull()
+    expect(screen.queryByText('我的服务')).toBeNull()
+    expect(screen.queryByText('session-list-mock')).toBeNull()
+  })
+
+  it('仅任务读码时只读展示任务列表并隐藏新建任务入口', () => {
+    mocks.pathname = '/'
+    mocks.allowedCodes = ['asset.task.read']
+    renderPanel()
+
+    expect(screen.queryByText('新建任务')).toBeNull()
+    expect(screen.getByText('session-list-mock')).toBeInTheDocument()
+  })
+
+  it('按各域读码展示任务总览/自动化/Bot/服务入口', () => {
+    mocks.pathname = '/'
+    mocks.taskLedger = true
+    mocks.discoveryGuide = true
+    mocks.allowedCodes = [
+      'asset.task.read',
+      'asset.task.overview.read',
+      'asset.automation.read',
+      'asset.bot.read',
+      'asset.mcp.read',
+    ]
+    renderPanel()
+
+    expect(screen.getByText('任务总览')).toBeInTheDocument()
+    expect(screen.getByText('自动化任务')).toBeInTheDocument()
+    expect(screen.getByText('Bot 群聊')).toBeInTheDocument()
+    expect(screen.getByText('我的服务')).toBeInTheDocument()
+    expect(screen.queryByText('新建任务')).toBeNull()
+    expect(screen.queryByText('技能')).toBeNull()
+  })
+
+  it('无对应 asset 权限时导航快捷键不跳转', () => {
+    mocks.pathname = '/'
+    mocks.allowedCodes = ['asset.task.read']
+    mocks.bindings = { n: 'alt+n', a: 'alt+a' }
+    renderPanel()
+
+    fireEvent.keyDown(window, { code: 'KeyN', altKey: true })
+    fireEvent.keyDown(window, { code: 'KeyA', altKey: true })
+
+    expect(mocks.push).not.toHaveBeenCalled()
+  })
+
+  it('具备权限时导航快捷键跳转对应页面', () => {
+    mocks.pathname = '/'
+    mocks.allowedCodes = ['asset.task.read', 'asset.task.write', 'asset.automation.read']
+    mocks.bindings = { n: 'alt+n', a: 'alt+a' }
+    renderPanel()
+
+    fireEvent.keyDown(window, { code: 'KeyN', altKey: true })
+    fireEvent.keyDown(window, { code: 'KeyA', altKey: true })
+
+    expect(mocks.push).toHaveBeenNthCalledWith(1, '/')
+    expect(mocks.push).toHaveBeenNthCalledWith(2, '/automation')
   })
 
   it('动效开启时前台进入管理台播放一次侧栏过渡', () => {

@@ -40,7 +40,7 @@ import { scheduleDesc, formatDateTime } from './schedule-desc'
  *
  * 展示任务卡片: 名称/调度描述/下次执行/启用开关/下拉操作(编辑/立即执行/删除)
  */
-export function ScheduledTaskList() {
+export function ScheduledTaskList({ canWrite }: Readonly<{ canWrite: boolean }>) {
   const router = useRouter()
   const { enabled: motionEnabled } = useMotion()
   const { t } = useI18n()
@@ -69,6 +69,7 @@ export function ScheduledTaskList() {
   }, [fetchTasks])
 
   const handleToggleEnabled = async (task: ScheduledTask) => {
+    if (!canWrite) return
     try {
       if (task.enabled) {
         await scheduledTaskApi.disable(task.task_id)
@@ -84,6 +85,7 @@ export function ScheduledTaskList() {
   }
 
   const handleTrigger = async (task: ScheduledTask) => {
+    if (!canWrite) return
     try {
       toast.info(t('automation.taskList.triggering', { name: task.name }))
       const result = await scheduledTaskApi.trigger(task.task_id)
@@ -106,7 +108,7 @@ export function ScheduledTaskList() {
 
   /** 确认删除(弹窗确认按钮) */
   const handleDelete = async () => {
-    if (!deleteTarget) return
+    if (!canWrite || !deleteTarget) return
     setDeleting(true)
     try {
       await scheduledTaskApi.delete(deleteTarget.task_id)
@@ -136,10 +138,12 @@ export function ScheduledTaskList() {
         <p className="text-sm text-muted-foreground">
           {loading ? t('common.loading') : t('automation.taskList.total', { count: tasks.length })}
         </p>
-        <Button size="sm" onClick={handleCreate}>
-          <Plus className="h-4 w-4" />
-          {t('automation.taskList.create')}
-        </Button>
+        {canWrite && (
+          <Button size="sm" onClick={handleCreate}>
+            <Plus className="h-4 w-4" />
+            {t('automation.taskList.create')}
+          </Button>
+        )}
       </div>
 
       {tasks.length === 0 && !loading ? (
@@ -211,6 +215,7 @@ export function ScheduledTaskList() {
                 </div>
               </div>
 
+              {canWrite && (
               <div className="flex items-center gap-2">
                 <Switch
                   checked={task.enabled}
@@ -241,26 +246,31 @@ export function ScheduledTaskList() {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+              )}
             </div>
           ))}
         </div>
       )}
 
-      <ScheduledTaskFormDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        editingTask={editingTask}
-        onSuccess={fetchTasks}
-      />
+      {canWrite && (
+        <>
+          <ScheduledTaskFormDialog
+            open={dialogOpen}
+            onOpenChange={setDialogOpen}
+            editingTask={editingTask}
+            onSuccess={fetchTasks}
+          />
 
-      {/* 删除确认弹窗 */}
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-        description={t('automation.taskList.deleteConfirm', { name: deleteTarget?.name ?? '' })}
-        loading={deleting}
-        onConfirm={handleDelete}
-      />
+          {/* 删除确认弹窗 */}
+          <ConfirmDialog
+            open={deleteTarget !== null}
+            onOpenChange={(open) => !open && setDeleteTarget(null)}
+            description={t('automation.taskList.deleteConfirm', { name: deleteTarget?.name ?? '' })}
+            loading={deleting}
+            onConfirm={handleDelete}
+          />
+        </>
+      )}
     </div>
   )
 }

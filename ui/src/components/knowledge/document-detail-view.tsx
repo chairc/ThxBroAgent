@@ -73,6 +73,8 @@ type DocumentDetailViewProps = Readonly<{
   onBack: () => void
   /** 分块增删后通知父级刷新文档列表(分块计数变化) */
   onChanged?: () => void
+  /** 只读模式(无知识库写码): 隐藏分块与向量的写入口 */
+  readOnly?: boolean
 }>
 
 /**
@@ -89,6 +91,7 @@ export function DocumentDetailView({
   document,
   onBack,
   onChanged,
+  readOnly = false,
 }: DocumentDetailViewProps) {
   const { t } = useI18n()
   const [detail, setDetail] = useState<KnowledgeDocumentDetail | null>(null)
@@ -400,17 +403,19 @@ export function DocumentDetailView({
                       {total}
                     </Badge>
                   </span>
-                  <Button
-                    size="xs"
-                    className="cursor-pointer"
-                    onClick={() => {
-                      setEditingChunk(null)
-                      setChunkFormOpen(true)
-                    }}
-                  >
-                    <Plus />
-                    {t('knowledge.chunk.createTitle')}
-                  </Button>
+                  {!readOnly && (
+                    <Button
+                      size="xs"
+                      className="cursor-pointer"
+                      onClick={() => {
+                        setEditingChunk(null)
+                        setChunkFormOpen(true)
+                      }}
+                    >
+                      <Plus />
+                      {t('knowledge.chunk.createTitle')}
+                    </Button>
+                  )}
                 </div>
 
                 {/* 顶部翻页 + 每页条数(置顶, 免去滚到列表底部操作) */}
@@ -505,27 +510,31 @@ export function DocumentDetailView({
                           })}
                         </span>
                         <span className="flex-1" />
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="cursor-pointer text-muted-foreground"
-                          title={t('knowledge.detail.editContent')}
-                          onClick={() => {
-                            setEditingChunk(chunk)
-                            setChunkFormOpen(true)
-                          }}
-                        >
-                          <Pencil />
-                        </Button>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          className="cursor-pointer text-muted-foreground hover:text-destructive"
-                          title={t('knowledge.detail.deleteChunk')}
-                          onClick={() => setDeleteTarget(chunk)}
-                        >
-                          <Trash />
-                        </Button>
+                        {!readOnly && (
+                          <>
+                            <Button
+                              size="icon-xs"
+                              variant="ghost"
+                              className="cursor-pointer text-muted-foreground"
+                              title={t('knowledge.detail.editContent')}
+                              onClick={() => {
+                                setEditingChunk(chunk)
+                                setChunkFormOpen(true)
+                              }}
+                            >
+                              <Pencil />
+                            </Button>
+                            <Button
+                              size="icon-xs"
+                              variant="ghost"
+                              className="cursor-pointer text-muted-foreground hover:text-destructive"
+                              title={t('knowledge.detail.deleteChunk')}
+                              onClick={() => setDeleteTarget(chunk)}
+                            >
+                              <Trash />
+                            </Button>
+                          </>
+                        )}
                       </div>
 
                       {/* 分块正文: 左侧主题色描边 + 浅底, 与文档原文/向量区区分 */}
@@ -543,25 +552,29 @@ export function DocumentDetailView({
                             {t('knowledge.detail.vector')}
                           </span>
                           <span className="flex-1" />
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            className="cursor-pointer"
-                            onClick={() => setVectorTarget(chunk)}
-                          >
-                            <Pencil />
-                            {t('knowledge.detail.editVector')}
-                          </Button>
-                          {chunk.search_vector && (
-                            <Button
-                              size="xs"
-                              variant="ghost"
-                              className="cursor-pointer text-muted-foreground hover:text-destructive"
-                              onClick={() => setClearVectorTarget(chunk)}
-                            >
-                              <Trash />
-                              {t('knowledge.detail.deleteVector')}
-                            </Button>
+                          {!readOnly && (
+                            <>
+                              <Button
+                                size="xs"
+                                variant="ghost"
+                                className="cursor-pointer"
+                                onClick={() => setVectorTarget(chunk)}
+                              >
+                                <Pencil />
+                                {t('knowledge.detail.editVector')}
+                              </Button>
+                              {chunk.search_vector && (
+                                <Button
+                                  size="xs"
+                                  variant="ghost"
+                                  className="cursor-pointer text-muted-foreground hover:text-destructive"
+                                  onClick={() => setClearVectorTarget(chunk)}
+                                >
+                                  <Trash />
+                                  {t('knowledge.detail.deleteVector')}
+                                </Button>
+                              )}
+                            </>
                           )}
                         </div>
                         {chunk.search_vector ? (
@@ -584,52 +597,56 @@ export function DocumentDetailView({
       </RefreshableContent>
 
       {/* 新增/编辑分块内容 */}
-      <ChunkFormDialog
-        open={chunkFormOpen}
-        onOpenChange={setChunkFormOpen}
-        editing={editingChunk}
-        onSubmit={handleChunkSubmit}
-      />
+      {!readOnly && (
+        <>
+          <ChunkFormDialog
+            open={chunkFormOpen}
+            onOpenChange={setChunkFormOpen}
+            editing={editingChunk}
+            onSubmit={handleChunkSubmit}
+          />
 
-      {/* 编辑检索向量 */}
-      <ChunkVectorDialog
-        open={!!vectorTarget}
-        onOpenChange={(open) => {
-          if (!open) setVectorTarget(null)
-        }}
-        chunk={vectorTarget}
-        onSubmit={handleVectorSubmit}
-      />
+          {/* 编辑检索向量 */}
+          <ChunkVectorDialog
+            open={!!vectorTarget}
+            onOpenChange={(open) => {
+              if (!open) setVectorTarget(null)
+            }}
+            chunk={vectorTarget}
+            onSubmit={handleVectorSubmit}
+          />
 
-      {/* 删除分块确认 */}
-      <ConfirmDialog
-        open={!!deleteTarget}
-        onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null)
-        }}
-        title={t('knowledge.detail.deleteConfirm.title')}
-        description={t('knowledge.detail.deleteConfirm.description', {
-          seq: deleteTarget?.seq ?? '',
-        })}
-        confirmText={t('common.confirmDelete')}
-        loading={busy}
-        onConfirm={() => void handleDeleteChunk()}
-      />
+          {/* 删除分块确认 */}
+          <ConfirmDialog
+            open={!!deleteTarget}
+            onOpenChange={(open) => {
+              if (!open) setDeleteTarget(null)
+            }}
+            title={t('knowledge.detail.deleteConfirm.title')}
+            description={t('knowledge.detail.deleteConfirm.description', {
+              seq: deleteTarget?.seq ?? '',
+            })}
+            confirmText={t('common.confirmDelete')}
+            loading={busy}
+            onConfirm={() => void handleDeleteChunk()}
+          />
 
-      {/* 删除向量确认 */}
-      <ConfirmDialog
-        open={!!clearVectorTarget}
-        onOpenChange={(open) => {
-          if (!open) setClearVectorTarget(null)
-        }}
-        title={t('knowledge.detail.clearVector.title')}
-        description={t('knowledge.detail.clearVector.description', {
-          seq: clearVectorTarget?.seq ?? '',
-        })}
-        confirmText={t('common.confirmDelete')}
-        loading={busy}
-        onConfirm={() => void handleClearVector()}
-      />
+          {/* 删除向量确认 */}
+          <ConfirmDialog
+            open={!!clearVectorTarget}
+            onOpenChange={(open) => {
+              if (!open) setClearVectorTarget(null)
+            }}
+            title={t('knowledge.detail.clearVector.title')}
+            description={t('knowledge.detail.clearVector.description', {
+              seq: clearVectorTarget?.seq ?? '',
+            })}
+            confirmText={t('common.confirmDelete')}
+            loading={busy}
+            onConfirm={() => void handleClearVector()}
+          />
+        </>
+      )}
     </div>
   )
 }

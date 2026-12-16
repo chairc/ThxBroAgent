@@ -50,6 +50,7 @@ export function DrivePreview({
   onShare,
   onAgent,
   onToggleFavorite,
+  canWrite = true,
   className,
 }: Readonly<{
   entry: DriveEntry
@@ -62,6 +63,8 @@ export function DrivePreview({
   onShare: () => void
   onAgent: () => void
   onToggleFavorite: () => void
+  /** 无文件库写码时隐藏写入口(收藏/共享/编辑/Agent 授权) */
+  canWrite?: boolean
   className?: string
 }>) {
   const { t } = useI18n()
@@ -104,16 +107,18 @@ export function DrivePreview({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={onToggleFavorite}
-            aria-label={
-              favorite ? t('library.actions.unfavorite') : t('library.actions.favorite')
-            }
-          >
-            {favorite ? <Star className="size-4 fill-current" /> : <StarOff className="size-4" />}
-          </Button>
+          {canWrite && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={onToggleFavorite}
+              aria-label={
+                favorite ? t('library.actions.unfavorite') : t('library.actions.favorite')
+              }
+            >
+              {favorite ? <Star className="size-4 fill-current" /> : <StarOff className="size-4" />}
+            </Button>
+          )}
           {entry.entry_type === 'file' && (
             <>
               <Button variant="ghost" size="sm" onClick={onDownload}>
@@ -124,20 +129,24 @@ export function DrivePreview({
                 <MessageSquarePlus className="size-4" />
                 {t('library.actions.addToChat')}
               </Button>
-              <Button variant="ghost" size="sm" onClick={onShare}>
-                <Share2 className="size-4" />
-                {t('library.actions.share')}
-              </Button>
-              {isText && (
-                <Button variant="ghost" size="sm" onClick={onEdit}>
-                  <Pencil className="size-4" />
-                  {t('library.actions.open')}
-                </Button>
+              {canWrite && (
+                <>
+                  <Button variant="ghost" size="sm" onClick={onShare}>
+                    <Share2 className="size-4" />
+                    {t('library.actions.share')}
+                  </Button>
+                  {isText && (
+                    <Button variant="ghost" size="sm" onClick={onEdit}>
+                      <Pencil className="size-4" />
+                      {t('library.actions.open')}
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={onAgent}>
+                    <UserRoundCog className="size-4" />
+                    {t('library.actions.agent')}
+                  </Button>
+                </>
               )}
-              <Button variant="ghost" size="sm" onClick={onAgent}>
-                <UserRoundCog className="size-4" />
-                {t('library.actions.agent')}
-              </Button>
             </>
           )}
         </div>

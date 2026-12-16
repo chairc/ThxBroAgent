@@ -19,6 +19,7 @@
  * 缺键或多键都会在 `tsc --noEmit` 阶段报错。
  */
 import type { Messages } from '../../types'
+import { asset } from './asset'
 import { auth } from './auth'
 import { adminBots } from './admin-bots'
 import { adminIdentity } from './admin-identity'
@@ -52,6 +53,7 @@ import { vnc } from './vnc'
 
 export const messages = {
   ...common,
+  ...asset,
   ...errors,
   ...nav,
   ...auth,
