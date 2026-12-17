@@ -146,6 +146,8 @@ export const settings = {
   'settings.appearance.description': '调整界面外观。',
   'settings.appearance.theme': '主题',
   'settings.appearance.themeHint': '主题偏好保存在 Cookie 中，默认跟随系统。',
+  'settings.appearance.themeStyle': '主题风格',
+  'settings.appearance.themeStyleHint': '主题风格保存在本机，与明暗模式互不影响。',
   'settings.shortcuts.title': '快捷键',
   'settings.shortcuts.description': '点击键位即可重新绑定，按 Esc 取消；点垃圾桶清除绑定。',
   'settings.shortcuts.action': '功能',

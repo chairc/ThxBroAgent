@@ -125,6 +125,14 @@ export default async function RootLayout({
               "(function(){try{var p=localStorage.getItem('ui-motion-preference')||'system';var r=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;var e=p==='off'?false:p==='on'?true:!r;document.documentElement.setAttribute('data-motion',e?'on':'off')}catch(e){}})()",
           }}
         />
+        {/* 首屏主题风格: 在 React 挂载前按本机偏好写入 data-theme,
+            避免用户已选新风格时首屏先闪一帧默认风格; 缺失或非法值不写属性(= 现状) */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "(function(){try{var t=localStorage.getItem('ui-theme-preference');if(t==='azure'||t==='ink'||t==='aurora'){document.documentElement.setAttribute('data-theme',t)}}catch(e){}})()",
+          }}
+        />
         <RootLayoutClient initialLocale={locale} i18nEnabled={config.i18n_enabled === true}>
           {children}
         </RootLayoutClient>

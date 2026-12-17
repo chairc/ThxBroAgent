@@ -38,7 +38,7 @@ export function PageHeader({ title, description, actions, className }: PageHeade
     <header className={cn('shrink-0 border-b bg-background px-4 py-4', className)}>
       <div className="flex min-h-7 items-center gap-2">
         <SidebarTrigger className={HEADER_SIDEBAR_TRIGGER_CLASS} />
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="font-heading text-xl font-semibold tracking-tight">{title}</h1>
         {actions}
       </div>
       {description && (

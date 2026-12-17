@@ -162,6 +162,9 @@ export const settings = {
   'settings.appearance.theme': 'Theme',
   'settings.appearance.themeHint':
     'The theme preference is stored in a cookie and follows the system by default.',
+  'settings.appearance.themeStyle': 'Theme style',
+  'settings.appearance.themeStyleHint':
+    'The theme style is stored on this device and works independently of the light/dark mode.',
   'settings.shortcuts.title': 'Keyboard Shortcuts',
   'settings.shortcuts.description':
     'Click a shortcut to rebind it. Press Esc to cancel, or use the trash button to clear the binding.',

@@ -13,7 +13,9 @@
 | `app-settings-provider.tsx` | 应用设置（品牌、导航、功能配置） |
 | `motion-provider.tsx` | 动效偏好与上下文（`data-motion` 同步与系统「减少动态效果」跟随） |
 | `motion-provider.test.tsx` | 动效偏好默认值、系统偏好跟随与手动覆盖断言 |
-| `theme-provider.tsx` | 主题上下文 |
+| `theme-provider.tsx` | 主题上下文（明暗三态，next-themes 写入 `.dark`） |
+| `theme-style-provider.tsx` | 主题风格上下文（`data-theme` 同步、本机持久化与跨标签页同步），与明暗模式正交 |
+| `theme-style-provider.test.tsx` | 默认不写属性、选择后写入、非法值回落、子树零重渲染与 `.dark` 互不干扰断言 |
 
 ## 依赖边界
 

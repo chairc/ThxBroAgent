@@ -21,6 +21,7 @@ import { SessionsProvider } from '@/providers/sessions-provider'
 import { ProjectsProvider } from '@/providers/projects-provider'
 import { AuthProvider, useAuth } from '@/providers/auth-provider'
 import { ThemeProvider } from '@/providers/theme-provider'
+import { ThemeStyleProvider } from '@/providers/theme-style-provider'
 import { MotionProvider } from '@/providers/motion-provider'
 import { AppSettingsProvider } from '@/providers/app-settings-provider'
 import { I18nProvider } from '@/i18n/provider'
@@ -133,16 +134,18 @@ export function RootLayoutClient({
   return (
     <ThemeProvider>
       <MotionProvider>
-        <I18nProvider initialLocale={initialLocale} i18nEnabled={i18nEnabled}>
-          <AppSettingsProvider>
-            <AuthProvider>
-              <AuthGuard>
-                <LayoutContent>{children}</LayoutContent>
-              </AuthGuard>
-            </AuthProvider>
-          </AppSettingsProvider>
-          <Toaster position="top-center" richColors />
-        </I18nProvider>
+        <ThemeStyleProvider>
+          <I18nProvider initialLocale={initialLocale} i18nEnabled={i18nEnabled}>
+            <AppSettingsProvider>
+              <AuthProvider>
+                <AuthGuard>
+                  <LayoutContent>{children}</LayoutContent>
+                </AuthGuard>
+              </AuthProvider>
+            </AppSettingsProvider>
+            <Toaster position="top-center" richColors />
+          </I18nProvider>
+        </ThemeStyleProvider>
       </MotionProvider>
     </ThemeProvider>
   )

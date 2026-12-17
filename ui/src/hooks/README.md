@@ -19,11 +19,12 @@
 | `use-ui-features.ts` | 前端功能开关快照（`GET /api/app-config/features`，失败静默回落默认值） |
 | `use-shortcut-bindings.ts` | 快捷键绑定读取与实时同步 |
 | `use-theme-transition.ts` | 主题切换过渡（动效开启时交叉淡化） |
+| `use-theme-style.ts` | 主题风格切换过渡：属性写入放在 View Transitions 回调内同步完成，状态广播走 `flushSync` |
 | `use-panel-menu.ts` | 左侧面板指针悬停状态判定 |
 | `use-horizontal-overflow.ts` | 横向滚动溢出检测与滚动步长计算 |
 | `use-row-selection.ts` | 表格多选状态（已选 id 集合与操作方法） |
 | `use-hydrated.ts` / `use-mobile.ts` | 客户端水合标记与响应式断点判定（`useIsMobile` / `useIsWideScreen`） |
-| `use-execution-history.test.ts` / `use-row-selection.test.ts` / `use-session-send-queue.test.ts` | 对应 Hook 单元测试 |
+| `use-execution-history.test.ts` / `use-row-selection.test.ts` / `use-session-send-queue.test.ts` / `use-theme-style.test.tsx` | 对应 Hook 单元测试 |
 
 ## 依赖边界
 
