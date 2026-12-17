@@ -195,6 +195,85 @@ async def test_plain_member_is_not_manager():
 
 
 @pytest.mark.asyncio
+async def test_organization_asset_permissions_require_org_grant_and_platform_ceiling():
+    """组织作用域 asset 权限取组织角色授予与平台 user 角色上限的交集"""
+    uow = _FakeUoW(
+        users=[User(id='u1', username='alice', role=UserRole.USER)],
+        permissions=[
+            *_permissions(),
+            Permission(code='asset.task.read', resource='asset.task', action='read', category='asset'),
+            Permission(code='asset.task.write', resource='asset.task', action='write', category='asset'),
+            Permission(code='asset.automation.read', resource='asset.automation', action='read', category='asset'),
+        ],
+        roles=[
+            *_roles(),
+            Role(
+                id='role-platform-member-assets', key='member', name='Member',
+                permission_codes=[
+                    'org.read',
+                    'asset.task.read',
+                    'asset.task.write',
+                    'asset.automation.read',
+                ],
+            ),
+            Role(
+                id='role-platform-user', key='user', name='User',
+                scope='platform', is_system=True,
+                permission_codes=['asset.task.read', 'asset.task.write'],
+            ),
+        ],
+        grants=[('u1', 'role-platform-member-assets', 'org-1')],
+        organizations=[_organization()],
+        members=[OrganizationMember(
+            org_id='org-1', user_id='u1', status=OrganizationMemberStatus.ACTIVE,
+        )],
+    )
+
+    access = await _service(uow).get_access('u1')
+
+    assert access.platform_permissions == ['asset.task.read', 'asset.task.write']
+    assert access.active_org_id is None
+    assert access.organizations[0].permissions == [
+        'asset.task.read',
+        'asset.task.write',
+        'org.read',
+    ]
+
+
+@pytest.mark.asyncio
+async def test_exited_organization_falls_back_to_platform_asset_permissions():
+    """退出组织（成员关系失效）后当前组织为空并恢复平台级 asset 权限"""
+    user = User(
+        id='u1', username='alice', role=UserRole.USER, active_org_id='org-1',
+    )
+    uow = _FakeUoW(
+        users=[user],
+        permissions=[
+            *_permissions(),
+            Permission(code='asset.task.read', resource='asset.task', action='read', category='asset'),
+            Permission(code='asset.task.write', resource='asset.task', action='write', category='asset'),
+        ],
+        roles=[
+            *_roles(),
+            Role(
+                id='role-platform-user', key='user', name='User',
+                scope='platform', is_system=True,
+                permission_codes=['asset.task.read', 'asset.task.write'],
+            ),
+        ],
+        grants=[],
+        organizations=[_organization()],
+        members=[],
+    )
+
+    access = await _service(uow).get_access('u1')
+
+    assert access.organizations == []
+    assert access.active_org_id is None
+    assert access.platform_permissions == ['asset.task.read', 'asset.task.write']
+
+
+@pytest.mark.asyncio
 async def test_platform_scope_ignores_organization_grants():
     """平台作用域权限不并入组织内授予"""
     uow = _FakeUoW(

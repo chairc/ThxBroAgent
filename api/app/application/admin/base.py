@@ -30,6 +30,7 @@ from app.domain.identity.models.user import User, UserRole
 from app.domain.identity.services.access_resolver import (
     SCOPE_ORGANIZATION,
     SCOPE_PLATFORM,
+    resolve_platform_user_permission_codes,
     resolve_scoped_permission_codes,
 )
 from app.domain.ports.storage.session_prompt_cache import ISessionPromptCache
@@ -109,6 +110,7 @@ async def effective_org_permission_codes(
     platform_role = next(
         (role for role in platform_roles if role.key == operator.role.value), None,
     )
+    platform_user_codes = resolve_platform_user_permission_codes(platform_roles)
     assignments = await uow.access_control.list_user_assignments(operator.id)
     return resolve_scoped_permission_codes(
         platform_role=operator.role.value,
@@ -117,6 +119,7 @@ async def effective_org_permission_codes(
         org_id=org_id,
         scope=SCOPE_ORGANIZATION,
         all_permission_codes=all_codes,
+        platform_user_codes=platform_user_codes,
     )
 
 

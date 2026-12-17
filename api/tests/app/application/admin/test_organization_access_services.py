@@ -663,6 +663,43 @@ async def test_effective_access_keeps_permissions_and_entitlements_separate():
 
 
 @pytest.mark.asyncio
+async def test_effective_access_preview_filters_org_asset_codes_by_platform_ceiling():
+    """有效访问全量预览不包含平台 user 角色未启用的组织历史 asset 授权"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            *_permissions(),
+            Permission(
+                code="asset.task.read", resource="asset.task",
+                action="read", category="asset",
+            ),
+            Permission(
+                code="asset.task.write", resource="asset.task",
+                action="write", category="asset",
+            ),
+        ],
+        roles=[
+            *_system_roles(),
+            Role(
+                id="role-platform-user", key="user", name="Member",
+                scope="platform", is_system=True,
+                permission_codes=["asset.task.read"],
+            ),
+            Role(
+                id="role-org-assets", key="org-assets", name="Org Assets",
+                org_id="org-1",
+                permission_codes=["org.read", "asset.task.read", "asset.task.write"],
+            ),
+        ],
+    )
+    uow.access_control.grants = [("u1", "role-org-assets", "org-1")]
+
+    access = await _access_service(uow).get_effective_access("u1")
+
+    assert access.permissions == ["asset.task.read", "org.read"]
+
+
+@pytest.mark.asyncio
 async def test_super_admin_effective_access_includes_all_codes():
     """超级管理员的有效权限为全量权限码"""
     uow = _uow()
@@ -965,8 +1002,19 @@ async def test_organization_permission_catalog_excludes_platform_codes():
                 code="asset.mcp.read", resource="asset.mcp",
                 action="read", category="asset",
             ),
+            Permission(
+                code="asset.task.write", resource="asset.task",
+                action="write", category="asset",
+            ),
         ],
-        roles=_system_roles(),
+        roles=[
+            *_system_roles(),
+            Role(
+                id="role-platform-user", key="user", name="Member",
+                scope="platform", is_system=True,
+                permission_codes=["asset.mcp.read"],
+            ),
+        ],
     )
     org = await _org_service(uow).create_organization(
         slug="design", name="Design", owner_user_id="u1",
@@ -980,6 +1028,7 @@ async def test_organization_permission_catalog_excludes_platform_codes():
     assert "org.read" in codes
     assert "page.organization.members" in codes
     assert "asset.mcp.read" in codes
+    assert "asset.task.write" not in codes
     assert "library.read" not in codes
     assert not [code for code in codes if code.startswith(("admin.", "page.admin."))]
 
@@ -1004,7 +1053,14 @@ async def test_organization_role_permission_catalog_is_platform_readable():
                 action="read", category="asset",
             ),
         ],
-        roles=_system_roles(),
+        roles=[
+            *_system_roles(),
+            Role(
+                id="role-platform-user", key="user", name="Member",
+                scope="platform", is_system=True,
+                permission_codes=["asset.mcp.read"],
+            ),
+        ],
     )
 
     response = await _access_service(uow).list_organization_role_permissions()
@@ -1017,6 +1073,63 @@ async def test_organization_role_permission_catalog_is_platform_readable():
         "asset.mcp.read",
     }
     assert response.categories.get("organization")
+
+
+@pytest.mark.asyncio
+async def test_organization_asset_codes_limited_by_platform_user_role():
+    """平台 user 角色未启用的 asset 码：组织角色不可授予且列表不展示历史配置"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            *_permissions(),
+            Permission(
+                code="asset.mcp.read", resource="asset.mcp",
+                action="read", category="asset",
+            ),
+            Permission(
+                code="asset.task.write", resource="asset.task",
+                action="write", category="asset",
+            ),
+        ],
+        roles=[
+            *_system_roles(),
+            Role(
+                id="role-platform-user", key="user", name="Member",
+                scope="platform", is_system=True,
+                permission_codes=["asset.mcp.read"],
+            ),
+            Role(
+                id="role-org-stale", key="stale", name="Stale", org_id="org-1",
+                permission_codes=["org.read", "asset.mcp.read", "asset.task.write"],
+            ),
+        ],
+    )
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    uow.access_control.roles["role-org-stale"].org_id = org.org_id
+    service = _access_service(uow)
+
+    with pytest.raises(BadRequestError):
+        await service.create_role(
+            org_id=org.org_id, key="reviewer", name="Reviewer",
+            permission_codes=["asset.task.write"],
+        )
+    created = await service.create_role(
+        org_id=org.org_id, key="reviewer", name="Reviewer",
+        permission_codes=["asset.mcp.read", "org.read"],
+    )
+    assert created.permission_codes == ["asset.mcp.read", "org.read"]
+
+    roles = await service.list_roles(org.org_id)
+    stale = next(item for item in roles if item.role_id == "role-org-stale")
+    assert stale.permission_codes == ["org.read", "asset.mcp.read"]
+
+    with pytest.raises(BadRequestError):
+        await service.update_role(
+            "role-org-stale", permission_codes=["asset.task.write"],
+            org_id=org.org_id,
+        )
 
 
 @pytest.mark.asyncio

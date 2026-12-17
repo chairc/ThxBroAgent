@@ -149,36 +149,88 @@ def test_scoped_organization_includes_target_org_only():
     assert codes == ["org.read", "org.role.manage"]
 
 
-def test_scoped_organization_drops_platform_asset_codes():
-    """组织作用域不并入平台角色与平台授予中的 asset 码"""
+def test_scoped_organization_asset_codes_require_org_grant_and_platform_ceiling():
+    """组织作用域 asset 码 = 目标组织授予 ∩ 平台内置 user 角色已勾选码"""
     codes = resolve_scoped_permission_codes(
         "user",
-        ["asset.a2a.read"],
+        ["asset.task.write", "asset.task.read", "org.read"],
         [
-            _assignment(["org.read"], org_id=None, key="viewer"),
-            _assignment(["asset.mcp.write"], org_id=None, key="member"),
-            _assignment(["org.role.manage"], org_id="org-1", key="admin"),
+            _assignment(
+                ["asset.mcp.read", "org.member.invite"], org_id=None, key="member",
+            ),
+            _assignment(
+                ["asset.task.read", "asset.library.drive.read", "org.role.manage"],
+                org_id="org-1",
+                key="member",
+            ),
+            _assignment(["asset.task.write"], org_id="org-2", key="owner"),
         ],
-        org_id=None,
+        org_id="org-1",
         scope=SCOPE_ORGANIZATION,
+        platform_user_codes=[
+            "asset.task.read",
+            "asset.task.write",
+            "asset.mcp.read",
+            "org.read",
+        ],
+    )
+    assert codes == [
+        "asset.task.read",
+        "org.member.invite",
+        "org.read",
+        "org.role.manage",
+    ]
+
+
+def test_scoped_organization_ignores_platform_asset_codes_without_org_grant():
+    """组织作用域下平台已勾选 asset 码不直接生效，必须由组织角色授予"""
+    codes = resolve_scoped_permission_codes(
+        "user",
+        ["asset.task.read", "asset.task.write"],
+        [
+            _assignment(["asset.task.write"], org_id=None, key="member"),
+            _assignment(["org.read"], org_id="org-1", key="member"),
+        ],
+        org_id="org-1",
+        scope=SCOPE_ORGANIZATION,
+        platform_user_codes=["asset.task.read", "asset.task.write"],
     )
     assert codes == ["org.read"]
 
 
-def test_scoped_organization_asset_codes_come_only_from_target_org():
-    """组织作用域的 asset 码只取目标组织授予，非 asset 码继续并集"""
+def test_scoped_organization_excludes_asset_codes_disabled_at_platform():
+    """平台内置 user 角色未勾选的 asset 码即使组织角色曾勾选也不生效"""
     codes = resolve_scoped_permission_codes(
         "user",
-        ["asset.task.read", "org.read"],
+        ["asset.task.read"],
         [
-            _assignment(["asset.task.write", "asset.mcp.read"], org_id=None, key="member"),
-            _assignment(["asset.task.read"], org_id="org-1", key="reader"),
-            _assignment(["asset.drive.write"], org_id="org-2", key="owner"),
+            _assignment(
+                ["asset.task.read", "asset.automation.write", "org.read"],
+                org_id="org-1",
+                key="member",
+            ),
+        ],
+        org_id="org-1",
+        scope=SCOPE_ORGANIZATION,
+        platform_user_codes=["asset.task.read"],
+    )
+    assert codes == ["asset.task.read", "org.read"]
+
+
+def test_scoped_organization_without_platform_user_codes_has_no_asset_codes():
+    """未传入平台内置 user 角色权限码时组织作用域不产生 asset 码"""
+    codes = resolve_scoped_permission_codes(
+        "user",
+        ["asset.task.read"],
+        [
+            _assignment(
+                ["asset.task.read", "org.read"], org_id="org-1", key="member",
+            ),
         ],
         org_id="org-1",
         scope=SCOPE_ORGANIZATION,
     )
-    assert codes == ["asset.task.read", "org.read"]
+    assert codes == ["org.read"]
 
 
 def test_scoped_platform_keeps_platform_asset_codes_and_ignores_org_asset_codes():

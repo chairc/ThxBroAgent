@@ -392,6 +392,7 @@
     "Platform roles are bound to user accounts and cannot be deleted": "平台角色与用户账户绑定，不可删除",
     "Permission code [{code}] is not available for organization roles": "权限码[{code}]不可用于组织角色",
     "Permission code [{code}] is not available for platform roles": "权限码[{code}]不可用于平台角色",
+    "Permission code [{code}] is not enabled for the platform user role": "权限码[{code}]未在平台普通用户角色中启用",
     "Super administrator permissions always include every permission and cannot be modified": "超级管理员默认拥有全部权限，不可修改",
     "Role [{key}] already exists in this organization": "该组织内已存在角色[{key}]",
     "Role [{role_id}] does not belong to this organization": "角色[{role_id}]不属于该组织",

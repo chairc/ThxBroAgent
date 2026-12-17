@@ -26,7 +26,10 @@ from typing import List, Optional
 from app.core.features import is_authz_redis_cache_enabled
 from app.core.metrics.authz import AUTHZ_PERMISSION_RESOLVE
 from app.domain.identity.models.user import User
-from app.domain.identity.services.access_resolver import resolve_scoped_permission_codes
+from app.domain.identity.services.access_resolver import (
+    resolve_platform_user_permission_codes,
+    resolve_scoped_permission_codes,
+)
 from app.domain.ports.storage.authz_snapshot_cache import AuthzSnapshotCache
 from app.domain.ports.storage.uow import IUnitOfWork
 
@@ -108,10 +111,12 @@ class AuthzSnapshotService:
             (role.permission_codes for role in platform_roles if role.key == user.role.value),
             [],
         )
+        platform_user_codes = resolve_platform_user_permission_codes(platform_roles)
         return resolve_scoped_permission_codes(
             platform_role=user.role.value,
             platform_role_codes=platform_role_codes,
             assignments=assignments,
             org_id=org_id,
             scope=scope,
+            platform_user_codes=platform_user_codes,
         )

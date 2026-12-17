@@ -45,10 +45,20 @@ class PermissionSurface(str, Enum):
 
 _ADMIN_CODE_PREFIXES = ("page.admin.", "admin.")
 _ORGANIZATION_CODE_PREFIXES = ("page.organization.", "org.")
+ASSET_CODE_PREFIX = "asset."
 # 角色配置范围：平台角色 = 管理面 + 资产业务码 + 计划/订阅管理；组织角色 = 组织面 + 资产业务码
-_PLATFORM_ROLE_CODE_PREFIXES = (*_ADMIN_CODE_PREFIXES, "asset.")
+_PLATFORM_ROLE_CODE_PREFIXES = (*_ADMIN_CODE_PREFIXES, ASSET_CODE_PREFIX)
 _PLATFORM_ROLE_EXACT_CODES = frozenset({"billing.plan.manage"})
-_ORGANIZATION_ROLE_CODE_PREFIXES = (*_ORGANIZATION_CODE_PREFIXES, "asset.")
+_ORGANIZATION_ROLE_CODE_PREFIXES = (*_ORGANIZATION_CODE_PREFIXES, ASSET_CODE_PREFIX)
+
+
+def is_asset_permission_code(code: str) -> bool:
+    """判断权限码是否属于前台资产域（`asset.*`）
+
+    Args:
+        code: 权限码
+    """
+    return code.startswith(ASSET_CODE_PREFIX)
 
 
 def resolve_permission_surface(code: str) -> str:

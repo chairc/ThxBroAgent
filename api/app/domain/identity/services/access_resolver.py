@@ -23,27 +23,35 @@
 """
 from typing import Iterable, List, Optional
 
-from app.domain.identity.models.permission import is_platform_privileged_code
-from app.domain.identity.models.role import UserRoleAssignment
+from app.domain.identity.models.permission import (
+    is_asset_permission_code,
+    is_platform_privileged_code,
+)
+from app.domain.identity.models.role import Role, UserRoleAssignment
 
 SUPER_ADMIN_ROLE = "super_admin"
 USER_ROLE = "user"
 SCOPE_PLATFORM = "platform"
 SCOPE_ORGANIZATION = "organization"
 MANAGER_ROLE_KEYS = frozenset({"owner", "admin"})
-ASSET_CODE_PREFIX = "asset."
 
 
-def _is_asset_code(code: str) -> bool:
-    """判断权限码是否属于 asset 业务域
+def resolve_platform_user_permission_codes(platform_roles: Iterable[Role]) -> List[str]:
+    """读取平台内置 user 角色的权限码
+
+    组织作用域的前台 `asset.*` 码以平台内置 user 角色（普通用户身份）的
+    勾选结果作为可配置范围与生效上限
 
     Args:
-        code: 权限码
+        platform_roles: 平台角色列表
 
     Returns:
-        是否以 `asset.` 开头
+        平台内置 user 角色的权限码；缺失时返回空列表
     """
-    return code.startswith(ASSET_CODE_PREFIX)
+    for role in platform_roles:
+        if role.scope == "platform" and role.key == USER_ROLE:
+            return list(role.permission_codes)
+    return []
 
 
 def _drop_platform_privileged_codes(platform_role: str, codes: Iterable[str]) -> List[str]:
@@ -112,13 +120,15 @@ def resolve_scoped_permission_codes(
     org_id: Optional[str] = None,
     scope: str = SCOPE_PLATFORM,
     all_permission_codes: Optional[Iterable[str]] = None,
+    platform_user_codes: Optional[Iterable[str]] = None,
 ) -> List[str]:
     """按作用域计算用于接口鉴权的有效权限码（去重并排序）
 
     与预览用的 `resolve_effective_permission_codes` 不同，本函数不会把
     其他组织的授予并入平台作用域，避免"某组织内的自定义角色"影响平台级接口；
-    asset 业务码按作用域独立：组织作用域只取目标组织授予的 `asset.*` 码，
-    不并入平台角色或平台级授予中的 `asset.*` 码，平台作用域只取平台侧授予
+    组织作用域中，`asset.*` 码仅取目标组织授予且属于平台内置 user 角色权限码
+    （`platform_user_codes`）的部分，平台角色/平台级授予的 asset 码不直接并入；
+    非 asset 码保持平台角色码、平台级授予与目标组织授予的并集
 
     Args:
         platform_role: 平台身份（super_admin/admin/user）
@@ -127,6 +137,7 @@ def resolve_scoped_permission_codes(
         org_id: 组织作用域；scope=organization 时生效
         scope: 作用域（platform=平台级；organization=组织级）
         all_permission_codes: 全量权限码；仅超级管理员特权需要
+        platform_user_codes: 平台内置 user 角色权限码（组织 asset 码的上限）
 
     Returns:
         去重并按字典序排序的权限码列表
@@ -134,21 +145,32 @@ def resolve_scoped_permission_codes(
     if platform_role == SUPER_ADMIN_ROLE and all_permission_codes is not None:
         return sorted(set(all_permission_codes))
 
-    is_org_scope = scope == SCOPE_ORGANIZATION
-    codes: set[str] = set()
-    for code in platform_role_codes:
-        if is_org_scope and _is_asset_code(code):
-            continue
-        codes.add(code)
-    for assignment in assignments:
-        if assignment.org_id is None:
-            if is_org_scope:
+    if scope == SCOPE_ORGANIZATION:
+        ceiling = {
+            code for code in (platform_user_codes or ())
+            if is_asset_permission_code(code)
+        }
+        codes: set[str] = {
+            code for code in platform_role_codes
+            if not is_asset_permission_code(code)
+        }
+        for assignment in assignments:
+            if assignment.org_id is None:
                 codes.update(
                     code for code in assignment.role.permission_codes
-                    if not _is_asset_code(code)
+                    if not is_asset_permission_code(code)
                 )
-            else:
-                codes.update(assignment.role.permission_codes)
-        elif is_org_scope and org_id is not None and assignment.org_id == org_id:
+            elif org_id is not None and assignment.org_id == org_id:
+                for code in assignment.role.permission_codes:
+                    if is_asset_permission_code(code):
+                        if code in ceiling:
+                            codes.add(code)
+                    else:
+                        codes.add(code)
+        return sorted(_drop_platform_privileged_codes(platform_role, codes))
+
+    codes = set(platform_role_codes)
+    for assignment in assignments:
+        if assignment.org_id is None:
             codes.update(assignment.role.permission_codes)
     return sorted(_drop_platform_privileged_codes(platform_role, codes))

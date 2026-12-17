@@ -45,6 +45,7 @@ from app.application.identity.authz_audit_service import record_authz_event
 from app.core.i18n import localized
 from app.domain.identity.models.permission import (
     Permission,
+    is_asset_permission_code,
     is_organization_configurable_code,
     is_platform_role_configurable_code,
     resolve_permission_surface,
@@ -52,8 +53,11 @@ from app.domain.identity.models.permission import (
 from app.domain.identity.models.role import Role
 from app.domain.identity.models.user import User, UserRole
 from app.domain.identity.services.access_resolver import (
+    SCOPE_ORGANIZATION,
     SUPER_ADMIN_ROLE,
     resolve_effective_permission_codes,
+    resolve_platform_user_permission_codes,
+    resolve_scoped_permission_codes,
 )
 from app.domain.subscription.models.plan import SubscriptionSubjectType
 from app.domain.subscription.services.entitlement_resolver import resolve_effective_plan
@@ -73,16 +77,16 @@ class AccessAdminService(AdminSubService):
     async def list_organization_role_permissions(self) -> AdminPermissionListResponse:
         """查询组织角色可配置权限目录（平台作用域）
 
-        仅返回组织角色可配置码（org.* / page.organization.* / asset.*），供平台
-        角色管理查看组织角色权限；接口按 `admin.permissions.org.read` 判定，不要求
-        调用者属于目标组织。
+        仅返回组织角色可配置码（org.* / page.organization.* / 平台内置 user 角色
+        已勾选的 asset.*），供平台角色管理查看组织角色权限；接口按
+        `admin.permissions.org.read` 判定，不要求调用者属于目标组织。
         """
         async with self._uow_factory() as uow:
             permissions = await uow.access_control.list_permissions()
-        return self._permission_list_response([
-            permission for permission in permissions
-            if is_organization_configurable_code(permission.code)
-        ])
+            platform_user_codes = await self._platform_user_permission_codes(uow)
+        return self._permission_list_response(
+            self._filter_organization_catalog(permissions, platform_user_codes),
+        )
 
     async def list_organization_permissions(
         self, org_id: str, operator: User,
@@ -96,10 +100,10 @@ class AccessAdminService(AdminSubService):
         async with self._uow_factory() as uow:
             await require_organization_access(uow, operator, org_id, "org.read")
             permissions = await uow.access_control.list_permissions()
-        return self._permission_list_response([
-            permission for permission in permissions
-            if is_organization_configurable_code(permission.code)
-        ])
+            platform_user_codes = await self._platform_user_permission_codes(uow)
+        return self._permission_list_response(
+            self._filter_organization_catalog(permissions, platform_user_codes),
+        )
 
     async def list_roles(
         self, org_id: Optional[str] = None, scope: str = "organization",
@@ -132,7 +136,17 @@ class AccessAdminService(AdminSubService):
                 role.id: await uow.access_control.count_role_assignments(role.id)
                 for role in roles
             }
-        return [self._role_item(role, counts.get(role.id, 0)) for role in roles]
+            allowed_asset_codes = {
+                code for code in await self._platform_user_permission_codes(uow)
+                if is_asset_permission_code(code)
+            }
+        return [
+            self._role_item(
+                role, counts.get(role.id, 0),
+                allowed_asset_codes=allowed_asset_codes,
+            )
+            for role in roles
+        ]
 
     async def create_role(
         self, org_id: Optional[str], key: str, name: str,
@@ -197,6 +211,7 @@ class AccessAdminService(AdminSubService):
                 raise ConflictError(localized("Role [{key}] already exists in this organization", key=normalized_key))
             codes = await self._require_permission_codes(uow, permission_codes or [])
             self._reject_organization_role_codes(codes)
+            await self._reject_disabled_organization_asset_codes(uow, codes)
             if operator is not None:
                 await ensure_permission_subset(uow, operator, org_id, codes)
 
@@ -218,7 +233,11 @@ class AccessAdminService(AdminSubService):
                 target_id=role.id,
                 detail={"key": role.key, "permission_codes": len(role.permission_codes)},
             )
-        return self._role_item(role, 0)
+            allowed_asset_codes = {
+                code for code in await self._platform_user_permission_codes(uow)
+                if is_asset_permission_code(code)
+            }
+        return self._role_item(role, 0, allowed_asset_codes=allowed_asset_codes)
 
     async def update_role(
         self, role_id: str,
@@ -295,6 +314,9 @@ class AccessAdminService(AdminSubService):
                 )
                 if role.scope == "organization":
                     self._reject_organization_role_codes(role.permission_codes)
+                    await self._reject_disabled_organization_asset_codes(
+                        uow, role.permission_codes,
+                    )
                     if operator is not None:
                         scope_org_id = role.org_id or org_id
                         if scope_org_id:
@@ -333,9 +355,14 @@ class AccessAdminService(AdminSubService):
                     if role.key in {item.value for item in UserRole}
                     else await uow.access_control.count_role_assignments(role.id)
                 )
+                allowed_asset_codes = None
             else:
                 assignment_count = await uow.access_control.count_role_assignments(role.id)
-        return self._role_item(role, assignment_count)
+                allowed_asset_codes = {
+                    code for code in await self._platform_user_permission_codes(uow)
+                    if is_asset_permission_code(code)
+                }
+        return self._role_item(role, assignment_count, allowed_asset_codes=allowed_asset_codes)
 
     async def delete_role(
         self, role_id: str, org_id: Optional[str] = None,
@@ -479,16 +506,50 @@ class AccessAdminService(AdminSubService):
             all_codes = None
             if user.role.value == SUPER_ADMIN_ROLE:
                 all_codes = [item.code for item in await uow.access_control.list_permissions()]
-            codes = resolve_effective_permission_codes(user.role.value, scoped, all_codes)
-            if user.role.value != SUPER_ADMIN_ROLE:
-                # 平台角色自身勾选的权限也计入有效权限（超管恒为全部权限）
-                platform_roles = await uow.access_control.list_platform_roles()
-                platform_role = next(
-                    (role for role in platform_roles if role.key == user.role.value),
-                    None,
+            platform_roles = await uow.access_control.list_platform_roles()
+            platform_role = next(
+                (role for role in platform_roles if role.key == user.role.value),
+                None,
+            )
+            platform_role_codes = platform_role.permission_codes if platform_role else []
+            platform_user_codes = resolve_platform_user_permission_codes(platform_roles)
+            if org_id is not None:
+                codes = resolve_scoped_permission_codes(
+                    platform_role=user.role.value,
+                    platform_role_codes=platform_role_codes,
+                    assignments=assignments,
+                    org_id=org_id,
+                    scope=SCOPE_ORGANIZATION,
+                    all_permission_codes=all_codes,
+                    platform_user_codes=platform_user_codes,
                 )
-                if platform_role:
-                    codes = sorted(set(codes) | set(platform_role.permission_codes))
+            else:
+                # 全量授予并集预览：平台级授予与平台角色保持既有预览口径；
+                # 组织授予中的 asset 码按平台 user 角色上限过滤，避免历史失效授权显示为生效
+                ceiling = set(platform_user_codes)
+                preview_assignments = []
+                for assignment in scoped:
+                    if assignment.org_id is None:
+                        preview_assignments.append(assignment)
+                        continue
+                    filtered_codes = [
+                        code for code in assignment.role.permission_codes
+                        if not is_asset_permission_code(code) or code in ceiling
+                    ]
+                    if filtered_codes == assignment.role.permission_codes:
+                        preview_assignments.append(assignment)
+                        continue
+                    preview_assignments.append(assignment.model_copy(update={
+                        "role": assignment.role.model_copy(update={
+                            "permission_codes": filtered_codes,
+                        }),
+                    }))
+                codes = resolve_effective_permission_codes(
+                    user.role.value, preview_assignments, all_codes,
+                )
+                if user.role.value != SUPER_ADMIN_ROLE and platform_role:
+                    # 平台角色自身勾选的权限也计入有效权限（超管恒为全部权限）
+                    codes = sorted(set(codes) | set(platform_role_codes))
 
             default_plan = await uow.subscription.get_default_plan()
             user_plan = None
@@ -562,8 +623,84 @@ class AccessAdminService(AdminSubService):
         return AdminPermissionListResponse(permissions=items, categories=categories)
 
     @staticmethod
-    def _role_item(role: Role, assignment_count: int) -> AdminRoleItem:
-        """角色领域模型转管理端列表项"""
+    async def _platform_user_permission_codes(uow) -> List[str]:
+        """读取平台内置 user 角色权限码
+
+        Args:
+            uow: 工作单元
+        """
+        platform_roles = await uow.access_control.list_platform_roles()
+        return resolve_platform_user_permission_codes(platform_roles)
+
+    @staticmethod
+    def _filter_organization_catalog(
+        permissions: List[Permission], platform_user_codes: List[str],
+    ) -> List[Permission]:
+        """按平台内置 user 角色的 asset 码过滤组织可配置权限目录
+
+        Args:
+            permissions: 全量权限目录
+            platform_user_codes: 平台内置 user 角色权限码
+        """
+        enabled_assets = {
+            code for code in platform_user_codes
+            if is_asset_permission_code(code)
+        }
+        return [
+            permission for permission in permissions
+            if is_organization_configurable_code(permission.code)
+            and (
+                not is_asset_permission_code(permission.code)
+                or permission.code in enabled_assets
+            )
+        ]
+
+    @classmethod
+    async def _reject_disabled_organization_asset_codes(
+        cls, uow, codes: List[str],
+    ) -> None:
+        """拒绝组织角色持有平台内置 user 角色未勾选的 asset 码
+
+        Args:
+            uow: 工作单元
+            codes: 组织角色权限码
+
+        Raises:
+            BadRequestError: 存在平台未启用的 asset 码
+        """
+        asset_codes = [code for code in codes if is_asset_permission_code(code)]
+        if not asset_codes:
+            return
+        enabled = set(await cls._platform_user_permission_codes(uow))
+        blocked = [code for code in asset_codes if code not in enabled]
+        if blocked:
+            raise BadRequestError(
+                localized(
+                    "Permission code [{code}] is not enabled for the platform user role",
+                    code=blocked[0],
+                ),
+            )
+
+    @staticmethod
+    def _role_item(
+        role: Role,
+        assignment_count: int,
+        allowed_asset_codes: Optional[set[str]] = None,
+    ) -> AdminRoleItem:
+        """角色领域模型转管理端列表项
+
+        Args:
+            role: 角色领域模型
+            assignment_count: 授予次数
+            allowed_asset_codes: 平台内置 user 角色启用的 asset 码集合；
+                提供时滤除组织角色中已失效的 asset 码
+        """
+        permission_codes = list(role.permission_codes)
+        if role.scope == "organization" and allowed_asset_codes is not None:
+            permission_codes = [
+                code for code in permission_codes
+                if not is_asset_permission_code(code) or code in allowed_asset_codes
+            ]
         return AdminRoleItem(
             role_id=role.id,
             org_id=role.org_id,
@@ -572,7 +709,7 @@ class AccessAdminService(AdminSubService):
             description=role.description,
             is_system=role.is_system,
             scope=role.scope,
-            permission_codes=list(role.permission_codes),
+            permission_codes=permission_codes,
             assignment_count=assignment_count,
         )
 

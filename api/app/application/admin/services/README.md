@@ -23,7 +23,7 @@ user_admin_service.py
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `a2a_admin_service.py` | `A2AAdminService` | A2A 管理子服务：列表与卡片元数据、卡片失效、增删改与启停 |
-| `access_admin_service.py` | `AccessAdminService` | 平台/组织角色 CRUD、权限目录（含平台作用域组织角色权限目录 `list_organization_role_permissions`）、角色授予、有效访问预览与防提权校验；角色可配置码按作用域限制（平台：`admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`；组织：`org.*` / `page.organization.*` / `asset.*`），非超管平台角色写入受自身平台权限子集限制，平台授予仍超管专属 |
+| `access_admin_service.py` | `AccessAdminService` | 平台/组织角色 CRUD、权限目录（含平台作用域组织角色权限目录 `list_organization_role_permissions`）、角色授予、有效访问预览与防提权校验；角色可配置码按作用域限制（平台：`admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`；组织：`org.*` / `page.organization.*` / `asset.*`），组织端 `asset.*` 目录与授权受平台内置 `user` 角色已勾选码限制（未勾选不展示、不可授予，角色响应过滤历史失效 asset 码），非超管平台角色写入受自身平台权限子集限制，平台授予仍超管专属 |
 | `asset_admin_service.py` | `AssetAdminService` | 资产处置子服务：影响面预检、处置计划、资产总览、转移与孤儿资产归档 |
 | `identity_provider_admin_service.py` | `IdentityProviderAdminService` | 第三方登录平台配置 CRUD 与连通性测试 |
 | `mcp_admin_service.py` | `MCPAdminService` | MCP 管理子服务：列表、工具探测、凭证校验、增删改与启停 |

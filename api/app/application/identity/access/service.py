@@ -30,6 +30,7 @@ from app.domain.identity.models.user import User
 from app.domain.identity.services.access_resolver import (
     SCOPE_ORGANIZATION,
     SCOPE_PLATFORM,
+    resolve_platform_user_permission_codes,
     resolve_scoped_permission_codes,
 )
 from app.domain.ports.storage.uow import IUnitOfWork
@@ -114,6 +115,7 @@ class UserAccessService:
             (role for role in platform_roles if role.key == user.role.value),
             None,
         )
+        platform_user_codes = resolve_platform_user_permission_codes(platform_roles)
         platform_codes = resolve_scoped_permission_codes(
             platform_role=user.role.value,
             platform_role_codes=platform_role.permission_codes if platform_role else [],
@@ -131,6 +133,7 @@ class UserAccessService:
                 organization=organization,
                 assignments=assignments,
                 platform_role=platform_role,
+                platform_user_codes=platform_user_codes,
                 all_codes=all_codes,
             ))
 
@@ -190,6 +193,7 @@ class UserAccessService:
         organization: Organization,
         assignments: List[UserRoleAssignment],
         platform_role: Optional[Role],
+        platform_user_codes: List[str],
         all_codes: List[str],
     ) -> OrganizationAccess:
         """构造单个组织的访问摘要
@@ -199,6 +203,7 @@ class UserAccessService:
             organization: 组织
             assignments: 全部角色授予
             platform_role: 平台角色记录
+            platform_user_codes: 平台内置 user 角色权限码（组织 asset 码上限）
             all_codes: 全量权限码
         """
         org_assignments = [
@@ -212,6 +217,7 @@ class UserAccessService:
             org_id=organization.id,
             scope=SCOPE_ORGANIZATION,
             all_permission_codes=all_codes,
+            platform_user_codes=platform_user_codes,
         )
         roles = [
             OrganizationRoleBrief(
