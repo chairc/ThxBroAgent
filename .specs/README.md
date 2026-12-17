@@ -12,7 +12,7 @@
 在这个体量下，"想到哪改到哪"的 vibe coding 有三个不可控：
 
 1. **契约漂移**：SSE 事件字段、`{code,msg,data}` 响应体被顺手改动，前端静默降级或报错。
-2. **隐式耦合**：`agent_service.py`（3111 行）、`base.py`（2401 行）等热点文件被多轮改写的上下文只有 AI 记忆里那一份。
+2. **隐式耦合**：`api/app/application/agents/service.py`、`api/app/domain/agents/core/agent_base.py` 等热点文件被多轮改写的上下文只有 AI 记忆里那一份。
 3. **不可验证的"完成"**：没有验收断言，AI 说"已实现"但没人能证明开关关闭时行为不变。
 
 Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验收"替代"边聊边改"。
@@ -58,6 +58,8 @@ Spec Coding 用"先冻结规格、再按任务清单实现、最后按清单验�
 规格一旦 approved，实现与规格的**任何偏差都必须回写到 `spec.md` 的"偏差记录"章节**，不得只留在对话里。
 
 **README 同步（C11）**：每个包目录都必须有 README；新增目录必须新建，新增 / 重命名 / 删除文件必须更新目录结构与模块表，职责或依赖变化必须改写对应段落。README 与代码不一致视为"未完成"。
+
+**只读目录（CONSTITUTION §2）**：`api/skills/` 为第三方/内置技能包源，**禁止任何修改**（含新增、删除、重命名、格式化与批量补写许可文件头）；运行时事实源为数据库，确需更新技能包须由外部来源整体替换并经用户明确确认，任何提交不得包含该目录改动。
 
 **提交信息（C6）**：提交信息的 subject、body 和 footer 均使用英文，格式为 `<type>(<scope>): <English summary>`，例如 `feat(ui): add session search`、`fix(login): handle expired tokens`、`i18n(prompts): sync English prompt assets`。`scope` 必填；允许的 type 与具体约定见 [CONSTITUTION C6](./CONSTITUTION.md)。
 

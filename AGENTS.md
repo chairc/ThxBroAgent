@@ -12,9 +12,10 @@
 - 契约只增不改：统一响应体 `{code,msg,data}`；SSE 新字段必须可选有默认；前端必须降级。
 - 新功能默认关闭（`api/app/core/features.py`），关闭态必须有"与现状一致"的断言测试。
 - 禁止：伪造测试结果、跳过既有测试、改规格外文件、`git push`/破坏性 git 操作、改 `.env` 密钥。
+- **禁止修改 `api/skills/` 目录下任何文件**（含新增、删除、重命名、格式化与批量补写许可头）：该目录为第三方/内置技能包只读源，运行时事实源为数据库（详见 CONSTITUTION §2）。
 - 任何代码新增、更新、修改、删除或重构后，必须同步更新受影响目录的 `README.md`；新增目录必须先建 README（详见 CONSTITUTION C11）。
 - 任何代码改动完成后，必须检查并清除因本次改动而失效的残留：未引用的方法/类/参数/导入/配置项/类型定义、被注释掉的旧实现与临时调试代码；确需保留须在 `spec.md` 偏差记录写明理由（详见 CONSTITUTION C12）。
-- 源码与脚本文件（`.py` / `.ts` / `.tsx` / `.js` / `.mjs` / `.cjs` / `.sh` / `.ps1` / `.css` / `.html`）必须携带 Apache 2.0 许可文件头，样板见 [LICENSE](LICENSE) 附录；新增文件自带，不得破坏 shebang / 编码行 / 指令注释位（详见 CONSTITUTION C13）。
+- 源码与脚本文件（`.py` / `.ts` / `.tsx` / `.js` / `.mjs` / `.cjs` / `.sh` / `.ps1` / `.css` / `.html`）必须携带 Apache 2.0 许可文件头，样板见 [LICENSE](LICENSE) 附录；新增文件自带，不得破坏 shebang / 编码行 / 指令注释位（`api/skills/` 只读排除，不得补头或修改；详见 CONSTITUTION C13）。
 - 收尾必须回写 `spec.md` 的偏差记录，未收口项在 `tasks.md` 标 `- [ ] 遗留：...`。
 
 ## 代码与注释规范
