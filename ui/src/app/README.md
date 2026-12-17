@@ -6,8 +6,8 @@ Next.js App Router 路由入口，仅做页面装配，业务逻辑在 `@/compon
 
 | 路由 | 组件 | 权限门控 |
 | --- | --- | --- |
-| `/` | `page.tsx` + `components/chat/*` | 读码不满足 `asset.task.read` 提示无权限；无 `asset.task.write` 禁用输入并提示只读、隐藏推荐问题 |
-| `/sessions/[id]` | `sessions/[id]/page.tsx` → `SessionDetailView` | 无 `asset.task.read` 不挂载详情；无 `asset.task.write` 以 `readOnly` 只读态展示 |
+| `/` | `page.tsx` + `components/chat/*` | 读码不满足 `asset.task.read` 提示无权限；无 `asset.task.write` 禁用输入并提示只读、隐藏推荐问题；对话内知识库/技能另按 `asset.library.knowledge.*` / `asset.skill.*` 三态门控 |
+| `/sessions/[id]` | `sessions/[id]/page.tsx` → `SessionDetailView` | 无 `asset.task.read` 不挂载详情；无 `asset.task.write` 以 `readOnly` 只读态展示；对话内知识库/技能选择与技能提炼另按 `asset.library.knowledge.*` / `asset.skill.*` 门控 |
 | `/tasks` | `tasks/page.tsx` → `TaskLedgerView` | `asset.task.overview.read`（只读） |
 | `/automation` | `automation/page.tsx` → `TaskManagementPanel` | `asset.automation.read` / `asset.automation.write` |
 | `/knowledge`、`/library` | `knowledge/page.tsx`、`library/page.tsx` | `asset.library.knowledge.*` / `asset.library.drive.*` |

@@ -197,13 +197,13 @@
 | `asset.task.read` / `asset.task.write` | 左侧导航任务区、`/` 新建任务、`/sessions/[id]`、`SessionsProvider` | 不请求会话列表与 SSE，不挂载详情，隐藏任务入口与任务列表并提示无权限 | 隐藏新建任务/新建会话入口；首页输入禁用并提示只读；会话详情复用 `readOnly` 只读态 |
 | `asset.task.overview.read` | `/tasks` → `TaskLedgerView` | 不订阅 `useTaskLedger`（零请求）并提示无权限 | 本页只读，无写码 |
 | `asset.automation.read` / `asset.automation.write` | `/automation` → `TaskManagementPanel` 及定时任务/执行历史/任务模板/例程子视图 | 不挂载子视图（零请求）并提示无权限 | 隐藏新建、启停、触发、编辑、删除入口并提示只读 |
-| `asset.library.knowledge.read` / `asset.library.knowledge.write` | `/knowledge`、`/library` 知识库标签 → `KnowledgeManager` + `DocumentDetailView` | 不请求知识库/文档列表并提示无权限 | 隐藏新建、编辑设置、启停、删除、导入文档、文档删除与分块/向量写入口 |
+| `asset.library.knowledge.read` / `asset.library.knowledge.write` | `/knowledge`、`/library` 知识库标签 → `KnowledgeManager` + `DocumentDetailView`；任务对话 `ChatInput` 知识库挂载入口与新建任务页预选 | 不请求知识库/文档列表并提示无权限；对话内不展示知识库入口且不请求知识库列表 | 隐藏新建、编辑设置、启停、删除、导入文档、文档删除与分块/向量写入口；对话内禁用挂载复选项并隐藏「恢复全部启用知识库」 |
 | `asset.library.drive.read` / `asset.library.drive.write` | `/library` 文件库标签 → `DriveManager` + `DrivePreview` | 不请求目录/配额并提示无权限 | 隐藏上传、新建文件夹/文件、编辑、删除、共享、收藏、Agent 授权；保留查看/搜索/下载/加入对话 |
-| `asset.skill.read` / `asset.skill.write` | `/skills` → `SkillManager` | 不请求技能列表并提示无权限 | 隐藏新建、上传技能包、安装/卸载、收藏、编辑、删除、提交审核、回滚 |
+| `asset.skill.read` / `asset.skill.write` | `/skills` → `SkillManager`；任务对话 `ChatInput` 技能入口与 `SessionDetailView` 技能提炼 | 不请求技能列表并提示无权限；对话内不展示技能入口且不请求技能列表 | 隐藏新建、上传技能包、安装/卸载、收藏、编辑、删除、提交审核、回滚；对话内技能列表只读不可选择、隐藏提炼入口且发送不携带 `skillIds` |
 | `asset.bot.read` / `asset.bot.write` | `/bots` → Bot 群聊页 + `BotInboundPanel` | 不请求 Bot 列表并提示无权限 | 隐藏/禁用群聊选择与创建；隐藏入站凭证签发与撤销 |
 | `asset.mcp.read` / `asset.mcp.write`、`asset.a2a.read` / `asset.a2a.write` | `/services` → `MyServices`（按标签分别门控） | 无读码标签不展示且不请求对应列表；均无读码提示无权限 | 无写码标签隐藏新建、启停、编辑、删除并提示只读 |
 
-**作用域规则**：asset 码按作用域独立——平台普通用户未加入组织（或未选中组织）时按平台 asset 权限生效；加入并选中组织后按组织 asset 权限生效（组织作用域不并入平台角色/平台级授予中的 `asset.*` 码，实现见 `access_resolver.resolve_scoped_permission_codes`）。公开外链 `/drive/public/[token]` 不挂权限码。`asset.library` 仅作为命名分段，不设无消费点的父码；`asset.bot.write` 由迁移 0023 重新引入。
+**作用域规则**：平台内置 `user` 角色勾选的 `asset.*` 码是组织端前台资产权限的「可配置项 + 生效上限」——平台取消勾选后组织角色权限目录不展示该码，历史勾选也不生效；用户处于组织作用域时 `asset.*` 权限 = 组织角色授予 ∩ 平台 `user` 角色 asset 码（仅组织端勾选且不超平台上限才生效）；未选中有效组织（未加入/退出组织）时恢复平台级权限（实现见 `access_resolver.resolve_scoped_permission_codes` 与 `resolve_platform_user_permission_codes`）。组织端无独立启用开关，通过组织角色勾选决定；非 asset 码保持原平台/组织合并规则。公开外链 `/drive/public/[token]` 不挂权限码。`asset.library` 仅作为命名分段，不设无消费点的父码；`asset.bot.write` 由迁移 0023 重新引入。
 
 **路由访问控制**：布局层 `FrontendRouteGuard` 通过 `@/lib/access/frontend-route-access` 的路径 → 读码规则表统一校验当前路径，缺码时不挂载页面子节点并提示无权限（覆盖直接 URL、前进后退与快捷键）；左侧导航入口与导航快捷键按同一组读码显隐/拦截；页面组件内门控保留为二次防护。`/admin`、`/organization` 仍由 `AuthGuard` 单独守卫，`/drive/public/[token]` 等公共页不在规则表内。
 

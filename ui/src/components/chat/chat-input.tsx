@@ -53,6 +53,7 @@ import {resolveDirAuthWatch} from '@/lib/local/dir-auth-watch'
 import {clearChatDraft, readChatDraft, writeChatDraft} from '@/lib/chat/chat-draft'
 import {useUiFeatures} from '@/hooks/use-ui-features'
 import {useShortcutBindings} from '@/hooks/use-shortcut-bindings'
+import {useAssetPermission} from '@/hooks/use-asset-permission'
 import {comboFromKeyboardEvent} from '@/lib/ui/shortcut-bindings'
 import type {ChatSendMode} from '@/lib/ui/chat-flow-prefs'
 import {SEND_MESSAGE_ACTION} from '@/lib/ui/shortcuts'
@@ -176,6 +177,17 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
     // P1-3: 开关关闭时不出现"运行中发送"入口, 按钮态与现状逐项一致
     const uiFeatures = useUiFeatures()
     const {t} = useI18n()
+    // 任务对话内知识库/技能按资产权限三态门控:
+    // 读码控制列表展示与加载, 写码控制挂载/选择等写操作
+    const {canRead: canReadKnowledge, canWrite: canWriteKnowledge} = useAssetPermission(
+      'asset.library.knowledge.read',
+      'asset.library.knowledge.write',
+    )
+    const {canRead: canReadSkills, canWrite: canWriteSkills} = useAssetPermission(
+      'asset.skill.read',
+      'asset.skill.write',
+    )
+    const canSelectSkills = canReadSkills && canWriteSkills
     // 发送快捷键绑定(与 设置 → 快捷键 同源)
     const shortcutBindings = useShortcutBindings()
 
@@ -222,12 +234,13 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
       prevKbIdsKeyRef.current = kbIdsKey
       setMountedKbIds(kbIds ?? [])
     }
-    // 会话详情页(有sessionId)或新建任务页(父级可暂存预选)均展示挂载入口
-    const knowledgeEnabled = Boolean(sessionId && kbIds) || Boolean(onKbIdsChange)
+    // 会话详情页(有sessionId)或新建任务页(父级可暂存预选)均展示挂载入口；
+    // 缺少知识库读码时不展示入口且不发起知识库列表请求
+    const knowledgeEnabled = (Boolean(sessionId && kbIds) || Boolean(onKbIdsChange)) && canReadKnowledge
 
     /** 打开下拉时惰性加载启用中的知识库清单 */
     const loadKbs = async () => {
-      if (kbLoading) return
+      if (!canReadKnowledge || kbLoading) return
       setKbLoading(true)
       try {
         const data = await knowledgeApi.listKnowledgeBases()
@@ -241,13 +254,14 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
     /** 落定挂载结果: 会话内直接保存, 新建任务页交由父级暂存 */
     const persistKbIds = async (next: string[]) => {
+      if (!canWriteKnowledge) return
       if (sessionId) await sessionApi.updateKnowledge(sessionId, next)
       else onKbIdsChange?.(next)
     }
 
     /** 切换单个知识库挂载状态(立即保存, 失败回滚) */
     const toggleKb = async (kbId: string) => {
-      if (kbSaving) return
+      if (!canWriteKnowledge || kbSaving) return
       const prev = mountedKbIds
       const next = prev.includes(kbId) ? prev.filter((id) => id !== kbId) : [...prev, kbId]
       setMountedKbIds(next)
@@ -264,7 +278,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
     /** 恢复为全部启用库(清空白名单) */
     const mountAllKbs = async () => {
-      if (kbSaving) return
+      if (!canWriteKnowledge || kbSaving) return
       const prev = mountedKbIds
       setMountedKbIds([])
       setKbSaving(true)
@@ -432,6 +446,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
      * 竞态保护: 只认最新一次请求, 避免快速输入搜索词时旧响应覆盖新结果
      */
     const loadPlusSkills = useCallback(async (page: number, query: string, append: boolean) => {
+      if (!canReadSkills) return
       const requestId = ++plusSkillRequestRef.current
       if (append) setPlusSkillLoadingMore(true)
       else setPlusSkillLoading(true)
@@ -464,16 +479,16 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
           setPlusSkillLoadingMore(false)
         }
       }
-    }, [])
+    }, [canReadSkills])
 
     // 打开菜单/搜索词变更时加载首屏(250ms防抖, 避免逐字请求后端)
     useEffect(() => {
-      if (!plusMenuOpen) return
+      if (!plusMenuOpen || !canReadSkills) return
       const timer = window.setTimeout(() => {
         void loadPlusSkills(1, skillSubQuery, false)
       }, 250)
       return () => window.clearTimeout(timer)
-    }, [plusMenuOpen, skillSubQuery, loadPlusSkills])
+    }, [plusMenuOpen, canReadSkills, skillSubQuery, loadPlusSkills])
 
     // 是否还有下一页(按分页总数判断, 不受单页客户端过滤影响)
     const plusSkillHasMore = plusSkillPage * PLUS_SKILL_PAGE_SIZE < plusSkillTotal
@@ -489,7 +504,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
     /** 拉取当前用户可访问且已启用的技能(每次挂载仅一次, 选择时无需重复请求) */
     const loadSkillOptions = async () => {
-      if (skillOptionsLoadedRef.current || skillLoading) return
+      if (!canReadSkills || skillOptionsLoadedRef.current || skillLoading) return
       setSkillLoading(true)
       try {
         const data = await skillCenterApi.listSkills({ page_size: 100, sort: 'name' })
@@ -508,6 +523,11 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
      * 仅在行首或空白后触发, 避免把 URL/普通文本中的 / 误识别为技能命令。
      */
     const updateSkillMenu = (value: string, cursor: number) => {
+      // 无技能读码或写码时不展示/不触发 / 技能选择菜单
+      if (!canReadSkills || !canWriteSkills) {
+        setSkillMenu((prev) => (prev.open ? {...prev, open: false} : prev))
+        return
+      }
       if (composingRef.current) {
         setSkillMenu((prev) => ({ ...prev, open: false }))
         return
@@ -531,6 +551,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
     /** 选中技能: 移除触发菜单的 "/查询词", 仅以气泡引用本轮技能 */
     const selectSkill = (skill: SkillItem) => {
+      if (!canReadSkills || !canWriteSkills) return
       const { start, end } = skillMenu
       const next = `${inputValue.slice(0, start)}${inputValue.slice(end)}`
       setInputValue(next)
@@ -551,6 +572,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
 
     /** 移除已选技能气泡 */
     const removeSelectedSkill = (skill: SkillItem) => {
+      if (!canWriteSkills) return
       setSelectedSkills((prev) => prev.filter((s) => s.skill_id !== skill.skill_id))
     }
 
@@ -592,6 +614,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
     }
 
     const addSelectedSkill = (skill: SkillItem) => {
+      if (!canReadSkills || !canWriteSkills) return
       setSelectedSkills((prev) =>
         prev.some((s) => s.skill_id === skill.skill_id) ? prev : [...prev, skill],
       )
@@ -818,7 +841,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
           const prefs = desktop ? toScopePrefs(scope) : {}
           const localPrefs: LocalScopePrefs | undefined =
             prefs.local_approval_mode || prefs.local_workspace_dirs ? prefs : undefined
-          const skillIds = selectedSkills.map((s) => s.skill_id)
+          const skillIds = canSelectSkills ? selectedSkills.map((s) => s.skill_id) : []
           await onSend(trimmedMessage, files, localPrefs, skillIds.length ? skillIds : undefined)
           // 发送成功后清空输入框和文件列表
           setInputValue('')
@@ -842,7 +865,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
         return
       }
       // / 技能菜单: 上下选择/Enter确认/Esc关闭, 优先于发送
-      if (skillMenu.open && filteredSkillOptions.length > 0) {
+      if (skillMenu.open && canSelectSkills && filteredSkillOptions.length > 0) {
         if (e.key === 'ArrowDown') {
           e.preventDefault()
           setSkillMenu((prev) => ({ ...prev, index: (prev.index + 1) % filteredSkillOptions.length }))
@@ -955,8 +978,9 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
               {skill.name}
               <button
                 type="button"
-                className="cursor-pointer text-primary/70 hover:text-primary"
+                className="cursor-pointer text-primary/70 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
                 title={t('chat.input.removeSkill')}
+                disabled={!canWriteSkills}
                 onClick={() => removeSelectedSkill(skill)}
               >
                 ×
@@ -979,12 +1003,16 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
             updateSkillMenu(e.currentTarget.value, e.currentTarget.selectionStart ?? e.currentTarget.value.length)
           }}
           onBlur={() => setSkillMenu((prev) => ({ ...prev, open: false }))}
-          placeholder={t('chat.input.placeholder')}
+          placeholder={
+            canSelectSkills
+              ? t('chat.input.placeholder')
+              : t('chat.input.placeholderWithoutSkills')
+          }
           className="scrollbar-hide outline-none w-full text-sm resize-none overflow-y-auto min-h-[40px]"
           style={{maxHeight: '200px'}}
           disabled={sending || disabled}
         />
-        {skillMenu.open && (
+        {skillMenu.open && canSelectSkills && (
           <div className="absolute bottom-full left-4 right-4 z-20 mb-1 max-h-64 overflow-y-auto rounded-lg border bg-card p-1 shadow-md">
             {skillLoading ? (
               <p className="px-2 py-2 text-xs text-muted-foreground">{t('chat.input.skillLoading')}</p>
@@ -1081,6 +1109,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                   <FolderUp className="size-4 text-muted-foreground" />
                   {t('chat.input.uploadFolder')}
                 </button>
+                {canReadSkills && (
                 <div
                   className="relative"
                   onMouseEnter={openSkillSub}
@@ -1141,7 +1170,8 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                                   key={skill.skill_id}
                                   type="button"
                                   onClick={() => addSelectedSkill(skill)}
-                                  className="flex w-full cursor-pointer flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-accent"
+                                  disabled={!canWriteSkills}
+                                  className="flex w-full cursor-pointer flex-col items-start rounded-md px-2 py-1.5 text-left hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <span className="flex w-full items-center gap-2">
                                     <span className="truncate font-mono text-xs">{skill.name}</span>
@@ -1167,6 +1197,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                     </div>
                   )}
                 </div>
+                )}
                 {/* 知识库入口: 与底部按钮共用选择面板, 此处仅负责打开 */}
                 {knowledgeEnabled && (
                   <button
@@ -1242,13 +1273,17 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                   {t('chat.input.kbPanelLabel')}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator/>
-                <DropdownMenuItem
-                  onClick={() => void mountAllKbs()}
-                  disabled={mountedKbIds.length === 0 || kbSaving}
-                >
-                  {t('chat.input.kbRestoreAll')}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator/>
+                {canWriteKnowledge && (
+                  <>
+                    <DropdownMenuItem
+                      onClick={() => void mountAllKbs()}
+                      disabled={mountedKbIds.length === 0 || kbSaving}
+                    >
+                      {t('chat.input.kbRestoreAll')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator/>
+                  </>
+                )}
                 {kbLoading && (
                   <div className="px-2 py-1.5 text-xs text-muted-foreground">{t('chat.input.loadingShort')}</div>
                 )}
@@ -1262,7 +1297,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                     // 复选后保持菜单展开, 便于连续挂载多个库
                     onSelect={(e) => e.preventDefault()}
                     onCheckedChange={() => void toggleKb(kb.kb_id)}
-                    disabled={kbSaving}
+                    disabled={kbSaving || !canWriteKnowledge}
                   >
                     <span className="truncate">{kb.icon || '📘'} {kb.name}</span>
                   </DropdownMenuCheckboxItem>

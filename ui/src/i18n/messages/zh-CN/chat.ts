@@ -41,6 +41,7 @@ export const chat = {
   'chat.input.skippedDirs': '已跳过目录: {dirs}',
   'chat.input.emptyMessage': '请输入消息内容',
   'chat.input.placeholder': '分配一个任务或提问任何问题...（输入 / 选择技能）',
+  'chat.input.placeholderWithoutSkills': '分配一个任务或提问任何问题...',
   'chat.modelPicker.aria': '选择模型',
   'chat.modelPicker.loading': '正在加载模型...',
   'chat.modelPicker.loadFailed': '模型列表加载失败',

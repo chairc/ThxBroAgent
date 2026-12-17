@@ -44,6 +44,11 @@ export default function Page() {
     'asset.task.read',
     'asset.task.write',
   )
+  // 新建任务页预选知识库挂载属于知识库写操作: 仅写码可用时提交
+  const {canWrite: canWriteKnowledge} = useAssetPermission(
+    'asset.library.knowledge.read',
+    'asset.library.knowledge.write',
+  )
   const chatInputRef = useRef<ChatInputRef>(null)
   const [sending, setSending] = useState(false)
   /** 新建任务时选择的模型; 建会话后写入该会话的本地记忆, 首条消息即携带 */
@@ -90,7 +95,7 @@ export default function Page() {
 
       // 2. 应用发起前预选的知识库挂载(空=全部启用库, 无需额外调用)
       //    失败不阻塞发起: 会话按默认范围继续
-      if (kbIds.length > 0) {
+      if (kbIds.length > 0 && canWriteKnowledge) {
         try {
           await sessionApi.updateKnowledge(sessionId, kbIds)
         } catch (error) {

@@ -78,6 +78,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/auth-provider'
+import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { useAppSettings } from '@/providers/app-settings-provider'
 import { useMotion } from '@/providers/motion-provider'
 import { useI18n } from '@/i18n/provider'
@@ -375,6 +376,12 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   const { t } = useI18n()
   // 重新登录: 清本地登录态后由 AuthGuard 放行到 /login(仅跳转不清态会被弹回首页)
   const { logout } = useAuth()
+  // 对话内技能使用与技能提炼均需技能读写权限
+  const { canRead: canReadSkills, canWrite: canWriteSkills } = useAssetPermission(
+    'asset.skill.read',
+    'asset.skill.write',
+  )
+  const canUseSkills = canReadSkills && canWriteSkills
   // 全局会话列表(由SessionsProvider通过SSE实时推送), 用于跨浏览器/跨标签页同步:
   // 当其他浏览器在本会话发送新消息时, 全局状态会从completed→running,
   // 据此触发本地启动空流接收新事件, 避免需要手动刷新才能看到新内容。
@@ -658,9 +665,11 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   const [vncOpen, setVncOpen] = useState(false)
   // 从回答提炼技能: 仅用户主动点击后生成草稿, 确认后才保存
   const [extractMessageId, setExtractMessageId] = useState<string | null>(null)
-  // 技能提炼模式(管理端-通用配置): off时不展示任何提炼入口, manual/auto展示手动入口
+  // 技能提炼模式(管理端-通用配置): off时不展示任何提炼入口, manual/auto展示手动入口;
+  // 无技能读写权限时不展示入口也不请求配置
   const [skillExtractionMode, setSkillExtractionMode] = useState<'off' | 'auto' | 'manual'>('auto')
   useEffect(() => {
+    if (!canUseSkills) return
     let cancelled = false
     configApi
       .getAgentConfig()
@@ -675,7 +684,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [canUseSkills])
   // 预览来源: 'auto'=自动追踪(会话运行中跟随最新工具), 'user'=用户手动点击历史工具
   // VNC粘性模式: auto时VNC持续显示(不随工具状态切换断开), user时显示截图
   const [previewSource, setPreviewSource] = useState<'auto' | 'user'>('auto')
@@ -892,7 +901,12 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
       if (initialLocalPrefs) {
         persistScopePrefs(sessionId, initialLocalPrefs)
       }
-      sendMessage(initialMessage, initialAttachments || [], initialLocalPrefs, initialSkillIds)
+      sendMessage(
+        initialMessage,
+        initialAttachments || [],
+        initialLocalPrefs,
+        canUseSkills ? initialSkillIds : undefined,
+      )
         .then(() => {
           // 发送成功: 重置重试计数器(后续手动发送不受影响)
           initialMessageRetryRef.current = 0
@@ -907,7 +921,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
           initialMessageSentRef.current = false
         })
     }
-  }, [initialMessage, initialAttachments, initialLocalPrefs, initialSkillIds, session, loading, streaming, sendMessage, sessionId, router, t])
+  }, [initialMessage, initialAttachments, initialLocalPrefs, initialSkillIds, canUseSkills, session, loading, streaming, sendMessage, sessionId, router, t])
 
   /** 运行中发送的打断判据: 与停止按钮同口径(running/pending 均视为本轮未结束) */
   const sessionBusy = session?.status === 'running' || session?.status === 'pending'
@@ -938,11 +952,13 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     async (message: string, uploadedFiles: FileInfo[], localPrefs?: LocalScopePrefs, skillIds?: string[]) => {
       // U11: 开关关闭时不携带 model_id(与改造前一致), 由后端默认模型解析
       const selectedModelId = uiFeatures.model_chat_selector ? (modelId ?? undefined) : undefined
+      // 无技能读写权限时不携带技能引用(含排队回放场景)
+      const allowedSkillIds = canUseSkills ? skillIds : undefined
       try {
         const attachmentIds = uploadedFiles.map((f) => f.id)
         // 「排队」: 运行中只入本地队列(输入框上方列表), 等当前轮结束再按顺序发送, 不打断当前轮
         if (chatFlowPrefs.sendMode === 'queue' && sessionBusy) {
-          enqueueSend({ text: message, attachmentIds, localPrefs, skillIds, modelId: selectedModelId })
+          enqueueSend({ text: message, attachmentIds, localPrefs, skillIds: allowedSkillIds, modelId: selectedModelId })
           return
         }
         // 「立即发送」: 先停止当前轮(后端同时清空该会话排队项), 再发本条;
@@ -953,7 +969,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
           await stopSession()
           toast.info(t('chat.input.interrupted'))
         }
-        const pending = sendMessage(message, attachmentIds, localPrefs, skillIds, selectedModelId)
+        const pending = sendMessage(message, attachmentIds, localPrefs, allowedSkillIds, selectedModelId)
         // 用户主动发起新一轮: 回到底部(仅此场景与首次进会话自动到底,
         // 回答流式输出期间不再抢滚动, 便于上滑查看历史)
         requestAnimationFrame(() => handleScrollToBottom())
@@ -974,6 +990,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
       sessionBusy,
       chatFlowPrefs.sendMode,
       modelId,
+      canUseSkills,
       uiFeatures.model_chat_selector,
     ]
   )
@@ -1302,7 +1319,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
             ? handleAskAnswer
             : undefined
         }
-        onExtractSkill={!readOnly && skillExtractionMode !== 'off' ? (msg) => setExtractMessageId(
+        onExtractSkill={!readOnly && canUseSkills && skillExtractionMode !== 'off' ? (msg) => setExtractMessageId(
           // 必须传后端事件真实id: 提炼接口按事件id定位该轮回答,
           // 传时间线合成id会匹配失败并退化为"会话最后一条回答"
           (typeof msg.data.event_id === 'string' && msg.data.event_id) || msg.id,
@@ -1552,7 +1569,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
 
       {/* 从优秀回答提炼技能(草稿可编辑, 确认后才保存) */}
       <ExtractSkillDialog
-        open={extractMessageId !== null}
+        open={canUseSkills && extractMessageId !== null}
         onOpenChange={(open) => { if (!open) setExtractMessageId(null) }}
         sessionId={sessionId}
         messageId={extractMessageId || ''}

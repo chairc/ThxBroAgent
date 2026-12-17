@@ -76,7 +76,7 @@
 
 - **超级管理员**：接口鉴权直接直通；预览用 `resolve_effective_permission_codes` 取全量权限码。
 - **平台作用域**：平台身份角色（`roles.scope=platform` 且 `key == users.role`）的权限码 ∪ 平台级授予（`user_roles.org_id IS NULL`）；**不并入任何组织内授予**。
-- **组织作用域**：平台角色码 ∪ 平台级授予 ∪ 目标组织内授予（`user_roles.org_id == 目标组织`）；仅合并目标组织，不跨组织合并。**asset 码例外**：组织作用域只取目标组织授予的 `asset.*` 码，不并入平台角色/平台级授予中的 `asset.*` 码，使前台资产权限按「未加入组织走平台 / 选中组织走组织」独立生效。
+- **组织作用域**：非 `asset.*` 码 = 平台角色码 ∪ 平台级授予 ∪ 目标组织内授予（`user_roles.org_id == 目标组织`），仅合并目标组织；**asset 码** = 目标组织授予的 `asset.*` ∩ 平台内置 `user` 角色勾选的 `asset.*`（平台上限），平台角色/平台级授予的 asset 码不直接并入组织作用域。用户无有效组织时按平台作用域恢复平台级资产权限。
 - **普通用户过滤**：`users.role = user`（含组织 owner/admin）恒剔除 `page.admin.*` / `admin.*` 平台管理面权限码。
 - **可管理组织**：`resolve_manageable_org_ids` 解析用户以 `owner` / `admin` 角色加入的组织集合。
 
@@ -233,7 +233,7 @@ RBAC 只负责动作许可，下列不变量由服务层独立执行，不得因
 
 ### 8.5 前台资产权限（asset.*，迁移 0023）
 
-前台业务页面（任务、任务总览、自动化、知识库/文件库、技能、Bot 群聊、我的服务）接入 `asset.*` 读写码，通过 `useAssetPermission` + `AssetPermissionGate` / `AssetReadonlyHint` 按三态门控；导航入口按读码显隐，布局层 `FrontendRouteGuard` 按路由 → asset 读码规则表统一拦截直接访问并展示无权限提示，导航快捷键按同一规则过滤。按方案 A 仅作 UI 门控，业务接口不登记 `ROUTE_POLICIES`，仍由登录 + owner/ACL 校验。作用域规则：未加入组织或用平台作用域时取平台 asset 权限；选中组织后取组织 asset 权限（组织作用域不并入平台侧 `asset.*` 码）。完整矩阵见 [.specs/FRONTEND_GUIDE.md](../.specs/FRONTEND_GUIDE.md) §3.3.3。
+前台业务页面（任务、任务总览、自动化、知识库/文件库、技能、Bot 群聊、我的服务）接入 `asset.*` 读写码，通过 `useAssetPermission` + `AssetPermissionGate` / `AssetReadonlyHint` 按三态门控；任务对话内的知识库挂载与技能选择/提炼同样按 `asset.library.knowledge.read/write` 与 `asset.skill.read/write` 门控（无读码不请求列表且隐藏入口，仅读码只读展示并禁用写操作，读写码齐备才可挂载知识库、选择技能或提炼技能）。导航入口按读码显隐，布局层 `FrontendRouteGuard` 按路由 → asset 读码规则表统一拦截直接访问并展示无权限提示，导航快捷键按同一规则过滤。按方案 A 仅作 UI 门控，业务接口不登记 `ROUTE_POLICIES`，仍由登录 + owner/ACL 校验。作用域规则：平台内置 `user` 角色勾选的 `asset.*` 码为平台上限与组织端可配置范围——未勾选时组织端权限目录不展示且历史组织勾选不生效；用户处于组织作用域时 `asset.*` 仅取组织角色勾选且属于平台 `user` 角色已勾选的部分；未加入/退出组织时恢复平台级权限。组织端无独立启用开关，由组织角色权限勾选决定；非 asset 码规则不变。完整矩阵见 [.specs/FRONTEND_GUIDE.md](../.specs/FRONTEND_GUIDE.md) §3.3.3。
 
 ---
 

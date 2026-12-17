@@ -42,6 +42,7 @@ export const chat = {
   'chat.input.skippedDirs': 'Skipped directories: {dirs}',
   'chat.input.emptyMessage': 'Please enter a message',
   'chat.input.placeholder': 'Assign a task or ask anything... (type / to select a skill)',
+  'chat.input.placeholderWithoutSkills': 'Assign a task or ask anything...',
   'chat.modelPicker.aria': 'Select model',
   'chat.modelPicker.loading': 'Loading models...',
   'chat.modelPicker.loadFailed': 'Failed to load models',
