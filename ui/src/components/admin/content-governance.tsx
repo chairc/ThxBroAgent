@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { Archive, Ban } from 'lucide-react'
 
@@ -30,6 +30,7 @@ import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import { playContentEnter } from '@/lib/ui/motion-transition'
+import { cn } from '@/lib/utils'
 import type { MessageKey } from '@/i18n/types'
 import { memoryCategoryLabel } from '@/lib/api/memory'
 import type { AdminMemoryItem, AdminPersonalSkillItem } from '@/lib/api/types'
@@ -207,11 +208,19 @@ export function ContentGovernance() {
           <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.loading')}</p>
         ) : section === 'memories' ? (
           visibleMemories.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.empty.memories')}</p>
+            <p className={cn('py-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.skills.governance.empty.memories')}</p>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {visibleMemories.map((m) => (
-                <li key={m.memory_id} className="rounded-lg border bg-card px-4 py-3 flex items-start gap-3">
+            <ul className={cn('flex flex-col gap-2', motionEnabled && 'motion-fade-up')}>
+              {visibleMemories.map((m, index) => (
+                <li
+                  key={m.memory_id}
+                  className={cn('rounded-lg border bg-card px-4 py-3 flex items-start gap-3', motionEnabled && 'motion-list-item')}
+                  style={
+                    motionEnabled
+                      ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                      : undefined
+                  }
+                >
                   <span className="mt-0.5 shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
                     {memoryCategoryLabel(m.category)}
                   </span>
@@ -248,11 +257,19 @@ export function ContentGovernance() {
             </ul>
           )
         ) : visibleSkills.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.empty.skills')}</p>
+          <p className={cn('py-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.skills.governance.empty.skills')}</p>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {visibleSkills.map((s) => (
-              <li key={s.skill_id} className="rounded-lg border bg-card px-4 py-3 flex items-start gap-3">
+          <ul className={cn('flex flex-col gap-2', motionEnabled && 'motion-fade-up')}>
+            {visibleSkills.map((s, index) => (
+              <li
+                key={s.skill_id}
+                className={cn('rounded-lg border bg-card px-4 py-3 flex items-start gap-3', motionEnabled && 'motion-list-item')}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
+              >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{s.name}</p>
                   {s.description && (

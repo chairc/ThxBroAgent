@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { I18nProvider } from '@/i18n/provider'
 import { OrganizationConsole } from './organization-console'
@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   replace: vi.fn(),
   search: '',
   enabled: true,
+  motionEnabled: false,
 }))
 
 vi.mock('@/lib/api/fetch', () => ({
@@ -46,6 +47,10 @@ vi.mock('@/providers/auth-provider', () => ({
 
 vi.mock('@/hooks/use-ui-features', () => ({
   useUiFeatures: () => ({ organization_console: mocks.enabled }),
+}))
+
+vi.mock('@/providers/motion-provider', () => ({
+  useMotion: () => ({ enabled: mocks.motionEnabled }),
 }))
 
 const ORGANIZATION = {
@@ -146,6 +151,20 @@ function renderConsole() {
   )
 }
 
+/** 记录 animate 调用 */
+function stubAnimate() {
+  const animate = vi.fn((...args: unknown[]) => {
+    void args
+    return { cancel: vi.fn() } as unknown as Animation
+  })
+  Object.defineProperty(Element.prototype, 'animate', {
+    value: animate,
+    configurable: true,
+    writable: true,
+  })
+  return animate
+}
+
 describe('OrganizationConsole', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((value) => {
@@ -153,7 +172,12 @@ describe('OrganizationConsole', () => {
     })
     mocks.search = ''
     mocks.enabled = true
+    mocks.motionEnabled = false
     stubGet()
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(Element.prototype, 'animate')
   })
 
   it('只请求 /organization/**，不触达 /admin/**', async () => {
@@ -199,5 +223,46 @@ describe('OrganizationConsole', () => {
 
     expect(await screen.findByText('组织控制台未启用')).toBeInTheDocument()
     expect(mocks.get).not.toHaveBeenCalled()
+  })
+
+  it('动效开启时切换 ?view= 播放内容入场', async () => {
+    mocks.motionEnabled = true
+    const animate = stubAnimate()
+    mocks.search = ''
+    const renderTree = () => (
+      <I18nProvider initialLocale="zh-CN">
+        <OrganizationConsole />
+      </I18nProvider>
+    )
+    const { rerender } = render(renderTree())
+
+    expect((await screen.findAllByText('Acme')).length).toBeGreaterThan(0)
+
+    mocks.search = 'view=members'
+    rerender(renderTree())
+
+    expect(animate).toHaveBeenCalledTimes(1)
+    expect(animate.mock.calls[0][0]).toEqual([
+      { opacity: 0, transform: 'translateY(6px) scale(0.995)' },
+      { opacity: 1, transform: 'translateY(0) scale(1)' },
+    ])
+  })
+
+  it('动效关闭时切换 ?view= 无动画', async () => {
+    const animate = stubAnimate()
+    mocks.search = ''
+    const renderTree = () => (
+      <I18nProvider initialLocale="zh-CN">
+        <OrganizationConsole />
+      </I18nProvider>
+    )
+    const { rerender } = render(renderTree())
+
+    expect((await screen.findAllByText('Acme')).length).toBeGreaterThan(0)
+
+    mocks.search = 'view=members'
+    rerender(renderTree())
+
+    expect(animate).not.toHaveBeenCalled()
   })
 })

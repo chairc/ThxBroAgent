@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, type CSSProperties } from 'react'
 import type { ChangeEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -36,7 +36,9 @@ import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { useAuth } from '@/providers/auth-provider'
 import { useAppSettings } from '@/providers/app-settings-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { deferTask } from '@/lib/ui/defer'
+import { cn } from '@/lib/utils'
 import type { AgentConfig, AuthConfig, EmailConfig } from '@/lib/api/types'
 import type {
   AppHeaderMode,
@@ -208,6 +210,7 @@ const CONFIG_TABS: {
  */
 export function GeneralConfig() {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const { user, can } = useAuth()
   const { refresh: refreshAppSettings } = useAppSettings()
   // 品牌/导航/登录/邮件仍为超管专属接口；Agent 通用配置按 admin.settings.read/write 判定
@@ -607,9 +610,17 @@ export function GeneralConfig() {
                 </p>
               </div>
 
-              <div className="space-y-2">
+              <div className={cn('space-y-2', motionEnabled && 'motion-fade-up')}>
                 {brand.login_brand_lines.map((line, index) => (
-                  <div key={index} className="flex items-center gap-2">
+                  <div
+                    key={index}
+                    className={cn('flex items-center gap-2', motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <Input
                       value={line.text}
                       maxLength={200}
@@ -708,16 +719,24 @@ export function GeneralConfig() {
 
       {currentTab === 'nav' && isSuperAdmin && brand && (
         <div className="space-y-4">
-          <div className="space-y-6 rounded-lg border p-6">
+          <div className={cn('space-y-6 rounded-lg border p-6', motionEnabled && 'motion-fade-up')}>
             {NAV_GROUPS.map((group) => (
               <div key={group.titleKey} className="space-y-4">
                 <h4 className="text-xs font-medium tracking-wide text-muted-foreground">
                   {t(group.titleKey)}
                 </h4>
-                {group.items.map((item) => {
+                {group.items.map((item, index) => {
                   const toggle = item.toggle
                   return (
-                    <div key={item.labelKey} className="flex items-start justify-between gap-4">
+                    <div
+                      key={item.labelKey}
+                      className={cn('flex items-start justify-between gap-4', motionEnabled && 'motion-list-item')}
+                      style={
+                        motionEnabled
+                          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                          : undefined
+                      }
+                    >
                       <div className="space-y-1">
                         <Label>{t(item.labelKey)}</Label>
                         <p className="text-xs text-muted-foreground">{t(item.descKey)}</p>
@@ -922,7 +941,8 @@ export function GeneralConfig() {
         </div>
       )}
 
-      <div className={currentTab === 'agent' ? 'space-y-4 rounded-lg border p-6' : 'hidden'}>
+      {currentTab === 'agent' && (
+      <div className="space-y-4 rounded-lg border p-6">
         {!canWriteSettings && (
           <p className="text-xs text-muted-foreground">
             {t('admin.system.agent.readonlyHint')}
@@ -991,9 +1011,10 @@ export function GeneralConfig() {
           </p>
         </div>
       </div>
+      )}
 
-      {canWriteSettings && (
-        <div className={currentTab === 'agent' ? 'flex justify-end' : 'hidden'}>
+      {canWriteSettings && currentTab === 'agent' && (
+        <div className="flex justify-end">
           <Button onClick={handleSave} disabled={saving}>
             {saving ? t('admin.system.saving') : t('admin.system.agent.save')}
           </Button>

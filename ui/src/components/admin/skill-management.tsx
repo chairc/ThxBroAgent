@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { Briefcase, Globe2, History, Pencil, Search, Server, UserRound } from 'lucide-react'
 
@@ -34,6 +34,8 @@ import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import type { SkillUsageStatItem } from '@/lib/api/types'
+import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 import { AdminSectionLayout, type AdminSectionTab } from './admin-section-layout'
 
 /** 技能作用域(与管理端四个纵向选项卡一致) */
@@ -123,6 +125,7 @@ const PAGE_SIZE = 12
 export function SkillManagement() {
   const { t } = useI18n()
   const { user, can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const canRead = can('admin.skill.read')
   const canWrite = can('admin.skill.write')
   const [scope, setScope] = useState<SkillScope>('personal')
@@ -464,7 +467,7 @@ export function SkillManagement() {
           {loading && skills.length === 0 ? (
             <div className="flex-1 py-16 text-center text-muted-foreground">{t('common.loading')}</div>
           ) : skills.length === 0 ? (
-            <div className="flex-1 py-16 text-center text-muted-foreground">
+            <div className={cn('flex-1 py-16 text-center text-muted-foreground', motionEnabled && 'motion-fade-up')}>
               <p>
                 {q
                   ? t('admin.skills.management.empty.noMatch', { label: activeTab.label })
@@ -478,14 +481,22 @@ export function SkillManagement() {
             </div>
           ) : (
             <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto pb-1 pr-1">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {skills.map((skill) => {
+              <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4', motionEnabled && 'motion-fade-up')}>
+              {skills.map((skill, index) => {
                 const stat = statOf(skill)
                 const Icon = resolveSkillIcon(skill.name)
                 return (
                   <div
                     key={skill.skill_id}
-                    className="group flex flex-col rounded-lg border bg-card p-4 transition-shadow hover:shadow-sm"
+                    className={cn(
+                      'group flex flex-col rounded-lg border bg-card p-4 transition-shadow hover:shadow-sm',
+                      motionEnabled && 'motion-list-item',
+                    )}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
                   >
                     {/* 图标 + 名称 + 开关 */}
                     <div className="flex items-start justify-between gap-2">
@@ -780,9 +791,17 @@ export function SkillManagement() {
                   <p className="mb-1 text-sm font-medium">
                     {t('admin.skills.detail.assets', { count: detailAssets.length })}
                   </p>
-                  <ul className="space-y-1 text-xs text-muted-foreground">
-                    {detailAssets.map((asset) => (
-                      <li key={asset.relative_path} className="break-all font-mono">
+                  <ul className={cn('space-y-1 text-xs text-muted-foreground', motionEnabled && 'motion-fade-up')}>
+                    {detailAssets.map((asset, index) => (
+                      <li
+                        key={asset.relative_path}
+                        className={cn('break-all font-mono', motionEnabled && 'motion-list-item')}
+                        style={
+                          motionEnabled
+                            ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                            : undefined
+                        }
+                      >
                         {asset.relative_path} · {asset.size_bytes} B
                       </li>
                     ))}
@@ -816,14 +835,22 @@ export function SkillManagement() {
           <DialogHeader>
             <DialogTitle>{t('admin.skills.versions.title', { name: versionTarget?.name ?? '' })}</DialogTitle>
           </DialogHeader>
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto py-2">
+          <div className={cn('min-h-0 flex-1 space-y-2 overflow-y-auto py-2', motionEnabled && 'motion-fade-up')}>
             {versionLoading ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
             ) : versions.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.versions.empty')}</p>
             ) : (
-              versions.map((v) => (
-                <div key={v.version_id} className="rounded-md border p-2 text-xs">
+              versions.map((v, index) => (
+                <div
+                  key={v.version_id}
+                  className={cn('rounded-md border p-2 text-xs', motionEnabled && 'motion-list-item')}
+                  style={
+                    motionEnabled
+                      ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                      : undefined
+                  }
+                >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">v{v.version_no}</span>
                     <span className="text-muted-foreground">

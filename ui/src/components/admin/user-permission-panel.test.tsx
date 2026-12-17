@@ -140,7 +140,7 @@ describe('UserPermissionPanel', () => {
 
     expect(await screen.findByText('组织管理')).toBeInTheDocument()
     // 同一作用面内，页面访问类与管理操作类分为两组（行内分类徽标同名，用 getAllByText）
-    expect(screen.getAllByText('页面访问').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('管理端页面访问').length).toBeGreaterThan(0)
     expect(screen.getByText('page.organization.overview')).toBeInTheDocument()
     expect(screen.getByText('org.read')).toBeInTheDocument()
   })

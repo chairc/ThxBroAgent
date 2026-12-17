@@ -1,6 +1,6 @@
 # 管理端组件（admin）
 
-`/admin` 系统管理面板的视图组件集合，由 `system-management-panel.tsx` 按 `?tab=` 懒加载并保活。
+`/admin` 系统管理面板的视图组件集合，由 `system-management-panel.tsx` 按 `?tab=` 每次只渲染当前视图；切换时整块右侧页面重挂载并播放入场过渡。
 导航由左侧面板的管理台树形结构承担（`admin-nav-tree.tsx`）：一级大类（用户管理 / 技能管理 / Bot 管理 /
 能力接入 / 内容管理 / 资产与配额 / 平台设置），二级为大类内成员视图；成员视图取值即地址栏 `?tab=` 取值，
 旧取值与别名保持可用。
@@ -9,7 +9,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| `system-management-panel.tsx` | 面板内容容器：按 `?tab=` 渲染视图、懒加载与保活、共享 MCP/A2A 数据；视图切换时对内容区播放入场过渡 |
+| `system-management-panel.tsx` | 面板内容容器：按 `?tab=` 仅渲染当前视图（旧视图卸载、新视图重挂载）、共享 MCP/A2A 数据；PageHeader 保持稳定，内容区随视图重挂载并附加与前台路由一致的 `motion-route` 入场类（避免首帧后启动动画造成闪动） |
 | `admin-nav-tree.tsx` | 管理台左侧树形导航：大类展开/收起、成员视图切换、当前视图高亮、超长标签悬停滚动；复用 `visibleAdminGroups` 做页面码与资料库开关过滤 |
 | `admin-navigation.ts` | 导航模型：大类与成员视图定义、`?tab=` 解析与旧别名、页面权限码过滤（只依赖 `can(page.admin.*)` 与功能开关，仅无平台码的组织管理员回退用户大类）、越权视图回退 |
 | `admin-navigation.test.ts` | 导航模型断言：别名映射、非法值回退、页面码过滤、资料库关闭隐藏配额、成员归属完整 |
@@ -21,7 +21,7 @@
 | `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`（可按平台角色过滤，属主候选传 `role="user"` 仅列普通用户），服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；组织模式复用 `adminApi.searchOrganizationCandidates`，`searchMode="fuzzy"`（默认，平台管理员/超管）按关键词模糊搜索，`searchMode="exact"`（普通用户身份的组织 owner/admin）聚焦与输入不请求、不展开下拉框，输入完整用户名或手机号点击「搜索」或按 Enter 后按 `exact` 精确查询并展示结果；选择后只回填用户 ID |
 | `user-picker.test.tsx` | 用户选择器断言：组织模糊模式关键词搜索、组织精确模式延迟搜索与完整用户名/手机号参数、搜索结果选择、空输入禁用搜索、平台模式自动加载行为不变 |
 | `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、编辑、归档、删除、导入导出与成员管理；编辑弹窗改标识/名称/描述/计划，成员弹窗可转移属主，添加成员时平台管理员/超管可模糊搜索，普通用户身份的组织 owner/admin 仅可按完整用户名或手机号精确搜索并选中用户后才可点击添加）；平台管理员需 `admin.organizations.read` 只读查看（列表/详情/成员，写入口隐藏；无读码不请求并提示无权限）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
-| `user-role-panel.tsx` | 角色分区：平台模式读取需 `admin.roles.read`、平台角色权限目录需 `admin.permissions.read`、平台视图的组织角色权限目录需 `admin.permissions.org.read`（走 `/admin/permissions/organization`）、写操作需 `admin.roles.write`；组织模式读取需 `org.read`、写操作需 `org.role.manage`；内置角色名称只读、权限可配置；权限矩阵按角色作用域过滤（平台角色仅 `admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`，组织角色仅 `org.*` / `page.organization.*` / `asset.*`），新建角色弹窗同步过滤；缺少读取码或权限目录码显示无权限提示 |
+| `user-role-panel.tsx` | 角色分区：平台模式读取需 `admin.roles.read`、平台角色权限目录需 `admin.permissions.read`、平台视图的组织角色权限目录需 `admin.permissions.org.read`（走 `/admin/permissions/organization`）、写操作需 `admin.roles.write`；组织模式读取需 `org.read`、写操作需 `org.role.manage`；内置角色名称只读、权限可配置；权限矩阵按角色作用域过滤（平台角色仅 `admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`，组织角色仅 `org.*` / `page.organization.*` / `asset.*`，其中组织端 `asset.*` 由后端按平台内置 `user` 角色已勾选码过滤），新建角色弹窗同步过滤；缺少读取码或权限目录码显示无权限提示 |
 | `user-permission-panel.tsx` | 权限分区：平台读取需 `admin.permissions.read`、组织读取需 `org.read`；目录只读（作用面分区内再按分类分组，页面访问与管理操作分开；可按分类/作用面/关键词筛选，支持导出）+「分配权限」弹窗（平台角色需 `admin.roles.write` 且需 `admin.roles.read` 加载角色，组织角色需 `org.role.manage`；弹窗权限矩阵按平台 / 组织角色作用域过滤）；缺少读取码显示无权限提示 |
 | `user-plan-panel.tsx` | 计划分区：权益值编辑（按原类型回写）与用户/组织订阅分配；入口对超管或持 `billing.plan.manage` 的平台管理员开放 |
 | `user-detail-dialog.tsx` | 用户详情：平台身份、组织内角色、有效权限与有效权益只读预览，可切换组织作用域 |
@@ -37,12 +37,15 @@
 | `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口 |
 | `user-management.test.tsx` | 读取码门控、平台管理员写操作入口、会话查看入口与超管保护断言 |
 | `permission-gate.tsx` | 按权限码显隐子节点的通用闸门（`code` / `orgId` / `fallback`）；只做前端可见性，服务端同码校验仍是安全边界 |
-| `service-management.tsx` | 服务管理容器：左侧标签按权限过滤并切换 MCP（`admin.mcp.read`）/ A2A（`admin.a2a.read`）/ 服务使用情况（`admin.server.overview.read`），无任何可见标签提示无权限；共享 MCP/A2A 列表按对应读码加载 |
+| `service-management.tsx` | 服务管理容器：左侧标签按权限过滤并切换 MCP（`admin.mcp.read`）/ A2A（`admin.a2a.read`）/ 服务使用情况（`admin.server.overview.read`），无任何可见标签提示无权限；仅渲染当前标签并随切换重挂载；共享 MCP/A2A 列表按对应读码加载 |
+| `service-management.test.tsx` | 标签整页切换断言：切换 MCP / A2A / 服务使用情况时旧视图卸载、仅渲染当前子视图 |
 | `mcp-management.tsx` | MCP 服务管理：列表、创建/编辑、启停、工具探测与白名单推荐；查看按 `admin.mcp.read`、编辑按 `admin.mcp.write`（无写码只读隐藏新增/编辑/删除/类别入口）；创建/编辑/删除已按写码委派，不再超管专属 |
 | `mcp-health-panel.tsx` | MCP 服务健康与延迟视图：成功率、窗口 p95、最大耗时与最近失败原因（本副本进程内采集，跨副本以 Prometheus 为准） |
 | `a2a-management.tsx` | A2A 服务管理：列表、创建/编辑、启停与卡片元数据；查看按 `admin.a2a.read`、编辑按 `admin.a2a.write`（无写码只读隐藏写入口） |
-| `user-service-usage.tsx` | 用户服务使用情况：分页列表、健康状态；查看按 `admin.server.overview.read`（无读码不请求），启停按服务类型分别校验 `admin.mcp.write` / `admin.a2a.write`；所有权转移仅超管 |
-| `skill-review-queue.tsx` | 内容审核技能队列：查看按 `admin.content.review.read`、通过/驳回按 `admin.content.review.write`；无读码不请求并提示，无写码只读隐藏审核操作 |
+| `user-service-usage.tsx` | 用户服务使用情况：分页列表、健康状态；查看按 `admin.server.overview.read`（无读码不请求），启停按服务类型分别校验 `admin.mcp.write` / `admin.a2a.write`；所有权转移仅超管；MCP/A2A 切换播放内容入场过渡 |
+| `user-service-usage.test.tsx` | 服务使用情况动效断言：MCP/A2A 切换入场过渡开/关、列表 `motion-fade-up` / `motion-list-item` 渲染 |
+| `skill-review-queue.tsx` | 内容审核技能队列：查看按 `admin.content.review.read`、通过/驳回按 `admin.content.review.write`；无读码不请求并提示，无写码只读隐藏审核操作；状态切换播放内容入场过渡 |
+| `skill-review-queue.test.tsx` | 审核队列动效断言：状态切换入场过渡开/关、列表动效类渲染 |
 | `replay-view-panel.tsx` | 会话步骤回放面板：步骤状态、工具成败与回放时间线 |
 | `transfer-ownership-dialog.tsx` | 资产所有权转移弹窗（Bot / MCP / A2A / 用户服务共用） |
 | `model-provider.tsx` | 模型供应商入口：直接渲染数据库模型目录（分类/官方/个人/用量） |
@@ -55,10 +58,10 @@
 | `bot-management.tsx` | Bot 管理：查看按 `admin.bot.read`（无读码不请求并提示），创建 / 发布版本 / 启停 / ACL 授权按 `admin.bot.write`（无写码只读隐藏写入口）；页面标题区块统一为 `text-base font-medium` 标题 + `text-xs text-muted-foreground` 描述；ACL `manage` 不包含 `use`，管理员对他人 Bot 仅可停用/归档（由后端 `can_manage` / `can_admin_operate` 约束） |
 | `desktop-release-manager.tsx` | 桌面端版本管理：读取需 `admin.releases.read`、发布/删除需 `admin.releases.write`；无读码提示无权限且不请求，无写码只读隐藏上传与删除入口 |
 | `asset-overview.tsx` / `orphan-assets.tsx` | 资产总览（`admin.asset.overview.read`）与孤儿资产（查看 `admin.asset.orphans.read`、归档 `admin.asset.orphans.write`）；无读码不请求并提示，孤儿资产无写码隐藏归档入口并提示只读；接口已按码委派、不再超管专属 |
-| `asset-overview.tsx` / `orphan-assets.tsx` | 资产总览与孤儿资产（超管） |
 | `drive-quota-admin.tsx` | 资料库配额：查看需 `admin.drive.read`、编辑/重算需 `admin.drive.write`；全局默认配额读写与单用户配额编辑/用量重算；无查看码显示无权限提示且不请求，无写码只读展示并隐藏写入口 |
 | `drive-quota-admin.test.tsx` | 权限门控断言：仅有页面码时不请求配额数据、只读模式隐藏写入口、读写码齐备时提交单用户配额/默认配额与重算 |
-| `admin-section-layout.tsx` | 管理端子页面统一布局；桌面端左侧竖排标签（文字左对齐，超长标签以省略号收尾并悬停显示全称），移动端标签置顶横排、按钮宽度随文字、内容溢出时两侧出现左右滚动按钮；标签切换时对右侧内容区（标题 + 内容）播放与树切换一致的入场过渡（动效关闭时瞬时切换） |
+| `desktop-release-manager.test.tsx` | 桌面版本管理权限门控断言：无读码不请求并提示、只读隐藏上传/删除入口 |
+| `admin-section-layout.tsx` | 管理端子页面统一布局；桌面端左侧竖排标签（文字左对齐，超长标签以省略号收尾并悬停显示全称），移动端标签置顶横排、按钮宽度随文字、内容溢出时两侧出现左右滚动按钮；标签切换时右侧内容区（标题 + 内容）随 `key` 重挂载并播放与树切换一致的入场过渡（动效关闭时瞬时切换） |
 | `admin-nav-tree.test.tsx` | 树形导航断言：大类顺序渲染、页面码与资料库开关过滤、单成员大类直接切换、多成员大类仅展开 |
 | `admin-section-layout.test.tsx` | 布局断言：动效开启时切换标签播放一次入场过渡，关闭时零动画 |
 | `csv-import-dialog.test.tsx` | 导入弹窗断言：合法行校验后逐行执行，空数据给出提示并禁用导入 |
@@ -69,6 +72,13 @@
 | `user-permission-panel.test.tsx` | 权限分区断言：读取码门控、按作用面与分类展示、平台/组织角色分配保存与作用域权限过滤 |
 | `user-plan-panel.test.tsx` | 计划分区断言：数字权益按数值回写、字符串权益保持字符串 |
 | `user-role-panel.test.tsx` | 角色分区断言：读取码门控、组织角色权限目录 `admin.permissions.org.read` 门控、权限码全量提交、平台/组织角色权限矩阵作用域过滤、组织内置角色权限可配置且名称只读 |
+
+## 动效与交互
+
+- 切换动效统一走 `playContentEnter`（与前台路由 `template.tsx` 的 `motion-route` 同一组入场关键帧与时长 token）：`?tab=` 主视图切换、`AdminSectionLayout` 内部标签切换、内容治理记忆/技能分区、内容审核状态、服务使用情况 MCP/A2A、角色选中详情与 Bot 选中详情均在切换时播放入场过渡；动效关闭时瞬时切换。
+- 整页切换对齐前台路由：左侧外层视图切换时仅渲染当前视图，`PageHeader` 保持稳定，内容区随 `view` 重挂载并直接使用 `.motion-route` CSS 入场（与前台 `template.tsx` 一致，不在 `useEffect` 中补启动动画，避免首帧先显示再归零的闪动）；内层 `AdminSectionLayout` 标签切换时标题与内容随 `value` 重挂载；`ServiceManagement` 与 `GeneralConfig` 不再用 `hidden` 保活旧标签内容。
+- 列表动效统一走 `useMotion()` 开关：开启时容器/空态追加 `motion-fade-up`，列表项追加 `motion-list-item` 并按 `--motion-index`（封顶 7）设置逐项延迟；关闭时零动画，与全局 `[data-motion="off"]` 兜底一致。
+- 覆盖的列表组件包括用户管理（用户表、待注销、会话/文件/删除处置列表）、组织用户、角色/权限/组织/计划面板、技能管理与审核、内容治理、模型目录与用量、MCP/A2A/服务使用/健康、工具包、资产总览、孤儿资产、第三方登录、桌面版本、用户选择器与详情弹窗、会话回放、CSV 导入、资料库配额及品牌/侧边栏配置列表。
 
 ## 依赖边界
 

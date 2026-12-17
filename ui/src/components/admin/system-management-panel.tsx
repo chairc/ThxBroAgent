@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useState, useCallback, useEffect, useRef } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { PageHeader } from '@/components/ui/page-header'
 import { toast } from 'sonner'
@@ -37,13 +37,12 @@ import {
   parseAdminView,
   resolveAdminView,
   visibleAdminGroups,
-  type AdminViewKey,
 } from './admin-navigation'
 import { useAuth } from '@/providers/auth-provider'
 import { useI18n } from '@/i18n/provider'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { useMotion } from '@/providers/motion-provider'
-import { playContentEnter } from '@/lib/ui/motion-transition'
+import { cn } from '@/lib/utils'
 
 /**
  * 系统管理面板(主页容器)
@@ -53,10 +52,9 @@ import { playContentEnter } from '@/lib/ui/motion-transition'
  * - 权限与开关过滤沿用 `visibleAdminGroups`, 不可见视图回退首个可见成员;
  * - 服务管理内部仍按左侧标签切换 MCP / A2A / 服务使用情况。
  *
- * 懒加载+保持挂载策略:
- * - 首次进入某成员视图时才挂载组件(触发数据加载)
- * - 切换离开时通过CSS hidden隐藏而非卸载,避免重复请求
- * - 再次切回时无需重新加载,数据保持不变
+ * 整页切换策略(与前台路由一致):
+ * - 每次只渲染当前成员视图, 切换时旧视图卸载、新视图重新挂载;
+ * - 内容区以视图为 key 重挂载并使用 `.motion-route` 入场类(与前台路由一致), PageHeader 保持稳定不参与重绘。
  *
  * 仅平台管理员/超管可访问(路由守卫 + 入口可见性双重控制); 组织管理员使用 /organization
  */
@@ -70,14 +68,7 @@ export function SystemManagementPanel() {
   const libraryEnabled = useUiFeatures().library
   const groups = visibleAdminGroups({ isOrgManager, libraryEnabled, can })
   const view = resolveAdminView(parseAdminView(searchParams.get('tab')), groups)
-  /** 已挂载的视图集合(懒加载:首次访问才挂载,之后保持) */
-  const [mountedViews, setMountedViews] = useState<Set<AdminViewKey>>(() => new Set())
-  /** 内容区容器: 视图切换时对其播放入场过渡, 不重建已挂载视图 */
-  const contentRef = useRef<HTMLDivElement>(null)
   const { enabled: motionEnabled } = useMotion()
-
-  /** 是否挂载该视图: 已访问过(保活) 或 当前视图 */
-  const isMounted = (v: AdminViewKey) => v === view || mountedViews.has(v)
 
   // MCP/A2A服务数据提升到父组件统一管理,避免各子视图重复请求
   const [mcpServers, setMcpServers] = useState<AdminMCPServer[]>([])
@@ -119,23 +110,6 @@ export function SystemManagementPanel() {
     if (canReadA2a) refreshA2AServers()
   }, [isAdmin, canReadMcp, canReadA2a, refreshMCPServers, refreshA2AServers])
 
-  // 保活: 记录 URL 驱动的当前视图, 切走后以 hidden 保留, 避免重复请求
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 记录 URL 驱动的当前视图属于外部事实源同步
-    setMountedViews((prev) => {
-      if (prev.has(view)) return prev
-      const next = new Set(prev)
-      next.add(view)
-      return next
-    })
-  }, [view])
-
-  // 视图切换动效: 保持各视图挂载状态, 只对内容容器播放一次与路由一致的入场过渡
-  useEffect(() => {
-    if (!motionEnabled) return
-    playContentEnter(contentRef.current)
-  }, [view, motionEnabled])
-
   return (
     <div className="flex flex-col h-full">
       <PageHeader
@@ -150,17 +124,20 @@ export function SystemManagementPanel() {
         }
       />
 
-      {/* 内容区: 懒加载+保持挂载,切换tab时通过hidden隐藏而非卸载 */}
-      <div ref={contentRef} className="flex-1 overflow-y-auto px-6 py-4">
-        {isMounted('users') && (
+      {/* 内容区: 仅渲染当前视图; key 随视图变化使内容整块重挂载, motion-route 对齐前台路由入场 */}
+      <div
+        key={view}
+        className={cn('flex-1 overflow-y-auto px-6 py-4', motionEnabled && 'motion-route')}
+      >
+        {view === 'users' && (
           // h-full: 用户管理内部为「列表滚动 + 分页固定底部」布局, 需要占满内容区高度
-          <div className={view === 'users' ? 'h-full' : 'hidden'}>
+          <div className="h-full">
             <UserCenter mcpServers={mcpServers} a2aServers={a2aServers} />
           </div>
         )}
-        {isMounted('services') && (
+        {view === 'services' && (
           // h-full: 服务管理为「左侧标签固定 + 右侧内容内滚动」布局, 需要占满内容区高度
-          <div className={view === 'services' ? 'h-full' : 'hidden'}>
+          <div className="h-full">
             <ServiceManagement
               mcpServers={mcpServers}
               mcpLoading={mcpLoading}
@@ -172,62 +149,62 @@ export function SystemManagementPanel() {
             />
           </div>
         )}
-        {isMounted('config') && (
+        {view === 'config' && (
           // h-full: 通用配置同样为左侧标签固定 + 右侧内容内滚动
-          <div className={view === 'config' ? 'h-full' : 'hidden'}>
+          <div className="h-full">
             <GeneralConfig />
           </div>
         )}
-        {isMounted('assets') && (
-          <div className={view === 'assets' ? '' : 'hidden'}>
+        {view === 'assets' && (
+          <div>
             <AssetOverview />
           </div>
         )}
-        {isMounted('model') && (
+        {view === 'model' && (
           // h-full: 模型供应商为「左侧标签固定 + 右侧内容内滚动」布局
-          <div className={view === 'model' ? 'h-full' : 'hidden'}>
+          <div className="h-full">
             <ModelProvider />
           </div>
         )}
-        {isMounted('content') && (
-          <div className={view === 'content' ? '' : 'hidden'}>
+        {view === 'content' && (
+          <div>
             <ContentGovernance />
           </div>
         )}
-        {isMounted('skills') && (
+        {view === 'skills' && (
           // h-full: 技能管理内部为「列表滚动 + 分页固定底部」布局, 需要占满内容区高度
-          <div className={view === 'skills' ? 'h-full' : 'hidden'}>
+          <div className="h-full">
             <SkillManagement />
           </div>
         )}
-        {isMounted('reviews') && (
+        {view === 'reviews' && (
           // h-full: 内容审核为「左侧标签固定 + 右侧内容内滚动」布局, 需要占满内容区高度
-          <div className={view === 'reviews' ? 'h-full' : 'hidden'}>
+          <div className="h-full">
             <ContentReview />
           </div>
         )}
-        {isMounted('releases') && (
-          <div className={view === 'releases' ? '' : 'hidden'}>
+        {view === 'releases' && (
+          <div>
             <DesktopReleaseManager />
           </div>
         )}
-        {isMounted('toolpacks') && (
-          <div className={view === 'toolpacks' ? '' : 'hidden'}>
+        {view === 'toolpacks' && (
+          <div>
             <ToolPackManagement />
           </div>
         )}
-        {isMounted('bots') && (
-          <div className={view === 'bots' ? '' : 'hidden'}>
+        {view === 'bots' && (
+          <div>
             <BotManagement canTransfer={isSuperAdmin} />
           </div>
         )}
-        {isMounted('orphans') && (
-          <div className={view === 'orphans' ? '' : 'hidden'}>
+        {view === 'orphans' && (
+          <div>
             <OrphanAssets />
           </div>
         )}
-        {isMounted('drivequota') && (
-          <div className={view === 'drivequota' ? 'h-full' : 'hidden'}>
+        {view === 'drivequota' && (
+          <div className="h-full">
             <DriveQuotaAdmin />
           </div>
         )}

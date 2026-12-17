@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, type CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
@@ -40,7 +40,9 @@ import { Label } from '@/components/ui/label'
 import { adminApi } from '@/lib/api'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
+import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import type { A2AAuthScheme, AdminA2AServer } from '@/lib/api/types'
 
 /**
@@ -67,6 +69,7 @@ function a2aDisplayName(server: AdminA2AServer): string {
 export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA2AServer[]; loading: boolean; onRefresh: () => Promise<void> }) {
   const { can } = useAuth()
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const canWrite = can('admin.a2a.write')
   const [searchQuery, setSearchQuery] = useState('')
   const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminA2AServer | null }>({
@@ -200,7 +203,7 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
 
       {/* A2A列表 */}
       {filteredServers.length === 0 && !loading ? (
-        <div className="text-center py-16 text-muted-foreground">
+        <div className={cn('text-center py-16 text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           <p>
             {searchQuery
               ? t('admin.integrations.a2a.emptySearch')
@@ -208,11 +211,16 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
           </p>
         </div>
       ) : (
-        <div className="space-y-2">
-          {filteredServers.map((server) => (
+        <div className={cn('space-y-2', motionEnabled && 'motion-fade-up')}>
+          {filteredServers.map((server, index) => (
             <div
               key={server.id}
-              className="p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow"
+              className={cn('p-4 rounded-lg border bg-card hover:shadow-sm transition-shadow', motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex-1 min-w-0">

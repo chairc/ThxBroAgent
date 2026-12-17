@@ -105,4 +105,16 @@ describe('AdminSectionLayout 标签切换', () => {
     expect(screen.getByTestId('panel')).toHaveTextContent('a2a')
     expect(animate).not.toHaveBeenCalled()
   })
+
+  it('标签切换时右侧内容整块重挂载', () => {
+    mocks.motionEnabled = false
+    render(<Harness />)
+    const before = screen.getByTestId('panel')
+
+    fireEvent.click(screen.getByRole('button', { name: 'A2A' }))
+
+    const after = screen.getByTestId('panel')
+    expect(after).not.toBe(before)
+    expect(after).toHaveTextContent('a2a')
+  })
 })

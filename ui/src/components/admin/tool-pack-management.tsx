@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { Package } from 'lucide-react'
 
@@ -23,7 +23,9 @@ import { Button } from '@/components/ui/button'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -57,10 +59,18 @@ function ToolEffectBadge({ effect }: { effect: AdminToolPackTool['effect'] }) {
   return <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${meta.tone}`}>{t(meta.label)}</span>
 }
 
-function ToolPackCard({ pack }: { pack: AdminToolPack }) {
+function ToolPackCard({ pack, index }: { pack: AdminToolPack; index: number }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   return (
-    <div className="rounded-lg border bg-card p-4 space-y-3">
+    <div
+      className={cn('rounded-lg border bg-card p-4 space-y-3', motionEnabled && 'motion-list-item')}
+      style={
+        motionEnabled
+          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+          : undefined
+      }
+    >
       {/* 包头: 展示名+版本+环境+效果声明+注入方式 */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -117,9 +127,17 @@ function ToolPackCard({ pack }: { pack: AdminToolPack }) {
               {t('admin.integrations.toolPacks.expandHint')}
             </span>
           </summary>
-          <ul className="mt-2 space-y-1.5">
-            {pack.tools.map((tool) => (
-              <li key={tool.name} className="flex items-start gap-2 text-sm">
+          <ul className={cn('mt-2 space-y-1.5', motionEnabled && 'motion-fade-up')}>
+            {pack.tools.map((tool, toolIndex) => (
+              <li
+                key={tool.name}
+                className={cn('flex items-start gap-2 text-sm', motionEnabled && 'motion-list-item')}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(toolIndex, 7)) } as CSSProperties)
+                    : undefined
+                }
+              >
                 <code className="text-xs bg-muted px-1 py-0.5 rounded shrink-0 mt-0.5">{tool.name}</code>
                 <ToolEffectBadge effect={tool.effect} />
                 <span className="text-muted-foreground text-xs leading-5 min-w-0">{tool.description}</span>
@@ -142,6 +160,7 @@ function ToolPackCard({ pack }: { pack: AdminToolPack }) {
 export function ToolPackManagement() {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const canRead = can('admin.tools.read')
   const [packs, setPacks] = useState<AdminToolPack[]>([])
   const [status, setStatus] = useState<AdminToolLoadingStatus | null>(null)
@@ -249,18 +268,18 @@ export function ToolPackManagement() {
 
       <RefreshableContent refreshing={refreshing && packs.length > 0}>
         {loading && packs.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
+          <p className={cn('py-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
             {t('admin.integrations.toolPacks.loading')}
           </p>
         ) : error && packs.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-8 text-sm text-destructive">
+          <div className={cn('flex flex-col items-center gap-2 py-8 text-sm text-destructive', motionEnabled && 'motion-fade-up')}>
             <p>{error}</p>
             <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => void load()}>
               {t('common.retry')}
             </Button>
           </div>
         ) : packs.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">
+          <p className={cn('py-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
             {t('admin.integrations.toolPacks.empty')}
           </p>
         ) : (
@@ -269,9 +288,9 @@ export function ToolPackManagement() {
               <h3 className="text-sm font-medium text-muted-foreground">
                 {t('admin.integrations.toolPacks.coreSection', { count: corePacks.length })}
               </h3>
-              <div className="grid gap-3 lg:grid-cols-2">
-                {corePacks.map((pack) => (
-                  <ToolPackCard key={pack.name} pack={pack} />
+              <div className={cn('grid gap-3 lg:grid-cols-2', motionEnabled && 'motion-fade-up')}>
+                {corePacks.map((pack, index) => (
+                  <ToolPackCard key={pack.name} pack={pack} index={index} />
                 ))}
               </div>
             </section>
@@ -279,9 +298,9 @@ export function ToolPackManagement() {
               <h3 className="text-sm font-medium text-muted-foreground">
                 {t('admin.integrations.toolPacks.optionalSection', { count: optionalPacks.length })}
               </h3>
-              <div className="grid gap-3 lg:grid-cols-2">
-                {optionalPacks.map((pack) => (
-                  <ToolPackCard key={pack.name} pack={pack} />
+              <div className={cn('grid gap-3 lg:grid-cols-2', motionEnabled && 'motion-fade-up')}>
+                {optionalPacks.map((pack, index) => (
+                  <ToolPackCard key={pack.name} pack={pack} index={index} />
                 ))}
               </div>
             </section>

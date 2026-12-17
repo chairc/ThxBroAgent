@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { Download, KeyRound, Loader2, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -48,8 +48,10 @@ import type {
 } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
 import { downloadCsv, serializeCsv } from '@/lib/identity/csv'
+import { cn } from '@/lib/utils'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { permissionCategoryKey } from './permission-category'
 import { permissionText } from './permission-label'
 import { filterRolePermissionCatalog, filterRolePermissionCodes } from './role-permission-scope'
@@ -107,6 +109,7 @@ function surfaceOf(permission: AdminPermission): string {
 export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const [catalog, setCatalog] = useState<AdminPermissionListData | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -283,9 +286,9 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
       ) : failed ? (
         <p className="py-10 text-sm text-muted-foreground">{t('admin.identity.loadFailed')}</p>
       ) : groups.length === 0 ? (
-        <p className="py-10 text-sm text-muted-foreground">{t('admin.identity.permissions.empty')}</p>
+        <p className={cn('py-10 text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.identity.permissions.empty')}</p>
       ) : (
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        <div className={cn('min-h-0 flex-1 space-y-3 overflow-y-auto pr-1', motionEnabled && 'motion-fade-up')}>
           {groups.map((group) => (
             <section key={group.surface} className="rounded-lg border">
               <h3 className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
@@ -296,11 +299,19 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
                   <p className="border-b bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground">
                     {renderCategoryLabel(t, categoryKey)}
                   </p>
-                  <ul className="divide-y">
-                    {items.map((permission) => {
+                  <ul className={cn('divide-y', motionEnabled && 'motion-fade-up')}>
+                    {items.map((permission, index) => {
                       const text = permissionText(t, permission)
                       return (
-                        <li key={permission.code} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                        <li
+                          key={permission.code}
+                          className={cn('flex flex-wrap items-center gap-2 px-3 py-2', motionEnabled && 'motion-list-item')}
+                          style={
+                            motionEnabled
+                              ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                              : undefined
+                          }
+                        >
                           <span className="font-mono text-xs">{permission.code}</span>
                           {permission.is_builtin && (
                             <Badge variant="outline">{t('admin.identity.permissions.builtin')}</Badge>
@@ -352,6 +363,7 @@ function AssignPermissionDialog({
   orgId?: string | null
 }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [roles, setRoles] = useState<AdminRole[]>([])
   const [roleId, setRoleId] = useState('')
   const [codes, setCodes] = useState<string[]>([])
@@ -446,17 +458,22 @@ function AssignPermissionDialog({
             </p>
           )}
 
-          <div className="max-h-[320px] space-y-2 overflow-y-auto">
+          <div className={cn('max-h-[320px] space-y-2 overflow-y-auto', motionEnabled && 'motion-fade-up')}>
             {categories.map(([category, items]) => (
               <div key={category} className="rounded-md border p-2">
                 <p className="mb-1 text-xs font-medium text-muted-foreground">
                   {renderCategoryLabel(t, category)}
                 </p>
-                <div className="grid gap-1.5 sm:grid-cols-2">
-                  {items.map((permission) => (
+                <div className={cn('grid gap-1.5 sm:grid-cols-2', motionEnabled && 'motion-fade-up')}>
+                  {items.map((permission, index) => (
                     <label
                       key={permission.code}
-                      className="flex cursor-pointer items-center gap-2 text-xs"
+                      className={cn('flex cursor-pointer items-center gap-2 text-xs', motionEnabled && 'motion-list-item')}
+                      style={
+                        motionEnabled
+                          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                          : undefined
+                      }
                     >
                       <input
                         type="checkbox"

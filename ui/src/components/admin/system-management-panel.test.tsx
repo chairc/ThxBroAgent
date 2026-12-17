@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
 import { I18nProvider } from '@/i18n/provider'
 import { SystemManagementPanel } from './system-management-panel'
 
@@ -59,8 +59,8 @@ vi.mock('@/lib/api', () => ({
 }))
 
 vi.mock('@/components/ui/page-header', () => ({ PageHeader: () => null }))
-vi.mock('./user-center', () => ({ UserCenter: () => null }))
-vi.mock('./service-management', () => ({ ServiceManagement: () => null }))
+vi.mock('./user-center', () => ({ UserCenter: () => <span>user-view</span> }))
+vi.mock('./service-management', () => ({ ServiceManagement: () => <span>services-view</span> }))
 vi.mock('./general-config', () => ({ GeneralConfig: () => null }))
 vi.mock('./model-provider', () => ({ ModelProvider: () => null }))
 vi.mock('./content-governance', () => ({ ContentGovernance: () => null }))
@@ -82,55 +82,45 @@ function panelTree() {
   )
 }
 
-/** 记录 animate 调用 */
-function stubAnimate() {
-  const animate = vi.fn((...args: unknown[]) => {
-    void args
-    return { cancel: vi.fn() } as unknown as Animation
-  })
-  Object.defineProperty(Element.prototype, 'animate', {
-    value: animate,
-    configurable: true,
-    writable: true,
-  })
-  return animate
-}
-
 beforeEach(() => {
   mocks.search = 'tab=users'
   mocks.motionEnabled = true
 })
 
-afterEach(() => {
-  Reflect.deleteProperty(Element.prototype, 'animate')
-})
-
 describe('SystemManagementPanel 视图切换', () => {
-  it('动效开启时切换 ?tab= 播放内容区入场', () => {
-    const animate = stubAnimate()
-    const { rerender } = render(panelTree())
-
-    // 首次进入内容区播放一次入场
-    expect(animate).toHaveBeenCalledTimes(1)
+  it('动效开启时内容区使用路由入场类，切换后整块重挂载', () => {
+    const { container, rerender } = render(panelTree())
+    const first = container.querySelector('.motion-route')
+    expect(first).not.toBeNull()
 
     mocks.search = 'tab=services'
     rerender(panelTree())
 
-    expect(animate).toHaveBeenCalledTimes(2)
-    expect(animate.mock.calls[1][0]).toEqual([
-      { opacity: 0, transform: 'translateY(6px) scale(0.995)' },
-      { opacity: 1, transform: 'translateY(0) scale(1)' },
-    ])
+    const second = container.querySelector('.motion-route')
+    expect(second).not.toBeNull()
+    expect(second).not.toBe(first)
   })
 
-  it('动效关闭时切换 ?tab= 瞬时完成且无动画', () => {
+  it('动效关闭时切换 ?tab= 无动画类', () => {
     mocks.motionEnabled = false
-    const animate = stubAnimate()
-    const { rerender } = render(panelTree())
+    const { container, rerender } = render(panelTree())
+    expect(container.querySelector('.motion-route')).toBeNull()
 
     mocks.search = 'tab=services'
     rerender(panelTree())
 
-    expect(animate).not.toHaveBeenCalled()
+    expect(container.querySelector('.motion-route')).toBeNull()
+  })
+
+  it('切换视图时旧视图卸载、新视图重新挂载（不保留 hidden 挂载）', () => {
+    mocks.motionEnabled = false
+    const { rerender } = render(panelTree())
+    expect(screen.getByText('user-view')).toBeInTheDocument()
+
+    mocks.search = 'tab=services'
+    rerender(panelTree())
+
+    expect(screen.queryByText('user-view')).toBeNull()
+    expect(screen.getByText('services-view')).toBeInTheDocument()
   })
 })

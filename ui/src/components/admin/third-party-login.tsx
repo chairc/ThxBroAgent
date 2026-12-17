@@ -22,7 +22,7 @@
  * ClientSecret 只写不读: 列表仅展示是否已配置, 编辑时留空表示保持原值。
  * 环境级开关 THIRD_PARTY_LOGIN_ENABLED 是最终否决门, 本页配置不能覆盖。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { Loader2, Pencil, PlugZap, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -45,6 +45,8 @@ import { Switch } from '@/components/ui/switch'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import { adminApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 import type { AdminIdentityProvider } from '@/lib/api'
 
 type ProviderForm = {
@@ -73,6 +75,7 @@ function errorMessage(error: unknown, fallback: string): string {
 
 export function ThirdPartyLoginManagement() {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [providers, setProviders] = useState<AdminIdentityProvider[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -264,11 +267,19 @@ export function ThirdPartyLoginManagement() {
           </Button>
         </div>
       ) : providers.length === 0 ? (
-        <p className="py-6 text-sm text-muted-foreground">{t('admin.thirdParty.empty')}</p>
+        <p className={cn('py-6 text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.thirdParty.empty')}</p>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {providers.map((provider) => (
-            <li key={provider.id} className="rounded-lg border p-3">
+        <ul className={cn('flex flex-col gap-2', motionEnabled && 'motion-fade-up')}>
+          {providers.map((provider, index) => (
+            <li
+              key={provider.id}
+              className={cn('rounded-lg border p-3', motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">

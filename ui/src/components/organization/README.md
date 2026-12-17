@@ -13,6 +13,11 @@
 | `organization-console.test.tsx` | 外壳断言：仅请求 `/organization/**`、成员/权限分区数据、权限列表不含平台码、开关关闭零请求 |
 | `organization-entry.test.tsx` | 入口断言：开关关闭时组织管理员走既有界面、开启时走控制台、平台管理员始终走控制台 |
 
+## 动效与交互
+
+- `?view=` 分区切换时对内容区播放 `playContentEnter`，与后台其他子视图及前台路由切换使用同一入场关键帧与时长 token；动效关闭时瞬时切换。
+- 成员/角色/权限/审计列表容器与空态在动效开启时追加 `motion-fade-up`，列表项追加 `motion-list-item` 并按 `--motion-index`（封顶 7）设置逐项延迟。
+
 ## 边界
 
 - 请求层只用 `@/lib/api/organization`，不 import `lib/api/admin.ts`，也不请求 `/admin/**`。

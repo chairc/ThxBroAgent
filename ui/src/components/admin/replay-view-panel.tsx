@@ -14,13 +14,14 @@
 
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/ui/defer'
 import { Loader2, ChevronDown, ChevronRight, CircleAlert } from 'lucide-react'
 import { sessionApi } from '@/lib/api'
 import type { ReplayRound, ReplayView } from '@/lib/api/types'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n/provider'
+import { useMotion } from '@/providers/motion-provider'
 
 /** 步骤状态徽标样式(与 PlanPanel 状态色对齐) */
 const STEP_STATUS_STYLE: Record<string, string> = {
@@ -40,9 +41,26 @@ function StepStatusBadge({ status }: { status: string }) {
 }
 
 /** 工具成败标记: ✓/✗/进行中(空) */
-function ToolCallItem({ tool }: { tool: { tool_name: string; parallel_batch?: number | null; success?: boolean | null } }) {
+function ToolCallItem({
+  tool,
+  index,
+}: {
+  tool: { tool_name: string; parallel_batch?: number | null; success?: boolean | null }
+  index?: number
+}) {
+  const { enabled: motionEnabled } = useMotion()
   return (
-    <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-mono">
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-mono',
+        motionEnabled && index !== undefined && 'motion-list-item',
+      )}
+      style={
+        motionEnabled && index !== undefined
+          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+          : undefined
+      }
+    >
       {tool.success === true ? '✓' : tool.success === false ? '✗' : '·'}
       {tool.tool_name}
       {tool.parallel_batch != null && tool.parallel_batch >= 2 && (
@@ -53,15 +71,23 @@ function ToolCallItem({ tool }: { tool: { tool_name: string; parallel_batch?: nu
 }
 
 /** 单轮次折叠卡片: 用户消息摘要+耗时+步骤组(工具链)+最终回复 */
-function RoundCard({ round }: { round: ReplayRound }) {
+function RoundCard({ round, index }: { round: ReplayRound; index: number }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [open, setOpen] = useState(false)
   const toolTotal =
     round.steps.reduce((acc, s) => acc + s.tool_call_count, 0) +
     round.ungrouped_tools.length
 
   return (
-    <div className="rounded-xl border bg-card">
+    <div
+      className={cn('rounded-xl border bg-card', motionEnabled && 'motion-list-item')}
+      style={
+        motionEnabled
+          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+          : undefined
+      }
+    >
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -84,7 +110,7 @@ function RoundCard({ round }: { round: ReplayRound }) {
       </button>
 
       {open && (
-        <div className="flex flex-col gap-3 border-t px-4 py-3">
+        <div className={cn('flex flex-col gap-3 border-t px-4 py-3', motionEnabled && 'motion-fade-up')}>
           {round.plan_title && (
             <p className="text-xs text-muted-foreground">
               {t('admin.release.replay.planMeta', {
@@ -93,8 +119,16 @@ function RoundCard({ round }: { round: ReplayRound }) {
               })}
             </p>
           )}
-          {round.steps.map((step) => (
-            <div key={step.step_id} className="flex flex-col gap-1.5">
+          {round.steps.map((step, stepIndex) => (
+            <div
+              key={step.step_id}
+              className={cn('flex flex-col gap-1.5', motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(stepIndex, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >
               <div className="flex items-center gap-2">
                 <StepStatusBadge status={step.status} />
                 <span className="min-w-0 flex-1 truncate text-sm" title={step.description}>
@@ -102,9 +136,9 @@ function RoundCard({ round }: { round: ReplayRound }) {
                 </span>
               </div>
               {step.tools.length > 0 && (
-                <div className="flex flex-wrap gap-1 pl-6">
+                <div className={cn('flex flex-wrap gap-1 pl-6', motionEnabled && 'motion-fade-up')}>
                   {step.tools.map((tool, i) => (
-                    <ToolCallItem key={i} tool={tool} />
+                    <ToolCallItem key={i} tool={tool} index={i} />
                   ))}
                 </div>
               )}
@@ -113,9 +147,9 @@ function RoundCard({ round }: { round: ReplayRound }) {
           {round.ungrouped_tools.length > 0 && (
             <div className="flex flex-col gap-1">
               <p className="text-xs text-muted-foreground">{t('admin.release.replay.roundTools')}</p>
-              <div className="flex flex-wrap gap-1">
+              <div className={cn('flex flex-wrap gap-1', motionEnabled && 'motion-fade-up')}>
                 {round.ungrouped_tools.map((tool, i) => (
-                  <ToolCallItem key={i} tool={tool} />
+                  <ToolCallItem key={i} tool={tool} index={i} />
                 ))}
               </div>
             </div>
@@ -159,6 +193,7 @@ function RoundCard({ round }: { round: ReplayRound }) {
  */
 export function ReplayViewPanel({ sessionId }: { sessionId: string }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [view, setView] = useState<ReplayView | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -224,9 +259,13 @@ export function ReplayViewPanel({ sessionId }: { sessionId: string }) {
         )}
       </p>
       {view.rounds.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.release.replay.empty')}</p>
+        <p className={cn('py-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.release.replay.empty')}</p>
       ) : (
-        view.rounds.map((round) => <RoundCard key={round.round_index} round={round} />)
+        <div className={cn('flex flex-col gap-3', motionEnabled && 'motion-fade-up')}>
+          {view.rounds.map((round, index) => (
+            <RoundCard key={round.round_index} round={round} index={index} />
+          ))}
+        </div>
       )}
     </div>
   )

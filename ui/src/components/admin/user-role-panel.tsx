@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Loader2, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -50,8 +50,10 @@ import type {
   UpdateRoleParams,
 } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
+import { playContentEnter } from '@/lib/ui/motion-transition'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { useRefresh } from '@/hooks/use-refresh'
 import { permissionCategoryKey } from './permission-category'
 import { permissionText } from './permission-label'
@@ -78,6 +80,11 @@ function renderCategoryLabel(
 export function UserRolePanel({ orgId }: { orgId?: string | null }) {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
+  /** 右侧详情容器: 切换角色时播放入场过渡 */
+  const contentRef = useRef<HTMLDivElement>(null)
+  /** 上一次选中的角色: 首次自动选中不播放 */
+  const previousSelectedIdRef = useRef('')
   const [organizations, setOrganizations] = useState<AdminOrganization[]>([])
   const [selectedOrgId, setSelectedOrgId] = useState('')
   const [roles, setRoles] = useState<AdminRole[]>([])
@@ -123,6 +130,15 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     : roleScope === 'platform'
       ? can('admin.permissions.read')
       : can('admin.permissions.org.read')
+
+  // 角色切换动效: 已选中角色之间切换时播放, 首次自动选中不播放
+  useEffect(() => {
+    const previous = previousSelectedIdRef.current
+    previousSelectedIdRef.current = selectedId
+    if (!previous || previous === selectedId) return
+    if (!motionEnabled) return
+    playContentEnter(contentRef.current)
+  }, [selectedId, motionEnabled])
 
   /** 当前角色是否可写（超管的 `can()` 恒真） */
   const canWrite = useMemo(() => {
@@ -428,9 +444,17 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
               ) : filteredRoles.length === 0 ? (
                 <p className="p-3 text-sm text-muted-foreground">{t('admin.identity.roles.empty')}</p>
               ) : (
-                <ul className="divide-y">
-                  {filteredRoles.map((role) => (
-                    <li key={role.role_id} className="flex items-start gap-2 px-2 py-1">
+                <ul className={cn('divide-y', motionEnabled && 'motion-fade-up')}>
+                  {filteredRoles.map((role, index) => (
+                    <li
+                      key={role.role_id}
+                      className={cn('flex items-start gap-2 px-2 py-1', motionEnabled && 'motion-list-item')}
+                      style={
+                        motionEnabled
+                          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                          : undefined
+                      }
+                    >
                       <button
                         type="button"
                         onClick={() => setSelectedId(role.role_id)}
@@ -459,7 +483,7 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
             </div>
           </div>
 
-          <div className="min-w-0 flex-1 overflow-y-auto rounded-lg border p-4">
+          <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto rounded-lg border p-4">
             {!selectedRole ? (
               <p className="text-sm text-muted-foreground">{t('admin.identity.roles.empty')}</p>
             ) : (
@@ -510,14 +534,20 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
                       <p className="mb-2 text-xs font-medium text-muted-foreground">
                         {renderCategoryLabel(t, category)}
                       </p>
-                      <div className="grid gap-1.5 sm:grid-cols-2">
-                        {items.map((permission) => (
+                      <div className={cn('grid gap-1.5 sm:grid-cols-2', motionEnabled && 'motion-fade-up')}>
+                        {items.map((permission, index) => (
                           <label
                             key={permission.code}
                             className={cn(
                               'flex items-start gap-2 text-xs',
                               codesReadOnly ? 'cursor-not-allowed opacity-80' : 'cursor-pointer',
+                              motionEnabled && 'motion-list-item',
                             )}
+                            style={
+                              motionEnabled
+                                ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                                : undefined
+                            }
                           >
                             <input
                               type="checkbox"
@@ -592,6 +622,7 @@ function CreateRoleDialog({
   createRole: (params: CreateRoleParams) => Promise<AdminRole>
 }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [key, setKey] = useState('')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -665,14 +696,22 @@ function CreateRoleDialog({
             <Label htmlFor="role-new-desc">{t('admin.identity.roles.descriptionField')}</Label>
             <Input id="role-new-desc" value={description} onChange={(event) => setDescription(event.target.value)} />
           </div>
-          <div className="max-h-[220px] space-y-2 overflow-y-auto">
+          <div className={cn('max-h-[220px] space-y-2 overflow-y-auto', motionEnabled && 'motion-fade-up')}>
             {Object.entries(categories).map(([category, items]) => (
               <div key={category} className="rounded-md border p-2">
                 <p className="mb-1 text-xs font-medium text-muted-foreground">
                   {renderCategoryLabel(t, category)}
                 </p>
-                {items.map((permission) => (
-                  <label key={permission.code} className="flex cursor-pointer items-center gap-2 text-xs">
+                {items.map((permission, index) => (
+                  <label
+                    key={permission.code}
+                    className={cn('flex cursor-pointer items-center gap-2 text-xs', motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <input
                       type="checkbox"
                       className="accent-primary"

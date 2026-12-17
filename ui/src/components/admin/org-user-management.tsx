@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Loader2, Pencil, Search, UserPlus, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -38,6 +38,8 @@ import type { AdminOrgMember, AdminRole, AdminUser } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
+import { cn } from '@/lib/utils'
 import { roleDisplayName, platformIdentityName } from './role-label'
 import { UserPicker } from './user-picker'
 
@@ -50,6 +52,7 @@ import { UserPicker } from './user-picker'
 export function OrganizationUserManagement({ orgId }: { orgId: string }) {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const [members, setMembers] = useState<AdminOrgMember[]>([])
   const [roles, setRoles] = useState<AdminRole[]>([])
   const [loading, setLoading] = useState(true)
@@ -151,10 +154,10 @@ export function OrganizationUserManagement({ orgId }: { orgId: string }) {
             {t('admin.identity.loading')}
           </div>
         ) : filtered.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">{t('admin.users.empty')}</p>
+          <p className={cn('py-10 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.users.empty')}</p>
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="overflow-x-auto rounded-lg border">
+            <div className={cn('overflow-x-auto rounded-lg border', motionEnabled && 'motion-fade-up')}>
               <div className="grid min-w-[760px] grid-cols-[2fr_1.4fr_1.2fr_1.6fr_1fr] items-center gap-3 border-b bg-muted/50 px-4 py-2.5 text-xs font-medium text-muted-foreground">
                 <span>{t('admin.users.table.username')}</span>
                 <span>{t('admin.users.table.phone')}</span>
@@ -162,10 +165,18 @@ export function OrganizationUserManagement({ orgId }: { orgId: string }) {
                 <span>{t('admin.identity.org.roles')}</span>
                 <span className="text-right">{t('admin.users.table.actions')}</span>
               </div>
-              {filtered.map((member) => (
+              {filtered.map((member, index) => (
                 <div
                   key={member.user_id}
-                  className="grid min-w-[760px] grid-cols-[2fr_1.4fr_1.2fr_1.6fr_1fr] items-center gap-3 border-b px-4 py-3 last:border-b-0 transition-colors hover:bg-muted/30"
+                  className={cn(
+                    'grid min-w-[760px] grid-cols-[2fr_1.4fr_1.2fr_1.6fr_1fr] items-center gap-3 border-b px-4 py-3 last:border-b-0 transition-colors hover:bg-muted/30',
+                    motionEnabled && 'motion-list-item',
+                  )}
+                  style={
+                    motionEnabled
+                      ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                      : undefined
+                  }
                 >
                   <div className="min-w-0">
                     <span className="block truncate text-sm font-medium">{member.username}</span>

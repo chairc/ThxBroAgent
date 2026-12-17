@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/ui/defer'
 import { toast } from 'sonner'
 import { MonitorUp, Trash2 } from 'lucide-react'
@@ -29,6 +29,8 @@ import { adminApi } from '@/lib/api'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
+import { cn } from '@/lib/utils'
 import type { AdminDesktopReleaseItem } from '@/lib/api/types'
 
 /** 版本号格式: x.y.z 三段数字(与后端/桌面端比对逻辑对齐) */
@@ -50,6 +52,7 @@ export function formatSize(bytes: number): string {
 export function DesktopReleaseManager() {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const canRead = can('admin.releases.read')
   const canWrite = can('admin.releases.write')
   const [releases, setReleases] = useState<AdminDesktopReleaseItem[]>([])
@@ -223,14 +226,14 @@ export function DesktopReleaseManager() {
         <h4 className="text-sm font-medium mb-2">{t('admin.release.history.title')}</h4>
         <RefreshableContent refreshing={refreshing && releases.length > 0}>
           {loading && releases.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground text-sm">{t('common.loading')}</div>
+          <div className={cn('text-center py-12 text-muted-foreground text-sm', motionEnabled && 'motion-fade-up')}>{t('common.loading')}</div>
         ) : releases.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground text-sm">
+          <div className={cn('text-center py-12 text-muted-foreground text-sm', motionEnabled && 'motion-fade-up')}>
             <p>{t('admin.release.history.emptyTitle')}</p>
             <p className="text-xs mt-1">{t('admin.release.history.emptyHint')}</p>
           </div>
         ) : (
-          <div className="rounded-lg border overflow-hidden">
+          <div className={cn('rounded-lg border overflow-hidden', motionEnabled && 'motion-fade-up')}>
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-muted-foreground text-xs">
                 <tr>
@@ -244,7 +247,15 @@ export function DesktopReleaseManager() {
               </thead>
               <tbody>
                 {releases.map((r, idx) => (
-                  <tr key={r.id} className="border-t bg-card hover:bg-muted/30 transition-colors">
+                  <tr
+                    key={r.id}
+                    className={cn('border-t bg-card hover:bg-muted/30 transition-colors', motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(idx, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <td className="px-4 py-2.5">
                       <span className="font-mono font-medium">{r.version}</span>
                       {idx === 0 && (

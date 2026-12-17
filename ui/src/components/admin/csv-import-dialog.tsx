@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import { Download, Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,8 @@ import {
 } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n/provider'
 import { runSequential } from '@/lib/utils/batch'
+import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 import { csvToRecords, downloadCsv, parseCsv, readFileAsText, serializeCsv } from '@/lib/identity/csv'
 
 /** 单行解析结果 */
@@ -72,6 +74,7 @@ export function CsvImportDialog<T>({
   onImported,
 }: CsvImportDialogProps<T>) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const inputRef = useRef<HTMLInputElement>(null)
   const [fileName, setFileName] = useState('')
   const [valid, setValid] = useState<{ index: number; value: T }[]>([])
@@ -178,13 +181,21 @@ export function CsvImportDialog<T>({
           </p>
 
           {errors.length > 0 && (
-            <div className="max-h-[160px] overflow-y-auto rounded-md border border-destructive/40 bg-destructive/5 p-2">
+            <div className={cn('max-h-[160px] overflow-y-auto rounded-md border border-destructive/40 bg-destructive/5 p-2', motionEnabled && 'motion-fade-up')}>
               <p className="mb-1 text-xs font-medium text-destructive">
                 {t('admin.identity.import.invalidRows', { count: errors.length })}
               </p>
               <ul className="space-y-0.5 text-xs text-destructive">
-                {errors.map((item) => (
-                  <li key={item.index}>{t('admin.identity.import.rowLabel', { index: item.index })} · {item.reason}</li>
+                {errors.map((item, index) => (
+                  <li
+                    key={item.index}
+                    className={cn(motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >{t('admin.identity.import.rowLabel', { index: item.index })} · {item.reason}</li>
                 ))}
               </ul>
             </div>
@@ -197,14 +208,22 @@ export function CsvImportDialog<T>({
           )}
 
           {summary && (
-            <div className="rounded-md border p-2 text-xs">
+            <div className={cn('rounded-md border p-2 text-xs', motionEnabled && 'motion-fade-up')}>
               <p className="text-green-600 dark:text-green-400">
                 {t('admin.identity.import.success', { count: summary.succeeded })}
               </p>
               {summary.failed.length > 0 && (
                 <ul className="mt-1 space-y-0.5 text-destructive">
-                  {summary.failed.map((item) => (
-                    <li key={item.index}>
+                  {summary.failed.map((item, index) => (
+                    <li
+                      key={item.index}
+                      className={cn(motionEnabled && 'motion-list-item')}
+                      style={
+                        motionEnabled
+                          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                          : undefined
+                      }
+                    >
                       {t('admin.identity.import.rowLabel', { index: item.index })} · {item.reason}
                     </li>
                   ))}

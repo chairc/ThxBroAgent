@@ -20,7 +20,7 @@
  * 按日期范围与分组维度(模型/用户/天)查询每日聚合用量,
  * 用柱状图与表格展示, 并支持前端本地导出 CSV(不做服务端流式导出)。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/ui/defer'
 import { Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,6 +30,8 @@ import { Label } from '@/components/ui/label'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useI18n } from '@/i18n/provider'
 import { modelApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 import type { ModelUsageGroupBy, ModelUsageRow } from '@/lib/api/types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -58,6 +60,7 @@ function escapeCsv(value: string): string {
 
 export function ModelUsagePanel() {
   const { t, locale } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [range, setRange] = useState(defaultRange)
   const [groupBy, setGroupBy] = useState<ModelUsageGroupBy>('model')
   const [rows, setRows] = useState<ModelUsageRow[]>([])
@@ -183,18 +186,26 @@ export function ModelUsagePanel() {
           </Button>
         </div>
       ) : rows.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+        <p className={cn('rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           {t('admin.models.usage.empty')}
         </p>
       ) : (
         <>
           <div
-            className="flex h-40 items-end gap-2 overflow-x-auto rounded-lg border p-3"
+            className={cn('flex h-40 items-end gap-2 overflow-x-auto rounded-lg border p-3', motionEnabled && 'motion-fade-up')}
             role="img"
             aria-label={t('admin.models.usage.chartAria')}
           >
             {rows.map((row, index) => (
-              <div key={row.key} className="flex h-full min-w-10 flex-1 flex-col items-center gap-1">
+              <div
+                key={row.key}
+                className={cn('flex h-full min-w-10 flex-1 flex-col items-center gap-1', motionEnabled && 'motion-list-item')}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
+              >
                 <div className="flex w-full flex-1 items-end">
                   <div
                     className="w-full rounded-t"
@@ -212,7 +223,7 @@ export function ModelUsagePanel() {
             ))}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border">
+          <div className={cn('overflow-x-auto rounded-lg border', motionEnabled && 'motion-fade-up')}>
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                 <tr>
@@ -226,8 +237,16 @@ export function ModelUsagePanel() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
-                  <tr key={row.key} className="border-t">
+                {rows.map((row, index) => (
+                  <tr
+                    key={row.key}
+                    className={cn('border-t', motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <td className="max-w-64 truncate px-3 py-2">{row.label}</td>
                     <td className="px-3 py-2 text-right tabular-nums">
                       {formatNumber(row.request_count)}

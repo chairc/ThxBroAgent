@@ -225,7 +225,7 @@ export function DriveQuotaAdmin() {
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+      <div className={cn('min-h-0 flex-1 overflow-auto rounded-md border', motionEnabled && 'motion-fade-up')}>
         <div
           className={cn(
             'grid gap-2 border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground',
@@ -239,7 +239,7 @@ export function DriveQuotaAdmin() {
           {canWrite && <span />}
         </div>
         {loading && (
-          <p className="px-3 py-6 text-sm text-muted-foreground">{t('library.common.loading')}</p>
+          <p className={cn('px-3 py-6 text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('library.common.loading')}</p>
         )}
         {!loading && users.length === 0 && (
           <p

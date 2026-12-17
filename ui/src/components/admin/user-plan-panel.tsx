@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { CreditCard, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -40,6 +40,8 @@ import { useI18n } from '@/i18n/provider'
 import { adminApi } from '@/lib/api'
 import type { AdminPlan } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
+import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 
 /**
  * 订阅计划分区
@@ -49,6 +51,7 @@ import { deferTask } from '@/lib/ui/defer'
  */
 export function UserPlanPanel() {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [plans, setPlans] = useState<AdminPlan[]>([])
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({})
   const [loading, setLoading] = useState(true)
@@ -135,11 +138,19 @@ export function UserPlanPanel() {
       ) : failed ? (
         <p className="py-10 text-sm text-muted-foreground">{t('admin.identity.plans.loadFailed')}</p>
       ) : plans.length === 0 ? (
-        <p className="py-10 text-sm text-muted-foreground">{t('admin.identity.plans.empty')}</p>
+        <p className={cn('py-10 text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.identity.plans.empty')}</p>
       ) : (
-        <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto pr-1 md:grid-cols-2 xl:grid-cols-4">
-          {plans.map((plan) => (
-            <div key={plan.key} className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+        <div className={cn('grid min-h-0 flex-1 gap-3 overflow-y-auto pr-1 md:grid-cols-2 xl:grid-cols-4', motionEnabled && 'motion-fade-up')}>
+          {plans.map((plan, index) => (
+            <div
+              key={plan.key}
+              className={cn('flex flex-col gap-2 rounded-lg border bg-card p-3', motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >
               <div className="flex items-center gap-2">
                 <CreditCard className="h-4 w-4 text-muted-foreground" aria-hidden />
                 <span className="text-sm font-medium">{plan.name}</span>

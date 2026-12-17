@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { Archive } from 'lucide-react'
 
@@ -24,7 +24,9 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -65,23 +67,41 @@ function GroupCard({
   hint,
   countLabel,
   group,
+  index,
 }: {
   label: string
   hint: string
   countLabel: string
   group: AdminOrphanAssetGroup
+  index: number
 }) {
+  const { enabled: motionEnabled } = useMotion()
   return (
-    <div className="rounded-lg border bg-card p-4">
+    <div
+      className={cn('rounded-lg border bg-card p-4', motionEnabled && 'motion-list-item')}
+      style={
+        motionEnabled
+          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+          : undefined
+      }
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-medium">{label}</span>
         <Badge variant={group.total > 0 ? 'destructive' : 'secondary'}>{countLabel}</Badge>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
       {group.sample.length > 0 && (
-        <ul className="mt-2 max-h-32 space-y-0.5 overflow-y-auto text-xs text-muted-foreground">
-          {group.sample.map((item) => (
-            <li key={item} className="truncate font-mono">{item}</li>
+        <ul className={cn('mt-2 max-h-32 space-y-0.5 overflow-y-auto text-xs text-muted-foreground', motionEnabled && 'motion-fade-up')}>
+          {group.sample.map((item, itemIndex) => (
+            <li
+              key={item}
+              className={cn('truncate font-mono', motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(itemIndex, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >{item}</li>
           ))}
         </ul>
       )}
@@ -98,6 +118,7 @@ function GroupCard({
 export function OrphanAssets() {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const canRead = can('admin.asset.orphans.read')
   const canWrite = can('admin.asset.orphans.write')
   const [data, setData] = useState<AdminOrphanAssets | null>(null)
@@ -200,21 +221,22 @@ export function OrphanAssets() {
 
       <RefreshableContent refreshing={refreshing && data !== null}>
         {loading && !data ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
+          <p className={cn('py-12 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('common.loading')}</p>
         ) : error ? (
-          <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
+          <div className={cn('flex flex-col items-center gap-2 py-12 text-sm text-destructive', motionEnabled && 'motion-fade-up')}>
             <p>{error}</p>
             <Button variant="outline" size="sm" onClick={() => void load()}>{t('common.retry')}</Button>
           </div>
         ) : data ? (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {GROUPS.map((group) => (
+          <div className={cn('grid grid-cols-1 gap-3 md:grid-cols-2', motionEnabled && 'motion-fade-up')}>
+            {GROUPS.map((group, index) => (
               <GroupCard
                 key={group.key}
                 label={t(group.labelKey)}
                 hint={t(group.hintKey)}
                 countLabel={t('admin.release.orphan.itemCount', { count: data[group.key].total })}
                 group={data[group.key]}
+                index={index}
               />
             ))}
           </div>

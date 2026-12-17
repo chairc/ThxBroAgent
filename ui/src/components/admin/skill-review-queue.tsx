@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { Check, X } from 'lucide-react'
 
@@ -35,7 +35,10 @@ import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { adminApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { playContentEnter } from '@/lib/ui/motion-transition'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import type { AdminSkillReviewItem, AdminSkillReviewListData } from '@/lib/api/types'
 
 /** 技能审核每页数量(4 列 × 4 行) */
@@ -89,6 +92,11 @@ export function SkillReviewQueue() {
   const { can } = useAuth()
   const canRead = can('admin.content.review.read')
   const canWrite = can('admin.content.review.write')
+  const { enabled: motionEnabled } = useMotion()
+  /** 列表内容容器: 状态切换时播放入场过渡 */
+  const contentRef = useRef<HTMLDivElement>(null)
+  /** 上一次审核状态: 首次挂载不播放 */
+  const previousStatusRef = useRef<ReviewStatus>('pending')
   const [status, setStatus] = useState<ReviewStatus>('pending')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<AdminSkillReviewListData | null>(null)
@@ -127,6 +135,14 @@ export function SkillReviewQueue() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 审核状态切换时拉取对应队列
     void load(1)
   }, [canRead, load])
+
+  // 状态切换动效: 与后台其他子视图共用同一入场过渡, 保持管理台动效一致
+  useEffect(() => {
+    if (previousStatusRef.current === status) return
+    previousStatusRef.current = status
+    if (!motionEnabled) return
+    playContentEnter(contentRef.current)
+  }, [status, motionEnabled])
 
   const { refreshing, refresh } = useRefresh(useCallback(() => load(page), [load, page]))
 
@@ -216,6 +232,7 @@ export function SkillReviewQueue() {
         </Button>
       </div>
 
+      <div ref={contentRef} className="flex min-h-0 flex-1 flex-col gap-4">
       <p className="text-xs text-muted-foreground">{activeTab.hint}</p>
       {!canWrite && (
         <p className="text-xs text-muted-foreground">{t('admin.skills.review.readonlyHint')}</p>
@@ -230,20 +247,28 @@ export function SkillReviewQueue() {
         {loading && !data ? (
           <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
         ) : error ? (
-          <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
+          <div className={cn('flex flex-col items-center gap-2 py-12 text-sm text-destructive', motionEnabled && 'motion-fade-up')}>
             <p>{error}</p>
             <Button variant="outline" size="sm" onClick={() => void load(page)}>{t('common.retry')}</Button>
           </div>
         ) : items.length === 0 ? (
-          <p className="py-12 text-center text-sm text-muted-foreground">
+          <p className={cn('py-12 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
             {status === 'pending'
               ? t('admin.skills.review.empty.pending')
               : t('admin.skills.review.empty.records', { label: activeTab.label })}
           </p>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {items.map((item) => (
-              <div key={item.skill_id} className="flex flex-col rounded-lg border bg-card p-4">
+          <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4', motionEnabled && 'motion-fade-up')}>
+            {items.map((item, index) => (
+              <div
+                key={item.skill_id}
+                className={cn('flex flex-col rounded-lg border bg-card p-4', motionEnabled && 'motion-list-item')}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
+              >
                 {/* 状态徽标固定在行首, 与技能名同处一行, 超长省略 */}
                 <div className="flex min-w-0 items-center gap-2">
                   <Badge
@@ -335,6 +360,7 @@ export function SkillReviewQueue() {
           </Button>
         </nav>
       )}
+      </div>
 
       <Dialog open={rejectTarget !== null} onOpenChange={(open) => !open && setRejectTarget(null)}>
         <DialogContent className="sm:max-w-[480px]">

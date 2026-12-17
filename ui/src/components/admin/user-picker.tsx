@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Loader2, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,6 +23,7 @@ import { adminApi } from '@/lib/api'
 import type { AdminUser } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
 import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 import { platformIdentityName, platformRoleName } from './role-label'
 
 /** 每页条数（与用户管理列表同一分页接口） */
@@ -77,6 +78,7 @@ export function UserPicker({
   className,
 }: UserPickerProps) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const isExactSearchMode = Boolean(orgId) && searchMode === 'exact'
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -299,7 +301,7 @@ export function UserPicker({
           </div>
           {open && (
             <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-md border bg-popover shadow-lg">
-              <div ref={listRef} className="max-h-64 overflow-y-auto" onScroll={handleScroll}>
+              <div ref={listRef} className={cn('max-h-64 overflow-y-auto', motionEnabled && 'motion-fade-up')} onScroll={handleScroll}>
                 {loading ? (
                   <div className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
                     <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
@@ -310,16 +312,24 @@ export function UserPicker({
                     {t('admin.identity.userPicker.loadFailed')}
                   </p>
                 ) : users.length === 0 ? (
-                  <p className="px-3 py-2 text-xs text-muted-foreground">
+                  <p className={cn('px-3 py-2 text-xs text-muted-foreground', motionEnabled && 'motion-fade-up')}>
                     {t('admin.identity.userPicker.empty')}
                   </p>
                 ) : (
                   <>
-                    {users.map((user) => (
+                    {users.map((user, index) => (
                       <button
                         key={user.user_id}
                         type="button"
-                        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent"
+                        className={cn(
+                          'flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-accent',
+                          motionEnabled && 'motion-list-item',
+                        )}
+                        style={
+                          motionEnabled
+                            ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                            : undefined
+                        }
                         onClick={() => selectUser(user)}
                       >
                         <span className="min-w-0 truncate">{userLabel(user)}</span>

@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRightLeft, Power, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -26,7 +26,10 @@ import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import { adminApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { playContentEnter } from '@/lib/ui/motion-transition'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import type { UserServiceUsageData, UserServiceUsageItem } from '@/lib/api/types'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 
@@ -81,6 +84,11 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
   const canRead = can('admin.server.overview.read')
   const canWriteMcp = can('admin.mcp.write')
   const canWriteA2a = can('admin.a2a.write')
+  const { enabled: motionEnabled } = useMotion()
+  /** 内容区容器: 切换 MCP / A2A 时播放入场过渡 */
+  const contentRef = useRef<HTMLDivElement>(null)
+  /** 上一次服务类型: 首次挂载不播放 */
+  const previousKindRef = useRef<'mcp' | 'a2a'>('mcp')
   const [kind, setKind] = useState<'mcp' | 'a2a'>('mcp')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -118,6 +126,14 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 进入页面时拉取第 1 页
     void load(1)
   }, [canRead, load])
+
+  // 服务类型切换动效: 与后台其他子视图共用同一入场过渡
+  useEffect(() => {
+    if (previousKindRef.current === kind) return
+    previousKindRef.current = kind
+    if (!motionEnabled) return
+    playContentEnter(contentRef.current)
+  }, [kind, motionEnabled])
 
   const { refreshing, refresh } = useRefresh(useCallback(() => load(page), [load, page]))
 
@@ -203,6 +219,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
           </Button>
         </div>
       </div>
+      <div ref={contentRef} className="flex flex-col gap-4">
       {!canToggleCurrent && (
         <p className="text-xs text-muted-foreground">{t('admin.users.usage.readonlyHint')}</p>
       )}
@@ -211,13 +228,21 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
       {loading && !data ? (
         <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">
+        <p className={cn('py-12 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           {t('admin.users.usage.empty', { kind: kindLabel })}
         </p>
       ) : (
-        <div className="space-y-2">
-          {items.map((item) => (
-            <div key={`${item.kind}:${item.resource_id}`} className="rounded-lg border bg-card p-3">
+        <div className={cn('space-y-2', motionEnabled && 'motion-fade-up')}>
+          {items.map((item, index) => (
+            <div
+              key={`${item.kind}:${item.resource_id}`}
+              className={cn('rounded-lg border bg-card p-3', motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-medium">{item.display_name || item.resource_id}</span>
@@ -320,6 +345,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
           </div>
         </div>
       )}
+      </div>
 
       <TransferOwnershipDialog
         open={transferItem !== null}

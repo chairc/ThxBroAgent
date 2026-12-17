@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Building2, Loader2, Trash2 } from 'lucide-react'
@@ -41,8 +41,10 @@ import {
   type OrganizationRole,
 } from '@/lib/api/organization'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { cn } from '@/lib/utils'
 import { deferTask } from '@/lib/ui/defer'
+import { playContentEnter } from '@/lib/ui/motion-transition'
 import {
   parseOrganizationView,
   resolveOrganizationView,
@@ -86,6 +88,11 @@ export function OrganizationConsole() {
   const views = useMemo(() => visibleOrganizationViews(can), [can])
   const view = resolveOrganizationView(parseOrganizationView(searchParams.get('view')), views)
   const activeOrg = organizations.find((item) => item.org_id === orgId) ?? organizations[0] ?? null
+  const { enabled: motionEnabled } = useMotion()
+  /** 分区内容容器: 切换 ?view= 时播放入场过渡 */
+  const contentRef = useRef<HTMLDivElement>(null)
+  /** 上一次分区取值: 首次挂载不播放 */
+  const previousViewRef = useRef(view)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -108,6 +115,14 @@ export function OrganizationConsole() {
     if (!enabled) return
     deferTask(load)
   }, [enabled, load])
+
+  // 分区切换动效: 与后台其他子视图共用同一入场过渡
+  useEffect(() => {
+    if (previousViewRef.current === view) return
+    previousViewRef.current = view
+    if (!motionEnabled) return
+    playContentEnter(contentRef.current)
+  }, [view, motionEnabled])
 
   const changeView = (next: OrganizationViewKey) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -185,7 +200,7 @@ export function OrganizationConsole() {
           </div>
 
           {activeOrg && (
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto">
               {view === 'overview' && <OrganizationOverview organization={activeOrg} />}
               {view === 'members' && <OrganizationMembers orgId={activeOrg.org_id} />}
               {view === 'roles' && <OrganizationRoles orgId={activeOrg.org_id} />}
@@ -202,6 +217,7 @@ export function OrganizationConsole() {
 /** 概览分区 */
 function OrganizationOverview({ organization }: { organization: OrganizationInfo }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const rows: Array<[string, string]> = [
     [t('organization.overview.name'), organization.name],
     [t('organization.overview.slug'), organization.slug],
@@ -210,7 +226,7 @@ function OrganizationOverview({ organization }: { organization: OrganizationInfo
     [t('organization.overview.plan'), organization.plan_key ?? '-'],
   ]
   return (
-    <dl className="grid max-w-xl grid-cols-[9rem_1fr] gap-y-2 rounded-lg border p-4 text-sm">
+    <dl className={cn('grid max-w-xl grid-cols-[9rem_1fr] gap-y-2 rounded-lg border p-4 text-sm', motionEnabled && 'motion-fade-up')}>
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
           <dt className="text-muted-foreground">{label}</dt>
@@ -225,6 +241,7 @@ function OrganizationOverview({ organization }: { organization: OrganizationInfo
 function OrganizationMembers({ orgId }: { orgId: string }) {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const [members, setMembers] = useState<OrganizationMember[]>([])
   const [loading, setLoading] = useState(true)
   const [removeTarget, setRemoveTarget] = useState<OrganizationMember | null>(null)
@@ -261,14 +278,22 @@ function OrganizationMembers({ orgId }: { orgId: string }) {
 
   if (loading) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
   if (members.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t('organization.members.empty')}</p>
+    return <p className={cn('text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('organization.members.empty')}</p>
   }
 
   return (
     <>
-      <ul className="divide-y rounded-lg border">
-        {members.map((member) => (
-          <li key={member.user_id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+      <ul className={cn('divide-y rounded-lg border', motionEnabled && 'motion-fade-up')}>
+        {members.map((member, index) => (
+          <li
+            key={member.user_id}
+            className={cn('flex flex-wrap items-center gap-2 px-3 py-2 text-sm', motionEnabled && 'motion-list-item')}
+            style={
+              motionEnabled
+                ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                : undefined
+            }
+          >
             <span className="font-medium">{member.username}</span>
             <span className="text-xs text-muted-foreground">{member.platform_role}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -307,6 +332,7 @@ function OrganizationMembers({ orgId }: { orgId: string }) {
 function OrganizationRoles({ orgId }: { orgId: string }) {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const [roles, setRoles] = useState<OrganizationRole[]>([])
   const [loading, setLoading] = useState(true)
   const [deleteTarget, setDeleteTarget] = useState<OrganizationRole | null>(null)
@@ -345,9 +371,17 @@ function OrganizationRoles({ orgId }: { orgId: string }) {
 
   return (
     <>
-      <ul className="divide-y rounded-lg border">
-        {roles.map((role) => (
-          <li key={role.role_id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
+      <ul className={cn('divide-y rounded-lg border', motionEnabled && 'motion-fade-up')}>
+        {roles.map((role, index) => (
+          <li
+            key={role.role_id}
+            className={cn('flex flex-wrap items-center gap-2 px-3 py-2 text-sm', motionEnabled && 'motion-list-item')}
+            style={
+              motionEnabled
+                ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                : undefined
+            }
+          >
             <span className="font-medium">{role.name}</span>
             <span className="text-xs text-muted-foreground">{role.key}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -388,6 +422,7 @@ function OrganizationRoles({ orgId }: { orgId: string }) {
 /** 权限目录分区 */
 function OrganizationPermissions({ orgId }: { orgId: string }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [permissions, setPermissions] = useState<OrganizationPermission[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -423,16 +458,24 @@ function OrganizationPermissions({ orgId }: { orgId: string }) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className={cn('space-y-3', motionEnabled && 'motion-fade-up')}>
       <p className="text-xs text-muted-foreground">{t('organization.permissions.readonlyNote')}</p>
       {groups.map(([surface, items]) => (
         <section key={surface} className="rounded-lg border">
           <h3 className="border-b px-3 py-2 text-xs font-medium text-muted-foreground">
             {SURFACE_LABEL_KEYS[surface] ? t(SURFACE_LABEL_KEYS[surface]) : surface}
           </h3>
-          <ul className="divide-y">
-            {items.map((item) => (
-              <li key={item.code} className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <ul className={cn('divide-y', motionEnabled && 'motion-fade-up')}>
+            {items.map((item, index) => (
+              <li
+                key={item.code}
+                className={cn('flex flex-wrap items-center gap-2 px-3 py-2', motionEnabled && 'motion-list-item')}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
+              >
                 <span className="font-mono text-xs">{item.code}</span>
                 <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                   {item.name}
@@ -449,6 +492,7 @@ function OrganizationPermissions({ orgId }: { orgId: string }) {
 /** 授权审计分区 */
 function OrganizationAudit({ orgId }: { orgId: string }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [events, setEvents] = useState<OrganizationAuditEvent[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -471,11 +515,11 @@ function OrganizationAudit({ orgId }: { orgId: string }) {
 
   if (loading) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
   if (events.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t('organization.audit.empty')}</p>
+    return <p className={cn('text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('organization.audit.empty')}</p>
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border">
+    <div className={cn('overflow-x-auto rounded-lg border', motionEnabled && 'motion-fade-up')}>
       <table className="w-full text-left text-sm">
         <thead className="border-b text-xs text-muted-foreground">
           <tr>
@@ -486,8 +530,16 @@ function OrganizationAudit({ orgId }: { orgId: string }) {
           </tr>
         </thead>
         <tbody className="divide-y">
-          {events.map((event) => (
-            <tr key={event.id}>
+          {events.map((event, index) => (
+            <tr
+              key={event.id}
+              className={cn(motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >
               <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
                 {event.occurred_at ?? '-'}
               </td>

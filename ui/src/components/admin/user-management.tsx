@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
+import { useState, useCallback, useEffect, useRef, useMemo, type CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
@@ -78,9 +78,10 @@ import {
   sessionFileToAttachment,
   type AttachmentFile,
 } from '@/lib/session/session-events'
-import { formatFileSize } from '@/lib/utils'
+import { cn, formatFileSize } from '@/lib/utils'
 import { adminApi } from '@/lib/api'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 import type { AdminUser, UserRole, PaginationMeta, AdminMCPServer, AdminA2AServer, UpdateUserProfileParams, Session, SessionFile, AdminAssetImpact, AdminPendingDeletionUser } from '@/lib/api/types'
@@ -149,6 +150,7 @@ const DEFAULT_PAGE_SIZE = 20
  */
 export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMCPServer[]; a2aServers: AdminA2AServer[] }) {
   const { t, locale } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   /** 平台角色显示名（角色表可改名，用户列表随之更新） */
   const [platformRoleNames, setPlatformRoleNames] = useState<Record<string, string>>({})
   /** 当前登录用户: 用于超管专属区块与「不能操作自己」校验 */
@@ -804,15 +806,23 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
               {t('admin.users.pendingDeletion.loadFailed')}
             </p>
           ) : pendingDeletions.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted-foreground">
+            <p className={cn('px-4 py-3 text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
               {t('admin.users.pendingDeletion.empty')}
             </p>
           ) : (
-            <ul className="divide-y">
-              {pendingDeletions.map((item) => (
+            <ul className={cn('divide-y', motionEnabled && 'motion-fade-up')}>
+              {pendingDeletions.map((item, index) => (
                 <li
                   key={item.user_id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  className={cn(
+                    'flex flex-wrap items-center justify-between gap-3 px-4 py-3',
+                    motionEnabled && 'motion-list-item',
+                  )}
+                  style={
+                    motionEnabled
+                      ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                      : undefined
+                  }
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">
@@ -852,7 +862,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
 
       {/* 用户列表 */}
       {users.length === 0 && !loading ? (
-        <div className="flex-1 text-center py-16 text-muted-foreground">
+        <div className={cn('flex-1 text-center py-16 text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           <p>{t('admin.users.empty')}</p>
         </div>
       ) : (
@@ -862,7 +872,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
           contentClassName="flex min-h-0 flex-1 flex-col"
         >
         <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="rounded-lg border overflow-x-auto">
+          <div className={cn('rounded-lg border overflow-x-auto', motionEnabled && 'motion-fade-up')}>
           {/* 表头 */}
           <div className="grid grid-cols-[2.25rem_2fr_1.5fr_1.5fr_1fr_0.8fr_0.8fr_1fr_1.3fr] gap-3 px-4 py-2.5 bg-muted/50 text-xs font-medium text-muted-foreground border-b min-w-[960px] items-center">
             <input
@@ -885,7 +895,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             <span className="text-right">{t('admin.users.table.actions')}</span>
           </div>
           {/* 表体 */}
-          {users.map((user) => {
+          {users.map((user, index) => {
             const isProtectedUser = user.role === 'super_admin'
             /** 超管/管理员默认拥有全部平台权限: MCP/A2A列展示「全部」 */
             const isPrivilegedRole = isProtectedUser || user.role === 'admin'
@@ -896,7 +906,15 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             return (
               <div
                 key={user.user_id}
-                className="grid grid-cols-[2.25rem_2fr_1.5fr_1.5fr_1fr_0.8fr_0.8fr_1fr_1.3fr] gap-3 px-4 py-3 items-center border-b last:border-b-0 hover:bg-muted/30 transition-colors min-w-[960px]"
+                className={cn(
+                  'grid grid-cols-[2.25rem_2fr_1.5fr_1.5fr_1fr_0.8fr_0.8fr_1fr_1.3fr] gap-3 px-4 py-3 items-center border-b last:border-b-0 hover:bg-muted/30 transition-colors min-w-[960px]',
+                  motionEnabled && 'motion-list-item',
+                )}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
               >
                 {/* 多选(批量启停/导出基于当前页选择) */}
                 <input
@@ -1143,9 +1161,17 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
               <span className="mt-2 block text-destructive">
                 {t('admin.users.delete.dispositionTitle')}
               </span>
-              <ul className="mt-1 space-y-1 text-xs">
-                {deleteImpact.disposition.map((item) => (
-                  <li key={item.asset_type} className="flex items-center justify-between gap-2">
+              <ul className={cn('mt-1 space-y-1 text-xs', motionEnabled && 'motion-fade-up')}>
+                {deleteImpact.disposition.map((item, index) => (
+                  <li
+                    key={item.asset_type}
+                    className={cn('flex items-center justify-between gap-2', motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <span>
                       {item.label} × {item.total}
                       {item.detail ? t('admin.users.delete.detailWrap', { detail: item.detail }) : ''}
@@ -2176,6 +2202,7 @@ function UserSessionDetailContent({
 }) {
   // skipEmptyStream=true: 只读快照, 不打开 chat 空流(他人会话会被归属校验拒绝)
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const { session: detail, files, events, loading, error } = useSessionDetail(session.session_id, true)
   const timeline = useMemo(() => eventsToTimeline(events), [events])
   const planSteps = useMemo(() => getLatestPlanFromEvents(events), [events])
@@ -2319,13 +2346,21 @@ function UserSessionDetailContent({
                 </div>
               ) : (
                 <div className="h-full overflow-y-auto p-3">
-                  <div className="flex flex-col gap-1.5">
-                    {uniqueFiles.map((file) => (
+                  <div className={cn('flex flex-col gap-1.5', motionEnabled && 'motion-fade-up')}>
+                    {uniqueFiles.map((file, index) => (
                       <button
                         key={file.id}
                         type="button"
                         onClick={() => setPreviewFile(sessionFileToAttachment(file))}
-                        className="flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer',
+                          motionEnabled && 'motion-list-item',
+                        )}
+                        style={
+                          motionEnabled
+                            ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                            : undefined
+                        }
                         title={t('admin.users.session.preview', { name: file.filename })}
                       >
                         <FileText className="size-4 shrink-0 text-muted-foreground" />
@@ -2370,6 +2405,7 @@ function UserSessionDetailContent({
  */
 function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProps) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [sessions, setSessions] = useState<Session[]>([])
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -2435,8 +2471,8 @@ function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProp
               {t('admin.users.sessions.empty')}
             </div>
           ) : (
-            <div className="space-y-1.5 overflow-y-auto flex-1 pr-1">
-              {sessions.map((session) => {
+            <div className={cn('space-y-1.5 overflow-y-auto flex-1 pr-1', motionEnabled && 'motion-fade-up')}>
+              {sessions.map((session, index) => {
                 const meta = SESSION_STATUS_META[session.status] || SESSION_STATUS_UNKNOWN
                 return (
                   <div
@@ -2450,7 +2486,15 @@ function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProp
                         handleOpenSessionDetail(session)
                       }
                     }}
-                    className="w-full rounded-md border p-2.5 text-left hover:bg-muted/30 hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 transition-colors cursor-pointer"
+                    className={cn(
+                      'w-full rounded-md border p-2.5 text-left hover:bg-muted/30 hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 transition-colors cursor-pointer',
+                      motionEnabled && 'motion-list-item',
+                    )}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
                     title={t('admin.users.sessions.openHint')}
                   >
                     <div className="flex items-center gap-2">

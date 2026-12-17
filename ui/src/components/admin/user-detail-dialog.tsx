@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -37,7 +37,9 @@ import { useI18n } from '@/i18n/provider'
 import { adminApi } from '@/lib/api'
 import type { AdminEffectiveAccess, AdminOrganization, AdminRole, AdminUser } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
+import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { roleDisplayName } from './role-label'
 
 /**
@@ -55,6 +57,7 @@ export function UserDetailDialog({
 }) {
   const { t } = useI18n()
   const { isSuperAdmin, can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const [organizations, setOrganizations] = useState<AdminOrganization[]>([])
   const [platformRoles, setPlatformRoles] = useState<AdminRole[]>([])
   const [orgId, setOrgId] = useState('all')
@@ -195,9 +198,17 @@ export function UserDetailDialog({
                     <p className="mb-1 text-xs font-medium text-muted-foreground">
                       {t('admin.identity.userDetail.platformRoles')}
                     </p>
-                    <div className="flex flex-wrap gap-3 rounded-md border p-2">
-                      {platformRoles.filter((role) => !role.is_system).map((role) => (
-                        <label key={role.role_id} className="flex cursor-pointer items-center gap-1.5 text-xs">
+                    <div className={cn('flex flex-wrap gap-3 rounded-md border p-2', motionEnabled && 'motion-fade-up')}>
+                      {platformRoles.filter((role) => !role.is_system).map((role, index) => (
+                        <label
+                          key={role.role_id}
+                          className={cn('flex cursor-pointer items-center gap-1.5 text-xs', motionEnabled && 'motion-list-item')}
+                          style={
+                            motionEnabled
+                              ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                              : undefined
+                          }
+                        >
                           <input
                             type="checkbox"
                             className="accent-primary"
@@ -225,9 +236,18 @@ export function UserDetailDialog({
                   {access.roles.length === 0 ? (
                     <p className="text-xs text-muted-foreground">{t('admin.identity.userDetail.rolesEmpty')}</p>
                   ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {access.roles.map((role) => (
-                        <Badge key={`${role.role_id}-${role.org_id ?? 'platform'}`} variant="secondary">
+                    <div className={cn('flex flex-wrap gap-1.5', motionEnabled && 'motion-fade-up')}>
+                      {access.roles.map((role, index) => (
+                        <Badge
+                          key={`${role.role_id}-${role.org_id ?? 'platform'}`}
+                          variant="secondary"
+                          className={cn(motionEnabled && 'motion-list-item')}
+                          style={
+                            motionEnabled
+                              ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                              : undefined
+                          }
+                        >
                           {roleDisplayName(t, {
                             key: role.key, name: role.name, scope: 'organization',
                           })}
@@ -245,10 +265,18 @@ export function UserDetailDialog({
                   {access.permissions.length === 0 ? (
                     <p className="text-xs text-muted-foreground">{t('admin.identity.userDetail.permissionsEmpty')}</p>
                   ) : (
-                    <div className="max-h-[140px] overflow-y-auto rounded-md border p-2">
+                    <div className={cn('max-h-[140px] overflow-y-auto rounded-md border p-2', motionEnabled && 'motion-fade-up')}>
                       <div className="flex flex-wrap gap-1">
-                        {access.permissions.map((code) => (
-                          <span key={code} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+                        {access.permissions.map((code, index) => (
+                          <span
+                            key={code}
+                            className={cn('rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]', motionEnabled && 'motion-list-item')}
+                            style={
+                              motionEnabled
+                                ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                                : undefined
+                            }
+                          >
                             {code}
                           </span>
                         ))}
@@ -270,9 +298,17 @@ export function UserDetailDialog({
                     {Object.entries(access.entitlements.values).length === 0 ? (
                       <p className="text-muted-foreground">{t('admin.identity.userDetail.entitlementsEmpty')}</p>
                     ) : (
-                      <ul className="grid gap-0.5 sm:grid-cols-2">
-                        {Object.entries(access.entitlements.values).map(([key, value]) => (
-                          <li key={key} className="flex justify-between gap-2">
+                      <ul className={cn('grid gap-0.5 sm:grid-cols-2', motionEnabled && 'motion-fade-up')}>
+                        {Object.entries(access.entitlements.values).map(([key, value], index) => (
+                          <li
+                            key={key}
+                            className={cn('flex justify-between gap-2', motionEnabled && 'motion-list-item')}
+                            style={
+                              motionEnabled
+                                ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                                : undefined
+                            }
+                          >
                             <span className="truncate font-mono text-[11px] text-muted-foreground">{key}</span>
                             <span className="shrink-0">{String(value)}</span>
                           </li>

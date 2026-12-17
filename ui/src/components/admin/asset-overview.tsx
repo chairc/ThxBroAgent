@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Search } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
@@ -29,7 +29,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { adminApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -101,6 +103,7 @@ const OWNER_COLUMNS: { key: keyof AdminAssetOwnerItem; labelKey: MessageKey }[] 
 export function AssetOverview() {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const canRead = can('admin.asset.overview.read')
   const [data, setData] = useState<AdminAssetOverview | null>(null)
   const [loading, setLoading] = useState(true)
@@ -239,9 +242,17 @@ export function AssetOverview() {
       >
       {/* 类型维度汇总 */}
       {summary && (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          {SUMMARY_CARDS.map((card) => (
-            <div key={card.key} className="rounded-lg border bg-card p-3">
+        <div className={cn('grid grid-cols-2 gap-3 md:grid-cols-5', motionEnabled && 'motion-fade-up')}>
+          {SUMMARY_CARDS.map((card, index) => (
+            <div
+              key={card.key}
+              className={cn('rounded-lg border bg-card p-3', motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >
               <div className="text-xs text-muted-foreground">{t(card.labelKey)}</div>
               <div className="mt-1 text-2xl font-semibold tabular-nums">
                 {summary[card.key]}
@@ -255,14 +266,14 @@ export function AssetOverview() {
       )}
 
       {loading && !data ? (
-        <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
+        <p className={cn('py-12 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('common.loading')}</p>
       ) : error ? (
-        <div className="flex flex-col items-center gap-2 py-12 text-sm text-destructive">
+        <div className={cn('flex flex-col items-center gap-2 py-12 text-sm text-destructive', motionEnabled && 'motion-fade-up')}>
           <p>{error}</p>
           <Button variant="outline" size="sm" onClick={() => void load(page)}>{t('common.retry')}</Button>
         </div>
       ) : data ? (
-        <div className="overflow-x-auto rounded-lg border">
+        <div className={cn('overflow-x-auto rounded-lg border', motionEnabled && 'motion-fade-up')}>
           <table className="w-full min-w-[900px] text-sm">
             <thead className="bg-muted/50 text-xs text-muted-foreground">
               <tr>
@@ -279,13 +290,24 @@ export function AssetOverview() {
             <tbody>
               {data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={OWNER_COLUMNS.length + 3} className="px-3 py-10 text-center text-muted-foreground">
+                  <td
+                    colSpan={OWNER_COLUMNS.length + 3}
+                    className={cn('px-3 py-10 text-center text-muted-foreground', motionEnabled && 'motion-fade-up')}
+                  >
                     {t('admin.system.assets.empty')}
                   </td>
                 </tr>
               ) : (
-                data.items.map((item) => (
-                  <tr key={item.user_id} className="border-t">
+                data.items.map((item, index) => (
+                  <tr
+                    key={item.user_id}
+                    className={cn('border-t', motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-2">
                         <span className="font-medium">{item.display_name || item.username}</span>

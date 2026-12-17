@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/ui/defer'
 import { Activity } from 'lucide-react'
 import { toast } from 'sonner'
@@ -22,9 +22,11 @@ import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { adminApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
+import { useMotion } from '@/providers/motion-provider'
 import type { AdminMCPServerHealthData, AdminMCPServerHealthItem } from '@/lib/api/types'
 
 /**
@@ -79,6 +81,7 @@ function formatTime(timestamp: number | null): string {
 
 export function MCPServerHealthPanel() {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [data, setData] = useState<AdminMCPServerHealthData | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -123,20 +126,20 @@ export function MCPServerHealthPanel() {
 
       <RefreshableContent refreshing={refreshing && data !== null}>
       {error ? (
-        <div className="flex flex-col items-center gap-2 px-4 py-6 text-sm text-destructive">
+        <div className={cn('flex flex-col items-center gap-2 px-4 py-6 text-sm text-destructive', motionEnabled && 'motion-fade-up')}>
           <p>{error}</p>
           <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => void load()}>
             {t('common.retry')}
           </Button>
         </div>
       ) : !data || data.servers.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-muted-foreground">
+        <p className={cn('px-4 py-6 text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           {loading
             ? t('admin.integrations.health.loading')
             : t('admin.integrations.health.empty')}
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className={cn('overflow-x-auto', motionEnabled && 'motion-fade-up')}>
           <table className="w-full text-xs">
             <thead className="text-muted-foreground">
               <tr className="border-b">
@@ -164,10 +167,18 @@ export function MCPServerHealthPanel() {
               </tr>
             </thead>
             <tbody>
-              {data.servers.map((server) => {
+              {data.servers.map((server, index) => {
                 const meta = STATE_META[server.state]
                 return (
-                  <tr key={server.server_name} className="border-b last:border-0">
+                  <tr
+                    key={server.server_name}
+                    className={cn('border-b last:border-0', motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <td className="px-4 py-2 font-medium">{server.server_name}</td>
                     <td className="px-2 py-2">
                       <Badge variant="outline" className={meta.className}>

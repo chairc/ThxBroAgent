@@ -71,7 +71,7 @@ type ServiceManagementProps = {
  * 服务管理视图: 左侧竖向标签切换 MCP 管理 / A2A 管理 / 服务使用情况
  *
  * 布局与「通用配置」「技能管理」共用 AdminSectionLayout;
- * 子视图首次访问后通过 CSS hidden 保活, 切换时不再卸载, 避免搜索与列表状态丢失。
+ * 每次只渲染当前标签内容，切换时旧视图卸载、新视图重新挂载（与前台路由整页切换一致）。
  */
 export function ServiceManagement({
   mcpServers,
@@ -85,8 +85,6 @@ export function ServiceManagement({
   const { t } = useI18n()
   const { can } = useAuth()
   const [activeTab, setActiveTab] = useState<ServiceTabKey>('mcp')
-  /** 已挂载的分类(懒加载: 首次访问才挂载, 之后保持) */
-  const [mountedTabs, setMountedTabs] = useState<Set<ServiceTabKey>>(() => new Set())
 
   const canReadMcp = can('admin.mcp.read')
   const canReadA2a = can('admin.a2a.read')
@@ -107,12 +105,8 @@ export function ServiceManagement({
     ? activeTab
     : (visibleTabs[0]?.value ?? 'mcp')
 
-  /** 是否挂载该分类: 已访问过(保活) 或 当前分类 */
-  const isMounted = (tab: ServiceTabKey) => tab === currentTab || mountedTabs.has(tab)
-
   const handleTabChange = (next: ServiceTabKey) => {
     if (next === currentTab) return
-    setMountedTabs((prev) => new Set(prev).add(currentTab))
     setActiveTab(next)
   }
 
@@ -131,18 +125,18 @@ export function ServiceManagement({
       value={currentTab}
       onChange={handleTabChange}
     >
-      {isMounted('mcp') && (
-        <div className={currentTab === 'mcp' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+      {currentTab === 'mcp' && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <McpManagement servers={mcpServers} loading={mcpLoading} onRefresh={refreshMCPServers} />
         </div>
       )}
-      {isMounted('a2a') && (
-        <div className={currentTab === 'a2a' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+      {currentTab === 'a2a' && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <A2aManagement servers={a2aServers} loading={a2aLoading} onRefresh={refreshA2AServers} />
         </div>
       )}
-      {isMounted('usage') && (
-        <div className={currentTab === 'usage' ? 'min-h-0 flex-1 overflow-y-auto' : 'hidden'}>
+      {currentTab === 'usage' && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
           <UserServiceUsage canTransfer={canTransfer} />
         </div>
       )}

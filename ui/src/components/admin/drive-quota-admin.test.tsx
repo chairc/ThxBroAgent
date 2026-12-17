@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => {
   const allowed = new Set<string>()
   return {
     allowed,
+    motionEnabled: false,
     can: vi.fn((code: string) => allowed.has(code)),
     listUserQuotas: vi.fn(),
     setUserQuota: vi.fn(),
@@ -37,7 +38,7 @@ vi.mock('@/providers/auth-provider', () => ({
   useAuth: () => ({ can: mocks.can }),
 }))
 vi.mock('@/providers/motion-provider', () => ({
-  useMotion: () => ({ enabled: false }),
+  useMotion: () => ({ enabled: mocks.motionEnabled }),
 }))
 vi.mock('@/lib/api/drive', () => ({
   driveApi: {
@@ -71,6 +72,7 @@ function renderPanel() {
 describe('DriveQuotaAdmin', () => {
   beforeEach(() => {
     mocks.allowed.clear()
+    mocks.motionEnabled = false
     Object.values(mocks).forEach((value) => {
       if (typeof value === 'function' && 'mockReset' in value) value.mockReset()
     })
@@ -103,6 +105,17 @@ describe('DriveQuotaAdmin', () => {
     expect(screen.getByText('100')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '重算' })).not.toBeInTheDocument()
+  })
+
+  it('动效开启时列表容器与列表项带入场类', async () => {
+    mocks.motionEnabled = true
+    mocks.allowed.add('page.admin.drivequota')
+    mocks.allowed.add('admin.drive.read')
+    const { container } = renderPanel()
+
+    expect(await screen.findByText('alice')).toBeInTheDocument()
+    expect(container.querySelector('.motion-fade-up')).not.toBeNull()
+    expect(container.querySelector('.motion-list-item')).not.toBeNull()
   })
 
   it('具备 admin.drive.read 与 admin.drive.write 时可保存与重算', async () => {

@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { ArrowRightLeft, Bot } from 'lucide-react'
 
@@ -32,8 +32,11 @@ import {
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import type { MessageKey } from '@/i18n/types'
 import { botApi, adminApi } from '@/lib/api'
+import { playContentEnter } from '@/lib/ui/motion-transition'
+import { cn } from '@/lib/utils'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 import type {
   AdminBot,
@@ -126,13 +129,26 @@ function StatusBadge({ bot }: { bot: AdminBot }) {
 export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }) {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const canRead = can('admin.bot.read')
   const canWrite = can('admin.bot.write')
+  /** 右侧详情区容器: 切换 Bot 时播放入场过渡 */
+  const contentRef = useRef<HTMLElement>(null)
+  /** 上一次选中的 Bot: 首次挂载不播放 */
+  const previousSelectedIdRef = useRef<string | null>(null)
   const [bots, setBots] = useState<AdminBot[]>([])
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState<string | null>(null)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // 选中切换动效: 与后台其他子视图共用同一入场过渡
+  useEffect(() => {
+    if (previousSelectedIdRef.current === selectedId) return
+    previousSelectedIdRef.current = selectedId
+    if (!selectedId) return
+    if (!motionEnabled) return
+    playContentEnter(contentRef.current)
+  }, [selectedId, motionEnabled])
   const [detail, setDetail] = useState<AdminBot | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
@@ -598,13 +614,21 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
             ) : listError ? (
               <ErrorState message={listError} onRetry={() => void loadBots()} />
             ) : bots.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
+              <p className={cn('py-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
                 {t('admin.bots.list.empty')}
               </p>
             ) : (
-              <ul className="space-y-1.5 max-h-[560px] overflow-y-auto">
-                {bots.map((bot) => (
-                  <li key={bot.id}>
+              <ul className={cn('space-y-1.5 max-h-[560px] overflow-y-auto', motionEnabled && 'motion-fade-up')}>
+                {bots.map((bot, index) => (
+                  <li
+                    key={bot.id}
+                    className={cn(motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <button
                       type="button"
                       className={`w-full text-left rounded-md border px-3 py-2 transition-colors cursor-pointer ${
@@ -637,7 +661,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
         </section>
 
         {/* 详情 / 版本 / ACL */}
-        <section className="space-y-4 min-w-0">
+        <section ref={contentRef} className="space-y-4 min-w-0">
           {!selectedId ? (
             <div className="rounded-lg border bg-card p-8 text-center text-sm text-muted-foreground">
               {t('admin.bots.detail.selectPrompt')}
@@ -765,13 +789,21 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                 ) : versionsError ? (
                   <ErrorState message={versionsError} onRetry={() => void loadVersions(selectedId)} />
                 ) : versions.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-muted-foreground">
+                  <p className={cn('py-6 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
                     {t('admin.bots.versions.empty')}
                   </p>
                 ) : (
-                  <ul className="space-y-2">
-                    {versions.map((version) => (
-                      <li key={version.id} className="rounded-md border px-3 py-2 space-y-2">
+                  <ul className={cn('space-y-2', motionEnabled && 'motion-fade-up')}>
+                    {versions.map((version, index) => (
+                      <li
+                        key={version.id}
+                        className={cn('rounded-md border px-3 py-2 space-y-2', motionEnabled && 'motion-list-item')}
+                        style={
+                          motionEnabled
+                            ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                            : undefined
+                        }
+                      >
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-medium">v{version.version_no}</span>
                           <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
@@ -969,15 +1001,23 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                 ) : aclError ? (
                   <ErrorState message={aclError} onRetry={() => void loadAcl(selectedId)} />
                 ) : grants.length === 0 ? (
-                  <p className="py-4 text-center text-sm text-muted-foreground">
+                  <p className={cn('py-4 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
                     {t('admin.bots.acl.empty')}
                   </p>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {grants.map((grant) => (
+                  <ul className={cn('space-y-1.5', motionEnabled && 'motion-fade-up')}>
+                    {grants.map((grant, index) => (
                       <li
                         key={`${grant.subject_type}:${grant.subject_id}:${grant.permission}`}
-                        className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
+                        className={cn(
+                          'flex items-center justify-between gap-2 rounded-md border px-3 py-2',
+                          motionEnabled && 'motion-list-item',
+                        )}
+                        style={
+                          motionEnabled
+                            ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                            : undefined
+                        }
                       >
                         <span className="text-sm truncate">
                           {grant.subject_type === 'user'
@@ -1046,6 +1086,7 @@ function PolicyFields({
   onApprovalChange: (patch: Partial<ApprovalForm>) => void
 }) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const softPercent = Math.round(defaults.budget.soft_ratio * 100)
   return (
     <div className="space-y-3 rounded-md border border-dashed p-3">
@@ -1267,10 +1308,18 @@ function PolicyFields({
         <ul
           role="alert"
           aria-label={t('admin.bots.policy.errorsAria')}
-          className="space-y-1 text-xs text-destructive"
+          className={cn('space-y-1 text-xs text-destructive', motionEnabled && 'motion-fade-up')}
         >
-          {errors.map((message) => (
-            <li key={message}>· {message}</li>
+          {errors.map((message, index) => (
+            <li
+              key={message}
+              className={cn(motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >· {message}</li>
           ))}
         </ul>
       )}
@@ -1285,9 +1334,17 @@ function PolicyFields({
             : t('admin.bots.policy.changesNone')}
         </p>
         {changes.length > 0 && (
-          <ul className="space-y-0.5">
-            {changes.map((change) => (
-              <li key={change.key} className="text-[11px]">
+          <ul className={cn('space-y-0.5', motionEnabled && 'motion-fade-up')}>
+            {changes.map((change, index) => (
+              <li
+                key={change.key}
+                className={cn('text-[11px]', motionEnabled && 'motion-list-item')}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
+              >
                 {t('admin.bots.policy.changeItem', {
                   key: change.key,
                   before: change.before,

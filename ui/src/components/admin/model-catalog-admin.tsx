@@ -20,7 +20,7 @@
  * 三视图: 官方模型(可增删改, 免费开放给所有用户) / 个人模型(只读, 可强制停用) / 用量报表。
  * 官方模型支持配额、健康巡检与默认模型互斥; 密钥只写不读, 列表仅回末四位提示串。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { deferTask } from '@/lib/ui/defer'
 import {
   Activity,
@@ -58,6 +58,7 @@ import { ModelUsagePanel } from '@/components/admin/model-usage'
 import { AdminSectionLayout, type AdminSectionTab } from '@/components/admin/admin-section-layout'
 import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
+import { useMotion } from '@/providers/motion-provider'
 import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
 import { modelApi } from '@/lib/api'
@@ -240,6 +241,7 @@ function validateForm(form: AdminForm): MessageKey | null {
 export function ModelCatalogAdmin() {
   const { t, locale } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const canRead = can('admin.model.read')
   const canWrite = can('admin.model.write')
   const [view, setView] = useState<AdminView>('official')
@@ -565,7 +567,7 @@ export function ModelCatalogAdmin() {
   }
 
   const renderStats = () => (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className={cn('grid gap-3 sm:grid-cols-2 lg:grid-cols-4', motionEnabled && 'motion-fade-up')}>
       {(
         [
           { key: 'official', label: t('admin.models.stat.official'), value: stats.official },
@@ -573,8 +575,16 @@ export function ModelCatalogAdmin() {
           { key: 'tokens', label: t('admin.models.stat.todayTokens'), value: stats.tokens },
           { key: 'unhealthy', label: t('admin.models.stat.unhealthy'), value: stats.unhealthy },
         ] as const
-      ).map((item) => (
-        <div key={item.key} className="rounded-lg border p-3">
+      ).map((item, index) => (
+        <div
+          key={item.key}
+          className={cn('rounded-lg border p-3', motionEnabled && 'motion-list-item')}
+          style={
+            motionEnabled
+              ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+              : undefined
+          }
+        >
           <p className="text-xs text-muted-foreground">{item.label}</p>
           <p className="mt-1 text-xl font-semibold tabular-nums">{formatNumber(item.value)}</p>
         </div>
@@ -585,7 +595,7 @@ export function ModelCatalogAdmin() {
   const renderOfficial = () => {
     if (officialModels.length === 0) {
       return (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
+        <div className={cn('flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center', motionEnabled && 'motion-fade-up')}>
           <p className="text-sm font-medium">{t('admin.models.emptyOfficial')}</p>
           <p className="text-xs text-muted-foreground">{t('admin.models.emptyOfficialHint')}</p>
           {canWrite && (
@@ -599,13 +609,21 @@ export function ModelCatalogAdmin() {
     }
 
     return (
-      <ul className="flex flex-col gap-2">
-        {officialModels.map((model) => {
+      <ul className={cn('flex flex-col gap-2', motionEnabled && 'motion-fade-up')}>
+        {officialModels.map((model, index) => {
           const busy = busyId === model.id
           const usage = usageToday[model.id]
           const unhealthy = model.health_status === 'unhealthy'
           return (
-            <li key={model.id} className="rounded-lg border p-3">
+            <li
+              key={model.id}
+              className={cn('rounded-lg border p-3', motionEnabled && 'motion-list-item')}
+              style={
+                motionEnabled
+                  ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                  : undefined
+              }
+            >
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -847,7 +865,7 @@ export function ModelCatalogAdmin() {
   const renderPersonal = () => {
     if (personalModels.length === 0) {
       return (
-        <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+        <p className={cn('rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           {t('admin.models.emptyPersonal')}
         </p>
       )
@@ -856,7 +874,7 @@ export function ModelCatalogAdmin() {
     return (
       <div className="space-y-2">
         <p className="text-xs text-muted-foreground">{t('admin.models.personal.readonlyHint')}</p>
-        <div className="overflow-x-auto rounded-lg border">
+        <div className={cn('overflow-x-auto rounded-lg border', motionEnabled && 'motion-fade-up')}>
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
               <tr>
@@ -873,11 +891,19 @@ export function ModelCatalogAdmin() {
               </tr>
             </thead>
             <tbody>
-              {personalModels.map((model) => {
+              {personalModels.map((model, index) => {
                 const usage = usageToday[model.id]
                 const busy = busyId === model.id
                 return (
-                  <tr key={model.id} className="border-t">
+                  <tr
+                    key={model.id}
+                    className={cn('border-t', motionEnabled && 'motion-list-item')}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <td className="max-w-48 truncate px-3 py-2">
                       {model.owner_email || model.owner_username || model.owner_user_id || '-'}
                     </td>

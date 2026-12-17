@@ -66,7 +66,7 @@ export function AdminSectionLayout<T extends string>({
   const { scrollRef, overflowing, canScrollLeft, canScrollRight, scrollBy } =
     useHorizontalOverflow<HTMLElement>(tabs.length)
   const active = tabs.find((tab) => tab.value === value) ?? tabs[0]
-  /** 右侧内容区(标题 + 内容): 标签切换时整体播放入场过渡 */
+  /** 右侧内容区(标题 + 内容): 标签切换时整块重挂载并播放入场过渡 */
   const contentRef = useRef<HTMLDivElement>(null)
   /** 上一次标签取值: 首次挂载不播放, 只在真正切换时触发 */
   const previousValueRef = useRef(value)
@@ -146,8 +146,8 @@ export function AdminSectionLayout<T extends string>({
         )}
       </div>
 
-      {/* 右侧内容: 标签切换时整体入场, 分类内容区内滚动 */}
-      <div ref={contentRef} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+      {/* 右侧内容: 标签切换时整块重挂载并入场, 分类内容区内滚动 */}
+      <div key={value} ref={contentRef} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-medium">{active.label}</h3>

@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { Search } from 'lucide-react'
 
@@ -30,6 +30,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n/provider'
 import { adminApi } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 import type { AdminUser } from '@/lib/api/types'
 
 type Props = {
@@ -49,6 +51,7 @@ type Props = {
  */
 export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTransfer }: Props) {
   const { t } = useI18n()
+  const { enabled: motionEnabled } = useMotion()
   const [keyword, setKeyword] = useState('')
   const [users, setUsers] = useState<AdminUser[]>([])
   const [loading, setLoading] = useState(false)
@@ -125,19 +128,27 @@ export function TransferOwnershipDialog({ open, onOpenChange, assetLabel, onTran
             />
           </div>
 
-          <div className="max-h-56 overflow-y-auto rounded-md border">
+          <div className={cn('max-h-56 overflow-y-auto rounded-md border', motionEnabled && 'motion-fade-up')}>
             {loading ? (
               <p className="py-6 text-center text-xs text-muted-foreground">{t('common.loading')}</p>
             ) : users.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">
+              <p className={cn('py-6 text-center text-xs text-muted-foreground', motionEnabled && 'motion-fade-up')}>
                 {t('admin.users.transfer.noMatch')}
               </p>
             ) : (
               <ul className="divide-y">
-                {users.map((user) => {
+                {users.map((user, index) => {
                   const active = target?.user_id === user.user_id
                   return (
-                    <li key={user.user_id}>
+                    <li
+                      key={user.user_id}
+                      className={cn(motionEnabled && 'motion-list-item')}
+                      style={
+                        motionEnabled
+                          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                          : undefined
+                      }
+                    >
                       <button
                         type="button"
                         onClick={() => setTarget(user)}

@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Download, Loader2, Pencil, Search, Trash2, Upload, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -49,6 +49,8 @@ import { useRowSelection } from '@/hooks/use-row-selection'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { deferTask } from '@/lib/ui/defer'
+import { cn } from '@/lib/utils'
+import { useMotion } from '@/providers/motion-provider'
 import { BatchActionBar } from './batch-action-bar'
 import { CsvImportDialog } from './csv-import-dialog'
 import { platformIdentityName, roleDisplayName } from './role-label'
@@ -68,6 +70,7 @@ export function UserOrganizationPanel({ orgId }: { orgId?: string | null }) {
 function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
   const { t } = useI18n()
   const { can } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const canRead = can('admin.organizations.read')
   const features = useUiFeatures()
   const selection = useRowSelection()
@@ -331,7 +334,7 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
       ) : failed ? (
         <p className="py-10 text-sm text-muted-foreground">{t('admin.identity.org.loadFailed')}</p>
       ) : organizations.length === 0 ? (
-        <p className="py-10 text-sm text-muted-foreground">{t('admin.identity.org.empty')}</p>
+        <p className={cn('py-10 text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.identity.org.empty')}</p>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto pr-1">
           <div className="mb-1 flex items-center gap-2 px-1">
@@ -348,11 +351,19 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
               {t('admin.identity.batch.selected', { count: selection.count })}
             </span>
           </div>
-          <div className="space-y-2">
-            {organizations.map((org) => (
+          <div className={cn('space-y-2', motionEnabled && 'motion-fade-up')}>
+            {organizations.map((org, index) => (
               <div
                 key={org.org_id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:border-primary/40"
+                className={cn(
+                  'flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:border-primary/40',
+                  motionEnabled && 'motion-list-item',
+                )}
+                style={
+                  motionEnabled
+                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                    : undefined
+                }
               >
                 <div className="flex min-w-0 items-start gap-2.5">
                   {readOnly ? null : (
@@ -894,6 +905,7 @@ function OrganizationMembersDialog({
 }) {
   const { t } = useI18n()
   const { isAdmin } = useAuth()
+  const { enabled: motionEnabled } = useMotion()
   const [members, setMembers] = useState<Awaited<ReturnType<typeof adminApi.listOrganizationMembers>>['members']>([])
   const [roles, setRoles] = useState<AdminRole[]>([])
   const [loading, setLoading] = useState(false)
@@ -1090,11 +1102,22 @@ function OrganizationMembersDialog({
                 {t('admin.identity.loading')}
               </div>
             ) : members.length === 0 ? (
-              <p className="py-6 text-sm text-muted-foreground">{t('admin.identity.org.membersEmpty')}</p>
+              <p className={cn('py-6 text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>{t('admin.identity.org.membersEmpty')}</p>
             ) : (
-              <ul className="max-h-[320px] divide-y overflow-y-auto rounded-md border">
-                {members.map((member) => (
-                  <li key={member.user_id} className="flex items-center justify-between gap-3 px-3 py-2">
+              <ul className={cn('max-h-[320px] divide-y overflow-y-auto rounded-md border', motionEnabled && 'motion-fade-up')}>
+                {members.map((member, index) => (
+                  <li
+                    key={member.user_id}
+                    className={cn(
+                      'flex items-center justify-between gap-3 px-3 py-2',
+                      motionEnabled && 'motion-list-item',
+                    )}
+                    style={
+                      motionEnabled
+                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
+                        : undefined
+                    }
+                  >
                     <div className="min-w-0">
                       <p className="flex items-center gap-2 truncate text-sm">
                         <span className="truncate">
