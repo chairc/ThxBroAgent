@@ -42,7 +42,7 @@ ui/
 │   │                           # preview / vnc / ui / markdown / toggles；根目录含
 │   │                           # frontend-route-guard.tsx 与 asset-permission-gate.tsx（前台权限门控）
 │   │                           # organization/ 为独立组织控制台组件；settings/ 为设置窗口
-│   │                           # toggles/ 为主题三态、语言切换与界面动效开关（共用偏好控件）
+│   │                           # toggles/ 为主题三态、主题风格、语言切换与界面动效开关（共用偏好控件）
 │   │                           # markdown/ 为统一的 Markdown 渲染组件
 │   ├── i18n/                   # 国际化运行时：字典、翻译/格式化纯函数、语言切换 Provider
 │   │   ├── messages/en-US/     # 源语言字典（英文模板，类型基准）
@@ -59,15 +59,15 @@ ui/
 │   │   ├── bots/               # Bot 版本配置表单、A2A 入站示例
 │   │   ├── identity/           # 管理端 CSV 序列化/解析与浏览器下载（用户/组织/角色/权限导入导出共用）
 │   │   ├── labels/             # 会话状态 / 任务类型标签词表
-│   │   ├── ui/                 # 动效、主题过渡、快捷键、剪贴板、通知
+│   │   ├── ui/                 # 动效、主题过渡与主题风格注册表、快捷键、剪贴板、通知
 │   │   ├── config/             # 构建期品牌配置
 │   │   └── utils/              # cn()、相对时间与文件大小格式化（index.ts 即 @/lib/utils）
 │   ├── hooks/                  # use-sessions / use-session-detail / use-task-ledger / use-asset-permission 等
-│   ├── providers/              # 认证、会话、项目、主题、动效、应用设置 Provider
+│   ├── providers/              # 认证、会话、项目、主题（明暗）、主题风格、动效、应用设置 Provider
 │   ├── config/app.config.ts    # 推荐问题、SSO 路由等静态配置
 │   └── types/                  # noVNC 声明与 Web API 类型补充
 ├── public/                     # 静态资源
-├── scripts/check-i18n.mjs      # 中文残留扫描（pnpm lint:i18n）
+├── scripts/                    # 检查脚本：check-i18n.mjs（pnpm lint:i18n）、check-theme-tokens.mjs 与 check-theme-contrast.mjs（pnpm lint:theme）
 ├── next.config.ts
 ├── next-env.d.ts
 ├── eslint.config.mjs
@@ -127,6 +127,18 @@ ui/
 
 聊天与任务事件通过 SSE 订阅（支持 `Last-Event-ID` 断连补发），VNC 通过 WebSocket 代理。
 
+## 主题（Theme）
+
+明暗模式与主题风格是两条正交的轴，组合后由 CSS 层叠决定最终外观：
+
+- 明暗模式（跟随系统 / 浅色 / 深色）由 `next-themes` 写入 `<html class="dark">`，持久化 `localStorage("theme")`。
+- 主题风格（石墨 / 澄蓝 / 墨韵 / 极光）由 `src/lib/ui/theme-registry.ts` 与 `src/providers/theme-style-provider.tsx` 写入 `<html data-theme>`，持久化 `localStorage("ui-theme-preference")`；默认风格石墨与现状逐值一致，因此默认不写属性。
+- 主题变量块位于 `src/app/globals.css` 的 `:root` / `.dark` 之后，只含自定义属性（颜色 / `--radius` / 标题字体），不含选择器级样式；深色变量由 `[data-theme="x"].dark` 与 `.dark [data-theme="x"]` 提供。
+- 默认风格石墨额外有一个**仅供色卡局部作用域**的 `[data-theme="graphite"]` 块（只含色卡用到的 8 个 token，取值与基线逐值一致，由门禁校验），用于让设置面板 / 主题菜单里的石墨色卡在已选其他主题时仍显示石墨本色；`<html>` 永远不写该属性。
+- 切换入口：设置窗口「外观」面板的主题风格色卡与右上角主题菜单，两者与明暗切换共用 View Transitions 交叉淡化。
+- 业务代码只用语义 token：状态色优先用角色 token（`--success` / `--success-foreground` / `--success-surface` / `--success-border` 等），既有硬编码类已 1:1 迁移到语义色阶（`--success-50` … `--neutral-900`，默认主题与 Tailwind 调色板逐值等价）。
+- 门禁：`pnpm lint:theme`（token 完整性 + 24 项对比度 + 硬编码样式扫描），`src/app/globals-tokens.test.ts` 守护默认主题与基线逐值一致。
+
 ## 动效（Animate）
 
 统一动效由 `src/lib/ui/motion.ts`、`src/providers/motion-provider.tsx`、`src/app/globals.css` 的 `.motion-*` 工具类组成：
@@ -176,6 +188,7 @@ pnpm test             # vitest run
 pnpm test:watch       # 监听模式
 pnpm lint
 pnpm lint:i18n        # i18n 中文残留扫描
+pnpm lint:theme       # 主题 token 完整性 + 对比度门禁
 pnpm exec tsc --noEmit
 pnpm build && pnpm start
 ```
