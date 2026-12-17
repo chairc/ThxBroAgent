@@ -6,11 +6,12 @@
 
 | 文件 | 职责 |
 |---|---|
-| `theme-toggle.tsx` | `ThemeToggle`（右上角三态主题按钮）+ `ThemeModeMenuItems`（三态 radio 列表，不含外层菜单）；切换走 `useThemeTransition` |
+| `theme-toggle.tsx` | `ThemeToggle`（右上角主题按钮：明暗三态 + 主题风格 + 动效开关）+ `ThemeModeMenuItems`（三态 radio 列表）+ `ThemeStyleMenuItems`（主题风格 radio 列表）；明暗切换走 `useThemeTransition`，风格切换走 `useThemeStyleTransition` |
 | `locale-toggle.tsx` | `LocaleToggle`（语言按钮）+ `LocaleMenuItems`（语言 radio 列表） |
 | `motion-toggle.tsx` | `MotionToggle`（动效单行开关，读 `useMotion`） |
 | `locale-toggle.test.tsx` | `LocaleToggle` 的 i18n 开关断言 |
 | `motion-toggle.test.tsx` | `MotionToggle` 的开关与本地存储断言 |
+| `theme-toggle.test.tsx` | 主题风格菜单项渲染、选中态与 `data-theme` 写入断言（菜单组件用最小替身） |
 
 ## 模块入口
 
@@ -19,9 +20,9 @@
 
 ## 依赖边界
 
-- 依赖：`components/ui/*`、`@/i18n`、`@/hooks`（`use-hydrated` / `use-theme-transition`）、`@/providers`（`motion-provider`）、`@/lib/ui`。
+- 依赖：`components/ui/*`、`@/i18n`、`@/hooks`（`use-hydrated` / `use-theme-transition` / `use-theme-style`）、`@/providers`（`motion-provider` / `theme-style-provider`）、`@/lib/ui`。
 - 本目录内 `theme-toggle.tsx` 复用同目录 `motion-toggle`；不得反向依赖 `components/sessions` 或 `components/settings`。
-- 用户可见文案全部走 `@/i18n`（`nav.theme.*` / `nav.motion.toggle` / `common.switchLanguage`）。
+- 用户可见文案全部走 `@/i18n`（`nav.theme.*` / `nav.theme.style.*` / `nav.motion.toggle` / `common.switchLanguage`）。
 
 ## 验证方式
 

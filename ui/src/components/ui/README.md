@@ -15,7 +15,14 @@
 | `refreshable-content.tsx` / `refresh-icon.tsx` | 刷新反馈容器（动效开启时毛玻璃遮罩 + 加载圈）与旋转图标 |
 | `hover-scroll-text.tsx` | 超长文本悬停滚动展示 |
 | `kbd.tsx` / `sonner.tsx` / `tooltip.tsx` | 快捷键键帽、全局 Toast 容器与 Tooltip |
-| `refreshable-content.test.tsx` / `select.test.tsx` | 刷新反馈与 Select 组件断言 |
+| `refreshable-content.test.tsx` / `select.test.tsx` / `badge.test.tsx` | 刷新反馈、Select 与 Badge 变体断言 |
+
+## 主题 token 约定
+
+- 颜色一律走语义 token，禁止写 Tailwind 调色板类、十六进制或 rgb（`pnpm lint:theme` 门禁扫描）。
+- 状态色优先用**角色 token**：`--success` / `--success-foreground` / `--success-surface` / `--success-border`（`warning` / `info` / `destructive` 同构）。软徽标写法：`bg-success-surface text-success-foreground border-success-border`，`Badge` 已内置 `success` / `warning` / `info` 三个变体。
+- 既有代码迁移用**语义色阶**：`--success-50` … `--neutral-900`（与 Tailwind 调色板逐值等价，供 1:1 替换，不改变默认主题观感）；新代码不要新增色阶档位。
+- 标题字体用 `font-heading`（默认等同正文，仅 `ink` 主题为衬线栈）。
 
 ## 依赖边界
 

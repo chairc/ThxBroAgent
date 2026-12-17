@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -29,7 +30,10 @@ import {
 import { MotionToggle } from '@/components/toggles/motion-toggle'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { useThemeTransition } from '@/hooks/use-theme-transition'
+import { useThemeStyleTransition } from '@/hooks/use-theme-style'
 import { useMotion } from '@/providers/motion-provider'
+import { useThemeStyle } from '@/providers/theme-style-provider'
+import { DEFAULT_THEME_ID, THEME_REGISTRY, normalizeThemeId } from '@/lib/ui/theme-registry'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
 
@@ -75,6 +79,40 @@ export function ThemeModeMenuItems() {
 }
 
 /**
+ * 主题风格选项(radio 列表, 不含外层菜单)
+ *
+ * 与明暗三态正交: 只写 `<html data-theme>`, 不触碰 `.dark`。
+ * 每项前的色点用局部 data-theme 作用域渲染该主题的主色, 所见即所得。
+ * 切换走 useThemeStyleTransition, 动效开启时与明暗切换共用交叉淡化。
+ */
+export function ThemeStyleMenuItems() {
+  const setThemeStyle = useThemeStyleTransition()
+  const { themeId } = useThemeStyle()
+  const mounted = useHydrated()
+  const current = mounted ? themeId : DEFAULT_THEME_ID
+  const { t } = useI18n()
+
+  return (
+    <>
+      <DropdownMenuLabel className="text-xs text-muted-foreground">
+        {t('nav.theme.style')}
+      </DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={current}
+        onValueChange={(value) => setThemeStyle(normalizeThemeId(value))}
+      >
+        {THEME_REGISTRY.map((meta) => (
+          <DropdownMenuRadioItem key={meta.id} value={meta.id} className="cursor-pointer">
+            <span data-theme={meta.id} className="size-3 rounded-full bg-primary" />
+            {t(meta.labelKey)}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
+  )
+}
+
+/**
  * 主题切换器(三态)
  *
  * 触发按钮展示当前生效模式的图标; 菜单用 radio 语义标注选中项。
@@ -116,6 +154,8 @@ export function ThemeToggle({
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} side={side}>
         <ThemeModeMenuItems />
+        <DropdownMenuSeparator />
+        <ThemeStyleMenuItems />
         <DropdownMenuSeparator />
         <MotionToggle className="cursor-default" />
       </DropdownMenuContent>

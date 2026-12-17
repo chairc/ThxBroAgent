@@ -12,7 +12,7 @@
 | `panel-general.tsx` | 功能（常规偏好）：界面动效开关 + 界面语言（i18n 关闭时不渲染语言行） |
 | `panel-profile.tsx` | 个人主页：只读展示当前登录用户字段、第三方账号关联/解绑（受全局开关控制）、危险区「注销账号」（影响预览、再验证、确认弹窗与待注销面板），未登录给出登录入口 |
 | `panel-organizations.tsx` | 我的组织：列出已加入组织与组织角色，展示当前组织，支持切换；切换后权限上下文由 AuthProvider 刷新 |
-| `panel-appearance.tsx` | 外观：主题三态（跟随系统 / 浅色 / 深色）；动效开启时切换走 `@/hooks/use-theme-transition`，以交叉淡化（新主题轻微缩放回位）完成换肤 |
+| `panel-appearance.tsx` | 外观：主题三态（跟随系统 / 浅色 / 深色）与主题风格色卡（radio 组，方向键可切换）；明暗切换走 `@/hooks/use-theme-transition`，风格切换走 `@/hooks/use-theme-style`，动效开启时均以交叉淡化完成换肤 |
 | `panel-shortcuts.tsx` | 快捷键：点击键位录制新组合（Esc 取消）、垃圾桶清除绑定、底部「恢复默认键位」；绑定来自 `@/lib/ui/shortcut-bindings` 并实时同步左侧面板 |
 | `panel-chat-flow.tsx` | 对话流：显示文件修改过程（右侧操作面板自动展开）、运行中发送方式（排队 / 立即发送）、执行过程展示（简洁 / 详细）；偏好来自 `@/hooks/use-chat-flow-prefs`，切换即生效 |
 | `panel-personalization.tsx` | 个性化：ThxBro 回复语气（默认/简洁/专业/温暖/幽默）+ 人设（不使用/通用助手/严谨工程师/耐心老师/灵感搭子/自定义 ≤500 字），显式保存与恢复默认；读写 `/user-settings/assistant-style`，取值归一化在 `@/lib/ui/assistant-style` |
