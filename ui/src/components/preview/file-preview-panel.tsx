@@ -399,7 +399,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
       {/* 头部：文件名 + 操作按钮 - 添加背景色区分 */}
       <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-muted flex-shrink-0">
         <div className="flex items-center gap-3 min-w-0 flex-1">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-info-100 dark:bg-info-950/40 text-info-600 dark:text-info-400">
             <FileText size={16} />
           </div>
           <div className="min-w-0 flex-1">
@@ -440,7 +440,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
               onClick={() => setActiveSheet(index)}
               className={
                 index === activeSheet
-                  ? 'px-3 py-1 text-xs rounded-md bg-blue-100 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-medium whitespace-nowrap'
+                  ? 'px-3 py-1 text-xs rounded-md bg-info-100 dark:bg-info-950/40 text-info-700 dark:text-info-300 font-medium whitespace-nowrap'
                   : 'px-3 py-1 text-xs rounded-md text-muted-foreground hover:bg-accent whitespace-nowrap'
               }
             >

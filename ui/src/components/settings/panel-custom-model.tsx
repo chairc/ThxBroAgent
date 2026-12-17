@@ -482,7 +482,7 @@ export function PanelCustomModel() {
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm">{model.display_name}</p>
-                    <p className="truncate font-mono text-[11px] text-muted-foreground">
+                    <p className="truncate font-mono text-xs text-muted-foreground">
                       {model.provider} · {model.model_name}
                     </p>
                   </div>
@@ -562,7 +562,7 @@ export function PanelCustomModel() {
                         {!model.is_default && (
                           <button
                             type="button"
-                            className="cursor-pointer text-[11px] font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                            className="cursor-pointer text-xs font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50"
                             disabled={busy}
                             onClick={() => void handleSetDefault(model)}
                           >
@@ -573,7 +573,7 @@ export function PanelCustomModel() {
                       <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
                         {model.model_name} · {model.base_url}
                       </p>
-                      <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                      <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
                         <span>
                           {model.supports_vision === 'auto'
                             ? t('settings.customModel.capability.visionAuto')
@@ -595,7 +595,7 @@ export function PanelCustomModel() {
                         {model.api_key_hint && <span>{model.api_key_hint}</span>}
                       </p>
                       {unhealthy && model.health_error && (
-                        <p className="mt-1 flex items-start gap-1 text-[11px] text-destructive">
+                        <p className="mt-1 flex items-start gap-1 text-xs text-destructive">
                           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
                           <span className="min-w-0 break-words">{model.health_error}</span>
                         </p>
@@ -626,7 +626,7 @@ export function PanelCustomModel() {
                         type="button"
                         size="icon-sm"
                         variant="ghost"
-                        className={cn('cursor-pointer', favoriteSet.has(model.id) && 'text-amber-500')}
+                        className={cn('cursor-pointer', favoriteSet.has(model.id) && 'text-warning-500')}
                         aria-label={t(
                           favoriteSet.has(model.id)
                             ? 'settings.customModel.unfavorite'
@@ -966,7 +966,7 @@ export function PanelCustomModel() {
                   className={cn(
                     'flex items-start gap-2 rounded-md border p-2 text-xs',
                     probe.success
-                      ? 'border-emerald-500/40 bg-emerald-500/5 text-emerald-600 dark:text-emerald-400'
+                      ? 'border-success-500/40 bg-success-500/5 text-success-600 dark:text-success-400'
                       : 'border-destructive/40 bg-destructive/5 text-destructive',
                   )}
                 >

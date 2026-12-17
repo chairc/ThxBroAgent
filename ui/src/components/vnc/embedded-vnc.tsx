@@ -70,7 +70,7 @@ export function EmbeddedVNC({ sessionId }: EmbeddedVNCProps) {
 
       {/* LIVE 徽标: 连接成功时显示 */}
       {status === 'connected' && (
-        <div className="absolute top-2 left-2 z-10 flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600/90 text-white text-xs font-medium">
+        <div className="absolute top-2 left-2 z-10 flex items-center gap-1 px-2 py-0.5 rounded-full bg-destructive-600/90 text-white text-xs font-medium">
           <Radio size={10} className="animate-pulse" />
           <span>{t('vnc.live')}</span>
         </div>
@@ -80,15 +80,15 @@ export function EmbeddedVNC({ sessionId }: EmbeddedVNCProps) {
       {status === 'connecting' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 z-10">
           <Loader2 className="size-5 text-white animate-spin" />
-          <span className="text-xs text-gray-300">{t('vnc.embedded.connecting')}</span>
+          <span className="text-xs text-neutral-300">{t('vnc.embedded.connecting')}</span>
         </div>
       )}
 
       {/* 错误/断开蒙层 */}
       {hasError && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/85 z-10">
-          <WifiOff className="size-6 text-gray-400" />
-          <span className="text-xs text-gray-400 text-center px-4">
+          <WifiOff className="size-6 text-neutral-400" />
+          <span className="text-xs text-neutral-400 text-center px-4">
             {errorDetail}
           </span>
         </div>

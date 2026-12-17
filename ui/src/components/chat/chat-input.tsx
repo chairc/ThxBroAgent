@@ -1148,7 +1148,7 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                           className="h-8 w-full rounded-md border border-input bg-background pl-7 pr-2 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
                         />
                       </div>
-                      <p className="px-1.5 pb-1 text-[10px] text-muted-foreground">
+                      <p className="px-1.5 pb-1 text-xs text-muted-foreground">
                         {skillSubQuery.trim() ? t('chat.input.searchResults') : t('chat.input.allSkillsByName')}
                       </p>
                       <div
@@ -1184,10 +1184,10 @@ export const ChatInput = forwardRef<ChatInputRef, ChatInputProps>(
                               )
                             })}
                             {plusSkillLoadingMore && (
-                              <p className="px-2 py-2 text-center text-[10px] text-muted-foreground">{t('chat.input.loadingMore')}</p>
+                              <p className="px-2 py-2 text-center text-xs text-muted-foreground">{t('chat.input.loadingMore')}</p>
                             )}
                             {!plusSkillHasMore && (
-                              <p className="px-2 py-1.5 text-center text-[10px] text-muted-foreground">
+                              <p className="px-2 py-1.5 text-center text-xs text-muted-foreground">
                                 {t('chat.input.allSkillsLoaded', { count: plusSkillTotal })}
                               </p>
                             )}

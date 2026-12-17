@@ -34,7 +34,7 @@ function StatusIcon({ status }: { status: ToolRunStatus }) {
   if (status === 'failed') {
     return <XCircle size={13} className="shrink-0 text-destructive" />
   }
-  return <CheckCircle2 size={13} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+  return <CheckCircle2 size={13} className="shrink-0 text-success-600 dark:text-success-400" />
 }
 
 export function ToolBadge({ icon: Icon, label, status, onClick }: ToolBadgeProps) {

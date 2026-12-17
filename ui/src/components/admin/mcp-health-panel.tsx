@@ -42,11 +42,11 @@ const STATE_META: Record<
 > = {
   ok: {
     label: 'admin.integrations.health.state.ok',
-    className: 'border-emerald-500/30 text-emerald-600 bg-emerald-500/5',
+    className: 'border-success-500/30 text-success-600 bg-success-500/5',
   },
   degraded: {
     label: 'admin.integrations.health.state.degraded',
-    className: 'border-amber-500/30 text-amber-600 bg-amber-500/5',
+    className: 'border-warning-500/30 text-warning-600 bg-warning-500/5',
   },
   unreachable: {
     label: 'admin.integrations.health.state.unreachable',

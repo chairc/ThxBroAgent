@@ -216,7 +216,7 @@ export function ModelUsagePanel() {
                     title={`${row.label}: ${formatNumber(row.total_tokens)}`}
                   />
                 </div>
-                <span className="w-full truncate text-center text-[10px] text-muted-foreground">
+                <span className="w-full truncate text-center text-xs text-muted-foreground">
                   {row.label}
                 </span>
               </div>

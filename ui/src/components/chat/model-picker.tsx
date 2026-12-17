@@ -186,7 +186,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate">{option.display_name}</span>
-            <span className="block truncate font-mono text-[10px] text-muted-foreground">
+            <span className="block truncate font-mono text-xs text-muted-foreground">
               {option.model_name}
             </span>
           </span>
@@ -201,12 +201,12 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
             </Badge>
           )}
           {exhausted ? (
-            <span className="shrink-0 text-[10px] text-destructive">
+            <span className="shrink-0 text-xs text-destructive">
               {t('chat.modelPicker.quotaExhausted')}
             </span>
           ) : (
             !selectable && (
-              <span className="shrink-0 text-[10px] text-muted-foreground">
+              <span className="shrink-0 text-xs text-muted-foreground">
                 {t('chat.modelPicker.unavailable')}
               </span>
             )
@@ -256,7 +256,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
               <>
                 {favoriteOptions.length > 0 && (
                   <div className="mb-1">
-                    <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                    <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
                       {t('chat.modelPicker.favoritesGroup')}
                     </p>
                     <ul>{favoriteOptions.map((option, index) => renderOption(option, index))}</ul>
@@ -264,7 +264,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
                 )}
                 {officialOptions.length > 0 && (
                   <div className="mb-1">
-                    <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                    <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
                       {t('chat.modelPicker.officialGroup')}
                     </p>
                     <ul>{officialOptions.map((option, index) => renderOption(option, index))}</ul>
@@ -272,7 +272,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
                 )}
                 {personalOptions.length > 0 && (
                   <div>
-                    <p className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+                    <p className="px-2 py-1 text-xs font-medium text-muted-foreground">
                       {t('chat.modelPicker.personalGroup')}
                     </p>
                     <ul>{personalOptions.map((option, index) => renderOption(option, index))}</ul>
@@ -299,7 +299,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
           'motion-press',
           'hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50',
           noModel
-            ? 'border-amber-500/40 bg-amber-500/5 text-amber-600 dark:text-amber-400'
+            ? 'border-warning-500/40 bg-warning-500/5 text-warning-600 dark:text-warning-400'
             : 'text-muted-foreground',
         )}
       >

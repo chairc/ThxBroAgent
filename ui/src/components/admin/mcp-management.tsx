@@ -218,14 +218,14 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
   const renderCategoryBadge = (category: string) => {
     if (category === 'platform') {
       return (
-        <Badge variant="secondary" className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+        <Badge variant="secondary" className="bg-warning-50 dark:bg-warning-950/40 text-warning-700 dark:text-warning-300 border-warning-200 dark:border-warning-800">
           <Lock className="h-3 w-3 mr-1" />
           {t('admin.integrations.common.platformBadge')}
         </Badge>
       )
     }
     return (
-      <Badge variant="outline" className="bg-green-50 dark:bg-green-950/40 text-green-600 dark:text-green-400 border-green-200 dark:border-green-800">
+      <Badge variant="outline" className="bg-success-50 dark:bg-success-950/40 text-success-600 dark:text-success-400 border-success-200 dark:border-success-800">
         <Globe className="h-3 w-3 mr-1" />
         {t('admin.integrations.common.systemBadge')}
       </Badge>
@@ -606,7 +606,7 @@ function whitelistCardClass(selected: boolean, recommended: boolean): string {
     selected
       ? 'bg-primary/5 border-primary/30'
       : recommended
-        ? 'bg-sky-50/70 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800 hover:bg-sky-100/70 dark:hover:bg-sky-900/40'
+        ? 'bg-info-50/70 dark:bg-info-950/40 border-info-200 dark:border-info-800 hover:bg-info-100/70 dark:hover:bg-info-900/40'
         : 'hover:bg-muted/30'
   }`
 }
@@ -704,7 +704,7 @@ function ToolWhitelistField({
                     {isRecommended && (
                       <Badge
                         variant="outline"
-                        className="bg-sky-100/80 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-300 dark:border-sky-800 px-1 py-0 text-[10px] flex-shrink-0"
+                        className="bg-info-100/80 dark:bg-info-950/40 text-info-700 dark:text-info-300 border-info-300 dark:border-info-800 px-1 py-0 text-xs flex-shrink-0"
                       >
                         {t('admin.integrations.mcp.whitelist.recommended')}
                       </Badge>
@@ -712,7 +712,7 @@ function ToolWhitelistField({
                     {isPolling && (
                       <Badge
                         variant="outline"
-                        className="bg-amber-100/80 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-800 px-1 py-0 text-[10px] flex-shrink-0"
+                        className="bg-warning-100/80 dark:bg-warning-950/40 text-warning-700 dark:text-warning-300 border-warning-300 dark:border-warning-800 px-1 py-0 text-xs flex-shrink-0"
                       >
                         {t('admin.integrations.mcp.whitelist.polling')}
                       </Badge>
@@ -976,7 +976,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
             </div>
           )}
           {toolsNotice && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">{toolsNotice}</p>
+            <p className="text-xs text-warning-600 dark:text-warning-400">{toolsNotice}</p>
           )}
           <div className="grid gap-4 sm:grid-cols-2 items-start">
             <ToolWhitelistField

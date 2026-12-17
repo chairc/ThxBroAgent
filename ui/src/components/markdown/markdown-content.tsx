@@ -75,7 +75,7 @@ function createComponents(
     : 'font-semibold text-foreground'
   const codeTextClass = muted ? 'text-muted-foreground' : 'text-foreground'
   const blockquoteClass = 'text-muted-foreground'
-  const linkClass = muted ? 'text-muted-foreground' : 'text-blue-600 dark:text-blue-400'
+  const linkClass = muted ? 'text-muted-foreground' : 'text-info-600 dark:text-info-400'
 
   return {
     h1: ({ className, ...props }) => (

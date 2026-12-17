@@ -127,12 +127,12 @@ const ROUND_STATUS_META: Record<
   },
   waiting: {
     labelKey: 'chat.status.waiting',
-    className: 'border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400',
+    className: 'border-warning-500/25 bg-warning-500/10 text-warning-600 dark:text-warning-400',
     icon: Clock,
   },
   completed: {
     labelKey: 'chat.status.completed',
-    className: 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+    className: 'border-success-500/25 bg-success-500/10 text-success-600 dark:text-success-400',
     icon: CheckCircle2,
   },
 }
@@ -237,7 +237,7 @@ function RoundHeader({ status, duration }: { status?: SessionStatus | null; dura
         <span
           key={meta.labelKey}
           className={cn(
-            'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] leading-none',
+            'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs leading-none',
             meta.className,
             motionEnabled && 'motion-icon-swap',
           )}
@@ -1383,7 +1383,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
                     return (
                       <div key={unit.id} className="flex items-center justify-center gap-2 py-0.5">
                         <span className="h-px w-6 bg-border" />
-                        <span className="text-[11px] text-muted-foreground">
+                        <span className="text-xs text-muted-foreground">
                           {t('chat.detail.interrupted')}
                         </span>
                         <span className="h-px w-6 bg-border" />

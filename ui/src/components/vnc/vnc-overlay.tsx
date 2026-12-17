@@ -71,23 +71,23 @@ export function VNCOverlay({ sessionId, onClose }: VNCOverlayProps) {
         {status === 'connecting' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/80 z-10">
             <Loader2 className="size-8 text-white animate-spin" />
-            <span className="text-sm text-gray-300">{t('vnc.overlay.connecting')}</span>
+            <span className="text-sm text-neutral-300">{t('vnc.overlay.connecting')}</span>
           </div>
         )}
 
         {/* 连接失败 / 沙箱离线 */}
         {hasError && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/80 z-10">
-            <div className="flex flex-col items-center gap-3 rounded-2xl bg-gray-900/90 border border-gray-700 px-10 py-8">
-              <WifiOff className="size-10 text-gray-400" />
+            <div className="flex flex-col items-center gap-3 rounded-2xl bg-neutral-900/90 border border-neutral-700 px-10 py-8">
+              <WifiOff className="size-10 text-neutral-400" />
               <div className="text-base font-medium text-white">{t('vnc.overlay.errorTitle')}</div>
-              <p className="text-sm text-gray-400 text-center max-w-[280px] leading-relaxed">
+              <p className="text-sm text-neutral-400 text-center max-w-[280px] leading-relaxed">
                 {errorDetail || t('vnc.overlay.errorDetail')}
               </p>
               <Button
                 variant="secondary"
                 onClick={onClose}
-                className="mt-2 gap-2 rounded-full px-6 bg-white/10 hover:bg-white/20 text-white border border-gray-600 cursor-pointer"
+                className="mt-2 gap-2 rounded-full px-6 bg-white/10 hover:bg-white/20 text-white border border-neutral-600 cursor-pointer"
               >
                 <X size={14} />
                 {t('vnc.exit')}

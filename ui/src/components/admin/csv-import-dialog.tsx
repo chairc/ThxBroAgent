@@ -209,7 +209,7 @@ export function CsvImportDialog<T>({
 
           {summary && (
             <div className={cn('rounded-md border p-2 text-xs', motionEnabled && 'motion-fade-up')}>
-              <p className="text-green-600 dark:text-green-400">
+              <p className="text-success-600 dark:text-success-400">
                 {t('admin.identity.import.success', { count: summary.succeeded })}
               </p>
               {summary.failed.length > 0 && (

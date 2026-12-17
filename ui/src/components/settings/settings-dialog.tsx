@@ -147,7 +147,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
               ) : (
                 groups.map((group) => (
                   <div key={group.key} className="mb-3 last:mb-0">
-                    <p className="px-2 py-1 text-[11px] font-medium tracking-wide text-muted-foreground/70">
+                    <p className="px-2 py-1 text-xs font-medium tracking-wide text-muted-foreground/70">
                       {t(group.titleKey)}
                     </p>
                     <ul className="flex flex-col gap-0.5">
@@ -185,7 +185,7 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
                               <Icon className="size-4 shrink-0" />
                               <span className="min-w-0 flex-1 truncate">{t(item.labelKey)}</span>
                               {comingSoon && (
-                                <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground sm:inline">
+                                <span className="hidden shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground sm:inline">
                                   {t('settings.soon')}
                                 </span>
                               )}

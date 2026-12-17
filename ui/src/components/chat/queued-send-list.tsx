@@ -48,7 +48,7 @@ export function QueuedSendList({
 
   return (
     <div className={`mb-2 rounded-lg border border-dashed border-border bg-muted/30 ${className ?? ''}`}>
-      <div className="flex items-center gap-1.5 px-3 pt-2 text-[11px] text-muted-foreground">
+      <div className="flex items-center gap-1.5 px-3 pt-2 text-xs text-muted-foreground">
         <span>{t('chat.sendQueue.title')}</span>
         <span>({items.length})</span>
       </div>

@@ -163,7 +163,7 @@ export function UserPlanPanel() {
                 <p className="text-xs font-medium">{t('admin.identity.plans.entitlements')}</p>
                 {Object.entries(drafts[plan.key] ?? {}).map(([key, value]) => (
                   <div key={key} className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
                       {key}
                     </span>
                     <Input

@@ -203,7 +203,7 @@ export function ResizablePanel({
         onPointerDown={handlePointerDown}
         className={cn(
           'absolute left-0 top-0 z-20 h-full cursor-col-resize touch-none',
-          'bg-transparent hover:bg-blue-500/60 active:bg-blue-500 transition-colors'
+          'bg-transparent hover:bg-info-500/60 active:bg-info-500 transition-colors'
         )}
         style={{ width: HANDLE_WIDTH }}
       />

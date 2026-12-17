@@ -45,9 +45,9 @@ export type WorkerPanelProps = Readonly<{
 
 const STATUS_BADGES: Record<string, { labelKey: MessageKey; className: string }> = {
   pending: { labelKey: 'chat.status.pending', className: 'text-muted-foreground bg-muted' },
-  running: { labelKey: 'chat.status.running', className: 'text-blue-600 bg-blue-50' },
-  waiting: { labelKey: 'chat.status.waiting', className: 'text-amber-600 bg-amber-50' },
-  completed: { labelKey: 'chat.status.completed', className: 'text-emerald-600 bg-emerald-50' },
+  running: { labelKey: 'chat.status.running', className: 'text-info-600 bg-info-50' },
+  waiting: { labelKey: 'chat.status.waiting', className: 'text-warning-600 bg-warning-50' },
+  completed: { labelKey: 'chat.status.completed', className: 'text-success-600 bg-success-50' },
 }
 
 export function WorkerPanel({ className, sessionId }: WorkerPanelProps) {
@@ -183,9 +183,9 @@ export function WorkerPanel({ className, sessionId }: WorkerPanelProps) {
                 >
                   <div className="mt-0.5 flex-shrink-0">
                     {w.status === 'completed' ? (
-                      <CheckCircle2 size={16} className="text-emerald-600" />
+                      <CheckCircle2 size={16} className="text-success-600" />
                     ) : (
-                      <Loader2 size={16} className="animate-spin text-blue-600" />
+                      <Loader2 size={16} className="animate-spin text-info-600" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
@@ -195,7 +195,7 @@ export function WorkerPanel({ className, sessionId }: WorkerPanelProps) {
                       </span>
                       <span
                         className={cn(
-                          'flex-shrink-0 rounded-full px-2 py-0.5 text-[10px]',
+                          'flex-shrink-0 rounded-full px-2 py-0.5 text-xs',
                           badge.className,
                         )}
                       >

@@ -145,7 +145,7 @@ export function ThoughtBlock({ data, hasFollowingAction = false, isActive = fals
           {/* 折叠态标题: 仅执行中显示高光从左到右循环扫过(展开/非执行时段不显示) */}
           <span className={cn('truncate', !expanded && executing && 'thought-label-sweep')}>{headerText}</span>
           {metaLabel && (
-            <span className="flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground">
+            <span className="flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-xs leading-none text-muted-foreground">
               {metaLabel}
             </span>
           )}

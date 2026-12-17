@@ -60,7 +60,7 @@ export function DriveQuotaBar({
         <div
           className={cn(
             'h-full rounded-full transition-all',
-            exceeded ? 'bg-destructive' : nearLimit ? 'bg-amber-500' : 'bg-primary'
+            exceeded ? 'bg-destructive' : nearLimit ? 'bg-warning-500' : 'bg-primary'
           )}
           style={{ width: unlimited ? '0%' : `${percent}%` }}
         />

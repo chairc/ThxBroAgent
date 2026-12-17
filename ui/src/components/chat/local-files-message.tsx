@@ -68,7 +68,7 @@ export function LocalFilesMessage({ className, files }: LocalFilesMessageProps) 
             className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 flex-shrink-0 cursor-pointer hover:bg-accent transition-colors text-left"
             style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-info-100 dark:bg-info-950/40 text-info-600 dark:text-info-400">
               <FileText size={18} />
             </div>
             <div className="flex-1 min-w-0">

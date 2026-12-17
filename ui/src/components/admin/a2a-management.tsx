@@ -136,14 +136,14 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
   const renderCategoryBadge = (category: string) => {
     if (category === 'platform') {
       return (
-        <Badge variant="secondary" className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+        <Badge variant="secondary" className="bg-warning-50 dark:bg-warning-950/40 text-warning-700 dark:text-warning-300 border-warning-200 dark:border-warning-800">
           <Lock className="h-3 w-3 mr-1" />
           {t('admin.integrations.common.platformBadge')}
         </Badge>
       )
     }
     return (
-      <Badge variant="outline" className="bg-green-50 dark:bg-green-950/40 text-green-600 dark:text-green-400 border-green-200 dark:border-green-800">
+      <Badge variant="outline" className="bg-success-50 dark:bg-success-950/40 text-success-600 dark:text-success-400 border-success-200 dark:border-success-800">
         <Globe className="h-3 w-3 mr-1" />
         {t('admin.integrations.common.systemBadge')}
       </Badge>
@@ -241,11 +241,11 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
                       </span>
                     )}
                     {server.auth_configured ? (
-                      <Badge variant="outline" className="bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800">
+                      <Badge variant="outline" className="bg-info-50 dark:bg-info-950/40 text-info-600 dark:text-info-400 border-info-200 dark:border-info-800">
                         {t('admin.integrations.a2a.authConfigured')}
                       </Badge>
                     ) : (
-                      <Badge variant="outline" className="bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border-red-200 dark:border-red-800">
+                      <Badge variant="outline" className="bg-destructive-50 dark:bg-destructive-950/40 text-destructive-600 dark:text-destructive-400 border-destructive-200 dark:border-destructive-800">
                         {t('admin.integrations.a2a.authNotConfigured')}
                       </Badge>
                     )}

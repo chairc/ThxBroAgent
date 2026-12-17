@@ -546,7 +546,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
     }
     if (role === 'admin') {
       return (
-        <Badge variant="secondary" className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800">
+        <Badge variant="secondary" className="bg-info-50 dark:bg-info-950/40 text-info-700 dark:text-info-300 border-info-200 dark:border-info-800">
           <Shield className="h-3 w-3 mr-1" />
           {roleLabel(role)}
         </Badge>
@@ -972,7 +972,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                     renderRoleBadge(user.role)
                   )}
                   {user.plan_key && (
-                    <Badge variant="outline" className="mt-1 text-[10px]">{user.plan_key}</Badge>
+                    <Badge variant="outline" className="mt-1 text-xs">{user.plan_key}</Badge>
                   )}
                   {user.org_count ? (
                     <span className="text-xs text-muted-foreground block truncate">
@@ -991,9 +991,9 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                       : isProtectedUser
                         ? t('admin.users.protected')
                         : undefined}
-                    className="data-[state=checked]:bg-green-600 dark:data-[state=checked]:bg-green-500"
+                    className="data-[state=checked]:bg-success-600 dark:data-[state=checked]:bg-success-500"
                   />
-                  <span className={`text-xs ${user.is_active ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'}`}>
+                  <span className={`text-xs ${user.is_active ? 'text-success-600 dark:text-success-400' : 'text-muted-foreground'}`}>
                     {isSelf
                       ? t('admin.users.status.currentAccount')
                       : user.is_active
@@ -1196,7 +1196,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             <label className="flex cursor-pointer items-start gap-2">
               <input
                 type="checkbox"
-                className="mt-0.5 accent-red-600"
+                className="mt-0.5 accent-destructive-600"
                 checked={deleteArchiveAssets}
                 onChange={(event) => setDeleteArchiveAssets(event.target.checked)}
               />
@@ -1214,7 +1214,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                   <label className="flex cursor-pointer items-start gap-2">
                     <input
                       type="checkbox"
-                      className="mt-0.5 accent-red-600"
+                      className="mt-0.5 accent-destructive-600"
                       checked={deleteForcePublic}
                       onChange={(event) => setDeleteForcePublic(event.target.checked)}
                     />
@@ -1227,7 +1227,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                   <label className="flex cursor-pointer items-start gap-2">
                     <input
                       type="checkbox"
-                      className="mt-0.5 accent-red-600"
+                      className="mt-0.5 accent-destructive-600"
                       checked={deleteRevokeInbound}
                       onChange={(event) => setDeleteRevokeInbound(event.target.checked)}
                     />
@@ -2125,9 +2125,9 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
 /** 会话状态标签与样式映射(pending/running/waiting/completed四态) */
 export const SESSION_STATUS_META: Record<string, { labelKey: MessageKey; className: string }> = {
   pending: { labelKey: 'admin.users.sessionStatus.pending', className: 'bg-muted text-muted-foreground border-border' },
-  running: { labelKey: 'admin.users.sessionStatus.running', className: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800' },
-  waiting: { labelKey: 'admin.users.sessionStatus.waiting', className: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800' },
-  completed: { labelKey: 'admin.users.sessionStatus.completed', className: 'bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-300 border-green-200 dark:border-green-800' },
+  running: { labelKey: 'admin.users.sessionStatus.running', className: 'bg-info-50 dark:bg-info-950/40 text-info-700 dark:text-info-300 border-info-200 dark:border-info-800' },
+  waiting: { labelKey: 'admin.users.sessionStatus.waiting', className: 'bg-warning-50 dark:bg-warning-950/40 text-warning-700 dark:text-warning-300 border-warning-200 dark:border-warning-800' },
+  completed: { labelKey: 'admin.users.sessionStatus.completed', className: 'bg-success-50 dark:bg-success-950/40 text-success-700 dark:text-success-300 border-success-200 dark:border-success-800' },
 }
 
 /** 未知状态兜底样式 */
@@ -2235,7 +2235,7 @@ function UserSessionDetailContent({
           <DialogTitle className="truncate" title={title}>
             {title}
           </DialogTitle>
-          <Badge variant="outline" className={`px-1.5 py-0 text-[11px] flex-shrink-0 ${meta.className}`}>
+          <Badge variant="outline" className={`px-1.5 py-0 text-xs flex-shrink-0 ${meta.className}`}>
             {t(meta.labelKey)}
           </Badge>
         </div>
@@ -2365,7 +2365,7 @@ function UserSessionDetailContent({
                       >
                         <FileText className="size-4 shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate text-xs">{file.filename}</span>
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                        <span className="shrink-0 text-xs text-muted-foreground">
                           {formatFileSize(file.size)}
                         </span>
                       </button>
@@ -2498,21 +2498,21 @@ function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProp
                     title={t('admin.users.sessions.openHint')}
                   >
                     <div className="flex items-center gap-2">
-                      <Badge variant="outline" className={`px-1.5 py-0 text-[11px] flex-shrink-0 ${meta.className}`}>
+                      <Badge variant="outline" className={`px-1.5 py-0 text-xs flex-shrink-0 ${meta.className}`}>
                         {t(meta.labelKey)}
                       </Badge>
                       <span className="text-sm font-medium truncate flex-1">
                         {session.title || t('admin.users.session.untitled')}
                       </span>
                       {session.automation_task_type && (
-                        <Badge variant="secondary" className="px-1.5 py-0 text-[11px] flex-shrink-0">
+                        <Badge variant="secondary" className="px-1.5 py-0 text-xs flex-shrink-0">
                           {session.automation_task_type === 'scheduled'
                             ? t('admin.users.sessions.automationScheduled')
                             : t('admin.users.sessions.automationTemplate')}
                         </Badge>
                       )}
                       {session.unread_message_count > 0 && (
-                        <Badge className="px-1.5 py-0 text-[11px] flex-shrink-0">
+                        <Badge className="px-1.5 py-0 text-xs flex-shrink-0">
                           {t('admin.users.sessions.unread', { count: session.unread_message_count })}
                         </Badge>
                       )}
@@ -2523,10 +2523,10 @@ function UserSessionsDialog({ open, onOpenChange, user }: UserSessionsDialogProp
                       </p>
                     )}
                     <div className="flex items-center justify-between mt-1.5">
-                      <span className="text-[11px] text-muted-foreground font-mono truncate">
+                      <span className="text-xs text-muted-foreground font-mono truncate">
                         {session.session_id}
                       </span>
-                      <span className="text-[11px] text-muted-foreground flex-shrink-0 ml-2">
+                      <span className="text-xs text-muted-foreground flex-shrink-0 ml-2">
                         {formatSessionListTime(session.latest_message_at)}
                       </span>
                     </div>

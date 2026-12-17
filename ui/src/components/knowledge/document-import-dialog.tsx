@@ -300,7 +300,7 @@ export function DocumentImportPanel({
                   <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                 )}
                 {file.status === 'success' && (
-                  <span className="text-xs text-green-600">✓</span>
+                  <span className="text-xs text-success-600">✓</span>
                 )}
                 {file.status === 'error' && (
                   <span className="max-w-[120px] truncate text-xs text-destructive" title={file.error}>

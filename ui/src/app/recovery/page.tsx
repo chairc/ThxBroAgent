@@ -90,7 +90,7 @@ export default function RecoveryPage() {
       {/* 背景光晕: 与登录页一致的视觉基线 */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -left-24 -top-24 size-72 rounded-full bg-primary/10 blur-3xl" />
-        <div className="absolute -bottom-32 -right-20 size-80 rounded-full bg-sky-500/10 blur-3xl" />
+        <div className="absolute -bottom-32 -right-20 size-80 rounded-full bg-info-500/10 blur-3xl" />
       </div>
 
       <div className="absolute right-4 top-4 z-10 flex items-center gap-1">
@@ -114,7 +114,7 @@ export default function RecoveryPage() {
 
           {restored ? (
             <div className="space-y-4">
-              <div className="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-sm text-emerald-600 dark:text-emerald-400">
+              <div className="flex items-start gap-2 rounded-lg border border-success-500/20 bg-success-500/5 px-3 py-2.5 text-sm text-success-600 dark:text-success-400">
                 <CheckCircle2 className="mt-0.5 size-4 flex-shrink-0" aria-hidden />
                 <span className="leading-5">{t('auth.recovery.successDescription')}</span>
               </div>

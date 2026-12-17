@@ -37,13 +37,13 @@ import type { AdminMemoryItem, AdminPersonalSkillItem } from '@/lib/api/types'
 
 /** 记忆状态展示(与后端 user_memories.status 对齐) */
 export const MEMORY_STATUS_META: Record<AdminMemoryItem['status'], { labelKey: MessageKey; tone: string }> = {
-  active: { labelKey: 'admin.skills.governance.memoryStatus.active', tone: 'bg-emerald-500/10 text-emerald-600' },
+  active: { labelKey: 'admin.skills.governance.memoryStatus.active', tone: 'bg-success-500/10 text-success-600' },
   archived: { labelKey: 'admin.skills.governance.memoryStatus.archived', tone: 'bg-muted text-muted-foreground' },
 }
 
 /** 技能状态展示(与后端 personal skill status 对齐) */
 export const PERSONAL_SKILL_STATUS_META: Record<AdminPersonalSkillItem['status'], { labelKey: MessageKey; tone: string }> = {
-  enabled: { labelKey: 'admin.skills.governance.skillStatus.enabled', tone: 'bg-emerald-500/10 text-emerald-600' },
+  enabled: { labelKey: 'admin.skills.governance.skillStatus.enabled', tone: 'bg-success-500/10 text-success-600' },
   disabled: { labelKey: 'admin.skills.governance.skillStatus.disabled', tone: 'bg-muted text-muted-foreground' },
 }
 

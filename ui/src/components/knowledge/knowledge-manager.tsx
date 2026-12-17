@@ -578,7 +578,7 @@ export function KnowledgeManager() {
                           <div className="flex items-center gap-2">
                             <span className="truncate text-sm font-medium">{kb.name}</span>
                             {!kb.enabled && (
-                              <Badge variant="outline" className="shrink-0 text-[10px]">
+                              <Badge variant="outline" className="shrink-0 text-xs">
                                 {t('knowledge.common.disabled')}
                               </Badge>
                             )}
@@ -586,21 +586,21 @@ export function KnowledgeManager() {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-1">
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-xs">
                           {chunkModeLabel(kb)}
                         </Badge>
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-xs">
                           {kb.index_method === 'economy'
                             ? t('knowledge.common.index.economy')
                             : t('knowledge.common.index.highQuality')}
                         </Badge>
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-xs">
                           {retrievalModeLabel(kb.retrieval_mode)}
                         </Badge>
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-xs">
                           {t('knowledge.common.chunkSizeBadge', { count: kb.chunk_size })}
                         </Badge>
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-xs">
                           Top K {kb.top_k}
                         </Badge>
                       </div>

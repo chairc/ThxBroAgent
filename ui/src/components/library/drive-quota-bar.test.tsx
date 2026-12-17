@@ -49,7 +49,7 @@ describe('DriveQuotaBar', () => {
     const { container } = renderBar({ used_bytes: 950, quota_bytes: 1000, file_count: 1 })
     const bar = container.querySelector('div[style*="width"]')
     expect(bar).toHaveStyle({ width: '95%' })
-    expect(bar?.className).toContain('bg-amber-500')
+    expect(bar?.className).toContain('bg-warning-500')
   })
 
   it('超出配额时给出提示并使用危险色', () => {

@@ -25,16 +25,16 @@ import { useMotion } from '@/providers/motion-provider'
 
 /** 步骤状态徽标样式(与 PlanPanel 状态色对齐) */
 const STEP_STATUS_STYLE: Record<string, string> = {
-  completed: 'bg-emerald-500/10 text-emerald-600',
+  completed: 'bg-success-500/10 text-success-600',
   failed: 'bg-destructive/10 text-destructive',
-  started: 'bg-blue-500/10 text-blue-600',
-  async_waiting: 'bg-amber-500/10 text-amber-600',
+  started: 'bg-info-500/10 text-info-600',
+  async_waiting: 'bg-warning-500/10 text-warning-600',
 }
 
 function StepStatusBadge({ status }: { status: string }) {
   const cls = STEP_STATUS_STYLE[status] || 'bg-muted text-muted-foreground'
   return (
-    <span className={cn('rounded px-1.5 py-0.5 text-[11px] font-medium', cls)}>
+    <span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', cls)}>
       {status || 'unknown'}
     </span>
   )
@@ -52,7 +52,7 @@ function ToolCallItem({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-mono',
+        'inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 text-xs font-mono',
         motionEnabled && index !== undefined && 'motion-list-item',
       )}
       style={
@@ -94,7 +94,7 @@ function RoundCard({ round, index }: { round: ReplayRound; index: number }) {
         className="flex w-full cursor-pointer items-center gap-2 px-3 py-2.5 text-left"
       >
         {open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
-        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary">
           R{round.round_index}
         </span>
         <span className="min-w-0 flex-1 truncate text-sm text-foreground" title={round.user_message}>

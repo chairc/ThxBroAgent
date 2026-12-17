@@ -94,7 +94,7 @@ export function ProcessGroup({
           </span>
           <span className={cn('truncate', !expanded && executing && 'thought-label-sweep')}>{t('chat.processGroup.title')}</span>
           {meta && (
-            <span className="flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground">
+            <span className="flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-xs leading-none text-muted-foreground">
               {meta}
             </span>
           )}

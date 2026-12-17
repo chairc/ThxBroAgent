@@ -51,8 +51,8 @@ export function formatScore(score: unknown): string {
 
 /** 评分对应的颜色样式（核心/补充/参考三档） */
 export function scoreBadgeClass(score: number): string {
-  if (score >= 0.8) return 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-  if (score >= 0.5) return 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+  if (score >= 0.8) return 'bg-success-50 dark:bg-success-950/40 text-success-700 dark:text-success-300 border-success-200 dark:border-success-800'
+  if (score >= 0.5) return 'bg-warning-50 dark:bg-warning-950/40 text-warning-700 dark:text-warning-300 border-warning-200 dark:border-warning-800'
   return 'bg-muted text-muted-foreground border-border'
 }
 

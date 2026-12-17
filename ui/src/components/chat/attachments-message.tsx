@@ -66,7 +66,7 @@ function FileCard({
       }}
       title={lost ? (file.last_error || t('chat.attachments.fileReclaimed')) : undefined}
     >
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-blue-100 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-info-100 dark:bg-info-950/40 text-info-600 dark:text-info-400">
         {lost ? <AlertCircle size={18} /> : <FileText size={18} />}
       </div>
       <div className="flex-1 min-w-0">

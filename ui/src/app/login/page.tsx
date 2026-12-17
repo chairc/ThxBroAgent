@@ -324,7 +324,7 @@ export default function LoginPage() {
       {/* 背景光晕: 低透明度主题色, 明暗模式自适应 */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -left-24 -top-24 size-72 rounded-full bg-primary/10 blur-3xl" />
-        <div className="absolute -bottom-32 -right-20 size-80 rounded-full bg-sky-500/10 blur-3xl" />
+        <div className="absolute -bottom-32 -right-20 size-80 rounded-full bg-info-500/10 blur-3xl" />
       </div>
 
       {/* 右上角主题与语言切换: 与系统内同类入口共用同一套逻辑 */}
@@ -389,7 +389,7 @@ export default function LoginPage() {
             <>
               {/* 登出提示 */}
               {justLoggedOut && (
-                <div className="mb-4 flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-sm text-emerald-600 dark:text-emerald-400">
+                <div className="mb-4 flex items-start gap-2 rounded-lg border border-success-500/20 bg-success-500/5 px-3 py-2.5 text-sm text-success-600 dark:text-success-400">
                   <CheckCircle2 className="mt-0.5 size-4 flex-shrink-0" />
                   <span className="leading-5">{t('auth.loggedOut')}</span>
                 </div>

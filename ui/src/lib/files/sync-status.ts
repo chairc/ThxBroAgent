@@ -39,9 +39,9 @@ export function getSyncBadge(file: SyncStateFile): SyncBadge | null {
   const locale = resolveClientLocale()
   switch (file.sync_status) {
     case 'SYNCING':
-      return { label: translate(locale, 'lib.sync.syncing'), title: translate(locale, 'lib.sync.syncingTitle'), Icon: Loader2, className: 'text-blue-600 dark:text-blue-400', spin: true }
+      return { label: translate(locale, 'lib.sync.syncing'), title: translate(locale, 'lib.sync.syncingTitle'), Icon: Loader2, className: 'text-info-600 dark:text-info-400', spin: true }
     case 'PENDING':
-      return { label: translate(locale, 'lib.sync.pending'), title: translate(locale, 'lib.sync.pendingTitle'), Icon: Clock, className: 'text-amber-600 dark:text-amber-400', spin: false }
+      return { label: translate(locale, 'lib.sync.pending'), title: translate(locale, 'lib.sync.pendingTitle'), Icon: Clock, className: 'text-warning-600 dark:text-warning-400', spin: false }
     case 'LOST':
       return { label: translate(locale, 'lib.sync.lost'), title: file.last_error ? translate(locale, 'lib.sync.lostTitleWithError', { error: file.last_error }) : translate(locale, 'lib.sync.lostTitle'), Icon: AlertCircle, className: 'text-muted-foreground', spin: false }
     case 'FAILED':

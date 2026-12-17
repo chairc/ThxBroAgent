@@ -582,7 +582,7 @@ export function DocumentDetailView({
                             {chunk.search_vector}
                           </pre>
                         ) : (
-                          <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                          <p className="mt-1.5 text-xs text-warning-600 dark:text-warning-400">
                             {t('knowledge.detail.vectorEmpty')}
                           </p>
                         )}

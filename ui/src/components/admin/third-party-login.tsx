@@ -249,7 +249,7 @@ export function ThirdPartyLoginManagement() {
         </div>
       </div>
 
-      <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+      <p className="rounded-md border border-warning-500/40 bg-warning-500/10 px-3 py-2 text-xs text-warning-700 dark:text-warning-400">
         {t('admin.thirdParty.envGateHint')}
       </p>
 

@@ -144,11 +144,11 @@ export function SessionItem({
           {showStateBadge && (
             <span
               data-testid="session-state-badge"
-              className={`shrink-0 rounded px-1 py-0.5 text-[10px] leading-none ${
+              className={`shrink-0 rounded px-1 py-0.5 text-xs leading-none ${
                 runState === 'running'
-                  ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400'
+                  ? 'bg-info-50 text-info-600 dark:bg-info-950/40 dark:text-info-400'
                   : runState === 'waiting'
-                    ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
+                    ? 'bg-warning-50 text-warning-600 dark:bg-warning-950/40 dark:text-warning-400'
                     : 'bg-muted text-muted-foreground'
               }`}
             >
@@ -163,7 +163,7 @@ export function SessionItem({
             />
           )}
           {isTaskMerged && taskConfig && TaskIcon && (
-            <span className="flex items-center gap-0.5 text-[10px] px-1 py-0.5 rounded bg-green-50 dark:bg-green-950/40 text-green-600 dark:text-green-400 flex-shrink-0">
+            <span className="flex items-center gap-0.5 text-xs px-1 py-0.5 rounded bg-success-50 dark:bg-success-950/40 text-success-600 dark:text-success-400 flex-shrink-0">
               <TaskIcon className="h-2.5 w-2.5"/>
               {taskSessionCount && taskSessionCount > 1
                 ? t('sessions.item.taskCount', {count: taskSessionCount})

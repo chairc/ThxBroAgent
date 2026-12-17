@@ -568,7 +568,7 @@ export function SkillManager() {
                         title={skill.state.favorite ? t('skills.manager.favorite.remove') : t('skills.manager.favorite.add')}
                         className="shrink-0 cursor-pointer rounded-md p-1.5 text-muted-foreground hover:bg-accent"
                       >
-                        <Star className={`h-4 w-4 ${skill.state.favorite ? 'fill-amber-400 text-amber-500' : ''}`} />
+                        <Star className={`h-4 w-4 ${skill.state.favorite ? 'fill-warning-400 text-warning-500' : ''}`} />
                       </button>
                     )}
                   </div>
@@ -587,7 +587,7 @@ export function SkillManager() {
                       <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">{t('skills.manager.disabled')}</span>
                     )}
                     {skill.review_status === 'pending' && (
-                      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700">{reviewStatusLabels.pending}</span>
+                      <span className="rounded bg-warning-500/10 px-1.5 py-0.5 text-warning-700">{reviewStatusLabels.pending}</span>
                     )}
                     {skill.review_status === 'rejected' && (
                       <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-destructive">{reviewStatusLabels.rejected}</span>
@@ -885,7 +885,7 @@ export function SkillManager() {
                   </div>
                 )}
                 {parsed.warnings.length > 0 && (
-                  <div className="rounded bg-amber-500/10 p-2 text-xs text-amber-700">
+                  <div className="rounded bg-warning-500/10 p-2 text-xs text-warning-700">
                     {parsed.warnings.map((w) => <p key={w}>{w}</p>)}
                   </div>
                 )}

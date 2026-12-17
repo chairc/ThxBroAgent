@@ -631,7 +631,7 @@ export function ModelCatalogAdmin() {
                       className={cn(
                         'size-2 rounded-full',
                         model.health_status === 'healthy'
-                          ? 'bg-emerald-500'
+                          ? 'bg-success-500'
                           : unhealthy
                             ? 'bg-destructive'
                             : 'bg-muted-foreground/40',
@@ -653,7 +653,7 @@ export function ModelCatalogAdmin() {
                   <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
                     {model.model_name} · {model.base_url}
                   </p>
-                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     <span>{quotaLabel(model)}</span>
                     <span>
                       {t('admin.models.todayUsage', {
@@ -664,7 +664,7 @@ export function ModelCatalogAdmin() {
                     {model.api_key_hint && <span>{model.api_key_hint}</span>}
                   </p>
                   {unhealthy && model.health_error && (
-                    <p className="mt-1 flex items-start gap-1 text-[11px] text-destructive">
+                    <p className="mt-1 flex items-start gap-1 text-xs text-destructive">
                       <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
                       <span className="min-w-0 break-words">{model.health_error}</span>
                     </p>
@@ -773,7 +773,7 @@ export function ModelCatalogAdmin() {
                   className={cn(
                     'size-2 rounded-full',
                     classification.health_status === 'healthy'
-                      ? 'bg-emerald-500'
+                      ? 'bg-success-500'
                       : unhealthy
                         ? 'bg-destructive'
                         : 'bg-muted-foreground/40',
@@ -794,12 +794,12 @@ export function ModelCatalogAdmin() {
               <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
                 {classification.model_name} · {classification.base_url}
               </p>
-              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 <span>{t('admin.models.classification.fixedParams')}</span>
                 {classification.api_key_hint && <span>{classification.api_key_hint}</span>}
               </p>
               {unhealthy && classification.health_error && (
-                <p className="mt-1 flex items-start gap-1 text-[11px] text-destructive">
+                <p className="mt-1 flex items-start gap-1 text-xs text-destructive">
                   <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
                   <span className="min-w-0 break-words">{classification.health_error}</span>
                 </p>
@@ -1392,7 +1392,7 @@ export function ModelCatalogAdmin() {
                   className={cn(
                     'flex items-start gap-2 rounded-md border p-2 text-xs',
                     probe.success
-                      ? 'border-emerald-500/40 bg-emerald-500/5 text-emerald-600 dark:text-emerald-400'
+                      ? 'border-success-500/40 bg-success-500/5 text-success-600 dark:text-success-400'
                       : 'border-destructive/40 bg-destructive/5 text-destructive',
                   )}
                 >

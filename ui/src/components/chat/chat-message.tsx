@@ -83,7 +83,7 @@ function MessageFooter({
   return (
     <div className={cn('flex h-6 items-center gap-1 text-xs text-muted-foreground', className)}>
       {badge && (
-        <span className="max-w-40 truncate rounded bg-muted px-1.5 py-0.5 text-[10px]">
+        <span className="max-w-40 truncate rounded bg-muted px-1.5 py-0.5 text-xs">
           {badge}
         </span>
       )}
@@ -216,7 +216,7 @@ export function ChatMessage({
                 {item.usedSkills.map((name) => (
                   <span
                     key={name}
-                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground"
+                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
                   >
                     {name}
                   </span>
@@ -274,7 +274,7 @@ export function ChatMessage({
               )}
               <span>{botName}</span>
               {botFailed && (
-                <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-[11px] font-medium text-destructive">
+                <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">
                   {t('chat.message.executionFailed')}
                 </span>
               )}
@@ -553,7 +553,7 @@ function StepBlock({
               isFailed
                 ? 'border-destructive/30 bg-destructive/10 text-destructive'
                 : isCompleted
-                  ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  ? 'border-success-500/25 bg-success-500/10 text-success-600 dark:text-success-400'
                   : 'border-primary/25 bg-primary/10 text-primary',
               isCompleted && motionEnabled && 'motion-pop',
             )}
@@ -572,7 +572,7 @@ function StepBlock({
           </div>
           {/* 步骤进度: 后端按工具调用计数上报(0-100),执行中且已上报时展示百分比 */}
           {!isCompleted && typeof data.progress === 'number' && data.progress > 0 && data.progress < 100 && (
-            <span className="flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-muted-foreground">
+            <span className="flex-shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-xs leading-none tabular-nums text-muted-foreground">
               {data.progress}%
             </span>
           )}

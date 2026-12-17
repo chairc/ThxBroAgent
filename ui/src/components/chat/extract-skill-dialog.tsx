@@ -136,7 +136,7 @@ export function ExtractSkillDialog({
                 className="font-mono text-xs"
               />
               {draft.warnings.length > 0 && (
-                <div className="rounded bg-amber-500/10 p-2 text-xs text-amber-700">
+                <div className="rounded bg-warning-500/10 p-2 text-xs text-warning-700">
                   {draft.warnings.map((w) => <p key={w}>{w}</p>)}
                 </div>
               )}

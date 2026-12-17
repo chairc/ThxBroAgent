@@ -258,7 +258,7 @@ export function AssetOverview() {
                 {summary[card.key]}
               </div>
               {card.hintKey && (
-                <div className="text-[11px] text-muted-foreground">{t(card.hintKey)}</div>
+                <div className="text-xs text-muted-foreground">{t(card.hintKey)}</div>
               )}
             </div>
           ))}

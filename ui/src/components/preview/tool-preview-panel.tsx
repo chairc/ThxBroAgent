@@ -124,8 +124,8 @@ function ShellPreview({ tool }: { tool: ToolEvent }) {
 
   return (
     <div className="flex flex-col gap-3 p-4 h-full">
-      <div className="flex-1 rounded-lg overflow-hidden border border-gray-700 bg-[#1e1e1e] flex flex-col min-h-0">
-        <div className="text-center text-xs text-gray-400 py-1.5 bg-[#2d2d2d] border-b border-gray-700 flex-shrink-0">
+      <div className="flex-1 rounded-lg overflow-hidden border border-neutral-700 bg-[#1e1e1e] flex flex-col min-h-0">
+        <div className="text-center text-xs text-neutral-400 py-1.5 bg-[#2d2d2d] border-b border-neutral-700 flex-shrink-0">
           {sessionId || 'shell'}
         </div>
         {/* 外层flex容器约束高度(min-h-0防内容撑开),ScrollArea以h-full可靠滚动 */}
@@ -136,19 +136,19 @@ function ShellPreview({ tool }: { tool: ToolEvent }) {
                 return (
                   <div key={i} className="mb-2">
                     <div>
-                      <span className="text-green-400">{rec.ps1}</span>
+                      <span className="text-success-400">{rec.ps1}</span>
                       {' '}
                       <span className="text-white">{rec.command}</span>
                     </div>
                     {rec.output && (
-                      <pre className="text-gray-300 whitespace-pre-wrap break-words mt-0.5">
+                      <pre className="text-neutral-300 whitespace-pre-wrap break-words mt-0.5">
                         {rec.output}
                       </pre>
                     )}
                   </div>
                 )
               }) : (
-                <span className="text-gray-500">{t('preview.shell.waiting')}</span>
+                <span className="text-neutral-500">{t('preview.shell.waiting')}</span>
               )}
             </div>
           </ScrollArea>
@@ -219,7 +219,7 @@ function BrowserPreview({
           <button
             type="button"
             onClick={onOpenVNC}
-            className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-gray-800/80 text-white flex items-center justify-center shadow-lg hover:bg-gray-700 transition-colors cursor-pointer z-10"
+            className="absolute bottom-3 right-3 w-9 h-9 rounded-full bg-neutral-800/80 text-white flex items-center justify-center shadow-lg hover:bg-neutral-700 transition-colors cursor-pointer z-10"
             aria-label={t('preview.browser.fullscreen')}
           >
             <Expand size={16} />
@@ -258,8 +258,8 @@ function SearchPreview({ tool }: { tool: ToolEvent }) {
             rel="noopener noreferrer"
             className="block p-3 rounded-lg hover:bg-accent transition-colors group"
           >
-            <div className="text-xs text-green-700 dark:text-green-400 truncate mb-0.5">{item.url}</div>
-            <div className="text-sm font-medium text-blue-700 dark:text-blue-400 group-hover:underline mb-1 line-clamp-1">
+            <div className="text-xs text-success-700 dark:text-success-400 truncate mb-0.5">{item.url}</div>
+            <div className="text-sm font-medium text-info-700 dark:text-info-400 group-hover:underline mb-1 line-clamp-1">
               {item.title}
             </div>
             {item.snippet && (
@@ -282,16 +282,16 @@ function FileToolPreview({ tool }: { tool: ToolEvent }) {
 
   return (
     <div className="flex flex-col gap-3 p-4 h-full">
-      <div className="flex-1 rounded-lg overflow-hidden border border-gray-700 bg-[#1e1e1e] flex flex-col min-h-0">
+      <div className="flex-1 rounded-lg overflow-hidden border border-neutral-700 bg-[#1e1e1e] flex flex-col min-h-0">
         {filepath && (
-          <div className="text-center text-xs text-gray-400 py-1.5 bg-[#2d2d2d] border-b border-gray-700 flex-shrink-0 truncate px-4">
+          <div className="text-center text-xs text-neutral-400 py-1.5 bg-[#2d2d2d] border-b border-neutral-700 flex-shrink-0 truncate px-4">
             {filepath}
           </div>
         )}
         {/* 外层flex容器约束高度(min-h-0防内容撑开),ScrollArea以h-full可靠滚动 */}
         <div className="flex-1 min-h-0 overflow-hidden">
           <ScrollArea className="h-full">
-            <pre className="p-4 font-mono text-sm text-gray-300 whitespace-pre-wrap break-words leading-relaxed">
+            <pre className="p-4 font-mono text-sm text-neutral-300 whitespace-pre-wrap break-words leading-relaxed">
               {fileContent ?? t('preview.file.waiting')}
             </pre>
           </ScrollArea>
@@ -331,8 +331,8 @@ function MCPPreview({ tool }: { tool: ToolEvent }) {
         </div>
         <div className="flex flex-col gap-1">
           <div className="text-xs text-muted-foreground uppercase tracking-wide">{t('preview.tool.result')}</div>
-          <div className="rounded-lg border border-gray-700 bg-[#1e1e1e] p-4">
-            <pre className="font-mono text-sm text-gray-300 whitespace-pre-wrap break-words">
+          <div className="rounded-lg border border-neutral-700 bg-[#1e1e1e] p-4">
+            <pre className="font-mono text-sm text-neutral-300 whitespace-pre-wrap break-words">
               {result != null
                 ? (typeof result === 'string' ? result : JSON.stringify(result, null, 2))
                 : t('preview.tool.waitingResult')}
@@ -377,8 +377,8 @@ function A2APreview({ tool }: { tool: ToolEvent }) {
         </div>
         <div className="flex flex-col gap-1">
           <div className="text-xs text-muted-foreground uppercase tracking-wide">{t('preview.tool.result')}</div>
-          <div className="rounded-lg border border-gray-700 bg-[#1e1e1e] p-4">
-            <pre className="font-mono text-sm text-gray-300 whitespace-pre-wrap break-words">
+          <div className="rounded-lg border border-neutral-700 bg-[#1e1e1e] p-4">
+            <pre className="font-mono text-sm text-neutral-300 whitespace-pre-wrap break-words">
               {result != null
                 ? (typeof result === 'string' ? result : JSON.stringify(result, null, 2))
                 : t('preview.tool.waitingResult')}
@@ -400,8 +400,8 @@ function DefaultPreview({ tool }: { tool: ToolEvent }) {
           <div><span className="text-muted-foreground">{t('preview.tool.function')}</span><span className="text-foreground">{tool.function}</span></div>
         </div>
         {tool.content != null && (
-          <div className="rounded-lg border border-gray-700 bg-[#1e1e1e] p-4">
-            <pre className="font-mono text-sm text-gray-300 whitespace-pre-wrap break-words">
+          <div className="rounded-lg border border-neutral-700 bg-[#1e1e1e] p-4">
+            <pre className="font-mono text-sm text-neutral-300 whitespace-pre-wrap break-words">
               {typeof tool.content === 'string' ? tool.content : JSON.stringify(tool.content, null, 2)}
             </pre>
           </div>
@@ -433,7 +433,7 @@ function InsightItem({ insight }: { insight: ResearchInsight }) {
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline truncate"
+              className="inline-flex items-center gap-1 text-xs text-info-600 dark:text-info-400 hover:text-info-700 dark:hover:text-info-300 hover:underline truncate"
             >
               <ExternalLink size={11} className="flex-shrink-0" />
               <span className="truncate">{title}</span>
@@ -533,15 +533,15 @@ function DeepResearchPreview({ tool }: { tool: ToolEvent }) {
           <>
             <FindingsSection
               title={t('preview.research.keyFindings')}
-              icon={<Sparkles size={12} className="text-emerald-700 dark:text-emerald-300" />}
+              icon={<Sparkles size={12} className="text-success-700 dark:text-success-300" />}
               insights={keyFindings}
-              accentClass="bg-emerald-100 dark:bg-emerald-950/40"
+              accentClass="bg-success-100 dark:bg-success-950/40"
             />
             <FindingsSection
               title={t('preview.research.additionalFindings')}
-              icon={<Sparkles size={12} className="text-amber-700 dark:text-amber-300" />}
+              icon={<Sparkles size={12} className="text-warning-700 dark:text-warning-300" />}
               insights={additionalFindings}
-              accentClass="bg-amber-100 dark:bg-amber-950/40"
+              accentClass="bg-warning-100 dark:bg-warning-950/40"
             />
             <FindingsSection
               title={t('preview.research.supplementary')}

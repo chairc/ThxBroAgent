@@ -92,7 +92,7 @@ export function UploadedFilesMessage({
             className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 flex-shrink-0 cursor-pointer hover:bg-accent transition-colors text-left"
             style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-success-100 dark:bg-success-950/40 text-success-600 dark:text-success-400">
               <FileText size={18} />
             </div>
             <div className="flex-1 min-w-0">

@@ -39,9 +39,9 @@ import type {
  * 效果分级展示(与后端 tool_effect 分级对齐,审批拦截权威值)
  */
 const EFFECT_META: Record<AdminToolPackTool['effect'], { label: MessageKey; tone: string }> = {
-  read: { label: 'admin.integrations.toolPacks.effect.read', tone: 'bg-emerald-500/10 text-emerald-600' },
-  write: { label: 'admin.integrations.toolPacks.effect.write', tone: 'bg-amber-500/10 text-amber-600' },
-  dangerous: { label: 'admin.integrations.toolPacks.effect.dangerous', tone: 'bg-red-500/10 text-red-600' },
+  read: { label: 'admin.integrations.toolPacks.effect.read', tone: 'bg-success-500/10 text-success-600' },
+  write: { label: 'admin.integrations.toolPacks.effect.write', tone: 'bg-warning-500/10 text-warning-600' },
+  dangerous: { label: 'admin.integrations.toolPacks.effect.dangerous', tone: 'bg-destructive-500/10 text-destructive-600' },
 }
 
 /**
@@ -80,7 +80,7 @@ function ToolPackCard({ pack, index }: { pack: AdminToolPack; index: number }) {
             <Badge variant="outline" className="text-xs">{pack.name}</Badge>
             <Badge variant="outline" className="text-xs">v{pack.version}</Badge>
             {pack.optional && (
-              <span className="text-xs px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 font-medium">
+              <span className="text-xs px-1.5 py-0.5 rounded bg-info-500/10 text-info-600 font-medium">
                 {t('admin.integrations.toolPacks.optionalBadge')}
               </span>
             )}
@@ -105,7 +105,7 @@ function ToolPackCard({ pack, index }: { pack: AdminToolPack; index: number }) {
 
       {/* 效果声明联动警示: 实际分级高于包声明的工具(声明滞后提示,不影响审批拦截) */}
       {pack.effect_warnings.length > 0 && (
-        <div className="text-xs rounded bg-amber-500/10 text-amber-700 px-2 py-1.5">
+        <div className="text-xs rounded bg-warning-500/10 text-warning-700 px-2 py-1.5">
           {t('admin.integrations.toolPacks.declaredWarning', {
             tools: pack.effect_warnings.join(
               t('admin.integrations.toolPacks.warningSeparator'),
@@ -249,7 +249,7 @@ export function ToolPackManagement() {
             </span>
           </div>
           {status.degraded_reason && (
-            <p className="mt-1 text-xs text-amber-600">
+            <p className="mt-1 text-xs text-warning-600">
               {t('admin.integrations.toolPacks.degraded', { reason: status.degraded_reason })}
             </p>
           )}

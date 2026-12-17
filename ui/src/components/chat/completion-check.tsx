@@ -35,21 +35,21 @@ export function CompletionCheckBar({ blockers, onJump }: CompletionCheckBarProps
   if (blockers.length === 0) return null
   return (
     <details
-      className="rounded-lg border border-amber-300/70 bg-amber-50/60 px-3 py-2 text-sm dark:border-amber-500/40 dark:bg-amber-500/10"
+      className="rounded-lg border border-warning-300/70 bg-warning-50/60 px-3 py-2 text-sm dark:border-warning-500/40 dark:bg-warning-500/10"
       data-testid="completion-check"
     >
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-amber-900 dark:text-amber-200">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-warning-900 dark:text-warning-200">
         <CircleAlert className="size-4 shrink-0" />
         <span className="font-medium" data-testid="completion-check-title">
           {t('chat.completionCheck.title', { count: blockers.length })}
         </span>
-        <span className="text-xs font-normal text-amber-700 dark:text-amber-300/80">{t('chat.completionCheck.hintOnly')}</span>
+        <span className="text-xs font-normal text-warning-700 dark:text-warning-300/80">{t('chat.completionCheck.hintOnly')}</span>
       </summary>
       <ul className="mt-2 space-y-1">
         {blockers.map((blocker, index) => (
           <li
             key={`${blocker.kind}-${index}`}
-            className="flex items-start justify-between gap-2 text-amber-900 dark:text-amber-100"
+            className="flex items-start justify-between gap-2 text-warning-900 dark:text-warning-100"
             data-testid="completion-check-item"
           >
             <span className="flex-1 leading-5">{blocker.text}</span>
@@ -57,7 +57,7 @@ export function CompletionCheckBar({ blockers, onJump }: CompletionCheckBarProps
               <button
                 type="button"
                 onClick={() => onJump(blocker.jump as string)}
-                className="shrink-0 cursor-pointer rounded border border-amber-400/70 px-2 py-0.5 text-xs hover:bg-amber-100 dark:hover:bg-amber-500/20"
+                className="shrink-0 cursor-pointer rounded border border-warning-400/70 px-2 py-0.5 text-xs hover:bg-warning-100 dark:hover:bg-warning-500/20"
                 aria-label={t('chat.completionCheck.viewAria', { text: blocker.text })}
               >
                 {t('chat.completionCheck.view')}

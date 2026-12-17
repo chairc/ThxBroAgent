@@ -270,7 +270,7 @@ export function UserDetailDialog({
                         {access.permissions.map((code, index) => (
                           <span
                             key={code}
-                            className={cn('rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]', motionEnabled && 'motion-list-item')}
+                            className={cn('rounded bg-muted px-1.5 py-0.5 font-mono text-xs', motionEnabled && 'motion-list-item')}
                             style={
                               motionEnabled
                                 ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
@@ -309,7 +309,7 @@ export function UserDetailDialog({
                                 : undefined
                             }
                           >
-                            <span className="truncate font-mono text-[11px] text-muted-foreground">{key}</span>
+                            <span className="truncate font-mono text-xs text-muted-foreground">{key}</span>
                             <span className="shrink-0">{String(value)}</span>
                           </li>
                         ))}

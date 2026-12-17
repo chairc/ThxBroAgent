@@ -66,9 +66,9 @@ import type {
 
 const STATUS_META: Record<AdminBot['status'], { labelKey: MessageKey; tone: string }> = {
   draft: { labelKey: 'admin.bots.status.draft', tone: 'bg-muted text-muted-foreground' },
-  active: { labelKey: 'admin.bots.status.active', tone: 'bg-emerald-500/10 text-emerald-600' },
-  disabled: { labelKey: 'admin.bots.status.disabled', tone: 'bg-amber-500/10 text-amber-600' },
-  archived: { labelKey: 'admin.bots.status.archived', tone: 'bg-red-500/10 text-red-600' },
+  active: { labelKey: 'admin.bots.status.active', tone: 'bg-success-500/10 text-success-600' },
+  disabled: { labelKey: 'admin.bots.status.disabled', tone: 'bg-warning-500/10 text-warning-600' },
+  archived: { labelKey: 'admin.bots.status.archived', tone: 'bg-destructive-500/10 text-destructive-600' },
 }
 
 const VISIBILITY_META: Record<AdminBot['visibility'], MessageKey> = {
@@ -808,7 +808,7 @@ export function BotManagement({ canTransfer = false }: { canTransfer?: boolean }
                           <span className="text-sm font-medium">v{version.version_no}</span>
                           <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${
                             version.status === 'published'
-                              ? 'bg-emerald-500/10 text-emerald-600'
+                              ? 'bg-success-500/10 text-success-600'
                               : 'bg-muted text-muted-foreground'
                           }`}>
                             {version.status === 'published'
@@ -1180,7 +1180,7 @@ function PolicyFields({
           onChange={(value) => onBudgetChange({ canaryPercent: value })}
         />
       </div>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {t('admin.bots.policy.budgetSummary', {
           enabled: defaults.budget.enabled
             ? t('admin.bots.policy.enabledOn')
@@ -1237,7 +1237,7 @@ function PolicyFields({
             onChange={(value) => onApprovalChange({ canaryPercent: value })}
           />
         </div>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {t('admin.bots.policy.approvalSummary', {
             tools:
               defaults.approval.enforce_tools.join(', ') ||
@@ -1338,7 +1338,7 @@ function PolicyFields({
             {changes.map((change, index) => (
               <li
                 key={change.key}
-                className={cn('text-[11px]', motionEnabled && 'motion-list-item')}
+                className={cn('text-xs', motionEnabled && 'motion-list-item')}
                 style={
                   motionEnabled
                     ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)

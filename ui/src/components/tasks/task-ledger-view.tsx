@@ -201,7 +201,7 @@ function TaskRow({
               {waitReason && (
                 <p
                   data-testid="ledger-wait-reason"
-                  className="mt-1 flex items-start gap-1 text-xs text-amber-600"
+                  className="mt-1 flex items-start gap-1 text-xs text-warning-600"
                 >
                   <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" />
                   <span className="line-clamp-2">{t('tasks.item.waitReason', { reason: waitReason })}</span>

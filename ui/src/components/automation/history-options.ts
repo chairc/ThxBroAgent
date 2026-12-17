@@ -20,10 +20,10 @@ export const STATUS_CONFIG: Record<
   TaskExecutionStatus,
   {icon: typeof CheckCircle2; color: string; key: MessageKey}
 > = {
-  success: {icon: CheckCircle2, color: 'text-green-500 dark:text-green-400', key: 'automation.status.success'},
+  success: {icon: CheckCircle2, color: 'text-success-500 dark:text-success-400', key: 'automation.status.success'},
   failed: {icon: XCircle, color: 'text-destructive', key: 'automation.status.failed'},
-  waiting: {icon: Clock, color: 'text-amber-600 dark:text-amber-400', key: 'automation.status.waiting'},
-  running: {icon: Clock, color: 'text-blue-500 dark:text-blue-400', key: 'automation.status.running'},
+  waiting: {icon: Clock, color: 'text-warning-600 dark:text-warning-400', key: 'automation.status.waiting'},
+  running: {icon: Clock, color: 'text-info-500 dark:text-info-400', key: 'automation.status.running'},
 }
 
 /** 状态筛选选项 */

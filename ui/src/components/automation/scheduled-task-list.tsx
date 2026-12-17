@@ -189,11 +189,11 @@ export function ScheduledTaskList({ canWrite }: Readonly<{ canWrite: boolean }>)
                   <div className="mt-1.5 rounded border bg-muted/40 p-2 text-xs leading-relaxed">
                     <div className="break-all">
                       <span className="text-muted-foreground">{t('automation.taskList.webhookUrl')}</span>{' '}
-                      <code className="text-[11px]">{task.webhook_url}</code>
+                      <code className="text-xs">{task.webhook_url}</code>
                     </div>
                     <div className="break-all mt-0.5">
                       <span className="text-muted-foreground">{t('automation.taskList.webhookSecret')}</span>{' '}
-                      <code className="text-[11px]">{task.webhook_secret}</code>
+                      <code className="text-xs">{task.webhook_secret}</code>
                     </div>
                     <div className="text-muted-foreground mt-0.5">
                       {t('automation.taskList.webhookUsage')}
@@ -201,7 +201,7 @@ export function ScheduledTaskList({ canWrite }: Readonly<{ canWrite: boolean }>)
                     {task.webhook_direct_session_id && (
                       <div className="break-all mt-0.5">
                         <span className="text-muted-foreground">{t('automation.taskList.directSession')}</span>{' '}
-                        <code className="text-[11px]">{task.webhook_direct_session_id}</code>
+                        <code className="text-xs">{task.webhook_direct_session_id}</code>
                         <span className="text-muted-foreground">
                           {' '}{t('automation.taskList.directSessionNote')}
                         </span>

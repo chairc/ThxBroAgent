@@ -107,7 +107,7 @@ export function DeliveryEvidenceCard({ evidence, pointer = false, onJumpItem }: 
         <div className="mt-2 space-y-2 border-t pt-2" data-testid="delivery-items">
           {groups.map((group) => (
             <div key={group.kind}>
-              <p className="text-[11px] font-medium text-muted-foreground">
+              <p className="text-xs font-medium text-muted-foreground">
                 {t('chat.evidence.groupCount', {
                   label: t(KIND_LABEL_KEY[group.kind]),
                   count: group.items.length,
@@ -124,7 +124,7 @@ export function DeliveryEvidenceCard({ evidence, pointer = false, onJumpItem }: 
                       data-testid={`delivery-item-${item.kind}`}
                       onClick={() => onJumpItem?.(item.kind, item.id)}
                     >
-                      {item.attention && <span className="mr-1 text-amber-500">·</span>}
+                      {item.attention && <span className="mr-1 text-warning-500">·</span>}
                       {item.label}
                     </button>
                   </li>
@@ -133,7 +133,7 @@ export function DeliveryEvidenceCard({ evidence, pointer = false, onJumpItem }: 
             </div>
           ))}
           {truncated && (
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t('chat.evidence.truncated', { limit: DELIVERY_ITEMS_LIMIT })}
             </p>
           )}

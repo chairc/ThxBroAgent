@@ -581,7 +581,7 @@ export function LeftPanel() {
                 {t('admin.system.panel.title')}
               </span>
               {isSuperAdmin && (
-                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                <span className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">
                   {t('admin.system.role.superAdmin')}
                 </span>
               )}
@@ -608,7 +608,7 @@ export function LeftPanel() {
           {entryGroups.map((group) => (
             <div key={group.title || 'legacy'} className="flex flex-col gap-1">
               {group.title && (
-                <div className="px-2 pb-0.5 pt-1 text-[11px] font-medium tracking-wide text-muted-foreground/70">
+                <div className="px-2 pb-0.5 pt-1 text-xs font-medium tracking-wide text-muted-foreground/70">
                   {group.title}
                 </div>
               )}

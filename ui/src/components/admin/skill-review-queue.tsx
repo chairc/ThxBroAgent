@@ -72,8 +72,8 @@ const REVIEW_STATUS_LABEL_KEYS: Record<string, MessageKey> = {
 
 /** 审核状态徽标配色: 待审核黄色, 已通过绿色, 已驳回红色 */
 const REVIEW_STATUS_TONES: Record<string, string> = {
-  pending: 'bg-amber-500/10 text-amber-600',
-  approved: 'bg-emerald-500/10 text-emerald-600',
+  pending: 'bg-warning-500/10 text-warning-600',
+  approved: 'bg-success-500/10 text-success-600',
   rejected: 'bg-destructive/10 text-destructive',
 }
 

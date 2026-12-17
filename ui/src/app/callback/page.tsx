@@ -174,7 +174,7 @@ export default function CallbackPage() {
 
             {!emailAllowed ? (
               <div className="space-y-4">
-                <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-700 dark:text-amber-400">
+                <p className="rounded-lg border border-warning-500/40 bg-warning-500/10 px-3 py-2.5 text-sm text-warning-700 dark:text-warning-400">
                   {t('auth.thirdPartyRegistration.phoneUnavailable')}
                 </p>
                 <Button

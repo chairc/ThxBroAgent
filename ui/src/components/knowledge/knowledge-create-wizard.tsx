@@ -826,7 +826,7 @@ export function KnowledgeCreateWizard({
               </div>
 
               {previewStale && !previewLoading && (
-                <p className="shrink-0 border-b bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-700 dark:text-amber-400">
+                <p className="shrink-0 border-b bg-warning-500/10 px-3 py-1.5 text-xs text-warning-700 dark:text-warning-400">
                   {t('knowledge.wizard.preview.stale')}
                 </p>
               )}
@@ -880,8 +880,8 @@ export function KnowledgeCreateWizard({
                 ) : (
                   previewPageChunks.map((chunk) => (
                     <div key={chunk.seq} className="mb-2 rounded-lg border bg-background p-2">
-                      <div className="mb-1 flex items-center gap-2 text-[11px] text-muted-foreground">
-                        <Badge variant="secondary" className="text-[10px]">
+                      <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+                        <Badge variant="secondary" className="text-xs">
                           #{chunk.seq + 1}
                         </Badge>
                         <span>
@@ -893,7 +893,7 @@ export function KnowledgeCreateWizard({
                       </p>
                       {chunk.parent_content && chunk.parent_content !== chunk.content && (
                         <details className="mt-1">
-                          <summary className="cursor-pointer text-[11px] text-muted-foreground">
+                          <summary className="cursor-pointer text-xs text-muted-foreground">
                             {t('knowledge.wizard.preview.viewParent')}
                           </summary>
                           <p className="mt-1 whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">
@@ -904,7 +904,7 @@ export function KnowledgeCreateWizard({
                       {chunk.keywords && chunk.keywords.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-1">
                           {chunk.keywords.map((kw) => (
-                            <Badge key={kw} variant="outline" className="text-[10px]">
+                            <Badge key={kw} variant="outline" className="text-xs">
                               {kw}
                             </Badge>
                           ))}
@@ -916,7 +916,7 @@ export function KnowledgeCreateWizard({
               </div>
 
               {previewTruncated && (
-                <p className="shrink-0 border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+                <p className="shrink-0 border-t px-3 py-1.5 text-xs text-muted-foreground">
                   {t('knowledge.wizard.preview.truncated', {
                     total: previewTotal,
                     limit: PREVIEW_FETCH_LIMIT,
@@ -1048,7 +1048,7 @@ export function KnowledgeCreateWizard({
                         <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                       )}
                       {item.status === 'success' && (
-                        <span className="text-xs text-green-600">
+                        <span className="text-xs text-success-600">
                           {t('knowledge.wizard.progress.success')}
                         </span>
                       )}

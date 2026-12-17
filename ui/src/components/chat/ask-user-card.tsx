@@ -119,7 +119,7 @@ export function AskUserCard({ question, options, className, onAnswer }: AskUserC
           <p id={headingId} className="text-xs font-semibold text-primary">
             {t('chat.ask.title')}
           </p>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {answered ? t('chat.ask.answered') : t('chat.ask.hint')}
           </p>
         </div>
@@ -142,7 +142,7 @@ export function AskUserCard({ question, options, className, onAnswer }: AskUserC
                 onClick={() => void submit(option)}
                 className="group flex w-full items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-sm text-foreground outline-none transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-[11px] tabular-nums text-muted-foreground">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-muted text-xs tabular-nums text-muted-foreground">
                   {index + 1}
                 </span>
                 <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{option}</span>
