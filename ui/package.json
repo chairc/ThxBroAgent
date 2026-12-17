@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "lint:i18n": "node scripts/check-i18n.mjs",
+    "lint:theme": "node scripts/check-theme-tokens.mjs && node scripts/check-theme-contrast.mjs && node scripts/check-theme-palette.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

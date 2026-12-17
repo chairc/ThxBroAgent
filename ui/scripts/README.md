@@ -7,12 +7,17 @@
 | 文件 | 职责 |
 | --- | --- |
 | `check-i18n.mjs` | i18n 中文残留扫描：检查组件与业务模块中硬编码中文，白名单须写明理由；对应 `pnpm lint:i18n` |
+| `theme-css.mjs` | 主题门禁共用模块：解析 `globals.css` 顶层变量块、读取主题注册表与首屏脚本、OKLCH → sRGB 与 WCAG 对比度计算 |
+| `check-theme-tokens.mjs` | 主题 token 完整性：各主题块键集合与 `:root` 一致、值可解析、主题块位于 `.dark` 之后、默认主题色卡块与基线逐值一致、首屏脚本白名单与注册表一致、桥接层（若存在）只覆盖 `--color-*` |
+| `check-theme-contrast.mjs` | 主题对比度门禁：24 项前景/背景组合 × 4 套主题 × 明暗，文字 ≥4.5:1、图形 ≥3:1，基线既有偏差按 spec 豁免 |
+| `check-theme-palette.mjs` | 硬编码样式门禁：扫描 `src/` 的 Tailwind 调色板类、任意颜色、任意字号与任意圆角；例外必须登记在脚本内 `ALLOWLIST` 并写明理由 |
 
 ## 使用
 
 ```bash
 cd ui
 pnpm lint:i18n
+pnpm lint:theme       # token 完整性 + 对比度门禁
 ```
 
 ## 约束
