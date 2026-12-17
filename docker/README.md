@@ -11,7 +11,7 @@ docker/
 ├── docker-compose.yml          # 基础编排：PostgreSQL / Redis / PgBouncer / API / api-migrate / Nginx / Sandbox / SearXNG
 ├── docker-compose.prod.yml     # 生产覆盖：新增 UI 容器、HTTPS 端口、资源限制、日志轮转、Redis 密码
 ├── docker-stack.yml            # Docker Swarm 多宿主部署编排
-├── build.sh                    # 构建指定镜像并按需重建容器（基于基础编排）
+├── build.sh / build.ps1        # 构建指定镜像并按需重建容器（bash / PowerShell）
 ├── nginx/
 │   ├── nginx.conf              # 主配置：连接数、gzip、限流、真实 IP、安全响应头
 │   ├── conf.d/default.conf     # 开发站点配置（HTTP）
@@ -43,8 +43,8 @@ docker/
 | redis | 6379 | 仅容器网络 | 仅容器网络 | 数据卷 `redis_data`，生产启用 `--requirepass` |
 | minio | 9000 / 9001 | `${MINIO_BIND_IP:-127.0.0.1}:9000/9001` | 同左（按需限制来源） | 对象存储，私有桶+预签名；配置见 [minio/README.md](minio/README.md) |
 | ui | 3000 | 本地 pnpm dev（:3000） | 经 nginx（宿主 3000） | 仅生产覆盖文件提供 |
-| searxng | 8080 | profile 启用 | profile 启用 | 未启用时搜索降级 Bing |
-| sandbox | 8080 / 9222 / 5900 / 5901 | 动态 | 动态 | 沙箱由 API 按需创建 |
+| searxng | 8080 | profile 启用 | profile 启用 | 未启用时搜索仅走 DeepSeek Search（SearXNG 备选不可用） |
+| sandbox | 8080 / 9222 / 5900 / 5901 | 动态 | 动态 | 由 API 按需创建会话级沙箱容器（镜像由 Compose `sandbox` 服务构建；可选 `SANDBOX_ADDRESS` 固定容器模式） |
 | grafana | 3000 | `127.0.0.1:3001` | 可选 | 监控栈独立启动 |
 | prometheus / node-exporter | 9090 / 9100 | 仅容器网络 | 仅容器网络 | 监控栈独立启动 |
 

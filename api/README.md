@@ -28,7 +28,7 @@ api/
 │   └── interfaces/          # 接口层：REST/SSE/WS 路由、Schema、中间件、鉴权策略
 ├── alembic/                 # 数据库迁移脚本与运行入口
 ├── config/                  # 实验开关配置（experiments.yaml）
-├── scripts/                 # 运维脚本（技能入库、OpenAPI 导出等）
+├── scripts/                 # 运维脚本（管理员引导、凭证加密、技能导入/迁移）
 ├── tests/                   # 单元测试（按 app 分层组织）；tests/integration 为需真实 Postgres 的集成用例
 ├── skills/                  # 技能源文件(仅迁移/回退用; 生产事实来源为数据库)
 ├── config.yaml              # 运行时配置：Agent/搜索/文件展示/记忆等
@@ -88,9 +88,11 @@ POST /api/sessions/{id}/chat (SSE)
 | --- | --- | --- |
 | 认证 | `/api/auth` | SSO 配置/回调、登录、刷新、登出、当前用户 |
 | 状态 | `/api/status` | 健康检查（需认证）；`/api/status/live` 免认证存活探针 |
-| 设置 | `/api/app-config` | 应用配置（Agent / MCP / A2A）读写与连通性测试、登录方式与 SMTP 设置 |
+| 设置 | `/api/app-config` | 应用配置（Agent / MCP / A2A）读写与连通性测试、登录方式与 SMTP 设置、`/features` 开关快照、公开 `/ui` 配置、模型目录 `/models*` |
 | 用户服务 | `/api/user-services` | 用户级服务地址与凭据配置 |
+| 用户设置 | `/api/user-settings` | 助理回复语气与人设偏好（仅当前用户） |
 | 文件 | `/api/files` | 上传、元信息、直链解析、下载 |
+| 资料库（文件库） | `/api/drive` | 目录/文件树、正文、分享/外链、配额与 Agent 授权（`LIBRARY_ENABLED=off` 时 404） |
 | 会话 | `/api/sessions` | 创建/列表（含 SSE 流）、详情、改标题、删除、停止、排队、本地节点目录 |
 | 聊天 | `/api/sessions/{id}/chat` | SSE 流式对话与断连恢复（`Last-Event-ID`） |
 | 会话文件/Shell | `/api/sessions/{id}/files`、`/api/sessions/{id}/shell` | 沙箱文件读取、Shell 输出读取 |
@@ -108,8 +110,9 @@ POST /api/sessions/{id}/chat (SSE)
 | 用户记忆 | `/api/memories` | 长期记忆管理 |
 | 技能中心 | `/api/skills` | 统一技能列表/版本/安装/收藏/上传/对话提炼 |
 | 设置（用户模型） | `/api/app-config/chat-models`、`/api/app-config/my-models` | 聊天可用模型与个人模型自助管理 |
-| 管理端 | `/api/admin` | 用户、组织、角色、权限、订阅计划、资料库配额、系统设置与会话管理 |
+| 管理端 | `/api/admin` | 用户、组织、角色、权限、订阅计划、资料库配额、内容治理、授权审计、系统设置与会话管理 |
 | 组织控制台 | `/api/organization` | 组织 owner/admin 的成员、角色、权限目录与授权审计（`ORGANIZATION_CONSOLE_ENABLED` 关闭时 404） |
+| 授权 | 全局依赖（`interfaces/http/authz/`） | RBAC 双作用域路由策略随请求统一校验管理端与组织接口；前台 `asset.*` 码仅用于前端 UI 门控 |
 | 管理端内容治理 | `/api/admin/content`、`/api/admin/skills` | 记忆总览、技能管理（个人/系统/公共/工作空间）、版本与导入报告 |
 | 桌面端版本 | `/api/desktop/latest-release`、`/api/admin/desktop-releases` | 升级检查与发布管理 |
 | 桌面连接器 | `/api/connector/ws` | 本地节点协议桥（WebSocket） |
@@ -125,9 +128,9 @@ POST /api/sessions/{id}/chat (SSE)
 | 来源 | 内容 |
 | --- | --- |
 | 环境变量 / `.env` | 进程级配置：数据库、Redis、OSS、SSO、JWT、沙箱、端口、品牌名称等 |
-| `config.yaml` | 运行时配置：Agent、搜索、文件展示、工具缓存、记忆策略等，可由管理端热更新 |
+| `config.yaml` | 运行时配置：Agent、搜索、文件展示、工具缓存、记忆策略、自动化等，可由管理端热更新（配置签名热重建） |
 | 模型目录（DB） | 语言模型的唯一事实源：管理端录入官方/个人模型，密钥加密落库；按每轮消息选择与用量配额生效 |
-| 系统设置覆盖层 | 管理端写入 DB 的覆盖值优先级最高（DB > `config.yaml` > 代码默认值），启动时加载 |
+| 系统设置覆盖层 | 管理端写入 DB 的覆盖值优先级最高（DB > `config.yaml` > 代码默认值），启动时加载并在保存后按版本号热刷新 |
 
 常用环境变量（完整清单见 `.env.dev.example` 与仓库根 `.env.development.example`）：
 

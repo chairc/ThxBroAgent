@@ -22,7 +22,7 @@ desktop/
 │   ├── build-config.json     # 构建期注入的服务地址（随 asar 打包）
 │   ├── tests/                # node:test 单元测试
 │   └── package.json          # Electron / electron-builder 配置
-└── connector/                # Python 本地节点
+└── connector/                # Python 本地节点（职责与安全边界见 connector/README.md）
     ├── app_node.py           # WSS 客户端 + 安全三检 + 命令执行 + JSON-lines 控制协议
     ├── app_index.py          # 本地文件索引（@app-index build/search/status）
     ├── build_runtime.py      # 组装 Windows 内嵌 Python 运行时（办公数据栈）
@@ -91,7 +91,7 @@ cd desktop/app
 npm test               # node --test tests/*.test.js
 ```
 
-覆盖认证决策、模式校验、菜单模板、帧编码、版本缓存、打包清单完整性（防止 `build.files` 漏登记导致安装后启动崩溃）。
+当前覆盖 `frame_codec.js` 的帧编码与双流逐字节解码（中文/表情与输入协议），测试说明见 [desktop/app/tests/README.md](app/tests/README.md)。
 
 ## 打包 Windows 安装包
 

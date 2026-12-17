@@ -2,7 +2,7 @@
 
 > **文档角色**: 专业 Python 工程师
 > **适用读者**: 后端开发工程师
-> **版本**: 2.0.0 | **更新日期**: 2026-12-15
+> **版本**: 2.1.0 | **更新日期**: 2026-12-17
 
 ---
 
@@ -229,7 +229,7 @@ domain/agents/prompts/
 |---|---|---|
 | 最高 | 环境变量 / `.env` | 数据库、Redis、OSS、SSO、JWT、沙箱、端口、品牌 |
 | 高 | 管理端系统设置（DB） | 品牌/导航/注册登录策略/Agent 通用配置/邮件/资料库默认配额等覆盖值 |
-| 中 | `config.yaml` | LLM/Agent/MCP/搜索/记忆/自动化/工具 |
+| 中 | `config.yaml` | Agent/搜索/记忆/自动化/工具加载等（模型目录与 MCP/A2A 服务在 DB） |
 | 低 | 代码默认值 | `app/core/config.py` |
 
 ### 6.2 常用环境变量
@@ -277,8 +277,8 @@ OIDC_REDIRECT_URI=
 | 段落 | 说明 |
 |---|---|
 | `agent_config` | 迭代、超时、流式、工具过滤、审批、Worker、记忆域、技能脚本白名单 |
-| `mcp_config.mcpServers` | MCP 服务声明 |
-| `a2a_config.a2a_servers` | A2A 服务声明 |
+| `mcp_config.mcpServers` | MCP 服务兼容占位（真实服务数据在 DB，经管理端「服务配置」维护） |
+| `a2a_config.a2a_servers` | A2A 服务兼容占位（真实服务数据在 DB，经管理端「服务配置」维护） |
 | `search_config` | 搜索缓存与策略 |
 | `file_presentation_config` | 文件展示与预览 |
 | `tool_cache_config` / `idempotent_tool_dedup_config` | 工具缓存与去重 |
@@ -370,7 +370,7 @@ OIDC_REDIRECT_URI=
 - **有效权限与缓存**：`AuthzSnapshotService` 解析有效权限码；`AUTHZ_REDIS_CACHE_ENABLED=on` 时读取按 `users.authz_version` 版本化的快照（TTL 30 秒），Redis 异常回源，数据库异常 fail-closed。
 - **执行模式**：`PERMISSION_ENFORCE_MODE` 缺省 `on`；`shadow` 仅记录 would-deny 不拒绝；`off` 已退役，非法值按 `on` 处理。
 - **授权审计**：角色 / 授予 / 成员变更与业务同事务写 `authz_audit_events`（append-only）；查询按 `admin.audit.read`（平台）或 `org.audit.read`（组织）授权并按作用域强制过滤。
-- **前端门控**：页面码 `page.admin.*` / `page.organization.*` 仅控入口，读码控加载、写码控操作；`/api/organization/**` 独立于 `/admin/**`。
+- **前端门控与资产权限**：页面码 `page.admin.*` / `page.organization.*` 仅控入口，读码控加载、写码控操作；前台 `asset.*` 码（迁移 0023）仅用于 UI 门控，不登记 `ROUTE_POLICIES`，业务接口仍由登录 + owner/ACL 与服务层不变量校验。组织作用域下 `asset.*` 取「目标组织授予 ∩ 平台内置 `user` 角色已勾选码」，无有效组织时回退平台级权限。`/api/organization/**` 独立于 `/admin/**`。
 
 ---
 
@@ -438,7 +438,7 @@ Compose 部署中 `api-migrate` 在迁移后自动执行技能入库；默认失
 | `BOT_REGISTRY_MODE` | off | Bot 注册表（off/shadow/on） |
 | `BOT_RUNTIME_MODE` | off | Bot 运行时 1v1 闭环 |
 | `A2A_INBOUND_MODE` | off | A2A 入站协议 |
-| `THIRD_PARTY_LOGIN_ENABLED` | off | 第三方账号登录与绑定 |
+| `THIRD_PARTY_LOGIN_ENABLED` | off | 第三方账号登录与绑定（模板默认开启，部署级最终否决门） |
 | `LIBRARY_ENABLED` | on | 资料库-文件库（off 回退知识库入口，`/api/drive` 404） |
 | `LIBRARY_QUOTA_ENFORCE_ENABLED` | on | 文件库配额超限阻断 |
 | `LIBRARY_SHARE_LINK_ENABLED` | off | 文件库外链分享 |
@@ -455,17 +455,28 @@ Compose 部署中 `api-migrate` 在迁移后自动执行技能入库；默认失
 | `PARALLEL_DISPATCH_ENABLED` | off | 并行派活入口 |
 | `PROJECT_MEMORY_ENABLED` | off | 项目级记忆 |
 | `SESSION_DRAFT_ENABLED` | off | 会话草稿 |
+| `SESSION_LOCK_HARDENED` | off | 会话锁加固（owner token / 比对释放 / 续期） |
+| `TASK_LEDGER_SIGNALS_ENABLED` | off | 账本轮次信号（等待原因 / 失败摘要） |
+| `SESSION_INPUT_TRIGGER_ENABLED` | off | 运行中输入触发收敛（queued 位次提示） |
+| `BACKGROUND_COMPLETION_NOTIFY_ENABLED` | off | 后台完成主动回报（toast / 通知 / 未读点） |
+| `ASK_USER_OPTIONS_ENABLED` | off | 反问候选答案列表（工具 schema 暴露 options） |
 | `FAILURE_CARD_ENABLED` | off | 统一失败卡片 |
+| `FAILURE_APPROACH_PRESETS_ENABLED` | off | 失败后结构化「换路子」预设 |
 | `WAIT_REASON_ENABLED` | off | 等待原因可见化 |
 | `COMPLETION_GATE_MODE` | off | 完成核对（off/warn） |
 | `TASK_NOTES_ENABLED` | off | 任务工作笔记 |
-| `QUICK_START_ENABLED` | off | 首页快捷开始 |
-| `PERMISSION_ENFORCE_MODE` | on | 接口 RBAC（on/shadow；off 已退役） |
+| `DISCOVERY_GUIDE_ENABLED` | off | 可发现性引导（左栏引导） |
+| `GROUP_COLLAB_VISIBILITY_ENABLED` | off | 群 Bot 协作来源可见化 |
+| `QUICK_START_ENABLED` | off | 首页快捷开始（本机作用域折叠为高级行） |
+| `PERMISSION_ENFORCE_MODE` | on | 接口 RBAC（on/shadow；off 已退役，非法值按 on） |
+| `AUTHZ_ADMIN_ROUTE_DEFAULT_DENY` | off | 管理前缀未登记策略路由默认拒绝 |
 | `AUTHZ_REDIS_CACHE_ENABLED` | off | 权限快照 Redis 缓存 |
 | `AUTHZ_AUDIT_REQUIRED` | off | 授权审计强制落库（失败回滚业务） |
 | `I18N_MODE` | on | 接口文案本地化（显式 off 回退 legacy 中文） |
 | `REPLY_LANGUAGE_MODE` | on | 回复语言统一（显式 off 固定中文提示词包） |
-| `REPLY_LANGUAGE_GUARD_ENABLED` | off | 最终回复语言纠偏 |
+| `REPLY_LANGUAGE_GUARD_ENABLED` | off | 最终回复语言纠偏（语言不符时重写一次） |
+
+> 非 `features.py` 的配置型开关：`CONTEXT_STATE_BLOCK_ENABLED`（`domain/memory/models/memory_config.py`）、`TOOL_LOADING_MODE`（`domain/agents/tools/loading_mode.py`，`full` / `group`）、Bot Token 预算 `BOT_BUDGET_*`（`domain/bots/policy/budget.py`）。
 
 **纪律**：关闭态必须与改动前逐项一致，并有断言测试；非法值告警并回落默认。
 
@@ -499,6 +510,7 @@ pytest tests/app/domain/test_domain_errors.py -q
 
 - Python 注释与 docstring 统一 **Google Style**：模块头说明用途；公共函数/类写摘要，并按需补 `Args` / `Returns` / `Raises`；标题行与描述行末尾不加句号。
 - 注释解释"做什么/为什么"，不复述代码；改代码同步改注释。
+- 新增源码与脚本文件（`.py` / `.ts` / `.tsx` / `.js` / `.sh` / `.ps1` 等）必须携带 Apache 2.0 许可文件头（样板见 `LICENSE` 附录）；`#!`、编码行与模块说明保持合规位置。
 - 所有实现必须落在既有架构内；禁止新增平行目录、旁路实现或第二套同类逻辑。
 - 代码改动后同步更新所在目录 `README.md`；清理因改动失效的方法/类/参数/导入/配置项/注释代码。
 - 收尾回写 `.specs/features/.../spec.md` 偏差记录，未收口项在 `tasks.md` 标 `- [ ] 遗留：...`。

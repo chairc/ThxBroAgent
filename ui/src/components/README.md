@@ -13,15 +13,21 @@
 | `admin/` | 平台管理端组件 |
 | `automation/` | 自动化任务组件 |
 | `bots/` | Bot 入站协议面板 |
-| `chat/` | 会话对话与详情组件 |
+| `chat/` | 会话对话、工具卡片与详情组件 |
 | `knowledge/` | 知识库管理面板 |
 | `library/` | 资料库与文件库组件 |
+| `markdown/` | 统一 Markdown 渲染组件 |
+| `memory/` | 用户记忆管理组件（设置窗口「我的记忆」复用） |
 | `organization/` | 组织控制台组件 |
+| `preview/` | 文件与工具结果预览面板 |
+| `projects/` | 项目列表与项目表单弹窗 |
 | `services/` | 我的服务（MCP / A2A）组件 |
 | `sessions/` | 会话列表与左侧导航面板 |
 | `settings/` | 设置弹窗面板 |
 | `skills/` | 技能中心组件 |
 | `tasks/` | 任务总览组件 |
+| `toggles/` | 主题 / 语言 / 动效偏好切换控件 |
+| `vnc/` | 远程桌面（noVNC）组件 |
 | `ui/` | shadcn/Radix 基础组件 |
 
 ## 依赖边界

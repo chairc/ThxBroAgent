@@ -2,7 +2,7 @@
 
 > **文档角色**: 全角色
 > **适用读者**: 所有开发与运维人员
-> **版本**: 2.0.0 | **更新日期**: 2026-12-15
+> **版本**: 2.1.0 | **更新日期**: 2026-12-17
 
 ---
 
@@ -63,10 +63,10 @@ api/
 │   ├── versions/               # 迁移脚本
 │   └── env.py                  # 迁移运行入口
 ├── config/                     # 运行时实验开关（experiments.yaml）
-├── scripts/                    # 运维脚本（管理员引导、技能入库、OpenAPI 导出等）
+├── scripts/                    # 运维脚本（管理员引导、凭证加密、技能导入/迁移）
 ├── skills/                     # 技能源文件（仅迁移/回退；生产事实源为数据库）
 ├── tests/                      # 单元测试（按 app 分层组织）
-├── config.yaml                 # 运行时配置：LLM / Agent / MCP / 搜索 / 自动化 / 记忆 / 工具加载
+├── config.yaml                 # 运行时配置：Agent / 搜索 / 自动化 / 记忆 / 工具加载（模型目录与 MCP/A2A 在 DB）
 ├── pyproject.toml              # 依赖与项目元数据
 ├── requirements.txt            # 锁定依赖（含开发依赖）
 ├── uv.lock                     # uv 锁文件
@@ -179,7 +179,7 @@ app/
 | `identity/` | `/api/auth` | SSO 配置/回调、邮箱注册/密码登录、第三方登录、刷新、登出、当前用户、账号注销/恢复 |
 | `status/` | `/api/status` | 健康检查（需认证）、`/api/status/live` 免认证存活探针 |
 | `app_config/` | `/api/app-config` | 用户端聊天模型目录与我的模型 |
-| `admin/app_config_routes.py` | `/api/app-config` | Agent/MCP/A2A 配置读写与连通性测试；`/features` 开关快照 |
+| `admin/app_config_routes.py` | `/api/app-config` | Agent/MCP/A2A 配置读写与连通性测试；`/features` 开关快照；`/models*` 模型目录、巡检与用量 |
 | `admin/system_settings_routes.py` | `/api/app-config`、`/api/admin` | 公开品牌/导航 + 超管读写（DB 覆盖层） |
 | `user_services/` | `/api/user-services` | 用户级 MCP/A2A 服务地址与凭据配置 |
 | `user_settings/` | `/api/user-settings` | 用户的助理回复语气与人设 |
@@ -241,7 +241,6 @@ ui/
 │   │   ├── knowledge/page.tsx     # 知识库
 │   │   ├── library/page.tsx       # 资料库（知识库 + 文件库双标签）
 │   │   ├── drive/public/[token]/page.tsx  # 文件库外链公开页
-│   │   ├── memory/page.tsx        # 用户记忆
 │   │   ├── skills/page.tsx        # 技能中心
 │   │   ├── bots/page.tsx          # Bot 管理
 │   │   ├── automation/page.tsx    # 定时任务 / 自动化
@@ -250,7 +249,9 @@ ui/
 │   │   └── admin/page.tsx         # 平台管理端
 │   │
 │   ├── components/                # 按业务域分组
-│   │   ├── chat/                  # 会话详情主视图、消息气泡、输入框、思考块、计划/工具/交付卡片
+│   │   ├── asset-permission-gate.tsx      # 前台 asset 权限门控（无读码提示 / 只读提示条）
+│   │   ├── frontend-route-guard.tsx       # 布局层路由访问门控（路径 → asset 读码）
+│   │   ├── chat/                  # 会话详情主视图、消息气泡、输入框、思考块、计划/工具/交付卡片、tool-use/
 │   │   ├── sessions/              # 左栏、会话列表、重命名/删除/分叉对话框
 │   │   ├── projects/  tasks/  knowledge/  library/  memory/  skills/  bots/  automation/
 │   │   ├── services/  admin/  organization/  settings/
@@ -263,17 +264,21 @@ ui/
 │   ├── lib/
 │   │   ├── api/                   # API 客户端（fetch 封装、认证、SSE、类型）
 │   │   ├── session/               # SSE 归一化、时间线、等待/完成/交付派生
+│   │   ├── access/                # 前台路由 → asset 读码规则表与访问判定
 │   │   ├── chat/  files/  local/  bots/  labels/  ui/  config/  identity/  utils/
 │   │   └── ...
 │   │
 │   ├── i18n/                      # 双语字典、翻译/格式化、I18nProvider 与语言解析
-│   ├── hooks/                     # use-sessions / use-session-detail / use-task-ledger / use-ui-features 等
+│   ├── hooks/                     # use-sessions / use-session-detail / use-task-ledger / use-ui-features / use-asset-permission 等
 │   ├── providers/                 # auth / sessions / projects / theme / motion / app-settings
 │   ├── config/app.config.ts       # 推荐问题、SSO 路由等静态配置
 │   └── types/                     # noVNC 与 Web API 类型补充
 │
 ├── public/                        # 静态资源
+├── scripts/check-i18n.mjs         # 中文残留扫描脚本（pnpm lint:i18n）
 ├── next.config.ts                 # standalone 输出、dev 来源放行、Turbopack dev 缓存关闭
+├── eslint.config.mjs              # ESLint 9 配置
+├── postcss.config.mjs             # Tailwind 4 PostCSS 配置
 ├── vitest.config.ts               # 单元测试配置（jsdom）
 ├── ecosystem.config.cjs           # PM2 启动模板（非容器部署）
 ├── Dockerfile                     # 三阶段构建（deps → builder → runner）
@@ -292,6 +297,7 @@ ui/
 desktop/
 ├── app/                       # Electron 壳
 │   ├── main.js                # 主进程：窗口/托盘/菜单/登录态捕获/sidecar 生命周期/版本检查
+│   ├── tests/                 # node:test 单元测试（认证决策 / 模式 / 菜单 / 帧编码等）
 │   ├── auth_flow.js           # 认证纯决策层（JWT 预检、刷新节流、失效分类）
 │   ├── mode_state.js          # 权限模式 auto/confirm/readonly
 │   ├── menus.js               # 菜单/标题条/托盘模板
@@ -321,7 +327,7 @@ docker/
 ├── docker-compose.yml          # 基础编排：PostgreSQL / Redis / PgBouncer / MinIO / API / api-migrate / Nginx / Sandbox / SearXNG
 ├── docker-compose.prod.yml     # 生产覆盖：UI 容器、HTTPS、资源限制、日志轮转、Redis 密码
 ├── docker-stack.yml            # Docker Swarm 多宿主编排
-├── build.sh / build.ps1        # 镜像构建脚本
+├── build.sh / build.ps1        # 镜像构建脚本（Windows 使用 build.ps1）
 ├── nginx/
 │   ├── nginx.conf              # 连接数、gzip、限流、真实 IP、WebSocket map、上传 500m
 │   ├── conf.d/default.conf     # 开发 HTTP 站点

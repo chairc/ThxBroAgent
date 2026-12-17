@@ -1,7 +1,42 @@
-# API 客户端
+# API 客户端（lib/api）
 
-后端接口的类型化 HTTP 客户端。`driveApi`（`drive.ts`）对应资料库-文件库：目录/文件树 CRUD、上传与预签名下载、文本正文读写（乐观锁 `base_updated_at`）、加入对话快照、搜索、收藏、站内共享与外链、Agent 写授权，以及资料库配额管理（默认配额读写、单用户配额设置与用量重算，按 `admin.drive.*` 权限码访问）。`authApi` 提供可用注册方式、邮箱验证码挑战（`requestRegistrationChallenge`）、邮箱注册与邮箱密码登录，同时保留既有认证流程，包括第三方首次登录联系方式补验证（`requestThirdPartyRegistrationChallenge` / `completeThirdPartyRegistration`）以及自助账号注销与公开恢复（`getAccountDeletionImpact`、`requestAccountDeletionChallenge`、`requestAccountDeletion`、`requestAccountDeletionRecoveryChallenge`、`cancelAccountDeletion`）。`adminApi` 覆盖待注销审核（`listPendingDeletions` / `cancelPendingDeletion`）。`adminApi.createUser` 使用只写初始密码创建用户；`configApi` 暴露登录/注册方式与受保护的 SMTP 设置，供超级管理员配置。`organizationApi`（`organization.ts`）是组织控制台的独立请求层：只访问 `/organization/**`（组织信息、成员、组织角色、组织权限目录），不 import `admin.ts`，类型也在本文件独立定义；`adminApi.searchOrganizationCandidates` 与 `organizationApi.listCandidates` 支持可选 `exact` 参数用于用户名或手机号精确查询候选用户。`features.ts` 的 `UiFeatures` 额外暴露 `organization_console`，关闭时 `/organization` 展示禁用说明。`userSettingsApi` 读写当前登录用户的个性化偏好（`/user-settings/assistant-style` 的回复语气与人设），用户身份由后端从令牌解析。
+后端接口的类型化 HTTP 客户端与共享类型，按资源拆分模块；组件与纯逻辑层统一从本目录导入，不直接拼接请求 URL。
 
-`fetch.ts` 增量处理跨块 CRLF。`fetch.sse.test.ts` 逐字节验证三种行尾、UTF-8 以及末尾无空行的旧载荷。
+## 目录内容
 
-`types.ts` 补齐事件触发类型和等待执行状态。SSE 测试在每个字节位置拆分同一份样本，比较双块和逐字节输入的解析结果。
+| 文件 | 职责 |
+| --- | --- |
+| `fetch.ts` | 请求封装：基地址解析、Token 注入/刷新、`ApiError`、统一响应拆包、SSE 创建与解析（增量处理跨块 CRLF） |
+| `index.ts` | 常用 API 实例的汇总导出 |
+| `types.ts` | 共享类型（SSE 事件、会话、任务、模型等） |
+| `auth.ts` | 登录/注册/SSO/第三方登录与绑定/账号注销与恢复/登录方式查询 |
+| `session.ts` / `session-queue.ts` | 会话 CRUD、聊天 SSE、文件/Shell/VNC、排队状态查询与取消 |
+| `file.ts` | 文件上传、元信息、直链解析与下载 |
+| `drive.ts` | 资料库-文件库：目录/文件树、正文读写（乐观锁 `base_updated_at`）、上传/预签名下载、分享/外链、收藏、Agent 写授权与配额管理 |
+| `config.ts` | 应用配置（Agent 通用配置、登录方式、SMTP）读写 |
+| `system-settings.ts` | 公开品牌/导航配置与系统设置覆盖项 |
+| `features.ts` | 前端功能开关快照（`UiFeatures`，含 `organization_console` 等） |
+| `models.ts` | 模型目录、个人模型与聊天模型选择 |
+| `admin.ts` | 管理端接口（用户/组织/角色/权限/计划/内容治理/技能/MCP/A2A/资产/配额/版本发布/授权审计等） |
+| `organization.ts` | 组织控制台独立请求层：只访问 `/organization/**`，不 import `admin.ts`，类型在本文件独立定义 |
+| `bots.ts` / `knowledge.ts` / `memory.ts` / `project.ts` | Bot 目录与入站、知识库、用户记忆、项目 |
+| `skill-center.ts` | 技能中心：目录、版本、安装/收藏、上传、对话提炼 |
+| `task.ts` / `task-ledger.ts` | 任务文件/Shell/排队与任务账本只读聚合 |
+| `user-services.ts` / `user-settings.ts` | 用户级 MCP/A2A 服务配置与助理回复语气/人设 |
+| `auth.test.ts` / `fetch.sse.test.ts` / `fetch.i18n.test.ts` | 认证、SSE 字节级分块解析与 i18n 请求头测试 |
+
+`fetch.ts` 的 SSE 解析按字节处理跨块 CRLF，测试逐字节验证三种行尾、UTF-8 与末尾无空行的旧载荷。`organizationApi` 支持候选用户查询的可选 `exact` 参数（完整用户名或手机号精确匹配）。`userSettingsApi` 读写 `/user-settings/assistant-style`，用户身份由后端从令牌解析。
+
+## 依赖边界
+
+- 仅依赖浏览器 `fetch` / `EventSource` 与 `@/i18n`（错误文案），不导入 React 或 `@/app`。
+- 统一响应体 `{code, msg, data}` 由 `fetch.ts` 拆包，业务错误以 `ApiError.code` 分类，禁止按文案文本判断。
+- 不在此层做权限判断；权限门控在组件 / Provider 层通过 `useAuth().can` 完成。
+
+## 验证方式
+
+```bash
+# 在 ui/ 下
+pnpm test src/lib/api
+pnpm exec tsc --noEmit
+```

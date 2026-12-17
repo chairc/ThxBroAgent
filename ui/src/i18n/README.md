@@ -7,6 +7,7 @@
 
 | 文件 | 职责 |
 |---|---|
+| `index.ts` | 统一出口：导出语言常量、翻译/格式化函数、客户端语言辅助与 `I18nProvider` / `useI18n` |
 | `config.ts` | 语言常量（`SUPPORTED_LOCALES` / `SOURCE_LOCALE` / `DEFAULT_LOCALE` / `LEGACY_LOCALE`）、Cookie 名与归一化 |
 | `types.ts` | `MessageKey`（en-US 源字典键联合）、`Messages`、`MessageParams` |
 | `translate.ts` | 插值、缺键回退英文源、告警去重；非组件代码用 `translate(locale, key, params)` |
@@ -38,5 +39,8 @@ function Example() {
 
 ## 测试
 
-`translate` / `parity`（键集合一致）/ `source`（en-US 无中文）/ `server` / `format` / `provider` /
-`components/toggles/locale-toggle.test.tsx` / `lib/api/fetch.i18n.test.ts`。
+- `translate.test.ts`：插值、缺键回退与告警去重
+- `parity.test.ts`：中英键集合一致
+- `source.test.ts`：en-US 源字典无中文字符
+- `server.test.ts` / `format.test.ts` / `provider.test.tsx`：服务端语言解析、数字格式化与 Provider 切换
+- `components/toggles/locale-toggle.test.tsx` / `lib/api/fetch.i18n.test.ts`：语言切换入口与请求头注入

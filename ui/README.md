@@ -1,6 +1,6 @@
 # 前端 UI
 
-基于 Next.js 的 Web 控制台，承载会话对话、项目管理、知识库、技能中心、定时任务、Bot/自动化、管理端与远程桌面（VNC）。
+基于 Next.js 的 Web 控制台，承载会话对话、项目管理、知识库/资料库、技能中心、定时任务、Bot/自动化、组织控制台、管理端与远程桌面（VNC）。
 
 ## 技术栈
 
@@ -18,17 +18,18 @@ ui/
 │   ├── app/                    # App Router 页面
 │   │   ├── page.tsx            # 会话主页（对话 + 侧栏）
 │   │   ├── layout.tsx          # 根布局（服务端注入 API 地址 + 动效首屏脚本）
-│   │   ├── layout-client.tsx   # 路由守卫（登录态/管理员权限）
+│   │   ├── layout-client.tsx   # 路由守卫（登录态/管理员权限）+ 布局层 FrontendRouteGuard
 │   │   ├── template.tsx        # 路由切换入场动效容器
+│   │   ├── globals.css         # 全局样式与动效 token / motion-* 工具类
 │   │   ├── login/              # 统一身份认证/手机号密码/邮箱登录与受配置控制的注册页
 │   │   ├── callback/           # 统一回调（OIDC 换 JWT / 第三方登录、关联与首登补验证）
 │   │   ├── recovery/           # 公开的注销恢复页（邮箱验证码取消注销）
-│   │   ├── sessions/           # 兼容路由，重定向到 /
+│   │   ├── sessions/           # 兼容路由（重定向到 /）与 `/sessions/[id]` 会话详情
 │   │   ├── tasks/              # 任务账本
 │   │   ├── knowledge/          # 知识库
 │   │   ├── library/            # 资料库（知识库 + 文件库双标签，`LIBRARY_ENABLED` 开启时取代知识库入口）
+│   │   │                        # 记忆管理入口已并入设置窗口「我的记忆」，无独立路由
 │   │   ├── drive/              # 文件库外链公开页 `/drive/public/[token]`
-│   │   ├── memory/             # 用户记忆
 │   │   ├── skills/             # 技能中心
 │   │   ├── bots/               # Bot 管理
 │   │   ├── automation/         # 定时任务 / 自动化
@@ -38,7 +39,8 @@ ui/
 │   ├── components/             # 按业务域分组：chat / sessions / projects / tasks /
 │   │                           # knowledge / library / memory / skills / bots / automation /
 │   │                           # services / admin / organization / settings /
-│   │                           # preview / vnc / ui / markdown / toggles
+│   │                           # preview / vnc / ui / markdown / toggles；根目录含
+│   │                           # frontend-route-guard.tsx 与 asset-permission-gate.tsx（前台权限门控）
 │   │                           # organization/ 为独立组织控制台组件；settings/ 为设置窗口
 │   │                           # toggles/ 为主题三态、语言切换与界面动效开关（共用偏好控件）
 │   │                           # markdown/ 为统一的 Markdown 渲染组件
@@ -50,6 +52,7 @@ ui/
 │   ├── lib/                    # 纯逻辑按功能域分目录（详见 src/lib/README.md）
 │   │   ├── api/                # API 客户端（fetch 封装、认证、类型）
 │   │   ├── session/            # SSE 事件归一化、时间线、等待/完成/交付派生
+│   │   ├── access/             # 前台路由 → asset 读码规则表与访问判定
 │   │   ├── chat/               # 输入草稿、群协作成员状态
 │   │   ├── files/              # 附件收集、预览类型、同步徽标
 │   │   ├── local/              # 本地节点作用域、目录授权、沙箱路径、VNC 地址
@@ -59,12 +62,16 @@ ui/
 │   │   ├── ui/                 # 动效、主题过渡、快捷键、剪贴板、通知
 │   │   ├── config/             # 构建期品牌配置
 │   │   └── utils/              # cn()、相对时间与文件大小格式化（index.ts 即 @/lib/utils）
-│   ├── hooks/                  # use-sessions / use-session-detail / use-task-ledger / use-refresh 等
+│   ├── hooks/                  # use-sessions / use-session-detail / use-task-ledger / use-asset-permission 等
 │   ├── providers/              # 认证、会话、项目、主题、动效、应用设置 Provider
 │   ├── config/app.config.ts    # 推荐问题、SSO 路由等静态配置
 │   └── types/                  # noVNC 声明与 Web API 类型补充
 ├── public/                     # 静态资源
+├── scripts/check-i18n.mjs      # 中文残留扫描（pnpm lint:i18n）
 ├── next.config.ts
+├── next-env.d.ts
+├── eslint.config.mjs
+├── postcss.config.mjs
 ├── vitest.config.ts            # 测试配置（jsdom + setup）
 ├── ecosystem.config.cjs        # PM2 启动模板（非容器部署用）
 ├── Dockerfile                  # 三阶段构建，输出 standalone
@@ -112,6 +119,12 @@ ui/
 
 `/callback` 属于公开路径，且**已登录用户不再被踢回首页**：已登录用户发起关联时也要在本页完成 state 兑换，路由守卫仅在 `/login` 对已登录用户重定向。
 
+权限与路由守卫：
+
+- `AuthGuard` 负责登录态与 `/admin`（平台管理员）、`/organization`（组织 owner/admin）身份路由，互跳规则见 [docs/03-frontend-development.md](../docs/03-frontend-development.md)；
+- `FrontendRouteGuard` 按 `@/lib/access/frontend-route-access` 的路径 → `asset.*` 读码规则统一拦截前台页面直接访问，缺码不挂载页面并提示无权限；
+- 页面内三态门控使用 `useAssetPermission` + `AssetPermissionGate` / `AssetReadonlyHint`（无读码不请求、只读禁用写入口、读写可操作）；`asset.*` 仅作前台 UI 门控，不替代后端接口鉴权与 ACL。
+
 聊天与任务事件通过 SSE 订阅（支持 `Last-Event-ID` 断连补发），VNC 通过 WebSocket 代理。
 
 ## 动效（Animate）
@@ -146,7 +159,7 @@ ui/
 ```bash
 cd ui
 pnpm install          # 或 npm install
-pnpm dev              # http://localhost:3000
+pnpm dev              # 默认 http://localhost:3000（端口见 package.json）
 ```
 
 如需连本地后端：
@@ -162,6 +175,8 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api
 pnpm test             # vitest run
 pnpm test:watch       # 监听模式
 pnpm lint
+pnpm lint:i18n        # i18n 中文残留扫描
+pnpm exec tsc --noEmit
 pnpm build && pnpm start
 ```
 

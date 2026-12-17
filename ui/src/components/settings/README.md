@@ -19,6 +19,12 @@
 | `panel-memory.tsx` | 我的记忆：复用 `MemoryManager` 的增删与项目筛选逻辑，标题/说明由 `panel-shell.tsx` 统一渲染 |
 | `panel-custom-model.tsx` | 自定义模型：个人模型卡片列表（默认/停用/健康徽标、启停、编辑、星标收藏、设为默认、删除）+ 右侧编辑抽屉（基本信息、接入、能力、高级参数、测试连接）；顶部给官方模型数量提示，「查看官方模型」就地展开只读列表（动效开启时淡入上浮、条目交错入场） |
 | `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接 |
+| `settings-nav.test.ts` | 左栏分组、搜索过滤与条目映射断言 |
+| `settings-dialog.test.tsx` | 设置窗口交互、导航与动效开关断言 |
+| `panel-profile.test.tsx` | 个人主页与注销影响预览基线断言 |
+| `panel-chat-flow.test.tsx` | 对话流偏好切换断言 |
+| `panel-personalization.test.tsx` | 个性化语气/人设保存与恢复默认断言 |
+| `panel-custom-model.test.tsx` | 自定义模型卡片与编辑抽屉断言 |
 
 ## 模块入口
 

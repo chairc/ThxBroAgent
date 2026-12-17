@@ -2,13 +2,14 @@
 
 > **文档角色**: 架构师、后端、前端
 > **适用读者**: 后端 / 前端 / 运维 / 权限维护者
-> **版本**: 1.0.0 | **更新日期**: 2026-12-15
+> **版本**: 1.1.0 | **更新日期**: 2026-12-17
 
 > 上位硬约束见 [.specs/CONSTITUTION.md](../.specs/CONSTITUTION.md) §2.2 与 [.specs/FRONTEND_GUIDE.md](../.specs/FRONTEND_GUIDE.md) §3。
 > 本文是权限框架的实现与维护指南；代码权威来源：
 > `api/app/interfaces/http/authz/policy.py`、`api/app/interfaces/http/authz/enforcer.py`、
 > `api/app/domain/identity/services/access_resolver.py`、
-> `ui/src/components/admin/admin-navigation.ts`、`ui/src/components/admin/user-center-nav.ts`、`ui/src/components/organization/organization-navigation.ts`。
+> `ui/src/components/admin/admin-navigation.ts`、`ui/src/components/admin/user-center-nav.ts`、`ui/src/components/organization/organization-navigation.ts`、
+> `ui/src/hooks/use-asset-permission.ts`、`ui/src/lib/access/frontend-route-access.ts`。
 > 文档与代码不一致时以代码为准，并同步修订本文。
 
 ---
@@ -42,7 +43,7 @@
 
 ## 二、数据模型与迁移
 
-权限相关表由迁移 `0010`–`0019` 演进，当前核心表：
+权限相关表由迁移 `0010`–`0023` 演进，当前核心表：
 
 | 表 | 说明 |
 |---|---|
@@ -64,7 +65,11 @@
 - `0016authzdrivecodes`：资料库配额改用 `admin.drive.*` 并退役旧 `library.read/write`；
 - `0017authzaudit`：授权审计事件表；
 - `0018authzversion`：用户授权快照版本列；
-- `0019orgownerfix`：属主为管理员/超管的组织数据修复。
+- `0019orgownerfix`：属主为管理员/超管的组织数据修复；
+- `0020permissionsorgread`：新增 `admin.permissions.org.read`（角色管理查看组织角色权限目录）；
+- `0021adminmodulepermissions`：新增系统管理模块动作码（`admin.organizations.read`、`admin.skill.*`、`admin.bot.*`、`admin.mcp.*`、`admin.a2a.*`、`admin.server.overview.read`、`admin.tools.read`、`admin.asset.*` 等），`admin.content.write` 重命名为 `admin.content.governance.write`；
+- `0022modelreleasepermissions`：从 `admin.settings.*` 拆出 `admin.model.read/write` 与 `admin.releases.read/write`；
+- `0023assetfrontendpermissions`：新增前台 `asset.*` 读写码（任务/任务总览/自动化/知识库/文件库/技能/Bot），恢复 `asset.bot.write`，补齐平台与组织默认角色授予并递增用户 `authz_version`。
 
 ---
 
@@ -233,7 +238,22 @@ RBAC 只负责动作许可，下列不变量由服务层独立执行，不得因
 
 ### 8.5 前台资产权限（asset.*，迁移 0023）
 
-前台业务页面（任务、任务总览、自动化、知识库/文件库、技能、Bot 群聊、我的服务）接入 `asset.*` 读写码，通过 `useAssetPermission` + `AssetPermissionGate` / `AssetReadonlyHint` 按三态门控；任务对话内的知识库挂载与技能选择/提炼同样按 `asset.library.knowledge.read/write` 与 `asset.skill.read/write` 门控（无读码不请求列表且隐藏入口，仅读码只读展示并禁用写操作，读写码齐备才可挂载知识库、选择技能或提炼技能）。导航入口按读码显隐，布局层 `FrontendRouteGuard` 按路由 → asset 读码规则表统一拦截直接访问并展示无权限提示，导航快捷键按同一规则过滤。按方案 A 仅作 UI 门控，业务接口不登记 `ROUTE_POLICIES`，仍由登录 + owner/ACL 校验。作用域规则：平台内置 `user` 角色勾选的 `asset.*` 码为平台上限与组织端可配置范围——未勾选时组织端权限目录不展示且历史组织勾选不生效；用户处于组织作用域时 `asset.*` 仅取组织角色勾选且属于平台 `user` 角色已勾选的部分；未加入/退出组织时恢复平台级权限。组织端无独立启用开关，由组织角色权限勾选决定；非 asset 码规则不变。完整矩阵见 [.specs/FRONTEND_GUIDE.md](../.specs/FRONTEND_GUIDE.md) §3.3.3。
+前台业务页面（任务、任务总览、自动化、知识库/文件库、技能、Bot 群聊、我的服务）接入 `asset.*` 读写码，通过 `useAssetPermission` + `AssetPermissionGate` / `AssetReadonlyHint` 按三态门控；任务对话内的知识库挂载与技能选择/提炼同样按 `asset.library.knowledge.read/write` 与 `asset.skill.read/write` 门控（无读码不请求列表且隐藏入口，仅读码只读展示并禁用写操作，读写码齐备才可挂载知识库、选择技能或提炼技能）。导航入口按读码显隐，布局层 `FrontendRouteGuard` 按路由 → asset 读码规则表统一拦截直接访问并展示无权限提示，导航快捷键按同一规则过滤。按方案 A 仅作 UI 门控，业务接口不登记 `ROUTE_POLICIES`，仍由登录 + owner/ACL 校验。
+
+权限码矩阵（`category=asset`）：
+
+| 域 | 读码 | 写码 |
+| --- | --- | --- |
+| 任务 | `asset.task.read` | `asset.task.write` |
+| 任务总览 | `asset.task.overview.read` | —（只读） |
+| 自动化 | `asset.automation.read` | `asset.automation.write` |
+| 知识库 | `asset.library.knowledge.read` | `asset.library.knowledge.write` |
+| 文件库 | `asset.library.drive.read` | `asset.library.drive.write` |
+| 技能 | `asset.skill.read` | `asset.skill.write` |
+| Bot | `asset.bot.read` | `asset.bot.write` |
+| 我的服务（MCP / A2A） | `asset.mcp.read` / `asset.a2a.read` | `asset.mcp.write` / `asset.a2a.write` |
+
+作用域规则：平台内置 `user` 角色勾选的 `asset.*` 码为平台上限与组织端可配置范围——未勾选时组织端权限目录不展示且历史组织勾选不生效；用户处于组织作用域时 `asset.*` 仅取组织角色勾选且属于平台 `user` 角色已勾选的部分；未加入/退出组织时恢复平台级权限。组织端无独立启用开关，由组织角色权限勾选决定；非 asset 码规则不变。完整矩阵见 [.specs/FRONTEND_GUIDE.md](../.specs/FRONTEND_GUIDE.md) §3.3.3。
 
 ---
 

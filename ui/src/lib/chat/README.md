@@ -9,6 +9,7 @@
 | `chat-draft.ts` | 会话草稿（仅本机 `localStorage`）：按会话读写与清除、长度上限截断、异常静默降级 |
 | `group-collaboration.ts` | 从小轮次事件派生群成员运行状态、轮次序号与整体进度 |
 | `model-selection.ts` | 聊天模型选择的本地记忆：按 `session_id` 读写/清除；另存本机收藏模型列表，并广播目录/收藏变更事件 |
+| `model-selection.test.ts` | 模型选择读写、清除与收藏广播断言 |
 
 ## 模块入口
 

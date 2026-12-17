@@ -42,6 +42,7 @@ ThxBro 是一套完整的通用 AI 智能体系统。用户用自然语言描述
 | 项目管理 | 项目空间与会话归属 | `/api/projects` |
 | 任务账本 | 跨会话聚合进行中任务与工作产物 | `/api/tasks/ledger` |
 | 知识库 | 文档导入、分块、FTS 检索；配置 Embedding 后启用向量检索 | `/api/knowledge` |
+| 资料库（文件库） | 目录/文件树、正文编辑、共享/外链、配额与 Agent 授权（功能开关） | `/api/drive` |
 | 用户记忆 | 长期记忆读写、自动抽取与压缩 | `/api/memories` |
 | 技能中心 | 技能目录、版本、安装、收藏、上传、对话提炼 | `/api/skills` |
 | 定时任务 | APScheduler 调度、模板任务、Webhook/MCP 事件触发 | `/api/scheduled-tasks` |
@@ -50,6 +51,7 @@ ThxBro 是一套完整的通用 AI 智能体系统。用户用自然语言描述
 | 文件与对象存储 | 上传/下载、预签名、MinIO / 腾讯 COS / 阿里 OSS | `/api/files` |
 | 桌面端 | Electron 双窗 + 本地节点连接器 | `/api/connector/ws` |
 | 管理端 | 用户/角色/权限、内容治理、MCP/A2A、用量、系统设置 | `/api/admin` |
+| 权限与组织 | RBAC 双作用域（平台/组织）、路由策略与授权审计、组织控制台（功能开关） | `/api/admin`、`/api/organization` |
 | 账号与注册 | 手机号/邮箱登录、第三方登录、自助注销与恢复期 | `/api/auth` |
 | 多模态 MCP | 视觉/OCR/语音/视频/绘图（独立服务，经 MCP 管理界面接入） | `mcp-multimodal/` |
 
@@ -127,7 +129,7 @@ cp .env.local.example .env.local
 #    将 NEXT_PUBLIC_API_BASE_URL 改为 http://<后端IP>:8000/api
 #    将 NEXT_DEV_ORIGIN 改为开发机 IP（局域网访问 HMR 需要）
 pnpm install
-pnpm dev          # http://localhost:3000
+pnpm dev          # 默认 http://localhost:3000（端口见 ui/package.json）
 
 # 5. 验证
 curl http://localhost:8000/api/status/live   # 返回 200
@@ -186,15 +188,16 @@ curl http://localhost/api/status/live        # 返回 200
 
 ## 配置怎么改
 
-配置分三层，优先级从高到低：
+配置优先级从高到低：
 
 ```text
-环境变量（.env） > 应用配置（api/config.yaml） > 代码默认值（api/app/core/config.py）
+环境变量（.env） > 管理端系统设置（DB 覆盖） > 应用配置（api/config.yaml） > 代码默认值（api/app/core/config.py）
 ```
 
 | 改动 | 生效方式 |
 | --- | --- |
-| `api/config.yaml`（LLM/Agent/搜索/记忆） | bind mount + 配置签名热重建，下一次请求生效，无需重启 |
+| `api/config.yaml`（Agent/搜索/记忆/自动化） | bind mount + 配置签名热重建，下一次请求生效，无需重启 |
+| 管理端系统设置（DB 覆盖） | 保存后递增版本号并热加载，下一次请求生效 |
 | `.env` | 需重建容器（`docker compose ... up -d --force-recreate --scale api=3`） |
 | Nginx 配置 | `nginx -s reload`；文件被替换为新 inode 时需 `--force-recreate nginx` |
 | 后端/前端代码 | 重新执行 `./deploy.sh` |
@@ -231,16 +234,16 @@ ThxBro/
 │   │   ├── domain/         #   领域模型、Agent/Flow/Tool、端口
 │   │   └── infrastructure/ #   持久化、外部客户端、存储、观测
 │   ├── alembic/            #   数据库迁移
-│   ├── config.yaml         #   应用配置（LLM/Agent/搜索/记忆/自动化）
+│   ├── config.yaml         #   应用配置（Agent/搜索/记忆/自动化；模型配置在 DB）
 │   └── scripts/            #   管理员引导、技能入库、凭证加密
 ├── ui/                     # 前端：Next.js 16 + React 19 + TypeScript
 │   ├── src/app/            #   路由：对话/登录/知识库/技能/Bot/自动化/管理端
-│   ├── src/components/     #   按业务域分组的组件
-│   └── src/lib/            #   API 客户端、SSE、会话状态、文件预览
+│   ├── src/components/     #   按业务域分组的组件（含权限门控）
+│   └── src/lib/            #   API 客户端、SSE、会话状态、访问控制、文件预览
 ├── desktop/                # 桌面端：Electron 壳 + Python 本地节点
 ├── mcp-multimodal/         # 多模态 MCP 服务（独立 compose）
 ├── docker/                 # 编排、Nginx、PgBouncer、MinIO、SearXNG、监控、沙箱
-├── docs/                   # 角色化文档（架构/后端/前端/部署/调试/结构）
+├── docs/                   # 角色化文档（架构/后端/前端/部署/调试/结构/权限）
 ├── scripts/                # 沙箱清理、dc 快捷命令、Swarm 初始化
 ├── .specs/                 # Spec Coding 规约与工作流
 ├── deploy.sh / deploy.ps1  # Linux / Windows 一键部署
@@ -267,7 +270,7 @@ ThxBro/
 | 对象存储 | MinIO（默认）/ 腾讯 COS / 阿里 OSS |
 | 网关 | Nginx（一致性哈希、SSE、WebSocket、限流、SSL） |
 | 沙箱 | Ubuntu 22.04 + Chromium + LibreOffice + VNC + Python/Node |
-| LLM | OpenAI 兼容协议（主 / 规划 / 快档 / 多模态四通道） |
+| LLM | 多厂商（OpenAI 兼容 / Anthropic / Gemini），数据库模型目录（问答主模型 + 分类/规划/视觉角色） |
 | 协议 | MCP（streamable-http）+ A2A |
 | 可观测性 | Prometheus + Grafana + node-exporter |
 | 编排 | Docker Compose（可选 Swarm 多宿主沙箱） |
@@ -286,10 +289,12 @@ ThxBro/
 | [docs/04-deployment-operations.md](docs/04-deployment-operations.md) | 运维 | 部署架构、镜像、日常运维、备份恢复、故障排查 |
 | [docs/05-local-debugging.md](docs/05-local-debugging.md) | 全角色 | 本地环境、单测、断点、集成调试、性能调试 |
 | [docs/06-project-structure.md](docs/06-project-structure.md) | 全角色 | 目录结构、命名约定、README 同步约定 |
+| [docs/07-permission-framework.md](docs/07-permission-framework.md) | 全角色 | RBAC 双作用域、路由策略、授权审计、前端门控与资产权限 |
 | [docker/README.md](docker/README.md) | 运维 | 容器编排、镜像构建、Nginx 模式、监控、Swarm |
 | [desktop/README.md](desktop/README.md) | 桌面端 | 运行链路、安全防线、打包与发版 |
 | [api/README.md](api/README.md) | 后端 | 接口、配置、分层结构、本地开发 |
 | [ui/README.md](ui/README.md) | 前端 | 页面结构、API 地址、SSO、测试与构建 |
+| [mcp-multimodal/readme.md](mcp-multimodal/readme.md) | 多模态 | 多模态 MCP 服务部署与工具说明 |
 | [.specs/README.md](.specs/README.md) | 贡献者 | Spec Coding 工作流与变更分级 |
 
 ---
@@ -313,7 +318,7 @@ ThxBro/
 | --- | --- |
 | API 容器反复重启 | `.env` 是否仍有 `CHANGE_ME_*`、`SECRET_KEY` 是否仍为默认值；`docker compose logs api` |
 | 沙箱创建失败 | Docker Socket 是否挂载、`sandbox:latest` 镜像是否存在、网络是否可用 |
-| 搜索不工作 | `COMPOSE_PROFILES=searxng` 是否启用；未启用时会降级 Bing |
+| 搜索不工作 | `COMPOSE_PROFILES=searxng` 是否启用；搜索链路为 DeepSeek Search → SearXNG（Bing 兜底已移除） |
 | 前端连不上后端 | `ui/.env.local` 的 `NEXT_PUBLIC_API_BASE_URL` 是否正确、后端是否健康 |
 | SSO 回调 302 / 令牌交换失败 | 回调地址是否与 IdP 注册完全一致；分流域名是否解析到内网地址 |
 

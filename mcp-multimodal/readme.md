@@ -17,6 +17,9 @@ mcp-multimodal/
 ├── .env.example           # 环境变量模板
 ├── .env                   # 本地环境配置(不入版本控制)
 ├── pyproject.toml         # Python 依赖声明
+├── uv.lock                # 依赖锁文件
+├── pytest.ini             # 测试配置
+├── run.sh                 # 容器/本地启动脚本
 ├── mcp_multimodal/
 │   ├── __init__.py        # 公共导出(create_app/main/AppConfig/BigModelClient)
 │   ├── app.py             # 应用工厂：FastMCP、生命周期、健康检查、鉴权中间件

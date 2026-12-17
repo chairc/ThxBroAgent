@@ -20,6 +20,6 @@
 
 `test_third_party_login_service.py` 覆盖第三方登录、绑定与解绑。
 
-`test_user_access_service.py` 覆盖登录后访问摘要（平台/组织权限码与当前组织切换）。
+`test_user_access_service.py` 覆盖登录后访问摘要（平台/组织权限码、组织权限摘要取「组织授予 ∩ 平台 user 上限」与退出组织回退平台权限、当前组织切换）。
 
 `test_user_sso_mapping.py` 覆盖 OIDC 用户开通与本地绑定策略。

@@ -26,7 +26,7 @@ models/
 | `authz_audit.py` | `AuthzAuditEvent` 与作用域常量（`platform` / `organization`）：记录操作者、目标与脱敏变更摘要，不保存联系方式、密钥或对象内容 |
 | `oidc.py` | OIDC 用户信息与令牌模型 |
 | `organization.py` | `Organization` / `OrganizationMember` 及状态枚举：成员身份与组织内角色分离 |
-| `permission.py` | `Permission` 与分类枚举：动作级权限码，不直接授予用户；`resolve_permission_surface` 按前缀判定 `admin` / `organization` / `business` 作用面；`is_platform_role_configurable_code`（`admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`）与 `is_organization_configurable_code`（`org.*` / `page.organization.*` / `asset.*`）界定两类角色的可配置码范围 |
+| `permission.py` | `Permission` 与分类枚举：动作级权限码，不直接授予用户；`resolve_permission_surface` 按前缀判定 `admin` / `organization` / `business` 作用面；`is_asset_permission_code` 识别前台 `asset.*` 码；`is_platform_role_configurable_code`（`admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`）与 `is_organization_configurable_code`（`org.*` / `page.organization.*` / `asset.*`）界定两类角色的可配置码范围 |
 | `role.py` | `Role`（权限码集合）/ `UserRoleGrant` / `UserRoleAssignment`：`user_roles` 是授予的唯一权威源 |
 | `third_party.py` | `IdentityProvider` / `ExternalProfile` / `UserIdentity` / `OAuthTokenResult` / `ThirdPartyIntent` |
 | `user_contact.py` | 已验证手机号/邮箱及其规范化值、地区和验证时间 |

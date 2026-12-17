@@ -25,6 +25,10 @@ sandbox/
 │   ├── services/  # 文件、Shell、Python 内核与 Supervisor 管理（见 app/services/README.md）
 │   ├── interfaces/  # 路由端点、响应模型与统一异常
 │   └── models/  # 文件、Shell 与 Supervisor 领域模型
+├── scripts/  # 契约导出脚本 export_openapi.py
+├── openapi.json  # 端点契约快照（api 侧契约测试基准）
+├── pyproject.toml / requirements.txt / uv.lock  # 依赖声明与锁定
+├── .devops/  # 本地开发容器
 └── test_supervisor_timeout.py  # Supervisor 超时销毁测试
 ```
 
@@ -92,15 +96,17 @@ uvicorn app.main:app --host 0.0.0.0 --port 8080 --reload
 
 ## Docker 部署
 
-沙箱服务通过 `docker/docker-compose.yml` 统一部署。生产环境中沙箱作为固定容器运行，API 服务通过 `SANDBOX_ADDRESS=sandbox` 连接（`sandbox` 为 Compose 服务名，实际容器名随项目名为 `<project>-sandbox-1`）。
+沙箱服务镜像通过 `docker/docker-compose.yml` 的 `sandbox` 服务（`build.context = ./sandbox`）构建为 `${SANDBOX_IMAGE:-sandbox:latest}`。运行时默认由 API 通过 Docker Socket **按需创建会话级沙箱容器**（预热池 + 空闲休眠 + 销毁；支持 `standalone` / `swarm` 调度）；如配置 `SANDBOX_ADDRESS=sandbox`，API 则复用 Compose 中的固定沙箱容器（`<project>-sandbox-1`）。API 容器需挂载 `/var/run/docker.sock`。
+
+> 首次部署或修改沙箱代码后需重新构建镜像（`./docker/build.sh sandbox` 或 `./deploy.sh`；沙箱分为 `Dockerfile.base → Dockerfile.runtime → Dockerfile` 三层）。
 
 ### 端口说明
 
-在 Docker Compose 部署中，沙箱端口仅在容器网络内部可访问，不对外暴露：
+沙箱容器端口仅在容器网络内部可访问，不对外暴露：
 
 - `8080` - FastAPI REST API
 - `9222` - Chrome DevTools Protocol
 - `5900` - VNC RFB
 - `5901` - WebSocket VNC（API 服务通过此端口代理 VNC 到前端）
 
-`test_supervisor_timeout.py` 隔离 RPC 和定时线程，验证激活、续时及重复取消。
+契约变更后运行 `python scripts/export_openapi.py` 刷新 `openapi.json`；`test_supervisor_timeout.py` 隔离 RPC 和定时线程，验证激活、续时及重复取消。

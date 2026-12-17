@@ -11,4 +11,5 @@
 | `test_organization_access_services.py` | 组织创建/成员增删/属主保护、普通用户候选按用户名/手机号精确匹配与关键词模糊搜索、系统角色只读、角色占用与删除、有效访问（权限与权益分区）、组织订阅优先、平台角色分源与改名/禁删 |
 | `test_identity_provider_admin_service.py` | 第三方登录平台配置 |
 | `test_system_settings_locale.py` | 系统设置与语言覆盖 |
+| `settings/` | 管理端设置服务测试，见 [settings/README.md](./settings/README.md) |
 

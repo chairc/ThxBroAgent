@@ -2,7 +2,7 @@
 
 > **文档角色**: 专业前端开发工程师
 > **适用读者**: 前端开发工程师
-> **版本**: 2.0.0 | **更新日期**: 2026-12-15
+> **版本**: 2.1.0 | **更新日期**: 2026-12-17
 
 ---
 
@@ -47,7 +47,6 @@ ui/
 │   │   ├── knowledge/page.tsx     # 知识库
 │   │   ├── library/page.tsx       # 资料库（知识库 + 文件库双标签）
 │   │   ├── drive/public/[token]/page.tsx  # 文件库外链公开页
-│   │   ├── memory/page.tsx        # 用户记忆
 │   │   ├── skills/page.tsx        # 技能中心
 │   │   ├── bots/page.tsx          # Bot 管理
 │   │   ├── automation/page.tsx    # 定时任务/自动化
@@ -56,7 +55,9 @@ ui/
 │   │   └── admin/page.tsx         # 平台管理端
 │   │
 │   ├── components/                # 按业务域分组
-│   │   ├── chat/                  # 会话详情、消息、输入、思考块、计划/交付卡片
+│   │   ├── asset-permission-gate.tsx   # 前台 asset 权限门控（AssetPermissionGate / AssetNoPermission / AssetReadonlyHint）
+│   │   ├── frontend-route-guard.tsx    # 布局层路由访问门控（按路径校验 asset 读码）
+│   │   ├── chat/                  # 会话详情、消息、输入、思考块、计划/交付卡片、tool-use/
 │   │   ├── sessions/              # 左栏、会话列表、重命名/删除/分叉
 │   │   ├── projects/  tasks/  knowledge/  library/  memory/  skills/  bots/  automation/
 │   │   ├── services/  admin/  organization/  settings/
@@ -69,11 +70,12 @@ ui/
 │   ├── lib/
 │   │   ├── api/                   # API 客户端（fetch/SSE/Token/类型）
 │   │   ├── session/               # SSE 归一化、时间线、等待/完成/交付派生
+│   │   ├── access/                # 前台路径 → asset 读码规则表与访问判定
 │   │   ├── chat/  files/  local/  bots/  labels/  ui/  config/  identity/  utils/
 │   │   └── ...
 │   │
 │   ├── i18n/                      # 双语字典、翻译/格式化、I18nProvider 与语言解析
-│   ├── hooks/                     # use-sessions / use-session-detail / use-task-ledger / use-ui-features 等
+│   ├── hooks/                     # use-sessions / use-session-detail / use-task-ledger / use-ui-features / use-asset-permission 等
 │   ├── providers/                 # auth / sessions / projects / theme / motion / app-settings
 │   ├── config/app.config.ts       # 推荐问题、SSO 路由等
 │   └── types/                     # noVNC 与 Web API 类型补充
@@ -99,11 +101,10 @@ ui/
 | `/recovery` | 账号恢复 | 公开的注销恢复页（邮箱验证码取消注销） |
 | `/sessions` | 兼容路由 | 重定向到 `/` |
 | `/sessions/[id]` | 会话详情 | SSE 时间线、输入、附件、VNC、文件预览 |
-| `/tasks` | 任务账本 | 跨会话任务聚合（受开关控制） |
+| `/tasks` | 任务账本 | 跨会话任务聚合（受开关控制，`asset.task.overview.read` 门控） |
 | `/knowledge` | 知识库 | 库管理、文档导入、分块/向量查看、检索预览 |
 | `/library` | 资料库 | 知识库 + 文件库双标签（`LIBRARY_ENABLED` 关闭时退化为知识库） |
 | `/drive/public/[token]` | 文件库外链公开页 | 令牌即凭证，仅展示名称/大小/下载 |
-| `/memory` | 用户记忆 | 记忆列表与管理 |
 | `/skills` | 技能中心 | 目录、安装、收藏、上传、对话提炼 |
 | `/bots` | Bot 管理 | Bot 注册表与入站配置（开关） |
 | `/automation` | 自动化 | 定时任务、模板任务、例程、执行历史 |
@@ -117,7 +118,8 @@ ui/
 - 已登录访问 `/login` → `/`（`/callback` 仍可由已登录用户完成第三方关联）；
 - `/admin` 仅平台管理员：组织 owner/admin 访问时重定向 `/organization`（保留查询参数），普通用户回 `/`；
 - `/organization` 仅组织 owner/admin：平台管理员重定向 `/admin`，普通用户回 `/`；
-- 页面码与动作码门控在视图层执行（见 §5.4）。
+- 前台页面由布局层 `FrontendRouteGuard` 按 `@/lib/access/frontend-route-access` 的路径 → asset 读码规则表统一判定，缺码时不挂载页面子节点并提示无权限；
+- 页面码、动作码与 asset 读写码门控在视图层执行（见 §5.4）。
 
 ---
 
@@ -255,6 +257,7 @@ NEXT_DEV_ORIGIN=localhost
 - 权限判定统一使用 `useAuth().can(code, orgId?)`；单动作按钮可用 `PermissionGate code="..."` 包裹。`super_admin` 的 `can()` 恒真。
 - **页面码控入口**：`page.admin.*`（`admin-navigation.ts` / `user-center-nav.ts`）与 `page.organization.*`（`organization-navigation.ts`）只控制导航、分区与布局可见性，并叠加功能开关（如资料库关闭隐藏配额视图）。
 - **三态门控**：无读码时不发起对应读取请求并显示无权限提示；仅有读码时只读展示、禁用输入并隐藏写入口；读写码齐备才允许提交。前端隐藏不作为权限边界，服务端按同一动作码校验。
+- **前台资产权限（`asset.*`）**：任务、任务总览、自动化、知识库/文件库、技能、Bot、我的服务与对话内知识库/技能入口使用 `useAssetPermission(readCode, writeCode?)` + `AssetPermissionGate` / `AssetReadonlyHint` 做三态门控；布局层 `FrontendRouteGuard` 按 `@/lib/access/frontend-route-access` 的路径规则拦截直接访问，导航与快捷键按同一读码过滤。`asset.*` 码按方案 A 仅作 UI 门控，不登记后端 `ROUTE_POLICIES`。作用域规则：平台内置 `user` 角色勾选的 `asset.*` 决定平台上限与组织端可配置范围；用户处于组织作用域时取「组织授予 ∩ 平台 user 上限」，无有效组织时回退平台权限。完整矩阵见 [07-permission-framework.md](./07-permission-framework.md) §8.5 与 `.specs/FRONTEND_GUIDE.md` §3.3.3。
 - **身份布尔边界**：`isSuperAdmin` / `isPlatformAdmin` 仅用于超管专属路由（如计划订阅、待注销处置、平台角色授予、组织创建/删除、高敏配置）或既有服务层不变量，不得替代可委派动作码。
 - **组织路由**：`/organization` 入口由 `organization-entry.tsx` 装配；`ORGANIZATION_CONSOLE_ENABLED` 关闭时组织管理员回退 `UserCenter` 组织模式，平台管理员进入控制台时展示禁用说明。控制台的请求层只用 `@/lib/api/organization`，不请求 `/admin/**`。
 
@@ -326,7 +329,7 @@ interface MessageEventData {
 ```bash
 cd ui
 pnpm install
-pnpm dev          # http://localhost:3000（package.json 中 -p 3000）
+pnpm dev          # 默认 http://localhost:3000（端口见 ui/package.json 的 dev 脚本）
 ```
 
 如需其他端口：`pnpm dev -- -p 3001`。
@@ -348,6 +351,8 @@ pnpm exec tsc --noEmit
 - **基础组件**：放 `src/components/ui/`，遵循 shadcn/Radix 组合方式。
 - **业务组件**：按域放 `src/components/<域>/`，不跨域堆放。
 - **Hooks**：`use-kebab-case.ts` 文件，导出 `useCamelCase`。
+- **权限门控**：单动作 / 读码门控使用 `PermissionGate`、`useAssetPermission` 与 `AssetPermissionGate`；布局层统一走 `FrontendRouteGuard`，不复制路径规则。
+- **许可文件头**：新增 `.ts` / `.tsx` / `.css` 等源码文件必须携带 Apache 2.0 许可文件头（样板见 `LICENSE` 附录），`'use client'` 等指令注释保持在其后。
 - **样式**：Tailwind 工具类优先；主题色通过 CSS 变量（`--background`、`--foreground` 等）；暗色/亮色由 `next-themes` 切换。
 - **响应式**：使用 `sm:` / `md:` / `lg:` 断点。
 - **文案**：品牌名/昵称从配置或环境变量读取，不硬编码。

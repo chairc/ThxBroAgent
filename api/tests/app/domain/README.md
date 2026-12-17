@@ -1,0 +1,30 @@
+# domain 测试
+
+领域层模型、纯函数、提示词与语言链路测试；按业务域分子目录。
+
+## 目录内容
+
+| 路径 / 文件 | 覆盖内容 |
+| --- | --- |
+| `drive/` | 文件库权限解析纯规则（所有者 > 直接共享 > 祖先继承） |
+| `files/` | 文件展示策略与媒体协调器 URL 处理 |
+| `identity/` | 有效权限解析、权限作用面/可配置范围与联系方式模型 |
+| `subscription/` | 订阅权益解析（计划不是角色，不产出权限码） |
+| `test_prompt_pack_parity.py` / `test_prompt_packs.py` / `test_prompt_pack_selection.py` | 中英提示词包一致性、manifest 门禁与按工作语言选择 |
+| `test_agent_language.py` / `test_agent_language_registry.py` | 工作语言判定、语言登记表与语言块 |
+| `test_internal_prompt_language.py` / `test_runtime_prompt_language.py` | 与解析器耦合的内部提示词与运行期文案语言选择 |
+| `test_reply_language_guard.py` / `test_reply_language_wiring.py` | 最终回复语言纠偏与链路装配 |
+| `test_ask_user_options.py` / `test_assistant_style.py` | 反问候选选项（`ASK_USER_OPTIONS_ENABLED`）与个性化语气/人设 |
+| `test_drive_tool.py` / `test_tool_service_protocols.py` | 文件库工具与领域工具协议 |
+| `test_image_types.py` / `test_image_compressor_port.py` | 图片格式判定与压缩端口契约 |
+| `test_memory_extraction_provider.py` | 记忆抽取提供者 |
+| `test_metrics_persister_port.py` / `test_async_handle_registry_injection.py` | 指标持久化端口与异步句柄注入 |
+| `test_planner_round_scope_redis.py` / `test_query_intent_classifier.py` | 规划轮次范围与查询意图分类 |
+| `test_session_history_hydration.py` / `test_domain_errors.py` | 会话历史补全与领域异常 |
+
+## 验证
+
+```bash
+cd api
+python -m pytest tests/app/domain -q
+```

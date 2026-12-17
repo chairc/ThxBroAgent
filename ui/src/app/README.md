@@ -2,6 +2,18 @@
 
 Next.js App Router 路由入口，仅做页面装配，业务逻辑在 `@/components` 与 `@/providers`。
 
+## 目录内容
+
+| 文件 / 目录 | 职责 |
+| --- | --- |
+| `layout.tsx` | 根布局：服务端注入 API 地址、品牌与语言，挂载 `RootLayoutClient` |
+| `layout-client.tsx` | Provider 装配、`AuthGuard` 身份路由守卫与布局层 `FrontendRouteGuard` |
+| `template.tsx` | 路由切换入场动效容器（`motion-route`） |
+| `globals.css` | 全局样式、Tailwind 4 主题变量与动效 token / `motion-*` 工具类 |
+| `page.tsx` | 会话主页（新建任务对话 + 侧栏），按 `asset.task.*` 与对话内知识库/技能权限门控 |
+| `layout-client.test.tsx` | 路由守卫断言：公开路径、登录重定向、`/admin` 与 `/organization` 身份跳转 |
+| `<路由>/page.tsx` | login / callback / recovery / sessions / tasks / knowledge / library / drive / skills / bots / automation / services / organization / admin 各页面入口 |
+
 ## 路由与资产权限门控
 
 | 路由 | 组件 | 权限门控 |

@@ -9,7 +9,8 @@
 | `theme-toggle.tsx` | `ThemeToggle`（右上角三态主题按钮）+ `ThemeModeMenuItems`（三态 radio 列表，不含外层菜单）；切换走 `useThemeTransition` |
 | `locale-toggle.tsx` | `LocaleToggle`（语言按钮）+ `LocaleMenuItems`（语言 radio 列表） |
 | `motion-toggle.tsx` | `MotionToggle`（动效单行开关，读 `useMotion`） |
-| `*.test.tsx` | `LocaleToggle` 的 i18n 开关断言、`MotionToggle` 的开关与本地存储断言 |
+| `locale-toggle.test.tsx` | `LocaleToggle` 的 i18n 开关断言 |
+| `motion-toggle.test.tsx` | `MotionToggle` 的开关与本地存储断言 |
 
 ## 模块入口
 

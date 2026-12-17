@@ -2,7 +2,7 @@
 
 > **文档角色**: 架构师
 > **适用读者**: 技术负责人、架构师、高级开发工程师
-> **版本**: 2.0.0 | **更新日期**: 2026-12-15
+> **版本**: 2.1.0 | **更新日期**: 2026-12-17
 
 ---
 
@@ -19,7 +19,7 @@ ThxBro 是一个**可私有部署的通用 AI Agent 系统**，定位为"AI 员�
 - **技能中心**：技能以数据库为事实源，支持版本、安装、收藏、上传与对话提炼
 - **业务扩展**：Bot 平台、定时任务/自动化、任务账本、项目管理、管理端
 - **多模态**：图像理解、OCR、语音、视频、绘图（独立 MCP 服务）
-- **企业接入**：OIDC 单点登录（SSO）+ JWT、角色与权限
+- **企业接入**：OIDC 单点登录（SSO）+ JWT、RBAC 双作用域（平台/组织）、授权审计与组织控制台
 - **桌面端**：Electron Web 主窗 + 本地节点 sidecar，在用户本机受控执行
 
 ---
@@ -312,7 +312,7 @@ fragments/（可复用片段）
 |---|---|---|
 | 最高 | 环境变量 / `.env` | 数据库、Redis、OSS、SSO、JWT、沙箱、端口、品牌等 |
 | 高 | 管理端系统设置（DB） | 品牌、导航、部分运行时覆盖 |
-| 中 | `config.yaml` | LLM、Agent、搜索、工具、记忆、自动化 |
+| 中 | `config.yaml` | Agent、搜索、工具、记忆、自动化（模型目录与 MCP/A2A 服务在 DB） |
 | 低 | 代码默认值 | `app/core/config.py` |
 
 敏感项分层：模型 API Key 仅在管理端录入并加密落库；OIDC Secret、数据库/Redis/对象存储凭据等部署密钥经环境变量注入，不写入 `config.yaml`。
@@ -323,8 +323,8 @@ fragments/（可复用片段）
 
 - Bot 注册表：`BOT_REGISTRY_MODE=off|shadow|on`；Bot 运行时：`BOT_RUNTIME_MODE=off|on`；A2A 入站：`A2A_INBOUND_MODE=off|on`
 - 只读投影类默认开启：`TASK_LEDGER_ENABLED`、`DELIVERY_EVIDENCE_ENABLED`、`SESSION_ORIGIN_LABELS_ENABLED`、`TASK_LEDGER_WORKER_VIEW_ENABLED` 等
-- 默认开启的展示/能力开关：`LIBRARY_ENABLED`、`LIBRARY_QUOTA_ENFORCE_ENABLED`、`LIBRARY_AGENT_TOOLS_ENABLED`、`SUBSCRIPTION_PLAN_ENABLED`、`MODEL_CHAT_SELECTOR_ENABLED`（可显式 `off` 回退）；`ORGANIZATION_CONSOLE_ENABLED` 默认关闭
-- 执行 / 并发 / 写入类默认关闭：如 `QUEUED_EXECUTION_ENABLED`、`PARALLEL_DISPATCH_ENABLED`
+- 默认开启的展示/能力开关：`LIBRARY_ENABLED`、`LIBRARY_QUOTA_ENFORCE_ENABLED`、`LIBRARY_AGENT_TOOLS_ENABLED`、`SUBSCRIPTION_PLAN_ENABLED`、`MODEL_CHAT_SELECTOR_ENABLED`、`I18N_MODE`、`REPLY_LANGUAGE_MODE`（可显式 `off` 回退）；`ORGANIZATION_CONSOLE_ENABLED`、`LIBRARY_SHARE_LINK_ENABLED` 默认关闭
+- 执行 / 并发 / 写入类默认关闭：如 `QUEUED_EXECUTION_ENABLED`、`PARALLEL_DISPATCH_ENABLED`、`SESSION_LOCK_HARDENED`、`ASK_USER_OPTIONS_ENABLED`
 - 接口 RBAC：`PERMISSION_ENFORCE_MODE` 缺省 `on`（`shadow` 仅记录 would-deny，`off` 已退役且非法值 fail-closed）；`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY` 默认关闭
 
 前端通过 `GET /api/app-config/features` 拉取开关快照，请求失败时静默回落默认值。
@@ -342,7 +342,7 @@ fragments/（可复用片段）
 | 层面 | 措施 |
 |---|---|
 | 认证 | OIDC SSO + JWT（access/refresh）；全局 `AuthMiddleware`，白名单仅登录/存活探针/回调/Webhook/A2A 入站等 |
-| 授权 | RBAC + 双作用域（platform / organization）：管理端接口由路由策略 `ROUTE_POLICIES` 统一按动作码 + 作用域 + 成员关系判定，`SUPER_ADMIN_ONLY_ROUTES` 保留不可委派能力；页面码 `page.admin.*` / `page.organization.*` 仅控入口；授权变更写 append-only 审计并递增 `authz_version`，可选版本化 Redis 快照缓存 |
+| 授权 | RBAC + 双作用域（platform / organization）：管理端接口由路由策略 `ROUTE_POLICIES` 统一按动作码 + 作用域 + 成员关系判定，`SUPER_ADMIN_ONLY_ROUTES` 保留不可委派能力；页面码 `page.admin.*` / `page.organization.*` 仅控入口；前台业务页按 `asset.*` 读写码三态门控（仅 UI 门控，不替代接口归属/ACL 校验）；授权变更写 append-only 审计并递增 `authz_version`，可选版本化 Redis 快照缓存 |
 | 凭证 | 数据库凭证加密（`credential_cipher`）；模型 API Key 加密存储于 `llm_models`，仅管理端写入且响应只回提示串；OIDC / DB / OSS 等部署密钥经环境变量注入；前端 refresh token 由桌面端 `safeStorage` 加密 |
 | 沙箱 | 独立容器、资源配额、可选 API Token、网络隔离 |
 | 本机节点 | 目录白名单、命令审批、高危命令拦截、只读模式、审批超时默认拒绝 |
@@ -360,7 +360,7 @@ fragments/（可复用片段）
 - **新增 ORM 表/字段**：`infrastructure/persistence/<域>/models/` → Alembic 迁移 → 仓储实现。
 - **新增 Agent 工具**：`domain/agents/tools/` 继承 `BaseTool` + `@tool` → 在 `pack_registry.py` 注册工具包。
 - **新增 SSE 事件**：`domain/sessions/models/event.py` 定义事件 → `interfaces/schemas/sessions/event.py` 增加映射 → 前端 `session-events.ts` 处理。
-- **新增 MCP/A2A 服务**：管理端或 `config.yaml` 声明，运行时自动发现；用户可在 `/api/user-services` 自助配置。
+- **新增 MCP/A2A 服务**：管理端「服务配置」（DB，`config.yaml` 仅保留兼容占位）配置全局服务，运行时自动发现；用户可在 `/api/user-services` 自助配置个人服务。
 
 ---
 

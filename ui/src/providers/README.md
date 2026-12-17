@@ -11,7 +11,8 @@
 | `sessions-provider.test.tsx` | 门控断言：无读码不请求列表与 SSE、有读码拉取并建立 SSE |
 | `projects-provider.tsx` | 项目上下文 |
 | `app-settings-provider.tsx` | 应用设置（品牌、导航、功能配置） |
-| `motion-provider.tsx` | 动效偏好与上下文 |
+| `motion-provider.tsx` | 动效偏好与上下文（`data-motion` 同步与系统「减少动态效果」跟随） |
+| `motion-provider.test.tsx` | 动效偏好默认值、系统偏好跟随与手动覆盖断言 |
 | `theme-provider.tsx` | 主题上下文 |
 
 ## 依赖边界

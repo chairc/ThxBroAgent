@@ -2,7 +2,7 @@
 
 本目录是项目的后端应用核心，包含 HTTP/SSE/WebSocket 接口、Agent 任务编排、领域逻辑、数据库与外部服务适配。整体采用分层架构（Clean Architecture / DDD 风格），并在每一层内部**按业务域归类**（会话、Agent、Bot、技能、知识库、自动化、身份、管理与文件），把"接口协议、业务用例、领域规则、基础设施实现"分开。
 
-> 相邻目录：`api/alembic/`（数据库迁移）、`api/skills/`（技能知识包回退源）、`api/tests/`（单元测试）、`api/config/`（实验配置）。配置唯一入口为 `app/core/config.py`，`api/core/` 已清空。
+> 相邻目录：`api/alembic/`（数据库迁移）、`api/skills/`（技能知识包回退源）、`api/scripts/`（运维脚本）、`api/tests/`（单元测试）、`api/config/`（实验配置）。配置唯一入口为 `app/core/config.py`，`api/core/` 已清空。
 
 ---
 
@@ -117,7 +117,7 @@ app/
 - **依赖注入**集中在 `bootstrap/wiring/`：按域构建 LLM、沙箱、搜索、缓存、锁、UoW 工厂等；路由只声明 `Depends(...)`。进程级单例（AgentService、TaskScheduler、沙箱池等）的缓存与热重建语义保持不变。
 - **请求级依赖**（`get_current_user`）位于 `interfaces/http/dependencies.py`；管理端授权由 `interfaces/http/authz/` 的路由策略统一判定（旧 `require_admin` / `require_super_admin` 守卫已移除）。
 - **数据访问**使用 Unit of Work + Repository：`domain/ports/storage/uow.py` 定义接口，`infrastructure/persistence/uow.py` 实现。每次操作通过 `uow_factory()` 创建独立实例，避免并发请求共用 session 导致事务串扰。
-- **配置来源**：`config.yaml` 保存 LLM/Agent/MCP 等运行时配置，敏感项可由环境变量覆盖；`app/core/config.py` 负责进程级基础配置。
+- **配置来源**：`config.yaml` 保存 Agent/搜索/记忆/自动化/工具等运行时配置，可被 DB 系统设置覆盖；模型目录与 MCP/A2A 服务数据在数据库；`app/core/config.py` 负责进程级基础配置。
 
 ### 3.2 聊天 SSE 流（核心链路）
 
@@ -238,7 +238,7 @@ app/
 3. **事件驱动**：Agent 只产出领域事件，由接口层映射为 SSE；事件同时持久化以支持断连补发。
 4. **优雅降级**：Redis、沙箱池、缓存、MCP 等组件异常时尽量降级运行，不阻断主流程。
 5. **幂等与并发控制**：会话锁、任务取消标记、幂等工具注册表、分布式信号量用于多副本/重复请求场景。
-6. **配置分层**：进程配置走环境变量；LLM/Agent/MCP 等运行时配置走 `config.yaml` 并可被 DB 系统设置覆盖。
+6. **配置分层**：进程配置走环境变量；Agent/搜索/记忆/自动化等运行时配置走 `config.yaml` 并可被 DB 系统设置覆盖；模型目录与 MCP/A2A 服务配置在数据库。
 7. **组合根单一**：对象构造只在 `bootstrap/wiring/`，业务层不得直接 new 基础设施实现；存量 `application → infrastructure` 直接依赖已登记冻结，新增即失败。
 
 ---
@@ -260,7 +260,7 @@ app/
 ## 9. 测试与运行
 
 - 单元测试位于 `api/tests/`，按 `application / domain / infrastructure / interfaces` 分层组织，各业务域用例放在对应子目录；架构边界由 `tests/app/test_architecture_boundaries.py` 守护（反向依赖与领域框架导入均为冻结清单，只减不增）。
-- 本地启动：在 `api/` 执行 `uvicorn app.main:app --reload`（会自动执行迁移，见 `run.sh`）。
+- 本地启动：在 `api/` 执行 `./dev.sh`（先 `alembic upgrade head` 再 uvicorn 热重载），或手动执行 `alembic upgrade head` 后 `uvicorn app.main:app --reload`；仅当 `RUN_DB_MIGRATION_ON_STARTUP=true` 时 lifespan 自动迁移。
 - 容器部署：由 `docker/docker-compose*.yml` 的 `api-migrate` 先执行迁移，再启动 API 副本。
 - 独立脚本：不经 `app.main` 启动时，**先** `import app.bootstrap.wiring` 完成组合根注册，再调用应用层服务；否则运行期能力端口未注册会抛 `RuntimeError`。示例见 [api/README.md](../README.md#5-独立脚本)。
 

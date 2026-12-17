@@ -2,7 +2,7 @@
 
 > **文档角色**: 全角色（后端 / 前端 / 运维）
 > **适用读者**: 所有开发与调试人员
-> **版本**: 2.0.0 | **更新日期**: 2026-12-15
+> **版本**: 2.0.1 | **更新日期**: 2026-12-17
 
 ---
 
@@ -85,7 +85,7 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:8000/api
 NEXT_DEV_ORIGIN=localhost
 EOF
 
-pnpm dev     # 默认 http://localhost:3000（package.json 中 -p 3000）
+pnpm dev     # 默认 http://localhost:3000（端口见 ui/package.json 的 dev 脚本）
 ```
 
 ### 1.3 沙箱
@@ -239,6 +239,7 @@ pnpm test                       # Vitest run
 pnpm test:watch                 # 监听
 pnpm test src/lib/session/session-events.test.ts
 pnpm lint
+pnpm lint:i18n                  # 中文残留扫描
 pnpm exec tsc --noEmit
 ```
 
@@ -397,6 +398,7 @@ docker compose ... logs api | grep -E "approval|dangerous|tool_effect"
 
 - 管理端接口授权集中在 `api/app/interfaces/http/authz/policy.py`；403 响应不回显所需权限码，日志记录 `required` 与 `reason`，指标 `authz_denials_total{mode,reason}`。
 - 前端无入口：检查页面码 `page.admin.*` / `page.organization.*` 与功能开关；有页面无数据：检查读码；按钮/写入口缺失：检查写码（`useAuth().can` / `PermissionGate`）。
+- 前台业务页（任务、自动化、知识库/文件库、技能、Bot、我的服务）无入口/只读：检查 `asset.*` 读写码与 `useAssetPermission` / `AssetPermissionGate`；直接访问 URL 被拦截时检查 `FrontendRouteGuard` 与 `@/lib/access/frontend-route-access` 规则表。组织作用域下 `asset.*` 还受平台内置 `user` 角色勾选上限约束（组织端不展示未启用的码）。
 - 需要灰度观察时设置 `PERMISSION_ENFORCE_MODE=shadow`（只记录 would-deny 不拒绝；`off` 已退役，非法值按 `on` 处理），对照日志排查。
 - 授权审计：平台 `GET /api/admin/authz-audit`（`admin.audit.read`），组织 `GET /api/organization/organizations/{org_id}/authz-audit`（`org.audit.read`）；权限快照缓存可检查 Redis `authz:v1:*`（`AUTHZ_REDIS_CACHE_ENABLED=on` 时）。
 
