@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { I18nProvider } from '@/i18n/provider'
 
 const state = vi.hoisted(() => ({
@@ -162,6 +162,65 @@ describe('UserOrganizationPanel（平台管理员只读）', () => {
     await waitFor(() => expect(screen.getByText(/确认删除组织/)).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
     await waitFor(() => expect(deleteOrganization).toHaveBeenCalledWith('org-1'))
+  })
+
+  it('组织列表计划展示计划名称而非 UUID', async () => {
+    state.isSuperAdmin = false
+    state.subscriptionPlan = true
+    listOrganizations.mockResolvedValue({
+      organizations: [{
+        ...ORG,
+        plan_key: '609aba0d-62e3-5b51-b639-dd139bc0539d',
+        plan_name: 'Pro',
+      }],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+
+    renderPanel()
+
+    await waitFor(() => expect(screen.getByText('Design Center')).toBeTruthy())
+    expect(screen.getByText('计划: 专业版')).toBeTruthy()
+    expect(screen.queryByText(/609aba0d-62e3-5b51-b639-dd139bc0539d/)).toBeNull()
+  })
+
+  it('新建组织弹窗的计划选项仅包含组织套餐', async () => {
+    state.isSuperAdmin = true
+    state.subscriptionPlan = true
+    listOrganizations.mockResolvedValue({
+      organizations: [ORG],
+      pagination: { page: 1, page_size: 20, total: 1, total_pages: 1 },
+    })
+    listPlans.mockResolvedValue({
+      plans: [
+        {
+          key: 'personal-plan', name: 'Personal Only', rank: 0, description: '',
+          is_default: false, is_public: true, status: 'active', scope: 'personal', entitlements: {},
+        },
+        {
+          key: 'org-plan', name: 'Org Only', rank: 10, description: '',
+          is_default: false, is_public: true, status: 'active', scope: 'organization', entitlements: {},
+        },
+        {
+          key: 'both-plan', name: 'Legacy Both', rank: 20, description: '',
+          is_default: false, is_public: true, status: 'active', scope: 'both', entitlements: {},
+        },
+        {
+          key: 'disabled-org', name: 'Disabled Org', rank: 30, description: '',
+          is_default: false, is_public: true, status: 'disabled', scope: 'organization', entitlements: {},
+        },
+      ],
+    })
+
+    renderPanel()
+    await screen.findByText('Design Center')
+    fireEvent.click(screen.getByText('新建组织'))
+    const dialog = await screen.findByRole('dialog')
+    fireEvent.click(await within(dialog).findByRole('button', { name: '计划' }))
+
+    expect(screen.getByText('Org Only')).toBeTruthy()
+    expect(screen.getByText('Legacy Both')).toBeTruthy()
+    expect(screen.queryByText('Personal Only')).toBeNull()
+    expect(screen.queryByText('Disabled Org')).toBeNull()
   })
 
   it('新建组织弹窗的属主候选只查询普通用户', async () => {

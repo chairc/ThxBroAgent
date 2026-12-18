@@ -71,6 +71,7 @@ class Plan(BaseModel):
     is_default: bool = False
     is_public: bool = True
     status: str = "active"
+    scope: str = "both"
     entitlements: Dict[str, Any] = Field(default_factory=dict)
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None

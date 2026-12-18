@@ -1,6 +1,6 @@
 # interfaces/http
 
-HTTP 路由根：20 个业务域路由，由 router.py 聚合到 /api。
+HTTP 路由根：21 个业务域路由，由 router.py 聚合到 /api。
 
 ## 目录结构
 
@@ -29,6 +29,7 @@ http/
 ├── skills/  # 技能中心路由：列表/详情/版本/安装/收藏/上传/提炼。
 ├── status/  # 状态查询与存活探针路由。
 ├── user_services/  # 用户自建 MCP/A2A 服务配置路由。
+├── user_subscription/  # 用户端套餐积分路由：摘要/流水/每轮用量/可升级计划/充值/升级。
 └── user_settings/  # 用户设置路由：助理回复语气与人设。
 ```
 
@@ -36,7 +37,7 @@ http/
 
 | 文件 | 职责 |
 | --- | --- |
-| `dependencies.py` | HTTP 请求级依赖：当前登录用户、请求语言与功能开关守卫（订阅计划等）；管理端授权统一由 `authz/` 路由策略执行。 |
+| `dependencies.py` | HTTP 请求级依赖：当前登录用户、请求语言与功能开关守卫（订阅计划、用户套餐积分、额度管理、充值/升级等）；管理端授权统一由 `authz/` 路由策略执行。 |
 | `router.py` | HTTP 路由聚合（按业务域注册）；`APIRouter` 级挂载 `enforce_route_permission`。 |
 
 ## 子包
@@ -63,6 +64,7 @@ http/
 | [`skills/`](./skills/README.md) | 技能中心路由：列表/详情/版本/安装/收藏/上传/提炼。 |
 | [`status/`](./status/README.md) | 状态查询与存活探针路由。 |
 | [`user_services/`](./user_services/README.md) | 用户自建 MCP/A2A 服务配置路由。 |
+| [`user_subscription/`](./user_subscription/README.md) | 用户端套餐积分路由：摘要/流水/每轮 token 用量/可升级计划/充值积分/升级套餐（`CREDITS_USER_SUBSCRIPTION_ENABLED` 开关守卫，充值升级受 `CREDITS_RECHARGE_ENABLED` 守卫）。 |
 | [`user_settings/`](./user_settings/README.md) | 用户设置路由：助理回复语气与人设。 |
 
 ## 依赖与边界

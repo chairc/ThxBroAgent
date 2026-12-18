@@ -81,7 +81,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
       { id: 'general', labelKey: 'settings.nav.general', icon: SlidersHorizontal },
       { id: 'profile', labelKey: 'settings.nav.profile', icon: User },
       { id: 'organizations', labelKey: 'settings.nav.organizations', icon: Building2 },
-      { id: 'plan', labelKey: 'settings.nav.plan', icon: CreditCard, comingSoon: true },
+      { id: 'plan', labelKey: 'settings.nav.plan', icon: CreditCard },
       { id: 'appearance', labelKey: 'settings.nav.appearance', icon: Palette },
       { id: 'shortcuts', labelKey: 'settings.nav.shortcuts', icon: Keyboard },
     ],

@@ -16,7 +16,8 @@
 | `refreshable-content.tsx` / `refresh-icon.tsx` | 刷新反馈容器（动效开启时毛玻璃遮罩 + 加载圈）与旋转图标 |
 | `hover-scroll-text.tsx` | 超长文本悬停滚动展示 |
 | `kbd.tsx` / `sonner.tsx` / `tooltip.tsx` | 快捷键键帽、全局 Toast 容器与 Tooltip |
-| `refreshable-content.test.tsx` / `select.test.tsx` / `badge.test.tsx` | 刷新反馈、Select 与 Badge 变体断言 |
+| `storage-size-input.tsx` | 存储容量输入（数字 + 单位下拉 `B/KB/MB/GB/TB`，1024 进制，对外始终以字节整数回调） |
+| `refreshable-content.test.tsx` / `select.test.tsx` / `badge.test.tsx` / `storage-size-input.test.tsx` | 刷新反馈、Select、Badge 变体与存储单位换算断言 |
 
 ## 主题 token 约定
 

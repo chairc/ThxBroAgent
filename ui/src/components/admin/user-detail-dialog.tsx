@@ -37,6 +37,7 @@ import { useI18n } from '@/i18n/provider'
 import { adminApi } from '@/lib/api'
 import type { AdminEffectiveAccess, AdminOrganization, AdminRole, AdminUser } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
+import { planNameKey } from '@/lib/plan-labels'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
@@ -291,7 +292,12 @@ export function UserDetailDialog({
                   </p>
                   <div className="rounded-md border p-2 text-xs">
                     <p className="mb-1">
-                      {t('admin.identity.userDetail.plan')}: <span className="font-medium">{access.entitlements.plan_key ?? '-'}</span>
+                      {t('admin.identity.userDetail.plan')}: <span className="font-medium">{(() => {
+                        const planName = access.entitlements.plan_name
+                        const key = planName ? planNameKey(planName) : null
+                        if (key) return t(key)
+                        return planName ?? access.entitlements.plan_key ?? '-'
+                      })()}</span>
                       {' · '}
                       {t('admin.identity.userDetail.source')}: {access.entitlements.source}
                     </p>

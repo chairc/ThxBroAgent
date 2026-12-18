@@ -204,6 +204,26 @@ export { authApi } from "./auth";
 export { scheduledTaskApi, templateTaskApi, taskExecutionApi, routineApi } from "./task";
 export { taskLedgerApi } from "./task-ledger";
 export { adminApi } from "./admin";
+export { subscriptionApi } from "./subscription";
+export type {
+  PlanScope,
+  PlanCreditSource,
+  PlanCreditsSummary,
+  CreditLedgerItem,
+  CreditLedgerData,
+  UserSubscriptionPlan,
+  UserSubscriptionPlanListData,
+  TurnBillingDetail,
+  TurnUsageItem,
+  TurnUsageSummary,
+  TurnUsageData,
+  RechargeResult,
+  UpgradeResult,
+  CreditGrant,
+  CreditGrantListData,
+  CreditGrantResult,
+  CreditPricing,
+} from "./types";
 export { systemSettingsApi } from "./system-settings";
 export type {
   NavVisibility,

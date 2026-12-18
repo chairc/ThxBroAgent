@@ -399,7 +399,8 @@ export type ErrorActionName =
   | "change_approach"
   | "copy_diagnostics"
   | "open_bot_list"
-  | "new_session";
+  | "new_session"
+  | "open_plan_credits";
 
 export type ErrorAction = {
   action: ErrorActionName;
@@ -416,6 +417,7 @@ const ERROR_ACTION_NAMES: ReadonlySet<string> = new Set<ErrorActionName>([
   "copy_diagnostics",
   "open_bot_list",
   "new_session",
+  "open_plan_credits",
 ]);
 
 /**

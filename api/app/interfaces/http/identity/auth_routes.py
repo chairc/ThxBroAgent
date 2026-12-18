@@ -135,6 +135,7 @@ async def register(
         request.verification_code,
         request.username,
         request.password,
+        request.phone,
     )
     return Response.success(msg="Registration completed", data=SSOLoginResponse(
         access_token=access_token,

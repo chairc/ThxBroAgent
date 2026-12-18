@@ -142,10 +142,20 @@ class UserAdminService(AdminSubService):
             # 组织与计划为增量字段
             org_counts: Dict[str, int] = await uow.organization.count_members_by_user_ids(user_ids)
             plan_keys: Dict[str, str] = {}
+            plan_names: Dict[str, Optional[str]] = {}
             if is_subscription_plan_enabled():
                 plan_keys = await uow.subscription.list_active_plan_keys(
                     SubscriptionSubjectType.USER.value, user_ids,
                 )
+                if plan_keys:
+                    plan_name_map = {
+                        plan.key: plan.name
+                        for plan in await uow.subscription.list_plans()
+                    }
+                    plan_names = {
+                        user_id: plan_name_map.get(plan_key)
+                        for user_id, plan_key in plan_keys.items()
+                    }
             # 角色显示名来自角色表（平台角色可改名），users.role 仍是唯一判定值
             role_names = await self._platform_role_names(uow)
 
@@ -156,6 +166,7 @@ class UserAdminService(AdminSubService):
             item.a2a_count = len(a2a_perms.get(u.id, []))
             item.org_count = org_counts.get(u.id, 0)
             item.plan_key = plan_keys.get(u.id)
+            item.plan_name = plan_names.get(u.id)
             items.append(item)
 
         total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0

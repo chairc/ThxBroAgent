@@ -18,7 +18,7 @@ admin/
 ├── email_config_routes.py  # SMTP 配置与超管已验证邮箱测试邮件
 ├── identity_provider_routes.py  # 第三方登录平台配置(超管)
 ├── organization_routes.py  # 组织管理路由：组织 CRUD 与成员增删
-├── subscription_routes.py  # 订阅计划路由：计划列表/更新与用户、组织订阅分配
+├── subscription_routes.py  # 订阅计划与套餐积分路由：计划 CRUD/启停、订阅分配、额度发放/调整/定价
 └── system_settings_routes.py  # 系统设置路由
 ```
 
@@ -37,7 +37,7 @@ admin/
 | `email_config_routes.py` | SMTP 配置读写与超管专用测试邮件路由，密钥不回显。 |
 | `identity_provider_routes.py` | 第三方登录平台 CRUD/启停/删除保护/连通性测试（超管） |
 | `organization_routes.py` | 平台组织目录与组织作用域接口：列表按 `admin.organizations.read`；创建/删除为超管专属（`admin.users.write`），组织订阅变更走平台码 `billing.plan.manage`；组织详情/成员/用户/角色按组织权限码由 owner/admin 管理，平台管理员跨组织只读查看仍需 `admin.organizations.read`；更新组织支持改标识/名称/描述与属主转移；候选用户查询支持 `search` 关键词与 `exact` 用户名/手机号精确匹配 |
-| `subscription_routes.py` | 计划列表/更新、用户与组织订阅分配，均按平台码 `billing.plan.manage` 判定（平台管理员持码与超管可用），受 `SUBSCRIPTION_PLAN_ENABLED` 保护（关闭时 404） |
+| `subscription_routes.py` | 计划列表/新建/更新（含 `rank`、`scope`、`status` 启停）/删除（默认计划与存在订阅记录的计划不可删）、用户与组织订阅分配，以及额度发放/查询/调整、积分定价读写与用户/组织维度 token 用量查询（`/admin/credits/usage`）；均按平台码 `billing.plan.manage` 判定；计划与订阅端点受 `SUBSCRIPTION_PLAN_ENABLED` 保护，额度与定价端点受 `CREDITS_ADMIN_ENABLED` 保护（关闭时 404） |
 | `system_settings_routes.py` | 系统设置路由 |
 
 ## 依赖与边界

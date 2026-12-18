@@ -26,6 +26,7 @@ wiring/
 ├── sessions.py  # 会话域装配：会话服务、任务账本、唤醒、Worker 派生、分叉。
 ├── skills.py  # 技能服务与技能中心服务的装配（数据库为唯一事实来源）。
 ├── status.py  # 存活/健康状态服务装配。
+├── subscription.py  # 订阅与积分服务装配（积分额度服务、注册赠送/周期授予服务）。
 └── user_services.py  # 用户自建 MCP/A2A 服务配置装配。
 ```
 
@@ -52,6 +53,7 @@ wiring/
 | `sessions.py` | 会话域装配：会话服务、任务账本、唤醒、Worker 派生、分叉。 |
 | `skills.py` | 技能服务与技能中心服务的装配（数据库为唯一事实来源）。 |
 | `status.py` | 存活/健康状态服务装配。 |
+| `subscription.py` | 订阅与积分服务装配：`get_credit_service`（额度链、预检、扣减、汇总、定价）与 `get_subscription_grant_service`（注册赠送、周期额度发放）。 |
 | `user_services.py` | 用户自建 MCP/A2A 服务配置装配。 |
 
 ## 依赖与边界

@@ -204,8 +204,8 @@ export function LeftPanel() {
   useEffect(() => {
     const handler = (event: Event) => {
       const section = (event as CustomEvent<{ section?: string }>).detail?.section
-      if (section !== 'customModel') return
-      setSettingsSection('customModel')
+      if (section !== 'customModel' && section !== 'plan') return
+      setSettingsSection(section)
       setSettingsOpen(true)
     }
     window.addEventListener('app:open-settings', handler)

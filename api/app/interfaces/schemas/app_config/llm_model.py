@@ -145,6 +145,7 @@ class ChatModelItem(BaseModel):
     health_status: str
     is_default: bool
     quota: Optional[ChatModelQuotaItem] = None
+    credit_multiplier: float = 1.0
 
     @classmethod
     def from_entry(cls, entry: ChatModelEntry) -> "ChatModelItem":
@@ -173,6 +174,7 @@ class ChatModelItem(BaseModel):
             health_status=model.health_status.value,
             is_default=model.is_default,
             quota=quota,
+            credit_multiplier=model.credit_multiplier,
         )
 
 

@@ -69,6 +69,9 @@ _FEATURE_GATE_NAMES = {
     "require_subscription_plan_enabled",
     "require_drive_admin_enabled",
     "require_bot_registry_enabled",
+    "require_credits_user_subscription_enabled",
+    "require_credits_recharge_enabled_optional",
+    "require_credits_admin_enabled",
 }
 
 

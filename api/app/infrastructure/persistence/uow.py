@@ -37,6 +37,7 @@ from app.infrastructure.persistence.identity.repositories.db_organization_reposi
 from app.infrastructure.persistence.identity.repositories.db_access_control_repository import DBAccessControlRepository
 from app.infrastructure.persistence.identity.repositories.db_authz_audit_repository import DBAuthzAuditRepository
 from app.infrastructure.persistence.subscription.repositories.db_subscription_repository import DBSubscriptionRepository
+from app.infrastructure.persistence.subscription.repositories.db_credit_repository import DBCreditRepository
 from app.infrastructure.persistence.automation.repositories.db_scheduled_task_repository import DBScheduledTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_template_task_repository import DBTemplateTaskRepository
 from app.infrastructure.persistence.automation.repositories.db_task_execution_repository import DBTaskExecutionRepository
@@ -100,6 +101,7 @@ class DBUnitOfWork(IUnitOfWork):
         self.access_control = DBAccessControlRepository(db_session=self.db_session)
         self.authz_audit = DBAuthzAuditRepository(db_session=self.db_session)
         self.subscription = DBSubscriptionRepository(db_session=self.db_session)
+        self.credit = DBCreditRepository(db_session=self.db_session)
         self.scheduled_task = DBScheduledTaskRepository(db_session=self.db_session)
         self.template_task = DBTemplateTaskRepository(db_session=self.db_session)
         self.task_execution = DBTaskExecutionRepository(db_session=self.db_session)
@@ -142,6 +144,9 @@ class DBUnitOfWork(IUnitOfWork):
             logger.warning("UoW commit/rollback cancelled (client likely disconnected)")
         except Exception as e:
             logger.warning(f"UoW commit/rollback failed: {e}")
+            if exc_type is None:
+                # 提交失败不得静默返回成功，向上抛出由接口层返回错误
+                raise
         finally:
             try:
                 await self.db_session.close()

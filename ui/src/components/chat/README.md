@@ -12,7 +12,7 @@
 | `thought-block.tsx` / `plan-panel.tsx` / `process-group.tsx` | 思考过程折叠、计划步骤进度、工具调用过程分组 |
 | `ask-user-card.tsx` | 向用户提问卡片（`ASK_USER_OPTIONS_ENABLED` 开启时展示候选答案，保留自定义输入） |
 | `error-card.tsx` / `completion-check.tsx` / `delivery-evidence-card.tsx` | 失败卡片、完成核对提示、交付凭据摘要卡 |
-| `model-picker.tsx` | 聊天模型选择器（`MODEL_CHAT_SELECTOR_ENABLED` 控制；收藏分组置顶） |
+| `model-picker.tsx` | 聊天模型选择器（`MODEL_CHAT_SELECTOR_ENABLED` 控制；收藏分组置顶；按 `credit_multiplier` 显示「免费」或「倍率x{值}」） |
 | `extract-skill-dialog.tsx` | 技能提炼弹窗（按技能读写码门控） |
 | `group-collaboration-panel.tsx` / `worker-panel.tsx` / `parallel-dispatch-bar.tsx` | 群 Bot 协作状态、Worker 子任务列表与并行派活入口 |
 | `queue-status-bar.tsx` / `queued-send-list.tsx` / `wait-status-bar.tsx` | 同会话排队位次、排队发送列表与等待/异步任务状态条 |

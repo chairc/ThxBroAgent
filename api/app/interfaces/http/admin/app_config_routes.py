@@ -57,6 +57,11 @@ from app.core.features import (
     is_task_ledger_enabled,
     is_task_notes_enabled,
     is_subscription_plan_enabled,
+    is_credits_admin_enabled,
+    is_credits_enabled,
+    is_credits_recharge_enabled,
+    is_credits_signup_gift_enabled,
+    is_credits_user_subscription_enabled,
     is_wait_reason_enabled,
     get_permission_enforce_mode,
 )
@@ -404,6 +409,12 @@ async def get_ui_features(
         "library_agent_tools": is_library_agent_tools_enabled(),
         # 用户与组织域: 组织与权限由登录后的权限码驱动
         "subscription_plan": is_subscription_plan_enabled(),
+        # 套餐积分：全部默认关闭，前端据此决定入口可见性与面板渲染
+        "credits": is_credits_enabled(),
+        "credits_signup_gift": is_credits_signup_gift_enabled(),
+        "credits_user_subscription": is_credits_user_subscription_enabled(),
+        "credits_admin": is_credits_admin_enabled(),
+        "credits_recharge": is_credits_recharge_enabled(),
         # 组织控制台: 关闭时前端保持 /admin?tab=users, 不展示 /organization 入口
         "organization_console": is_organization_console_enabled(),
         # 接口 RBAC 鉴权: off/shadow/on, 默认 on; 前端仅用于展示灰度状态
@@ -462,7 +473,7 @@ async def list_llm_models(
     path="/models",
     response_model=Response[AdminLLMModelItem],
     summary="新增官方模型",
-    description="官方模型向所有用户免费开放（受每日配额约束）",
+    description="官方问答模型向所有用户开放（倍率 0 为免费、非 0 为收费，受每日配额约束）",
 )
 async def create_llm_model(
         request: LLMModelUpsertRequest,

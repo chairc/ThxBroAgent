@@ -83,6 +83,8 @@ export type ModelParams = {
   max_retries?: number;
   timeout_seconds?: number;
   max_concurrency?: number;
+  /** 积分消耗倍率（0 为免费模型；1 为基准，越大同 token 扣分越多） */
+  credit_multiplier?: number;
   /** 模型目录角色: fast=问题分类; 角色记录不进入问答模型列表 */
   derived_role?: "fast" | "planner" | "vision";
   [key: string]: unknown;
@@ -154,6 +156,8 @@ export type ChatModelOption = {
   supports_tools: boolean;
   health_status: ModelHealthStatus | string;
   is_default: boolean;
+  /** 积分消耗倍率（0 表示免费模型，缺省按 1 降级） */
+  credit_multiplier?: number;
   /** 仅官方模型返回 */
   quota?: ChatModelQuota | null;
 };
@@ -1831,6 +1835,8 @@ export type AdminUser = {
   org_count?: number;
   /** 生效订阅计划(订阅计划开启后返回) */
   plan_key?: string | null;
+  /** 生效订阅计划名称(无订阅为 null) */
+  plan_name?: string | null;
 };
 
 /**
@@ -1888,6 +1894,8 @@ export type AdminOrganization = {
   member_count: number;
   /** 组织订阅计划(无订阅为 null) */
   plan_key?: string | null;
+  /** 组织订阅计划名称(无订阅为 null) */
+  plan_name?: string | null;
   created_at?: string | null;
 };
 
@@ -1988,6 +1996,7 @@ export type AdminEffectiveRole = {
 /** 有效权益(与权限分区返回,计划不产出权限) */
 export type AdminEffectiveEntitlements = {
   plan_key?: string | null;
+  plan_name?: string | null;
   source: "org" | "user" | "default" | "none";
   values: Record<string, unknown>;
 };
@@ -2003,6 +2012,9 @@ export type AdminEffectiveAccess = {
   entitlements: AdminEffectiveEntitlements;
 };
 
+/** 订阅计划类别 */
+export type PlanScope = "personal" | "organization" | "both";
+
 /** 订阅计划(权益包) */
 export type AdminPlan = {
   key: string;
@@ -2012,6 +2024,7 @@ export type AdminPlan = {
   is_default: boolean;
   is_public: boolean;
   status: string;
+  scope?: PlanScope;
   entitlements: Record<string, unknown>;
 };
 
@@ -2068,7 +2081,21 @@ export type UpdateRoleParams = {
 export type UpdatePlanParams = {
   name?: string;
   description?: string;
+  rank?: number;
   is_public?: boolean;
+  scope?: PlanScope;
+  status?: "active" | "disabled";
+  entitlements?: Record<string, unknown>;
+};
+
+/** 新建计划参数(类别仅 personal/organization；计划标识由后端生成 UUID) */
+export type CreatePlanParams = {
+  name: string;
+  description?: string;
+  rank?: number;
+  scope: "personal" | "organization";
+  is_public?: boolean;
+  is_default?: boolean;
   entitlements?: Record<string, unknown>;
 };
 
@@ -2076,6 +2103,205 @@ export type UpdatePlanParams = {
 export type AssignSubscriptionParams = {
   plan_key: string;
   current_period_end?: string | null;
+};
+
+/** 额度授予项（管理端） */
+export type CreditGrant = {
+  grant_id: string;
+  owner_type: string;
+  owner_id: string;
+  source: string;
+  plan_key?: string | null;
+  amount: number;
+  consumed: number;
+  remaining: number;
+  status: string;
+  period_start?: string | null;
+  period_end?: string | null;
+};
+
+/** 额度授予列表响应（管理端） */
+export type CreditGrantListData = {
+  grants: CreditGrant[];
+  total_granted: number;
+  total_consumed: number;
+  total_remaining: number;
+};
+
+/** 额度发放/调整结果 */
+export type CreditGrantResult = {
+  grant_id?: string | null;
+  granted?: number;
+  adjusted?: number;
+  remaining?: number;
+  balance_after?: number;
+  period_start?: string | null;
+  period_end?: string | null;
+};
+
+/** 管理员发放额度参数 */
+export type GrantCreditsParams = {
+  owner_type: "user" | "org";
+  owner_id: string;
+  amount: number;
+  reason?: string;
+  plan_key?: string | null;
+  period_start?: string | null;
+  period_end?: string | null;
+  source_ref?: string | null;
+};
+
+/** 管理员调整额度参数（正数发放/负数回收） */
+export type AdjustCreditsParams = {
+  owner_type: "user" | "org";
+  owner_id: string;
+  amount: number;
+  reason?: string;
+  source_ref?: string | null;
+};
+
+/** 积分定价配置 */
+export type CreditPricing = {
+  default_token_rate: number;
+  model_multipliers: Record<string, number>;
+  feature_multipliers: Record<string, number>;
+  cached_token_weight: number;
+};
+
+/** 用户端额度来源项 */
+export type PlanCreditSource = {
+  source: "organization" | "personal" | "credits";
+  label: string;
+  plan_key?: string | null;
+  plan_name?: string;
+  status: string;
+  granted: number;
+  consumed: number;
+  remaining: number;
+  period_start?: string | null;
+  period_end?: string | null;
+  valid_until?: string | null;
+};
+
+/** 用户端套餐积分摘要 */
+export type PlanCreditsSummary = {
+  sources: PlanCreditSource[];
+  total_granted: number;
+  total_consumed: number;
+  total_remaining: number;
+  can_chat: boolean;
+  block_reason?: "no_credit" | "exhausted" | null;
+  subscription_status?: "active" | "none";
+  effective_until?: string | null;
+  period_start?: string | null;
+  period_end?: string | null;
+};
+
+/** 用户端积分流水项 */
+export type CreditLedgerItem = {
+  direction: string;
+  amount: number;
+  reason: string;
+  plan_key?: string | null;
+  ref_type?: string | null;
+  ref_id?: string | null;
+  balance_after?: number | null;
+  created_at?: string | null;
+};
+
+/** 用户端积分流水响应 */
+export type CreditLedgerData = {
+  items: CreditLedgerItem[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+/** 用户可升级的公开计划 */
+export type UserSubscriptionPlan = {
+  key: string;
+  name: string;
+  description: string;
+  rank: number;
+  scope: PlanScope;
+  entitlements: Record<string, unknown>;
+};
+
+/** 用户可升级计划列表响应 */
+export type UserSubscriptionPlanListData = {
+  plans: UserSubscriptionPlan[];
+};
+
+/** 每轮扣费分段明细 */
+export type TurnBillingDetail = {
+  segment: string;
+  owner_type: string;
+  owner_id: string;
+  grant_id: string;
+  plan_key?: string | null;
+  token_rate: number;
+  tokens: number;
+  credits: number;
+};
+
+/** 每轮 token 用量明细项 */
+export type TurnUsageItem = {
+  id: string;
+  session_id?: string | null;
+  org_id?: string | null;
+  model_id?: string | null;
+  model_name: string;
+  feature: string;
+  request_count: number;
+  prompt_tokens: number;
+  cached_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  billable_tokens: number;
+  credit_multiplier: number;
+  credits_consumed: number;
+  overflow_tokens: number;
+  billing_detail: TurnBillingDetail[];
+  created_at?: string | null;
+};
+
+/** 用户/组织维度 token 用量汇总 */
+export type TurnUsageSummary = {
+  turn_count: number;
+  prompt_tokens: number;
+  cached_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  credits_consumed: number;
+};
+
+/** 每轮 token 用量响应 */
+export type TurnUsageData = {
+  items: TurnUsageItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  summary: TurnUsageSummary;
+};
+
+/** 充值积分结果 */
+export type RechargeResult = {
+  grant_id: string;
+  amount: number;
+  balance_after: number;
+  remaining: number;
+  payment_channel: string;
+  status: string;
+};
+
+/** 升级套餐结果 */
+export type UpgradeResult = {
+  plan_key: string;
+  plan_name: string;
+  scope: string;
+  subscription_status: string;
+  effective_at: string | null;
+  effective_until: string | null;
 };
 
 /**

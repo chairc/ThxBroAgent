@@ -34,6 +34,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n/provider'
 import { useMotion } from '@/providers/motion-provider'
+import { useUiFeatures } from '@/hooks/use-ui-features'
 import { PanelAbout } from '@/components/settings/panel-about'
 import { PanelAppearance } from '@/components/settings/panel-appearance'
 import { PanelChatFlow } from '@/components/settings/panel-chat-flow'
@@ -42,6 +43,7 @@ import { PanelGeneral } from '@/components/settings/panel-general'
 import { PanelMemory } from '@/components/settings/panel-memory'
 import { PanelOrganizations } from '@/components/settings/panel-organizations'
 import { PanelPersonalization } from '@/components/settings/panel-personalization'
+import { PanelPlan } from '@/components/settings/panel-plan'
 import { PanelProfile } from '@/components/settings/panel-profile'
 import { PanelShortcuts } from '@/components/settings/panel-shortcuts'
 import {
@@ -60,6 +62,7 @@ export type SettingsDialogProps = Readonly<{
 export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsDialogProps) {
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
+  const features = useUiFeatures()
   const [query, setQuery] = useState('')
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(
     initialSection ?? DEFAULT_SETTINGS_SECTION
@@ -70,7 +73,12 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
     setPrevInitialSection(initialSection)
     if (initialSection) setActiveSection(initialSection)
   }
-  const groups = filterSettingsNav(query, t)
+  const groups = filterSettingsNav(query, t).map((group) => ({
+    ...group,
+    items: group.items.filter(
+      (item) => item.id !== 'plan' || features.credits_user_subscription
+    ),
+  })).filter((group) => group.items.length > 0)
 
   /** 右栏内容: 仅挂载当前面板(记忆面板因此只在被选中时请求数据) */
   const renderPanel = () => {
@@ -81,6 +89,8 @@ export function SettingsDialog({ open, onOpenChange, initialSection }: SettingsD
         return <PanelProfile onNavigate={() => onOpenChange(false)} />
       case 'organizations':
         return <PanelOrganizations />
+      case 'plan':
+        return features.credits_user_subscription ? <PanelPlan /> : null
       case 'appearance':
         return <PanelAppearance />
       case 'shortcuts':

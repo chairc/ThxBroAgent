@@ -278,6 +278,25 @@ async def test_personal_model_limit_enforced():
 
 
 @pytest.mark.asyncio
+async def test_credit_multiplier_param_validated():
+    """模型 params 接受非负积分消耗倍率（0=免费），拒绝负数"""
+    uow = _FakeUow()
+    service = _service(uow)
+    saved = await service.create_official(_official(params={"credit_multiplier": 2.5}))
+    assert saved.params["credit_multiplier"] == 2.5
+    free = await service.create_official(_official(
+        display_name="免费模型", params={"credit_multiplier": 0},
+    ))
+    assert free.params["credit_multiplier"] == 0
+    assert free.credit_multiplier == 0
+    assert free.is_free_model is True
+    with pytest.raises(BadRequestError):
+        await service.create_personal(
+            "u1", _personal(display_name="bad-multiplier", params={"credit_multiplier": -1}),
+        )
+
+
+@pytest.mark.asyncio
 async def test_unknown_params_rejected():
     uow = _FakeUow()
     service = _service(uow)
@@ -447,6 +466,7 @@ async def test_chat_item_exposes_only_capability_and_quota():
     service = _service(uow)
     official = await service.create_official(_official(
         supports_vision="auto", supports_tools=False,
+        params={"credit_multiplier": 0},
     ))
     catalog = await service.list_available_chat_models("u1")
 
@@ -456,6 +476,7 @@ async def test_chat_item_exposes_only_capability_and_quota():
     assert item["supports_vision"] is True  # deepseek-flash 命中视觉注册表
     assert item["supports_tools"] is False
     assert item["quota"]["used_requests"] == 0
+    assert item["credit_multiplier"] == 0
     assert "api_key" not in item
 
 

@@ -658,6 +658,7 @@ async def test_effective_access_keeps_permissions_and_entitlements_separate():
     assert access.permissions == ["org.member.remove", "org.read"]
     assert "storage.bytes" not in access.permissions
     assert access.entitlements.plan_key == "pro"
+    assert access.entitlements.plan_name == "Pro"
     assert access.entitlements.source == "org"
     assert access.entitlements.values["storage.bytes"] == 2
 

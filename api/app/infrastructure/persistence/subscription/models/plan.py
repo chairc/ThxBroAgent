@@ -52,7 +52,10 @@ class PlanModel(Base):
         {"comment": "订阅计划表"},
     )
 
-    key: Mapped[str] = mapped_column(String(32), nullable=False, primary_key=True)
+    uuid: Mapped[str] = mapped_column(
+        String(36), nullable=False, primary_key=True,
+        default=lambda: str(uuid.uuid4()),
+    )
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     rank: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     description: Mapped[str] = mapped_column(
@@ -66,6 +69,9 @@ class PlanModel(Base):
     )
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=text("'active'"),
+    )
+    scope: Mapped[str] = mapped_column(
+        String(16), nullable=False, server_default=text("'both'"),
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP(0)"),
@@ -84,13 +90,14 @@ class PlanModel(Base):
         """
         from app.domain.subscription.models.plan import Plan
         return Plan(
-            key=self.key,
+            key=self.uuid,
             name=self.name,
             rank=self.rank,
             description=self.description or "",
             is_default=self.is_default,
             is_public=self.is_public,
             status=self.status,
+            scope=self.scope,
             entitlements=dict(entitlements or {}),
             created_at=self.created_at,
             updated_at=self.updated_at,
@@ -106,8 +113,8 @@ class PlanEntitlementModel(Base):
     __tablename__ = "plan_entitlements"
     __table_args__ = ({"comment": "计划权益表"},)
 
-    plan_key: Mapped[str] = mapped_column(
-        String(32), ForeignKey("plans.key", ondelete="CASCADE"),
+    plan_uuid: Mapped[str] = mapped_column(
+        String(36), ForeignKey("plans.uuid", ondelete="CASCADE"),
         nullable=False, primary_key=True,
     )
     entitlement_key: Mapped[str] = mapped_column(
@@ -137,8 +144,8 @@ class SubscriptionModel(Base):
     )
     subject_type: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
     subject_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
-    plan_key: Mapped[str] = mapped_column(
-        String(32), ForeignKey("plans.key", ondelete="RESTRICT"), nullable=False,
+    plan_uuid: Mapped[str] = mapped_column(
+        String(36), ForeignKey("plans.uuid", ondelete="RESTRICT"), nullable=False,
     )
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=text("'active'"),
@@ -168,7 +175,7 @@ class SubscriptionModel(Base):
             id=self.id,
             subject_type=SubscriptionSubjectType(self.subject_type),
             subject_id=self.subject_id,
-            plan_key=self.plan_key,
+            plan_key=self.plan_uuid,
             status=SubscriptionStatus(self.status),
             started_at=self.started_at,
             current_period_end=self.current_period_end,

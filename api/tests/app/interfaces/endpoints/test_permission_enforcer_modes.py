@@ -867,6 +867,7 @@ async def test_plan_and_subscription_routes_follow_billing_plan_manage(monkeypat
     requests = (
         ("/api/admin/plans", "GET", None),
         ("/api/admin/plans/{plan_key}", "PUT", {"plan_key": "pro"}),
+        ("/api/admin/plans/{plan_key}", "DELETE", {"plan_key": "pro"}),
         ("/api/admin/users/{user_id}/subscription", "PUT", {"user_id": "u2"}),
         (
             "/api/admin/organizations/{org_id}/subscription",

@@ -32,6 +32,7 @@ export type OrganizationInfo = {
   status: string
   member_count: number
   plan_key?: string | null
+  plan_name?: string | null
   created_at?: string | null
 }
 

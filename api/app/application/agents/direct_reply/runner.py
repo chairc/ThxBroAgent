@@ -84,6 +84,7 @@ class DirectReplyRunner(TaskRunner):
             llm: LLM,
             session_id: str,
             turn_usage_accumulator: Optional[Any] = None,
+            credit_accumulator: Optional[Any] = None,
             turn_model_meta: Optional[Any] = None,
             style_block: Optional[str] = None,
     ) -> None:
@@ -92,6 +93,8 @@ class DirectReplyRunner(TaskRunner):
         self._session_id = session_id
         # 本轮模型用量累加器(None=未选用官方/个人模型或模型目录关闭)
         self._turn_usage_accumulator = turn_usage_accumulator
+        # 本轮积分用量累加器(None=积分开关关闭)
+        self._credit_accumulator = credit_accumulator
         # 本轮模型解析结果(None=部署主模型; 仅用于消息标识)
         self._turn_model_meta = turn_model_meta
         # 用户回复风格块(空=None=无风格, 请求体与改造前逐字一致)
@@ -181,6 +184,11 @@ class DirectReplyRunner(TaskRunner):
                     success=success,
                     latency_ms=int((time.monotonic() - started) * 1000),
                 )
+            if self._credit_accumulator is not None:
+                await self._credit_accumulator.flush(
+                    success=success,
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                )
             try:
                 async with self._uow_factory() as uow:
                     await uow.session.update_status(self._session_id, SessionStatus.COMPLETED)
@@ -194,9 +202,20 @@ class DirectReplyRunner(TaskRunner):
             user_text: 用户消息
         """
         accumulator = self._turn_usage_accumulator
-        if accumulator is None:
+        credit_accumulator = self._credit_accumulator
+        if accumulator is None and credit_accumulator is None:
             return await self._generate_reply(user_text)
-        with llm_usage_scope(None, extra_sink=accumulator.record):
+        sinks = []
+        if accumulator is not None:
+            sinks.append(accumulator.record)
+        if credit_accumulator is not None:
+            sinks.append(credit_accumulator.record)
+
+        def _sink(stats) -> None:
+            for sink in sinks:
+                sink(stats)
+
+        with llm_usage_scope(None, extra_sink=_sink):
             return await self._generate_reply(user_text)
 
     def _tag_turn_model(self, event: MessageEvent) -> None:

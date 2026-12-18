@@ -41,6 +41,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useI18n } from '@/i18n/provider'
+import type { MessageKey } from '@/i18n/types'
+import { planNameKey } from '@/lib/plan-labels'
 import { useAuth } from '@/providers/auth-provider'
 import { adminApi } from '@/lib/api'
 import type { AdminOrganization, AdminRole, AdminUser, PaginationMeta } from '@/lib/api/types'
@@ -59,6 +61,22 @@ import { UserPicker } from './user-picker'
 
 const DEFAULT_PAGE_SIZE = 20
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,63}$/
+
+/** 计划名称展示（内置计划名称本地化，自定义名称原样展示） */
+function displayPlanName(planName: string, t: (key: MessageKey) => string): string {
+  const key = planNameKey(planName)
+  return key ? t(key) : planName
+}
+
+/** 组织订阅计划展示：优先显示计划名称，缺失时回退标识或「无订阅」 */
+function organizationPlanLabel(
+  planKey: string | null | undefined,
+  planName: string | null | undefined,
+  t: (key: MessageKey) => string,
+): string {
+  if (!planKey) return t('admin.identity.org.planNone')
+  return planName ? displayPlanName(planName, t) : planKey
+}
 
 /** 组织管理分区：平台超管全量管理；平台管理员持页面码只读查看；组织 owner/admin 只管理当前组织 */
 export function UserOrganizationPanel({ orgId }: { orgId?: string | null }) {
@@ -231,7 +249,7 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
           org.name,
           org.description,
           org.owner_username || org.owner_user_id,
-          org.plan_key ?? '',
+          org.plan_name ?? org.plan_key ?? '',
           org.status,
           org.member_count,
           org.created_at ?? '',
@@ -385,7 +403,7 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
                       </Badge>
                       {features.subscription_plan && (
                         <Badge variant="outline">
-                          {t('admin.identity.org.planLabel')}: {org.plan_key || t('admin.identity.org.planNone')}
+                          {t('admin.identity.org.planLabel')}: {organizationPlanLabel(org.plan_key, org.plan_name, t)}
                         </Badge>
                       )}
                     </div>
@@ -596,7 +614,12 @@ function CreateOrganizationDialog({
   useEffect(() => {
     if (!open || !features.subscription_plan) return
     adminApi.listPlans()
-      .then((data) => setPlans(data.plans.map((plan) => ({ key: plan.key, name: plan.name }))))
+      .then((data) => setPlans(data.plans
+        .filter((plan) => {
+          const scope = plan.scope ?? 'both'
+          return plan.status === 'active' && (scope === 'organization' || scope === 'both')
+        })
+        .map((plan) => ({ key: plan.key, name: plan.name }))))
       .catch(() => setPlans([]))
   }, [open, features.subscription_plan])
 
@@ -687,13 +710,15 @@ function CreateOrganizationDialog({
             <div className="space-y-1.5">
               <Label>{t('admin.identity.org.plan')}</Label>
               <Select value={planKey || 'none'} onValueChange={(value) => setPlanKey(value === 'none' ? '' : value)}>
-                <SelectTrigger>
+                <SelectTrigger ariaLabel={t('admin.identity.org.plan')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">{t('admin.identity.org.planNone')}</SelectItem>
                   {plans.map((plan) => (
-                    <SelectItem key={plan.key} value={plan.key}>{plan.name}</SelectItem>
+                    <SelectItem key={plan.key} value={plan.key}>
+                      {displayPlanName(plan.name, t)}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -751,7 +776,13 @@ function EditOrganizationDialog({
   useEffect(() => {
     if (!organization || !features.subscription_plan) return
     adminApi.listPlans()
-      .then((data) => setPlans(data.plans.map((plan) => ({ key: plan.key, name: plan.name }))))
+      .then((data) => setPlans(data.plans
+        .filter((plan) => {
+          const scope = plan.scope ?? 'both'
+          return plan.status === 'active'
+            && (scope === 'organization' || scope === 'both')
+        })
+        .map((plan) => ({ key: plan.key, name: plan.name }))))
       .catch(() => setPlans([]))
   }, [organization, features.subscription_plan])
 
@@ -840,13 +871,15 @@ function EditOrganizationDialog({
                 value={planKey || 'none'}
                 onValueChange={(value) => setPlanKey(value === 'none' ? '' : value)}
               >
-                <SelectTrigger disabled={plans.length === 0}>
+                <SelectTrigger disabled={plans.length === 0} ariaLabel={t('admin.identity.org.plan')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">{t('admin.identity.org.planNone')}</SelectItem>
                   {plans.map((plan) => (
-                    <SelectItem key={plan.key} value={plan.key}>{plan.name}</SelectItem>
+                    <SelectItem key={plan.key} value={plan.key}>
+                      {displayPlanName(plan.name, t)}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>

@@ -7,7 +7,7 @@
 | 文件 | 覆盖点 |
 | --- | --- |
 | `test_base_url_guard.py` | 模型 Base URL 校验与内网地址保护 |
-| `test_model_catalog_service.py` | 模型目录 CRUD、角色派生与默认模型解析 |
+| `test_model_catalog_service.py` | 模型目录 CRUD、角色派生、默认模型解析与积分倍率校验（0=免费） |
 | `test_model_probe.py` | 模型连通性巡检与健康状态回写 |
 | `test_model_quota.py` | 模型用量配额与限额判定 |
 | `test_model_resolver.py` | 聊天模型解析（个人默认 → 官方默认 / 角色模型） |

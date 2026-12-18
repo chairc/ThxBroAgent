@@ -370,6 +370,59 @@ def is_subscription_plan_enabled() -> bool:
     return _is_on("SUBSCRIPTION_PLAN_ENABLED", default=True)
 
 
+def is_credits_enabled() -> bool:
+    """积分额度链与对话扣减：默认开启（显式 off 关闭）
+
+    默认按组织套餐 → 个人套餐 → 积分账户解析额度链，对话前校验并在无额度时阻断，
+    对话后按倍率与 token_rate 扣减；`CREDITS_ENABLED=off` 时不做预检、不扣减、不阻断，
+    保持旧行为。
+    """
+    return _is_on("CREDITS_ENABLED", default=True)
+
+
+def is_credits_signup_gift_enabled() -> bool:
+    """注册赠送积分：默认关闭
+
+    `CREDITS_SIGNUP_GIFT_ENABLED=on` 时新注册用户按赠送计划发放一次性积分。
+    """
+    return _is_on("CREDITS_SIGNUP_GIFT_ENABLED")
+
+
+def is_credits_user_subscription_enabled() -> bool:
+    """用户端套餐积分面板：默认展示（只读投影类开关）
+
+    `CREDITS_USER_SUBSCRIPTION_ENABLED=off` 时隐藏设置-套餐积分入口并关闭
+    `/api/user-subscription/*`；其他值（含未配置）均展示。
+    """
+    return _is_projection_on("CREDITS_USER_SUBSCRIPTION_ENABLED")
+
+
+def is_credits_admin_enabled() -> bool:
+    """管理端计划额度配置与定价：默认关闭
+
+    `CREDITS_ADMIN_ENABLED=on` 时管理端可编辑额度权益、启停计划、发放额度与配置换算。
+    """
+    return _is_on("CREDITS_ADMIN_ENABLED")
+
+
+def is_turn_usage_enabled() -> bool:
+    """每轮对话 token 统计落库：默认开启（显式 off 关闭）
+
+    独立于积分计费开关：开启时每轮结束写 `llm_turn_usage` 明细（含模型/组织/token），
+    关闭时不写明细；积分预检与扣减仍由 `CREDITS_ENABLED` 控制。
+    """
+    return _is_projection_on("TURN_USAGE_ENABLED")
+
+
+def is_credits_recharge_enabled() -> bool:
+    """用户自助充值/升级接口：默认开启（显式 off 关闭）
+
+    `CREDITS_RECHARGE_ENABLED=off` 时路由按不存在处理（404）；
+    其他值（含未配置）路由可用，提供充值入账与套餐升级。
+    """
+    return _is_projection_on("CREDITS_RECHARGE_ENABLED")
+
+
 def is_organization_console_enabled() -> bool:
     """组织控制台：默认关闭
 

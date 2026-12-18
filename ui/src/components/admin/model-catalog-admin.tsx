@@ -17,7 +17,7 @@
 /**
  * 系统管理 - 模型供应商(模型目录)
  *
- * 三视图: 官方模型(可增删改, 免费开放给所有用户) / 个人模型(只读, 可强制停用) / 用量报表。
+ * 四视图: 分类模型 / 官方问答模型(可增删改, 倍率 0 为免费、非 0 为收费) / 个人模型(只读, 可强制停用) / 用量报表。
  * 官方模型支持配额、健康巡检与默认模型互斥; 密钥只写不读, 列表仅回末四位提示串。
  */
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
@@ -106,6 +106,7 @@ type AdminForm = {
   daily_request_limit: string
   daily_token_limit: string
   temperature: string
+  credit_multiplier: string
   thinking_mode: 'enabled' | 'disabled' | 'off'
   reasoning_effort: 'low' | 'medium' | 'high' | 'max' | 'xhigh'
   max_retries: string
@@ -128,6 +129,7 @@ const EMPTY_FORM: AdminForm = {
   daily_request_limit: '0',
   daily_token_limit: '0',
   temperature: '',
+  credit_multiplier: '1',
   thinking_mode: 'enabled',
   reasoning_effort: 'high',
   max_retries: '',
@@ -173,6 +175,7 @@ function formFromModel(model: AdminLLMModel): AdminForm {
     daily_request_limit: String(model.daily_request_limit),
     daily_token_limit: String(model.daily_token_limit),
     temperature: asText(params.temperature),
+    credit_multiplier: asText(params.credit_multiplier ?? 1),
     thinking_mode: (params.thinking_mode as AdminForm['thinking_mode']) ?? 'enabled',
     reasoning_effort: (params.reasoning_effort as AdminForm['reasoning_effort']) ?? 'high',
     max_retries: asText(params.max_retries),
@@ -204,6 +207,8 @@ function toPayload(form: AdminForm, editing: AdminLLMModel | null): AdminLLMMode
   }
   const temperature = numberParam(form.temperature)
   if (temperature !== undefined) params.temperature = temperature
+  const creditMultiplier = numberParam(form.credit_multiplier)
+  if (creditMultiplier !== undefined) params.credit_multiplier = creditMultiplier
   const maxRetries = numberParam(form.max_retries)
   if (maxRetries !== undefined) params.max_retries = maxRetries
   const timeout = numberParam(form.timeout_seconds)
@@ -236,6 +241,12 @@ function validateForm(form: AdminForm): MessageKey | null {
   if (!form.display_name.trim()) return 'admin.models.error.nameRequired'
   if (!form.base_url.trim()) return 'admin.models.error.baseUrlRequired'
   if (!form.model_name.trim()) return 'admin.models.error.modelNameRequired'
+  if (form.credit_multiplier.trim()) {
+    const multiplier = Number(form.credit_multiplier)
+    if (!Number.isFinite(multiplier) || multiplier < 0) {
+      return 'admin.models.error.creditMultiplierInvalid'
+    }
+  }
   return null
 }
 
@@ -1270,6 +1281,22 @@ export function ModelCatalogAdmin() {
                       placeholder="0.7"
                       disabled={saving}
                     />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="admin-model-credit-multiplier">
+                      {t('admin.models.field.creditMultiplier')}
+                    </Label>
+                    <Input
+                      id="admin-model-credit-multiplier"
+                      inputMode="decimal"
+                      value={form.credit_multiplier}
+                      onChange={(event) => patchForm({ credit_multiplier: event.target.value })}
+                      placeholder="1"
+                      disabled={saving}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {t('admin.models.field.creditMultiplierHint')}
+                    </p>
                   </div>
                   {editorKind !== 'classification' && (
                     <>

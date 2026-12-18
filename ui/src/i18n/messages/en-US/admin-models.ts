@@ -127,6 +127,9 @@ export const adminModels = {
   'admin.models.field.contextWindow': 'Context window',
   'admin.models.field.maxOutputTokens': 'Max output tokens',
   'admin.models.field.temperature': 'Temperature',
+  'admin.models.field.creditMultiplier': 'Credit consumption multiplier',
+  'admin.models.field.creditMultiplierHint':
+    '0 means a free model; 1 is the baseline and higher values consume more credits for the same tokens.',
   'admin.models.field.thinkingMode': 'Thinking mode',
   'admin.models.thinkingMode.enabled': 'Enabled',
   'admin.models.thinkingMode.disabled': 'Disabled',
@@ -146,6 +149,7 @@ export const adminModels = {
   'admin.models.error.nameRequired': 'Display name is required',
   'admin.models.error.baseUrlRequired': 'Base URL is required',
   'admin.models.error.modelNameRequired': 'Model name is required',
+  'admin.models.error.creditMultiplierInvalid': 'Credit multiplier must be 0 or greater',
   'admin.models.error.saveFailed': 'Failed to save the model',
   'admin.models.test.action': 'Test connection',
   'admin.models.test.running': 'Testing...',

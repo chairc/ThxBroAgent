@@ -252,6 +252,7 @@ class ErrorAction(BaseModel):
         "copy_diagnostics",  # 复制诊断信息（错误码 + 事件 id + 时间 + URL）
         "open_bot_list",     # 返回可用 Bot 列表
         "new_session",       # 新建会话
+        "open_plan_credits", # 打开设置-套餐积分
     ]
     label: str = ""
     target: str = ""

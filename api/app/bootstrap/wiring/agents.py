@@ -34,6 +34,7 @@ from app.bootstrap.wiring.config import (
 from app.bootstrap.wiring.files import get_file_sync_worker
 from app.bootstrap.wiring.knowledge import get_knowledge_service
 from app.bootstrap.wiring.models import get_model_usage_service, resolve_deployment_models
+from app.bootstrap.wiring.subscription import get_credit_service
 from app.bootstrap.wiring.skills import get_skill_service
 from app.core.config import get_settings
 from app.core.features import is_session_lock_hardened
@@ -291,6 +292,7 @@ async def _build_agent_service() -> AgentService:
         session_wake_service_provider=get_session_wake_service,
         turn_model_resolver=turn_model_resolver,  # 消息级模型选择(开关关闭时为None)
         model_usage_service=model_usage_service,  # 模型用量/配额(与解析器同开关)
+        credit_service=get_credit_service(),  # 积分额度(预检/结算,默认关闭)
     )
     return agent_service
 

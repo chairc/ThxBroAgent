@@ -213,6 +213,8 @@ class AgentTaskRunner(TaskRunner):
             image_compressor: Optional["IImageCompressor"] = None,
             # 本轮模型用量累加器(None=未选用官方/个人模型或模型目录关闭)
             turn_usage_accumulator: Optional[Any] = None,
+            # 本轮积分用量累加器(None=积分开关关闭)
+            credit_accumulator: Optional[Any] = None,
             # 本轮模型解析结果(None=部署主模型; 仅用于消息标识与视觉降级提示)
             turn_model_meta: Optional[Any] = None,
     ) -> None:
@@ -225,6 +227,7 @@ class AgentTaskRunner(TaskRunner):
         self._llm = llm
         self._session_id = session_id
         self._turn_usage_accumulator = turn_usage_accumulator
+        self._credit_accumulator = credit_accumulator
         self._turn_model_meta = turn_model_meta
         self._sandbox = sandbox
         # 图片压缩能力由组合根注入, 领域层不直接依赖基础设施实现
@@ -776,11 +779,14 @@ class AgentTaskRunner(TaskRunner):
         # U7: bot_budget 作为额外sink接收同一批供应商side真实用量(tokens/成本)。
         bot_budget = getattr(getattr(self, "_flow", None), "_bot_budget", None)
         accumulator = getattr(self, "_turn_usage_accumulator", None)
+        credit_accumulator = getattr(self, "_credit_accumulator", None)
         sinks = []
         if bot_budget is not None:
             sinks.append(bot_budget.record_usage)
         if accumulator is not None:
             sinks.append(accumulator.record)
+        if credit_accumulator is not None:
+            sinks.append(credit_accumulator.record)
 
         def _usage_sink(stats) -> None:
             for sink in sinks:
@@ -803,6 +809,12 @@ class AgentTaskRunner(TaskRunner):
         finally:
             if accumulator is not None:
                 await accumulator.flush(
+                    success=success,
+                    error_code=error_code,
+                    latency_ms=int((time.monotonic() - started) * 1000),
+                )
+            if credit_accumulator is not None:
+                await credit_accumulator.flush(
                     success=success,
                     error_code=error_code,
                     latency_ms=int((time.monotonic() - started) * 1000),

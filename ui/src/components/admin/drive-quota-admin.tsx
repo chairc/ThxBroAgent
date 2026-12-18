@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { DataPagination } from '@/components/ui/data-pagination'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { StorageSizeInput } from '@/components/ui/storage-size-input'
 import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
@@ -48,7 +49,7 @@ export function DriveQuotaAdmin() {
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [busyId, setBusyId] = useState('')
-  const [defaultQuota, setDefaultQuota] = useState('')
+  const [defaultQuota, setDefaultQuota] = useState<number | null>(null)
   const [savingDefault, setSavingDefault] = useState(false)
 
   const load = useCallback(async (keyword: string, targetPage = 1, targetSize = 20) => {
@@ -89,10 +90,10 @@ export function DriveQuotaAdmin() {
       .getDefaultQuota()
       .then((data) => {
         if (!alive) return
-        setDefaultQuota(data.quota_bytes === null ? '' : String(data.quota_bytes))
+        setDefaultQuota(data.quota_bytes)
       })
       .catch(() => {
-        if (alive) setDefaultQuota('')
+        if (alive) setDefaultQuota(null)
       })
     return () => {
       alive = false
@@ -102,13 +103,12 @@ export function DriveQuotaAdmin() {
   /** 保存全局默认配额: 空值表示清除覆盖, 回退到 config.yaml */
   const saveDefaultQuota = async () => {
     if (!canWrite) return
-    const trimmed = defaultQuota.trim()
-    const value = trimmed === '' ? null : Number(trimmed)
+    const value = defaultQuota
     if (value !== null && (!Number.isFinite(value) || value < 0)) return
     setSavingDefault(true)
     try {
       const saved = await driveApi.setDefaultQuota(value)
-      setDefaultQuota(saved.quota_bytes === null ? '' : String(saved.quota_bytes))
+      setDefaultQuota(saved.quota_bytes)
       toast.success(t('library.admin.defaultQuotaSaved'))
     } catch (error) {
       toast.error(
@@ -188,15 +188,13 @@ export function DriveQuotaAdmin() {
       <section className="flex flex-wrap items-end gap-3 rounded-md border bg-muted/20 p-3">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="drive-default-quota">{t('library.admin.defaultQuota')}</Label>
-          <Input
+          <StorageSizeInput
             id="drive-default-quota"
-            type="number"
-            min={0}
-            value={defaultQuota}
+            ariaLabel={t('library.admin.defaultQuota')}
+            value={defaultQuota ?? 0}
             disabled={!canWrite}
-            onChange={(event) => setDefaultQuota(event.target.value)}
-            placeholder="0"
-            className="h-8 w-48"
+            onChange={(bytes) => setDefaultQuota(bytes)}
+            className="h-8"
           />
         </div>
         <p className="min-w-56 flex-1 text-xs text-muted-foreground">
@@ -282,18 +280,15 @@ export function DriveQuotaAdmin() {
               </div>
               <span className="text-muted-foreground">{formatFileSize(user.used_bytes)}</span>
               {canWrite ? (
-                <Input
-                  type="number"
-                  min={0}
-                  value={draft[user.user_id] ?? String(user.quota_bytes)}
-                  onChange={(event) =>
-                    setDraft((current) => ({ ...current, [user.user_id]: event.target.value }))
+                <StorageSizeInput
+                  value={Number(draft[user.user_id] ?? user.quota_bytes) || 0}
+                  onChange={(bytes) =>
+                    setDraft((current) => ({ ...current, [user.user_id]: String(bytes) }))
                   }
-                  className="h-8"
-                  aria-label={t('library.admin.quota')}
+                  ariaLabel={t('library.admin.quota')}
                 />
               ) : (
-                <span className="text-muted-foreground">{user.quota_bytes}</span>
+                <span className="text-muted-foreground">{formatFileSize(user.quota_bytes)}</span>
               )}
               <span className="text-muted-foreground">{user.file_count}</span>
               {canWrite && (

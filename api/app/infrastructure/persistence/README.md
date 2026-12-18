@@ -34,7 +34,7 @@ persistence/
 | --- | --- |
 | `base.py` | SQLAlchemy 声明基类。 |
 | `models_registry.py` | ORM 模型注册入口。 |
-| `uow.py` | Unit of Work DB 实现，聚合用户、组织、角色权限、订阅等事务仓储。 |
+| `uow.py` | Unit of Work DB 实现，聚合用户、组织、角色权限、订阅等事务仓储；退出时无异常则提交、有异常则回滚，提交失败会记录日志并向上抛出而非静默返回成功（取消场景除外）。 |
 
 ## 子包
 

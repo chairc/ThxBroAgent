@@ -15,10 +15,11 @@
 """邮箱注册与已验证联系方式登录应用服务。"""
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Callable
+from typing import Any, Callable, Optional
 
 from app.application.admin.settings.email_service import EmailConfigurationService
 from app.application.app_config.service import AppConfigService
@@ -29,6 +30,7 @@ from app.domain.identity.models.user_contact import UserContact
 from app.domain.ports.notifications.challenges import VerificationChallenge, VerificationChallengeStore
 from app.domain.ports.storage.uow import IUnitOfWork
 
+logger = logging.getLogger(__name__)
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 ACCOUNT_DELETION_PURPOSE = "account_deletion"
 _CODE_TTL_SECONDS = 600
@@ -45,12 +47,14 @@ class RegistrationService:
         email_config_service: EmailConfigurationService,
         challenge_store: VerificationChallengeStore,
         digest_secret: bytes,
+        subscription_grant_service: Optional[Any] = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._app_config_service = app_config_service
         self._email_config_service = email_config_service
         self._challenge_store = challenge_store
         self._digest_secret = digest_secret
+        self._subscription_grant_service = subscription_grant_service
 
     async def request_challenge(self, channel: str, address: str) -> dict:
         """发送注册验证码，对已存在地址保持通用响应"""
@@ -138,9 +142,19 @@ class RegistrationService:
         return normalized if verified else None
 
     async def register(
-        self, challenge_id: str, address: str, verification_code: str, username: str, password: str,
+        self, challenge_id: str, address: str, verification_code: str,
+        username: str, password: str, phone: str = "",
     ):
-        """校验邮箱挑战并创建普通用户与已验证联系方式"""
+        """校验邮箱挑战并创建普通用户与已验证联系方式
+
+        Args:
+            challenge_id: 验证码挑战 ID
+            address: 邮箱地址
+            verification_code: 邮箱验证码
+            username: 用户名（全局唯一）
+            password: 密码
+            phone: 手机号（可选，全局唯一）
+        """
         auth_config = await self._app_config_service.get_auth_config()
         if not auth_config.registration_enabled or not auth_config.email_registration_enabled:
             raise BadRequestError("Email registration is disabled")
@@ -158,11 +172,17 @@ class RegistrationService:
         async with self._uow_factory() as uow:
             if await uow.user_contact.get_by_value("email", normalized):
                 raise ConflictError("Unable to create account with the supplied details")
-            if await uow.user.get_by_username(username):
+            normalized_username = username.strip()
+            normalized_phone = phone.strip()
+            if not normalized_username:
+                raise BadRequestError("A username is required")
+            if await uow.user.get_by_username(normalized_username):
+                raise ConflictError("Unable to create account with the supplied details")
+            if normalized_phone and await uow.user.get_by_phone(normalized_phone):
                 raise ConflictError("Unable to create account with the supplied details")
             user = User(
-                username=username,
-                phone="",
+                username=normalized_username,
+                phone=normalized_phone,
                 email=normalized,
                 hashed_password=hash_password(password),
                 role=UserRole.USER,
@@ -175,6 +195,13 @@ class RegistrationService:
                 normalized_value=normalized,
                 verified_at=datetime.now(timezone.utc),
             ))
+        if self._subscription_grant_service is not None:
+            try:
+                await self._subscription_grant_service.grant_signup(user.id)
+            except Exception as exc:  # 赠送失败不阻断注册
+                logger.warning(
+                    "signup credit grant failed (non-blocking): user=%s err=%s", user.id, exc,
+                )
         return user, *create_token_pair(user.id, user.auth_version)
 
     async def email_login(self, email: str, password: str):

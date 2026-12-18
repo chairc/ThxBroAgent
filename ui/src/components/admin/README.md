@@ -20,11 +20,13 @@
 | `org-user-management.tsx` | 组织作用域用户管理：成员列表、搜索、添加普通用户（添加弹窗复用 `searchMode="exact"` 完整用户名或手机号精确搜索的用户选择器，选中用户后才可保存）、编辑组织角色、移除成员；与平台用户管理保持同一表格视觉，平台身份恒为普通用户 |
 | `user-picker.tsx` | 用户选择器：平台模式复用 `adminApi.listUsers`（可按平台角色过滤，属主候选传 `role="user"` 仅列普通用户），服务端分页 + 300ms 防抖搜索，滚动到底自动加载下一页；组织模式复用 `adminApi.searchOrganizationCandidates`，`searchMode="fuzzy"`（默认，平台管理员/超管）按关键词模糊搜索，`searchMode="exact"`（普通用户身份的组织 owner/admin）聚焦与输入不请求、不展开下拉框，输入完整用户名或手机号点击「搜索」或按 Enter 后按 `exact` 精确查询并展示结果；选择后只回填用户 ID |
 | `user-picker.test.tsx` | 用户选择器断言：组织模糊模式关键词搜索、组织精确模式延迟搜索与完整用户名/手机号参数、搜索结果选择、空输入禁用搜索、平台模式自动加载行为不变 |
-| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、编辑、归档、删除、导入导出与成员管理；编辑弹窗改标识/名称/描述/计划，成员弹窗可转移属主，添加成员时平台管理员/超管可模糊搜索，普通用户身份的组织 owner/admin 仅可按完整用户名或手机号精确搜索并选中用户后才可点击添加）；平台管理员需 `admin.organizations.read` 只读查看（列表/详情/成员，写入口隐藏；无读码不请求并提示无权限）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
+| `user-organization-panel.tsx` | 组织分区：超管全量管理（分页列表、创建、编辑、归档、删除、导入导出与成员管理；列表与导出优先展示组织订阅计划名称 `plan_name` 并本地化内置名称，新建/编辑弹窗的计划选项仅包含启用中的组织套餐与兼容存量套餐、不出现个人套餐，成员弹窗可转移属主，添加成员时平台管理员/超管可模糊搜索，普通用户身份的组织 owner/admin 仅可按完整用户名或手机号精确搜索并选中用户后才可点击添加）；平台管理员需 `admin.organizations.read` 只读查看（列表/详情/成员，写入口隐藏；无读码不请求并提示无权限）；组织 owner/admin 只管理当前组织（详情 + 成员弹窗 + 角色编辑）；新建组织属主候选仅普通用户 |
 | `user-role-panel.tsx` | 角色分区：平台模式读取需 `admin.roles.read`、平台角色权限目录需 `admin.permissions.read`、平台视图的组织角色权限目录需 `admin.permissions.org.read`（走 `/admin/permissions/organization`）、写操作需 `admin.roles.write`；组织模式读取需 `org.read`、写操作需 `org.role.manage`；内置角色名称只读、权限可配置；权限矩阵按角色作用域过滤（平台角色仅 `admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`，组织角色仅 `org.*` / `page.organization.*` / `asset.*`，其中组织端 `asset.*` 由后端按平台内置 `user` 角色已勾选码过滤），新建角色弹窗同步过滤；缺少读取码或权限目录码显示无权限提示 |
 | `user-permission-panel.tsx` | 权限分区：平台读取需 `admin.permissions.read`、组织读取需 `org.read`；目录只读（作用面分区内再按分类分组，页面访问与管理操作分开；可按分类/作用面/关键词筛选，支持导出）+「分配权限」弹窗（平台角色需 `admin.roles.write` 且需 `admin.roles.read` 加载角色，组织角色需 `org.role.manage`；弹窗权限矩阵按平台 / 组织角色作用域过滤）；缺少读取码显示无权限提示 |
-| `user-plan-panel.tsx` | 计划分区：权益值编辑（按原类型回写）与用户/组织订阅分配；入口对超管或持 `billing.plan.manage` 的平台管理员开放 |
-| `user-detail-dialog.tsx` | 用户详情：平台身份、组织内角色、有效权限与有效权益只读预览，可切换组织作用域 |
+| `user-plan-panel.tsx` | 计划分区：按个人/组织类别筛选（分段筛选控件）与新建计划；横向四列计划卡片展示当前套餐名称、描述（内置默认描述本地化）、是否默认标记、计划类别徽标与逐条图标权益列表（存储容量转可读单位、模型档位本地化），内置计划按名称显示专属图标，默认套餐带主题边框强调；点击卡片或编辑打开弹窗，统一修改名称（Free/Pro/Max/Ultra 预设下拉 + 自定义）、描述、档位排序、计划类别与权益（支持自由添加内置/自定义权益条目与删除已有条目，存储容量数字+单位、模型档位下拉）；删除前弹窗确认（默认计划与存在订阅记录的计划不可删）；另提供额度发放/调整、积分换算配置与用户/组织订阅分配（用户按用户名或手机号模糊搜索，组织按 ID；按主体类型过滤可选计划）；入口对超管或持 `billing.plan.manage` 的平台管理员开放 |
+| `plan-entitlement-fields.tsx` | 计划权益字段渲染：`storage.bytes` 接入 `StorageSizeInput`、`models.tier` 下拉、其余沿用文本输入；未知权益键回退显示原 key |
+| `credit-pricing-dialog.tsx` | 积分换算配置弹窗：默认换算率、模型倍率、功能倍率与缓存权重全量保存 |
+| `user-detail-dialog.tsx` | 用户详情：平台身份、组织内角色、有效权限与有效权益只读预览，可切换组织作用域；有效权益套餐优先显示计划名称 `plan_name`（内置计划本地化），缺失回退 `plan_key` |
 | `batch-action-bar.tsx` | 批量操作条：展示选中数量、承载批量动作与清空选择 |
 | `csv-import-dialog.tsx` | 通用 CSV 导入弹窗：模板下载、逐行校验预览、顺序执行与成功/失败汇总 |
 | `permission-category.ts` | 权限分类 → 文案键的显式映射，避免模板字符串拼动态键 |
@@ -34,7 +36,7 @@
 | `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式、注册方式、邮箱 SMTP 与 Agent 配置；品牌/导航/登录/SMTP 仍超管专属，Agent 配置按 `admin.settings.read` 加载、`admin.settings.write` 编辑（无读码提示无权限，无写码只读禁用并隐藏保存）；开关文案不绑定控件，图片上传使用本地化按钮 |
 | `general-config.test.tsx` | 登录配置分区、第三方平台内嵌与“点击文案不切换开关”的行为断言 |
 | `third-party-login.tsx` | 第三方登录平台配置（内嵌于登录配置「其他登录方式」）：CRUD、启停、排序、密钥只写不读、连通性测试 |
-| `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口 |
+| `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口；套餐徽标优先展示计划名称 `plan_name`（内置计划本地化），缺失回退 `plan_key` |
 | `user-management.test.tsx` | 读取码门控、平台管理员写操作入口、会话查看入口与超管保护断言 |
 | `permission-gate.tsx` | 按权限码显隐子节点的通用闸门（`code` / `orgId` / `fallback`）；只做前端可见性，服务端同码校验仍是安全边界 |
 | `service-management.tsx` | 服务管理容器：左侧标签按权限过滤并切换 MCP（`admin.mcp.read`）/ A2A（`admin.a2a.read`）/ 服务使用情况（`admin.server.overview.read`），无任何可见标签提示无权限；仅渲染当前标签并随切换重挂载；共享 MCP/A2A 列表按对应读码加载 |
@@ -49,7 +51,7 @@
 | `replay-view-panel.tsx` | 会话步骤回放面板：步骤状态、工具成败与回放时间线 |
 | `transfer-ownership-dialog.tsx` | 资产所有权转移弹窗（Bot / MCP / A2A / 用户服务共用） |
 | `model-provider.tsx` | 模型供应商入口：直接渲染数据库模型目录（分类/官方/个人/用量） |
-| `model-catalog-admin.tsx` | 模型目录（左侧栏四视图：问题分类模型 / 问答官方模型 / 问答个人模型 / 用量统计）；读取需 `admin.model.read`、写入需 `admin.model.write`（无读码提示无权限且不请求，无写码隐藏增删改/启停/巡检/默认入口）；分类模型固定 fast 角色，右侧编辑抽屉分接入/能力/参数/配额四组 |
+| `model-catalog-admin.tsx` | 模型目录（左侧栏四视图：问题分类模型 / 问答官方模型 / 问答个人模型 / 用量统计）；读取需 `admin.model.read`、写入需 `admin.model.write`（无读码提示无权限且不请求，无写码隐藏增删改/启停/巡检/默认入口）；分类模型固定 fast 角色，右侧编辑抽屉分接入/能力/参数/配额四组；参数组可设置模型「积分消耗倍率」（默认 1，允许 0；存入模型 `params.credit_multiplier`，0 判定为免费模型、非 0 为收费模型） |
 | `model-usage.tsx` | 用量报表：日期范围 + 分组维度（模型/用户/天）+ 柱状图 + 表格 + 前端本地 CSV 导出 |
 | `content-governance.tsx` / `content-review.tsx` | 内容治理与审核；内容治理查看按 `admin.content.governance.read`、归档按 `admin.content.governance.write`（无读码不请求，无写码只读隐藏归档）；内容审核由 `SkillReviewQueue` 按 `admin.content.review.*` 门控；内容治理顶部分段控件切换记忆 / 技能时，分区内容复用统一入场过渡（动效关闭时瞬时切换） |
 | `content-governance.test.tsx` | 无读码不请求断言与分区切换双状态断言：无 `admin.content.governance.read` 提示无权限且不请求，动效开启播放一次、关闭零调用 |
@@ -58,7 +60,7 @@
 | `bot-management.tsx` | Bot 管理：查看按 `admin.bot.read`（无读码不请求并提示），创建 / 发布版本 / 启停 / ACL 授权按 `admin.bot.write`（无写码只读隐藏写入口）；页面标题区块统一为 `text-base font-medium` 标题 + `text-xs text-muted-foreground` 描述；ACL `manage` 不包含 `use`，管理员对他人 Bot 仅可停用/归档（由后端 `can_manage` / `can_admin_operate` 约束） |
 | `desktop-release-manager.tsx` | 桌面端版本管理：读取需 `admin.releases.read`、发布/删除需 `admin.releases.write`；无读码提示无权限且不请求，无写码只读隐藏上传与删除入口 |
 | `asset-overview.tsx` / `orphan-assets.tsx` | 资产总览（`admin.asset.overview.read`）与孤儿资产（查看 `admin.asset.orphans.read`、归档 `admin.asset.orphans.write`）；无读码不请求并提示，孤儿资产无写码隐藏归档入口并提示只读；接口已按码委派、不再超管专属 |
-| `drive-quota-admin.tsx` | 资料库配额：查看需 `admin.drive.read`、编辑/重算需 `admin.drive.write`；全局默认配额读写与单用户配额编辑/用量重算；无查看码显示无权限提示且不请求，无写码只读展示并隐藏写入口 |
+| `drive-quota-admin.tsx` | 资料库配额：查看需 `admin.drive.read`、编辑/重算需 `admin.drive.write`；全局默认配额与单用户配额统一使用 `StorageSizeInput`（数字 + 单位，提交字节整数）；无查看码显示无权限提示且不请求，无写码只读展示并隐藏写入口 |
 | `drive-quota-admin.test.tsx` | 权限门控断言：仅有页面码时不请求配额数据、只读模式隐藏写入口、读写码齐备时提交单用户配额/默认配额与重算 |
 | `desktop-release-manager.test.tsx` | 桌面版本管理权限门控断言：无读码不请求并提示、只读隐藏上传/删除入口 |
 | `admin-section-layout.tsx` | 管理端子页面统一布局；桌面端左侧竖排标签（文字左对齐，超长标签以省略号收尾并悬停显示全称），移动端标签置顶横排、按钮宽度随文字、内容溢出时两侧出现左右滚动按钮；标签切换时右侧内容区（标题 + 内容）随 `key` 重挂载并播放与树切换一致的入场过渡（动效关闭时瞬时切换） |
@@ -70,7 +72,7 @@
 | `system-management-panel.test.tsx` | 面板容器断言：动效开/关下 `?tab=` 切换与内容区入场过渡 |
 | `user-organization-panel.test.tsx` | 组织分区断言：缺少 `admin.organizations.read` 不请求列表并提示无权限、平台管理员只读、超管完整入口、新建组织属主仅普通用户、成员所有权转移、超管成员弹窗模糊搜索、普通用户身份的组织所有者仅可按完整用户名或手机号精确搜索并选中后添加成员 |
 | `user-permission-panel.test.tsx` | 权限分区断言：读取码门控、按作用面与分类展示、平台/组织角色分配保存与作用域权限过滤 |
-| `user-plan-panel.test.tsx` | 计划分区断言：数字权益按数值回写、字符串权益保持字符串 |
+| `user-plan-panel.test.tsx` | 计划分区断言：卡片展示名称/描述/默认标记/类别/权益摘要、点击打开编辑弹窗并提交名称/描述/档位排序/类别/权益（含存储容量单位换算）、编辑弹窗添加与删除权益条目、类别筛选、credits 权益字段展示、新建计划权益提交、删除确认与接口调用 |
 | `user-role-panel.test.tsx` | 角色分区断言：读取码门控、组织角色权限目录 `admin.permissions.org.read` 门控、权限码全量提交、平台/组织角色权限矩阵作用域过滤、组织内置角色权限可配置且名称只读 |
 
 ## 动效与交互

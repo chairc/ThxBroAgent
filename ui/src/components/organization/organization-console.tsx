@@ -30,6 +30,7 @@ import {
 } from '@/components/ui/select'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
+import { planNameKey } from '@/lib/plan-labels'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import type { UiFeatures } from '@/lib/api/features'
 import {
@@ -218,12 +219,18 @@ export function OrganizationConsole() {
 function OrganizationOverview({ organization }: { organization: OrganizationInfo }) {
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
+  const planKey = organization.plan_name ? planNameKey(organization.plan_name) : null
+  const planLabel = organization.plan_key
+    ? (organization.plan_name
+      ? (planKey ? t(planKey) : organization.plan_name)
+      : organization.plan_key)
+    : '-'
   const rows: Array<[string, string]> = [
     [t('organization.overview.name'), organization.name],
     [t('organization.overview.slug'), organization.slug],
     [t('organization.overview.status'), organization.status],
     [t('organization.overview.memberCount'), String(organization.member_count)],
-    [t('organization.overview.plan'), organization.plan_key ?? '-'],
+    [t('organization.overview.plan'), planLabel],
   ]
   return (
     <dl className={cn('grid max-w-xl grid-cols-[9rem_1fr] gap-y-2 rounded-lg border p-4 text-sm', motionEnabled && 'motion-fade-up')}>

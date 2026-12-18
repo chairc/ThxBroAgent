@@ -27,6 +27,8 @@ from app.application.agents.runtime.shared import (
 )
 from app.application.errors.exceptions import (
     BotUnavailableError,
+    CreditsExhaustedError,
+    CreditsUnavailableError,
     ModelNotAccessibleError,
     ModelNotConfiguredError,
     ModelQuotaExceededError,
@@ -123,6 +125,14 @@ class TaskLaunchMixin:
                 session_id, e.msg, error_code=str(e.code), retryable=False, user_message=e.msg,
             )
             await self._record_quota_rejected(session_id, session.user_id, e)
+            asyncio.create_task(self._safe_complete_session(session_id))
+        except (CreditsExhaustedError, CreditsUnavailableError) as e:
+            # 积分额度阻断: 显式拒绝(49002/49003), 不静默放行
+            logger.warning(f"session[{session_id}] credit quota rejected({e.code}): {e.msg}")
+            await self._remove_stop_request(session_id)
+            await self._persist_round_error(
+                session_id, e.msg, error_code=str(e.code), retryable=False, user_message=e.msg,
+            )
             asyncio.create_task(self._safe_complete_session(session_id))
         except BotUnavailableError as e:
             # U3 显式拒绝: Bot 停用/无权限/版本撤回/配置非法 → 用户可见错误,不静默降级

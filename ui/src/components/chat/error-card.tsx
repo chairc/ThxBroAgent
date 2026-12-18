@@ -42,6 +42,7 @@ const ACTION_LABEL_KEYS: Record<ErrorActionName, MessageKey> = {
   copy_diagnostics: 'chat.error.action.copyDiagnostics',
   open_bot_list: 'chat.error.action.openBotList',
   new_session: 'chat.error.action.newSession',
+  open_plan_credits: 'chat.error.action.openPlanCredits',
 }
 
 /** P1-3 结构化"换路子"分支 */
@@ -217,6 +218,13 @@ export function ErrorCard({
         return
       case 'new_session':
         router.push('/')
+        return
+      case 'open_plan_credits':
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('app:open-settings', {
+            detail: { section: 'plan' },
+          }))
+        }
         return
       default:
         return

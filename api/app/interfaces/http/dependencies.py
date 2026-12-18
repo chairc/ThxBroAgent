@@ -26,7 +26,12 @@ import logging
 from fastapi import Depends, HTTPException, Request, status
 
 from app.core.i18n import resolve_request_locale
-from app.core.features import is_subscription_plan_enabled
+from app.core.features import (
+    is_credits_admin_enabled,
+    is_credits_recharge_enabled,
+    is_credits_user_subscription_enabled,
+    is_subscription_plan_enabled,
+)
 from app.core.security import get_current_user_id
 from app.domain.identity.models.user import User
 from app.infrastructure.storage.postgres import get_uow
@@ -94,4 +99,22 @@ def require_subscription_plan_enabled() -> None:
         HTTPException: 开关关闭时返回 404
     """
     if not is_subscription_plan_enabled():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+def require_credits_user_subscription_enabled() -> None:
+    """用户端套餐积分开关守卫：关闭时接口按不存在处理"""
+    if not is_credits_user_subscription_enabled():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+def require_credits_recharge_enabled_optional() -> None:
+    """充值/升级接口守卫：关闭时路由按不存在处理"""
+    if not is_credits_recharge_enabled():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
+def require_credits_admin_enabled() -> None:
+    """管理端套餐积分配置守卫：关闭时路由按不存在处理"""
+    if not is_credits_admin_enabled():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")

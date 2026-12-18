@@ -37,6 +37,7 @@ from app.application.identity.registration.service import RegistrationService
 from app.application.identity.third_party.service import ThirdPartyLoginService
 from app.application.identity.user.service import UserService
 from app.bootstrap.wiring.config import get_app_config_service, get_email_configuration_service
+from app.bootstrap.wiring.subscription import get_subscription_grant_service
 from app.core.config import get_settings
 from app.core.security import TokenBlacklist
 from app.infrastructure.external.file_storage.factory import get_file_storage
@@ -109,6 +110,7 @@ def get_registration_service(
             get_settings().secret_key.encode("utf-8"),
         ),
         digest_secret=get_settings().secret_key.encode("utf-8"),
+        subscription_grant_service=get_subscription_grant_service(),
     )
 
 
@@ -264,4 +266,5 @@ def get_third_party_login_service(
         redis_client=redis_client,
         provider_resolver=get_third_party_provider,
         registration_service=registration_service,
+        subscription_grant_service=get_subscription_grant_service(),
     )

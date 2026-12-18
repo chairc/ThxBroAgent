@@ -71,6 +71,7 @@ class RegistrationRequest(BaseModel):
     verification_code: str = Field(..., min_length=6, max_length=8)
     username: str = Field(..., min_length=1, max_length=64)
     password: str = Field(..., min_length=8, max_length=128)
+    phone: str = Field(default="", max_length=20, description="手机号（可选，全局唯一）")
 
 
 class EmailLoginRequest(BaseModel):

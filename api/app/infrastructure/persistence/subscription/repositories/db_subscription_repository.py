@@ -15,10 +15,11 @@
 # limitations under the License.
 
 """基于 Postgres 的订阅仓储实现。"""
+from datetime import datetime, timezone
 import logging
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.subscription.models.plan import Plan, Subscription
@@ -49,11 +50,11 @@ class DBSubscriptionRepository(SubscriptionRepository):
 
     async def list_plans(self) -> List[Plan]:
         """查询全部计划（含权益，按 rank 升序）"""
-        stmt = select(PlanModel).order_by(PlanModel.rank.asc(), PlanModel.key.asc())
+        stmt = select(PlanModel).order_by(PlanModel.rank.asc(), PlanModel.uuid.asc())
         records = (await self.db_session.execute(stmt)).scalars().all()
-        entitlement_map = await self._entitlement_map([record.key for record in records])
+        entitlement_map = await self._entitlement_map([record.uuid for record in records])
         return [
-            record.to_domain(entitlement_map.get(record.key, {}))
+            record.to_domain(entitlement_map.get(record.uuid, {}))
             for record in records
         ]
 
@@ -66,8 +67,8 @@ class DBSubscriptionRepository(SubscriptionRepository):
         record = await self.db_session.get(PlanModel, plan_key)
         if record is None:
             return None
-        entitlement_map = await self._entitlement_map([record.key])
-        return record.to_domain(entitlement_map.get(record.key, {}))
+        entitlement_map = await self._entitlement_map([record.uuid])
+        return record.to_domain(entitlement_map.get(record.uuid, {}))
 
     async def get_default_plan(self) -> Optional[Plan]:
         """查询默认计划（is_default=true）"""
@@ -75,8 +76,8 @@ class DBSubscriptionRepository(SubscriptionRepository):
         record = (await self.db_session.execute(stmt)).scalar_one_or_none()
         if record is None:
             return None
-        entitlement_map = await self._entitlement_map([record.key])
-        return record.to_domain(entitlement_map.get(record.key, {}))
+        entitlement_map = await self._entitlement_map([record.uuid])
+        return record.to_domain(entitlement_map.get(record.uuid, {}))
 
     async def save_plan(self, plan: Plan) -> None:
         """保存计划（不存在则新建，权益全量覆盖）
@@ -87,14 +88,17 @@ class DBSubscriptionRepository(SubscriptionRepository):
         record = await self.db_session.get(PlanModel, plan.key)
         if record is None:
             self.db_session.add(PlanModel(
-                key=plan.key,
+                uuid=plan.key,
                 name=plan.name,
                 rank=plan.rank,
                 description=plan.description,
                 is_default=plan.is_default,
                 is_public=plan.is_public,
                 status=plan.status,
+                scope=plan.scope,
             ))
+            # 先落 plans 行，保证后续权益插入满足外键约束
+            await self.db_session.flush()
         else:
             record.name = plan.name
             record.rank = plan.rank
@@ -102,20 +106,45 @@ class DBSubscriptionRepository(SubscriptionRepository):
             record.is_default = plan.is_default
             record.is_public = plan.is_public
             record.status = plan.status
+            record.scope = plan.scope
 
         await self.db_session.execute(
-            delete(PlanEntitlementModel).where(PlanEntitlementModel.plan_key == plan.key)
+            delete(PlanEntitlementModel).where(PlanEntitlementModel.plan_uuid == plan.key)
         )
         if plan.entitlements:
             self.db_session.add_all([
                 PlanEntitlementModel(
-                    plan_key=plan.key,
+                    plan_uuid=plan.key,
                     entitlement_key=key,
                     value_type=_value_type_of(value),
                     value_json=value,
                 )
                 for key, value in sorted(plan.entitlements.items())
             ])
+        # 及时刷新以在业务层暴露约束错误，避免延迟到 UoW 提交阶段
+        await self.db_session.flush()
+
+    async def delete_plan(self, plan_key: str) -> None:
+        """删除计划（权益通过外键级联删除）
+
+        Args:
+            plan_key: 计划标识
+        """
+        await self.db_session.execute(
+            delete(PlanModel).where(PlanModel.uuid == plan_key)
+        )
+        await self.db_session.flush()
+
+    async def count_plan_subscriptions(self, plan_key: str) -> int:
+        """统计引用某计划的订阅记录数（含历史记录）
+
+        Args:
+            plan_key: 计划标识
+        """
+        stmt = select(func.count()).select_from(SubscriptionModel).where(
+            SubscriptionModel.plan_uuid == plan_key,
+        )
+        return int((await self.db_session.execute(stmt)).scalar_one())
 
     async def get_active_subscription(
         self, subject_type: str, subject_id: str,
@@ -147,14 +176,14 @@ class DBSubscriptionRepository(SubscriptionRepository):
         if not unique_ids:
             return {}
         stmt = select(
-            SubscriptionModel.subject_id, SubscriptionModel.plan_key,
+            SubscriptionModel.subject_id, SubscriptionModel.plan_uuid,
         ).where(
             SubscriptionModel.subject_type == subject_type,
             SubscriptionModel.subject_id.in_(unique_ids),
             SubscriptionModel.status == "active",
         )
         rows = (await self.db_session.execute(stmt)).all()
-        return {subject_id: plan_key for subject_id, plan_key in rows}
+        return {subject_id: plan_uuid for subject_id, plan_uuid in rows}
 
     async def save_subscription(self, subscription: Subscription) -> None:
         """保存订阅（同主体旧 active 记录置为 canceled）
@@ -178,15 +207,29 @@ class DBSubscriptionRepository(SubscriptionRepository):
                 id=subscription.id,
                 subject_type=subscription.subject_type.value,
                 subject_id=subscription.subject_id,
-                plan_key=subscription.plan_key,
+                plan_uuid=subscription.plan_key,
                 status=subscription.status.value,
+                started_at=subscription.started_at or datetime.now(timezone.utc).replace(tzinfo=None),
                 current_period_end=subscription.current_period_end,
                 created_by=subscription.created_by,
             ))
             return
-        record.plan_key = subscription.plan_key
+        record.plan_uuid = subscription.plan_key
         record.status = subscription.status.value
         record.current_period_end = subscription.current_period_end
+
+    async def list_active_subject_types(self, plan_key: str) -> List[str]:
+        """查询引用某计划的生效订阅主体类型（去重）
+
+        Args:
+            plan_key: 计划标识
+        """
+        stmt = select(SubscriptionModel.subject_type).where(
+            SubscriptionModel.plan_uuid == plan_key,
+            SubscriptionModel.status == "active",
+        ).distinct()
+        rows = (await self.db_session.execute(stmt)).all()
+        return [row[0] for row in rows]
 
     async def delete_by_subject(self, subject_type: str, subject_id: str) -> None:
         """删除主体的全部订阅记录（含历史；用于主体被删除时清理）
@@ -212,12 +255,12 @@ class DBSubscriptionRepository(SubscriptionRepository):
         if not unique_keys:
             return {}
         stmt = select(
-            PlanEntitlementModel.plan_key,
+            PlanEntitlementModel.plan_uuid,
             PlanEntitlementModel.entitlement_key,
             PlanEntitlementModel.value_json,
-        ).where(PlanEntitlementModel.plan_key.in_(unique_keys))
+        ).where(PlanEntitlementModel.plan_uuid.in_(unique_keys))
         rows = (await self.db_session.execute(stmt)).all()
         result: Dict[str, Dict[str, Any]] = {}
-        for plan_key, entitlement_key, value in rows:
-            result.setdefault(plan_key, {})[entitlement_key] = value
+        for plan_uuid, entitlement_key, value in rows:
+            result.setdefault(plan_uuid, {})[entitlement_key] = value
         return result

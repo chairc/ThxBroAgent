@@ -45,6 +45,7 @@ const catalog: ChatModelCatalog = {
       supports_tools: true,
       health_status: 'healthy',
       is_default: true,
+      credit_multiplier: 0,
       quota: {
         daily_request_limit: 100,
         daily_token_limit: 10000,
@@ -62,6 +63,7 @@ const catalog: ChatModelCatalog = {
       supports_tools: true,
       health_status: 'unhealthy',
       is_default: false,
+      credit_multiplier: 0,
       quota: null,
     },
     {
@@ -74,6 +76,7 @@ const catalog: ChatModelCatalog = {
       supports_tools: true,
       health_status: 'healthy',
       is_default: false,
+      credit_multiplier: 1.5,
       quota: {
         daily_request_limit: 10,
         daily_token_limit: 0,
@@ -93,6 +96,7 @@ const catalog: ChatModelCatalog = {
       supports_tools: true,
       health_status: 'healthy',
       is_default: false,
+      credit_multiplier: 1,
     },
   ],
   default_model_id: 'o1',
@@ -119,7 +123,7 @@ describe('ModelPicker', () => {
     window.localStorage.clear()
   })
 
-  it('未选择时展示默认模型, 面板按官方/我的模型分组并标注免费', async () => {
+  it('未选择时展示默认模型, 面板按官方/我的模型分组并按倍率标注免费与收费', async () => {
     renderPicker()
 
     const trigger = await screen.findByRole('button', { name: '选择模型' })
@@ -129,7 +133,9 @@ describe('ModelPicker', () => {
     expect(screen.getByRole('listbox', { name: '选择模型' })).toBeInTheDocument()
     expect(screen.getByText('官方模型')).toBeInTheDocument()
     expect(screen.getByText('我的模型')).toBeInTheDocument()
-    expect(screen.getAllByText('免费')).toHaveLength(3)
+    expect(screen.getAllByText('免费')).toHaveLength(2)
+    expect(screen.getByText('倍率x1.5')).toBeInTheDocument()
+    expect(screen.getByText('倍率x1')).toBeInTheDocument()
     expect(screen.getByText('默认')).toBeInTheDocument()
   })
 

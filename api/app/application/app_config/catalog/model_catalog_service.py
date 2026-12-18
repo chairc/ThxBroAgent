@@ -21,6 +21,7 @@
 """
 import asyncio
 import logging
+import math
 import time
 from datetime import date
 from typing import Callable, Dict, List, Literal, Optional
@@ -129,6 +130,14 @@ def _validate_params(params: Dict) -> Dict:
         if concurrency < 0:
             raise BadRequestError("max_concurrency must not be negative")
         normalized["max_concurrency"] = concurrency
+    if "credit_multiplier" in raw:
+        try:
+            multiplier = float(raw["credit_multiplier"])
+        except (TypeError, ValueError) as e:
+            raise BadRequestError("credit_multiplier must be a number") from e
+        if not math.isfinite(multiplier) or multiplier < 0:
+            raise BadRequestError("credit_multiplier must be 0 or greater")
+        normalized["credit_multiplier"] = multiplier
     for key in ("extra_headers", "extra_body"):
         if key in raw:
             value = raw[key]

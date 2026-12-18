@@ -43,6 +43,7 @@ class AdminUserItem(BaseModel):
     a2a_count: int = Field(default=0, description="已授权平台A2A数量")
     org_count: int = Field(default=0, description="所属组织数量(组织/RBAC 开启后返回)")
     plan_key: Optional[str] = Field(None, description="生效订阅计划(订阅计划开启后返回)")
+    plan_name: Optional[str] = Field(None, description="生效订阅计划名称(无订阅为null)")
 
 
 class PaginationMeta(BaseModel):
@@ -515,6 +516,7 @@ class AdminOrganizationItem(BaseModel):
     status: str = Field(..., description="组织状态(active/archived)")
     member_count: int = Field(0, description="成员数")
     plan_key: Optional[str] = Field(None, description="组织订阅计划(无订阅为null)")
+    plan_name: Optional[str] = Field(None, description="组织订阅计划名称(无订阅为null)")
     created_at: Optional[str] = Field(None, description="创建时间")
 
 
@@ -601,6 +603,7 @@ class AdminEffectiveRoleItem(BaseModel):
 class AdminEffectiveEntitlements(BaseModel):
     """有效权益(与权限分区返回)"""
     plan_key: Optional[str] = Field(None, description="生效计划标识")
+    plan_name: Optional[str] = Field(None, description="生效计划名称")
     source: str = Field("none", description="生效来源(org/user/default/none)")
     values: Dict[str, Any] = Field(default_factory=dict, description="权益键值表")
 
@@ -627,6 +630,7 @@ class AdminPlanItem(BaseModel):
     is_default: bool = Field(False, description="是否默认计划")
     is_public: bool = Field(True, description="是否对外可见")
     status: str = Field("active", description="计划状态")
+    scope: str = Field("both", description="计划类别(personal/organization/both)")
     entitlements: Dict[str, Any] = Field(default_factory=dict, description="权益键值表")
 
 
@@ -716,10 +720,95 @@ class UpdatePlanRequest(BaseModel):
     """更新计划请求(部分更新)"""
     name: Optional[str] = Field(None, min_length=1, max_length=64)
     description: Optional[str] = Field(None, max_length=1000)
+    rank: Optional[int] = Field(None, description="档位排序")
     is_public: Optional[bool] = None
+    scope: Optional[str] = Field(None, description="计划类别(personal/organization/both)")
+    status: Optional[str] = Field(None, description="计划状态(active/disabled)")
     entitlements: Optional[Dict[str, Any]] = Field(
         None, description="权益键值表(全量覆盖,None=保持不变)",
     )
+
+
+class CreatePlanRequest(BaseModel):
+    """新建计划请求（类别仅允许 personal / organization；标识由后端生成）"""
+    name: str = Field(..., min_length=1, max_length=64, description="计划名称")
+    description: str = Field("", max_length=1000, description="计划描述")
+    rank: int = Field(0, description="档位排序")
+    scope: str = Field(..., description="计划类别(personal/organization)")
+    is_public: bool = Field(True, description="是否对外可见")
+    is_default: bool = Field(False, description="是否默认计划")
+    entitlements: Dict[str, Any] = Field(default_factory=dict, description="权益键值表")
+
+
+class GrantCreditsRequest(BaseModel):
+    """管理员发放额度请求"""
+    owner_type: str = Field(..., description="归属主体类型(user/org)")
+    owner_id: str = Field(..., min_length=1, description="归属主体ID")
+    amount: float = Field(..., gt=0, description="发放额度(支持两位小数)")
+    reason: str = Field("", max_length=64, description="发放原因")
+    plan_key: Optional[str] = Field(None, description="关联计划标识(可空)")
+    period_start: Optional[str] = Field(None, description="生效开始时间(ISO8601,可空)")
+    period_end: Optional[str] = Field(None, description="生效结束时间(ISO8601,可空)")
+    source_ref: Optional[str] = Field(None, max_length=128, description="幂等外部引用")
+
+
+class AdjustCreditsRequest(BaseModel):
+    """管理员调整额度请求（正数发放，负数回收）"""
+    owner_type: str = Field(..., description="归属主体类型(user/org)")
+    owner_id: str = Field(..., min_length=1, description="归属主体ID")
+    amount: float = Field(..., description="调整数量(正=发放,负=回收，支持两位小数)")
+    reason: str = Field("", max_length=64, description="调整原因")
+    source_ref: Optional[str] = Field(None, max_length=128, description="幂等外部引用")
+
+
+class CreditGrantItem(BaseModel):
+    """额度授予项"""
+    grant_id: str
+    owner_type: str
+    owner_id: str
+    source: str
+    plan_key: Optional[str] = None
+    amount: float
+    consumed: float
+    remaining: float
+    status: str
+    period_start: Optional[str] = None
+    period_end: Optional[str] = None
+
+
+class CreditGrantResult(BaseModel):
+    """额度发放/调整结果"""
+    grant_id: Optional[str] = None
+    granted: float = 0.0
+    adjusted: float = 0.0
+    remaining: float = 0.0
+    balance_after: float = 0.0
+    period_start: Optional[str] = None
+    period_end: Optional[str] = None
+
+
+class CreditGrantListResponse(BaseModel):
+    """额度授予列表响应"""
+    grants: List[CreditGrantItem] = Field(default_factory=list)
+    total_granted: float = 0.0
+    total_consumed: float = 0.0
+    total_remaining: float = 0.0
+
+
+class CreditPricingRequest(BaseModel):
+    """积分定价配置请求"""
+    default_token_rate: int = Field(1000, description="全局默认换算率(每多少 token 记 1 积分)")
+    model_multipliers: Dict[str, float] = Field(default_factory=dict, description="模型倍率")
+    feature_multipliers: Dict[str, float] = Field(default_factory=dict, description="功能倍率")
+    cached_token_weight: float = Field(1.0, description="缓存命中 token 权重[0,1]")
+
+
+class CreditPricingResponse(BaseModel):
+    """积分定价配置响应"""
+    default_token_rate: int = 1000
+    model_multipliers: Dict[str, float] = Field(default_factory=dict)
+    feature_multipliers: Dict[str, float] = Field(default_factory=dict)
+    cached_token_weight: float = 1.0
 
 
 class AssignSubscriptionRequest(BaseModel):

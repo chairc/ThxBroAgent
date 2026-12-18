@@ -50,6 +50,22 @@ class SubscriptionRepository(Protocol):
         """
         ...
 
+    async def delete_plan(self, plan_key: str) -> None:
+        """删除计划（权益由外键级联删除）
+
+        Args:
+            plan_key: 计划标识
+        """
+        ...
+
+    async def count_plan_subscriptions(self, plan_key: str) -> int:
+        """统计引用某计划的订阅记录数（含历史记录）
+
+        Args:
+            plan_key: 计划标识
+        """
+        ...
+
     async def get_active_subscription(
         self, subject_type: str, subject_id: str,
     ) -> Optional[Subscription]:
@@ -77,6 +93,14 @@ class SubscriptionRepository(Protocol):
 
         Args:
             subscription: 订阅对象
+        """
+        ...
+
+    async def list_active_subject_types(self, plan_key: str) -> List[str]:
+        """查询引用某计划的生效订阅主体类型（去重）
+
+        Args:
+            plan_key: 计划标识
         """
         ...
 

@@ -17,10 +17,10 @@
 /**
  * 聊天输入区模型选择器(U11)
  *
- * 胶囊按钮 + 分组面板(官方/我的模型): 官方模型标注「免费」并展示当日配额,
- * 不可用(巡检失败/配额耗尽)置灰不可选; 未选择时回落到后端默认模型。
- * 无任何可用模型时按钮变为「未配置模型」, 直接跳转设置-自定义模型。
- * 选择结果由上层按会话写入 localStorage, 发送时携带 `model_id`。
+ * 胶囊按钮 + 分组面板(官方/我的模型): 按模型积分消耗倍率标注「免费」(0)
+ * 或「倍率x{值}」(非 0)，官方模型展示当日配额；不可用(巡检失败/配额耗尽)置灰不可选;
+ * 未选择时回落到后端默认模型。无任何可用模型时按钮变为「未配置模型」,
+ * 直接跳转设置-自定义模型。选择结果由上层按会话写入 localStorage, 发送时携带 `model_id`。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -57,6 +57,17 @@ function isQuotaExhausted(option: ChatModelOption): boolean {
 /** 模型是否可选: 巡检明确的 unhealthy 与配额耗尽不可选(unknown 放行, 交给后端探活兜底) */
 function isSelectable(option: ChatModelOption): boolean {
   return option.health_status !== 'unhealthy' && !isQuotaExhausted(option)
+}
+
+/** 解析模型积分倍率: 0 为免费；缺字段按 1 降级 */
+function resolveCreditMultiplier(option: ChatModelOption): number {
+  const raw = option.credit_multiplier
+  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : 1
+}
+
+/** 倍率展示值: 整数原样，小数最多保留 4 位且去掉尾随 0 */
+function formatMultiplier(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(4)))
 }
 
 export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) {
@@ -161,6 +172,7 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
     const selected = effectiveOption?.id === option.id
     const selectable = isSelectable(option)
     const exhausted = isQuotaExhausted(option)
+    const multiplier = resolveCreditMultiplier(option)
     return (
       <li
         key={option.id}
@@ -190,9 +202,13 @@ export function ModelPicker({ value, onChange, onConfigure }: ModelPickerProps) 
               {option.model_name}
             </span>
           </span>
-          {option.scope === 'official' && (
+          {multiplier === 0 ? (
             <Badge variant="secondary" className="shrink-0">
               {t('chat.modelPicker.free')}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="shrink-0 tabular-nums">
+              {t('chat.modelPicker.multiplier', { value: formatMultiplier(multiplier) })}
             </Badge>
           )}
           {option.is_default && (

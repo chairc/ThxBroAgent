@@ -73,7 +73,7 @@ def test_guard_passes_when_on(monkeypatch):
 
 
 def test_new_admin_routes_are_registered():
-    """17 个新接口全部注册"""
+    """18 个新接口全部注册"""
     pairs = _route_pairs()
     expected = {
         ("/admin/organizations", "GET"),
@@ -91,11 +91,12 @@ def test_new_admin_routes_are_registered():
         ("/admin/users/{user_id}/effective-access", "GET"),
         ("/admin/plans", "GET"),
         ("/admin/plans/{plan_key}", "PUT"),
+        ("/admin/plans/{plan_key}", "DELETE"),
         ("/admin/users/{user_id}/subscription", "PUT"),
         ("/admin/organizations/{org_id}/subscription", "PUT"),
     }
     assert expected <= pairs
-    assert len(expected) == 17
+    assert len(expected) == 18
 
 
 def test_new_routes_carry_feature_guards():
@@ -107,7 +108,7 @@ def test_new_routes_carry_feature_guards():
         if path in _SUBSCRIPTION_PATHS:
             assert "require_subscription_plan_enabled" in _dependency_names(route), path
             checked += 1
-    assert checked == 4
+    assert checked == 6
 
 
 @pytest.mark.asyncio

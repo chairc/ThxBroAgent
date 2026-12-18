@@ -28,7 +28,11 @@ api/
         ├── 0020permissionsorgread_admin_permissions_org_read.py  # 新增 admin.permissions.org.read（角色管理查看组织角色权限）
         ├── 0021adminmodulepermissions_admin_module_permissions.py  # 新增系统管理模块动作码并重命名 admin.content.write
         ├── 0022modelreleasepermissions_model_release_permissions.py  # 新增 admin.model.* / admin.releases.*（从 admin.settings.* 拆分）
-        └── 0023assetfrontendpermissions_asset_frontend_permissions.py  # 新增前台 asset.* 权限码、恢复 asset.bot.write 并补齐默认角色授予
+        ├── 0023assetfrontendpermissions_asset_frontend_permissions.py  # 新增前台 asset.* 权限码、恢复 asset.bot.write 并补齐默认角色授予
+        ├── 0024plancredits_plan_credits.py  # 积分额度授予/流水表、plans.scope 与 signup_gift 种子计划
+        ├── 0025planuuid_plan_uuid.py  # 计划主键改 UUID（plans.uuid / plan_entitlements.plan_uuid / subscriptions.plan_uuid），额度表 plan_key 值同步转换
+        ├── 0026creditdecimal_credit_decimal.py  # 积分额度/流水金额字段改为 numeric(14,2)，支持两位小数积分
+        └── 0027turnusage_turn_usage.py  # 每轮对话 token 统计与扣费明细表（用户/组织维度、缓存 token、分段扣减明细）
 ```
 
 | 文件/目录 | 作用 |
@@ -161,3 +165,4 @@ docker compose --env-file .env -f docker/docker-compose.yml exec api \
 - 生产环境执行 `downgrade` 前必须确认数据可回滚并做好备份。
 - `--autogenerate` 只是辅助：它不会识别列重命名、数据迁移、部分索引表达式等，需手工补全。
 - 若发现 `alembic heads` 出现多个 head，说明版本链分叉，应新增合并 revision（`alembic merge`）后再升级。
+- `0025planuuid` 的 `downgrade` 对已知种子计划还原原始 `key`（`free`/`pro`/`max`/`ultra`/`signup_gift`），其余计划回写 UUID 的 32 位 hex，再次 `upgrade` 时可还原原 UUID；`credit_grants`/`credit_ledger.plan_key` 同步在 UUID 与旧 key 间转换。

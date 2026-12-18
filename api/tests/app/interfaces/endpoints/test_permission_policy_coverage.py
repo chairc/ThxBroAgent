@@ -195,6 +195,7 @@ def test_plan_and_subscription_routes_follow_billing_plan_manage():
     plan_routes = (
         ("GET", "/admin/plans"),
         ("PUT", "/admin/plans/{plan_key}"),
+        ("DELETE", "/admin/plans/{plan_key}"),
         ("PUT", "/admin/users/{user_id}/subscription"),
         ("PUT", "/admin/organizations/{org_id}/subscription"),
     )

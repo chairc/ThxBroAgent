@@ -71,7 +71,13 @@ import type {
   CreateRoleParams,
   UpdateRoleParams,
   UpdatePlanParams,
+  CreatePlanParams,
   AssignSubscriptionParams,
+  CreditGrantListData,
+  CreditGrantResult,
+  GrantCreditsParams,
+  AdjustCreditsParams,
+  CreditPricing,
 } from "./types";
 
 /**
@@ -762,9 +768,46 @@ export const adminApi = {
   /** 计划列表(含权益) */
   listPlans: (): Promise<AdminPlanListData> => get<AdminPlanListData>("/admin/plans"),
 
+  /** 新建计划(类别仅 personal/organization) */
+  createPlan: (params: CreatePlanParams): Promise<AdminPlan> =>
+    post<AdminPlan>("/admin/plans", params),
+
   /** 更新计划(权益传入时全量覆盖) */
   updatePlan: (planKey: string, params: UpdatePlanParams): Promise<AdminPlan> =>
     put<AdminPlan>(`/admin/plans/${planKey}`, params),
+
+  /** 删除计划(默认计划或存在订阅记录时不可删除) */
+  deletePlan: (planKey: string): Promise<void> =>
+    del<void>(`/admin/plans/${planKey}`),
+
+  /** 管理员发放额度 */
+  grantPlanCredits: (
+    planKey: string,
+    params: GrantCreditsParams,
+  ): Promise<CreditGrantResult> =>
+    post<CreditGrantResult>(`/admin/plans/${planKey}/credits`, params),
+
+  /** 查询主体在指定计划下的额度 */
+  listPlanCredits: (
+    planKey: string,
+    ownerType: "user" | "org",
+    ownerId: string,
+  ): Promise<CreditGrantListData> => {
+    const query = new URLSearchParams({ owner_type: ownerType, owner_id: ownerId });
+    return get<CreditGrantListData>(`/admin/plans/${planKey}/credits?${query.toString()}`);
+  },
+
+  /** 管理员调整额度(正数发放/负数回收) */
+  adjustCredits: (params: AdjustCreditsParams): Promise<CreditGrantResult> =>
+    post<CreditGrantResult>("/admin/credits/adjust", params),
+
+  /** 读取积分定价配置 */
+  getCreditPricing: (): Promise<CreditPricing> =>
+    get<CreditPricing>("/admin/credits/pricing"),
+
+  /** 保存积分定价配置 */
+  updateCreditPricing: (params: CreditPricing): Promise<CreditPricing> =>
+    put<CreditPricing>("/admin/credits/pricing", params),
 
   /** 分配用户订阅 */
   assignUserSubscription: (

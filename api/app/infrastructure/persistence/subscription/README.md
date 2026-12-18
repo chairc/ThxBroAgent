@@ -1,22 +1,22 @@
 # infrastructure/persistence/subscription
 
-订阅域持久化：计划、计划权益与订阅的表映射与仓储实现。
+订阅域持久化：计划、计划权益、订阅与积分额度的表映射与仓储实现。
 
 ## 目录结构
 
 ```text
 subscription/
 ├── __init__.py  # 包入口
-├── models/  # plans / plan_entitlements / subscriptions ORM 模型
-└── repositories/  # 计划与订阅 PostgreSQL 实现
+├── models/  # plans / plan_entitlements / subscriptions / credit_grants / credit_ledger / llm_turn_usage ORM 模型
+└── repositories/  # 计划、订阅与积分额度 PostgreSQL 实现
 ```
 
 ## 子包
 
 | 子包 | 职责 |
 | --- | --- |
-| [`models/`](./models/README.md) | 三张表的 ORM 映射与领域转换 |
-| [`repositories/`](./repositories/README.md) | 计划读写与订阅读写（同主体仅一条 active） |
+| [`models/`](./models/README.md) | 六张表的 ORM 映射与领域转换 |
+| [`repositories/`](./repositories/README.md) | 计划读写、订阅读写（同主体仅一条 active）、积分额度授予/流水（原子条件扣减防超发）与每轮 token 明细 |
 
 ## 依赖与边界
 

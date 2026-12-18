@@ -455,15 +455,83 @@ class AdminService:
         """委托至 SubscriptionAdminService。"""
         return await self._plans.list_plans()
 
+    async def create_plan(
+            self, name: str, scope: str,
+            description: str = "", rank: int = 0,
+            is_public: bool = True, is_default: bool = False,
+            entitlements: Optional[Dict[str, Any]] = None,
+    ) -> AdminPlanItem:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.create_plan(
+            name=name, scope=scope, description=description,
+            rank=rank, is_public=is_public, is_default=is_default,
+            entitlements=entitlements,
+        )
+
     async def update_plan(
             self, plan_key: str, name: Optional[str] = None,
-            description: Optional[str] = None, is_public: Optional[bool] = None,
+            description: Optional[str] = None, rank: Optional[int] = None,
+            is_public: Optional[bool] = None,
             entitlements: Optional[Dict[str, Any]] = None,
+            scope: Optional[str] = None, status: Optional[str] = None,
     ) -> AdminPlanItem:
         """委托至 SubscriptionAdminService。"""
         return await self._plans.update_plan(
             plan_key=plan_key, name=name, description=description,
-            is_public=is_public, entitlements=entitlements,
+            rank=rank, is_public=is_public, entitlements=entitlements,
+            scope=scope, status=status,
+        )
+
+    async def delete_plan(self, plan_key: str) -> None:
+        """委托至 SubscriptionAdminService。"""
+        await self._plans.delete_plan(plan_key)
+
+    async def grant_credits(
+            self, owner_type: str, owner_id: str, amount: float,
+            reason: str = "", plan_key: Optional[str] = None,
+            period_start: Optional[str] = None, period_end: Optional[str] = None,
+            source_ref: Optional[str] = None,
+    ) -> Any:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.grant_credits(
+            owner_type=owner_type, owner_id=owner_id, amount=amount,
+            reason=reason, plan_key=plan_key, period_start=period_start,
+            period_end=period_end, source_ref=source_ref,
+        )
+
+    async def adjust_credits(
+            self, owner_type: str, owner_id: str, amount: float,
+            reason: str = "", source_ref: Optional[str] = None,
+    ) -> Any:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.adjust_credits(
+            owner_type=owner_type, owner_id=owner_id, amount=amount,
+            reason=reason, source_ref=source_ref,
+        )
+
+    async def list_plan_credits(
+            self, plan_key: str, owner_type: str, owner_id: str,
+    ) -> Any:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.list_credits(plan_key, owner_type, owner_id)
+
+    async def get_credit_pricing(self) -> Dict[str, Any]:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.get_credit_pricing()
+
+    async def update_credit_pricing(
+            self, raw: Dict[str, Any], operator_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.update_credit_pricing(raw, operator_id=operator_id)
+
+    async def get_credit_usage(
+            self, owner_type: str, owner_id: str,
+            page: int = 1, page_size: int = 20,
+    ) -> Dict[str, Any]:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.get_credit_usage(
+            owner_type, owner_id, page=page, page_size=page_size,
         )
 
     async def assign_user_subscription(

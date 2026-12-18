@@ -44,6 +44,7 @@ class OrganizationItem(BaseModel):
     status: str = Field(..., description="组织状态(active/archived)")
     member_count: int = Field(0, description="成员数")
     plan_key: Optional[str] = Field(None, description="组织订阅计划")
+    plan_name: Optional[str] = Field(None, description="组织订阅计划名称")
     created_at: Optional[str] = Field(None, description="创建时间")
 
 

@@ -126,4 +126,22 @@ describe('UserManagement 会话查看入口', () => {
     await waitFor(() => expect(screen.getByText('root')).toBeTruthy())
     expect(screen.getAllByTitle('查看会话')).toHaveLength(2)
   })
+
+  it('用户列表展示套餐名称，缺失时回退计划标识', async () => {
+    state.users = [
+      {
+        user_id: 'u1', username: 'alice', phone: '', role: 'user', is_active: true,
+        plan_key: 'plan-uuid-1', plan_name: 'Enterprise',
+      },
+      {
+        user_id: 'u2', username: 'bob', phone: '', role: 'user', is_active: true,
+        plan_key: 'plan-uuid-2',
+      },
+    ]
+    renderManagement()
+
+    await waitFor(() => expect(screen.getByText('Enterprise')).toBeTruthy())
+    expect(screen.getByText('plan-uuid-2')).toBeTruthy()
+    expect(screen.queryByText('plan-uuid-1')).toBeNull()
+  })
 })

@@ -18,6 +18,7 @@
 | `panel-personalization.tsx` | 个性化：ThxBro 回复语气（默认/简洁/专业/温暖/幽默）+ 人设（不使用/通用助手/严谨工程师/耐心老师/灵感搭子/自定义 ≤500 字），显式保存与恢复默认；读写 `/user-settings/assistant-style`，取值归一化在 `@/lib/ui/assistant-style` |
 | `panel-memory.tsx` | 我的记忆：复用 `MemoryManager` 的增删与项目筛选逻辑，标题/说明由 `panel-shell.tsx` 统一渲染 |
 | `panel-custom-model.tsx` | 自定义模型：个人模型卡片列表（默认/停用/健康徽标、启停、编辑、星标收藏、设为默认、删除）+ 右侧编辑抽屉（基本信息、接入、能力、高级参数、测试连接）；顶部给官方模型数量提示，「查看官方模型」就地展开只读列表（动效开启时淡入上浮、条目交错入场） |
+| `panel-plan.tsx` | 套餐积分：展示当前套餐状态、额度来源与剩余、有效期与积分流水，剩余额度卡片内提供手动刷新按钮（请求期间图标旋转并保留当前内容，最短 450ms 动效反馈后重新加载摘要与流水）；升级套餐弹窗仅列更高档位公开计划并提交切换，充值积分弹窗输入数量即时入账，成功刷新数据并提示；入口默认展示，仅在 `CREDITS_USER_SUBSCRIPTION_ENABLED=off`（或 features 中显式关闭）时隐藏 |
 | `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接 |
 | `settings-nav.test.ts` | 左栏分组、搜索过滤与条目映射断言 |
 | `settings-dialog.test.tsx` | 设置窗口交互、导航与动效开关断言 |
@@ -25,10 +26,11 @@
 | `panel-chat-flow.test.tsx` | 对话流偏好切换断言 |
 | `panel-personalization.test.tsx` | 个性化语气/人设保存与恢复默认断言 |
 | `panel-custom-model.test.tsx` | 自定义模型卡片与编辑抽屉断言 |
+| `panel-plan.test.tsx` | 套餐积分面板断言：套餐状态/剩余/流水/阻断原因、刷新按钮、升级候选过滤与提交、充值提交刷新 |
 
 ## 模块入口
 
-- 唯一对外入口：`SettingsDialog`（命名导出，受控 `open` / `onOpenChange` / `initialSection`），由 `components/sessions/left-panel.tsx` 左下角头像菜单中位于「系统设置」之上的「设置」项调用；第三方关联回调后左栏读取 `/?settings=profile` 自动定位个人主页。
+- 唯一对外入口：`SettingsDialog`（命名导出，受控 `open` / `onOpenChange` / `initialSection`），由 `components/sessions/left-panel.tsx` 左下角头像菜单中位于「系统设置」之上的「设置」项调用；第三方关联回调后左栏读取 `/?settings=profile` 自动定位个人主页；对话错误卡片通过 `app:open-settings` 事件（`detail.section = 'plan'`）直接打开套餐积分分区。`plan` 条目受 `useUiFeatures().credits_user_subscription` 门控，关闭时隐藏。
 - 新增面板：在 `settings-nav.ts` 的 `SETTINGS_NAV_GROUPS` 登记条目，在 `settings-dialog.tsx` 的 `renderPanel` 补分支与面板组件。
 
 ## 依赖边界

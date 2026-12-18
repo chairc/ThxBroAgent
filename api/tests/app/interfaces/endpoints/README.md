@@ -23,4 +23,5 @@
 | `test_drive_routes.py` | 文件库目录/文件、正文、共享/外链、收藏与 Agent 授权路由契约 |
 | `test_third_party_routes.py` | 第三方登录授权、回调与绑定/解绑路由契约 |
 | `test_user_model_routes.py` | 聊天模型目录、个人模型自助管理与模型选择路由契约 |
+| `test_user_subscription_routes.py` | 用户端套餐积分路由（用量/充值/升级）与管理端 token 用量路由委托契约 |
 

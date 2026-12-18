@@ -59,9 +59,9 @@ describe('SettingsDialog', () => {
     renderDialog()
     const nav = screen.getByRole('navigation')
 
-    const plan = within(nav).getByRole('button', { name: /套餐积分/ })
-    expect(plan).toBeDisabled()
-    expect(within(plan).getByText('即将上线')).toBeInTheDocument()
+    const dataManagement = within(nav).getByRole('button', { name: /数据管理/ })
+    expect(dataManagement).toBeDisabled()
+    expect(within(dataManagement).getByText('即将上线')).toBeInTheDocument()
   })
 
   it('点击条目后右栏切换为对应面板', () => {

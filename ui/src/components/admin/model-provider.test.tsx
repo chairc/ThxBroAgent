@@ -251,6 +251,33 @@ describe('ModelCatalogAdmin', () => {
 
     expect(screen.getByLabelText('模型名')).toHaveValue('a-model')
     expect(screen.getByLabelText('每日请求上限')).toHaveValue('100')
+    expect(screen.getByLabelText('积分消耗倍率')).toHaveValue('1')
+  })
+
+  it('编辑模型可保存积分消耗倍率', async () => {
+    mocks.updateAdminModel.mockResolvedValue(officialA)
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑「官方 A」' }))
+    fireEvent.change(screen.getByLabelText('积分消耗倍率'), { target: { value: '2.5' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(mocks.updateAdminModel).toHaveBeenCalled())
+    const [modelId, payload] = mocks.updateAdminModel.mock.calls[0]
+    expect(modelId).toBe('o1')
+    expect(payload.params.credit_multiplier).toBe(2.5)
+  })
+
+  it('编辑模型可保存 0 倍率作为免费模型', async () => {
+    mocks.updateAdminModel.mockResolvedValue(officialA)
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑「官方 A」' }))
+    fireEvent.change(screen.getByLabelText('积分消耗倍率'), { target: { value: '0' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(mocks.updateAdminModel).toHaveBeenCalled())
+    expect(mocks.updateAdminModel.mock.calls[0][1].params.credit_multiplier).toBe(0)
   })
 
   it('编辑已有模型时密钥留空可复用已保存密钥测试连接', async () => {

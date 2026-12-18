@@ -17,7 +17,7 @@
 """组织管理子服务：组织 CRUD、成员增删与组织订阅。"""
 import re
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from app.application.admin.base import (
     AdminSubService,
@@ -51,7 +51,8 @@ from app.domain.identity.models.organization import (
 from app.domain.identity.models.role import Role
 from app.domain.identity.models.user import User, UserRole
 from app.domain.identity.services.access_resolver import resolve_manageable_org_ids
-from app.domain.subscription.models.plan import Subscription, SubscriptionSubjectType
+from app.domain.subscription.models.plan import Plan, Subscription, SubscriptionSubjectType
+from app.application.admin.services.subscription_grant_service import SubscriptionGrantService
 
 _SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
 
@@ -84,6 +85,7 @@ class OrganizationAdminService(AdminSubService):
             plan_keys = await uow.subscription.list_active_plan_keys(
                 SubscriptionSubjectType.ORG.value, org_ids,
             )
+            plan_names = await self._plan_names(uow, plan_keys.values())
             items = []
             for org in organizations:
                 owner = await uow.user.get_by_id(org.owner_user_id)
@@ -91,6 +93,7 @@ class OrganizationAdminService(AdminSubService):
                     org,
                     member_count=member_counts.get(org.id, 0),
                     plan_key=plan_keys.get(org.id),
+                    plan_name=plan_names.get(plan_keys.get(org.id, "")),
                     owner_username=owner.username if owner else None,
                 ))
 
@@ -135,8 +138,11 @@ class OrganizationAdminService(AdminSubService):
                 raise BadRequestError("The organization owner does not exist")
             if owner.role is not UserRole.USER:
                 raise BadRequestError("Only standard users can own an organization")
+            plan = None
             if plan_key:
-                await self._require_plan(uow, plan_key)
+                plan = await SubscriptionGrantService(self._uow_factory).validate_subscription_plan(
+                    uow, plan_key, "org",
+                )
 
             organization = Organization(
                 slug=normalized_slug,
@@ -155,12 +161,16 @@ class OrganizationAdminService(AdminSubService):
                 )
                 await uow.user.bump_authz_version([owner_user_id])
             if plan_key:
-                await self._assign_subscription(
+                subscription = await self._assign_subscription(
                     uow, organization.id, plan_key, None, operator_id,
+                )
+                await SubscriptionGrantService(self._uow_factory).replace_cycle_grant(
+                    uow, "org", organization.id, subscription, plan,
                 )
 
         return self._to_item(
-            organization, member_count=1, plan_key=plan_key, owner_username=owner.username,
+            organization, member_count=1, plan_key=plan_key,
+            plan_name=plan.name if plan else None, owner_username=owner.username,
         )
 
     async def update_organization(
@@ -242,11 +252,13 @@ class OrganizationAdminService(AdminSubService):
             plan_keys = await uow.subscription.list_active_plan_keys(
                 SubscriptionSubjectType.ORG.value, [org_id],
             )
+            plan_names = await self._plan_names(uow, plan_keys.values())
 
         return self._to_item(
             organization,
             member_count=member_count,
             plan_key=plan_keys.get(org_id),
+            plan_name=plan_names.get(org_id),
             owner_username=owner_username,
         )
 
@@ -501,11 +513,13 @@ class OrganizationAdminService(AdminSubService):
             plan_keys = await uow.subscription.list_active_plan_keys(
                 SubscriptionSubjectType.ORG.value, [org_id],
             )
+            plan_names = await self._plan_names(uow, plan_keys.values())
             owner = await uow.user.get_by_id(organization.owner_user_id)
         return self._to_item(
             organization,
             member_count=member_count,
             plan_key=plan_keys.get(org_id),
+            plan_name=plan_names.get(org_id),
             owner_username=owner.username if owner else None,
         )
 
@@ -534,6 +548,7 @@ class OrganizationAdminService(AdminSubService):
             plan_keys = await uow.subscription.list_active_plan_keys(
                 SubscriptionSubjectType.ORG.value, org_ids,
             )
+            plan_names = await self._plan_names(uow, plan_keys.values())
             items: List[AdminOrganizationItem] = []
             for organization in organizations:
                 owner = await uow.user.get_by_id(organization.owner_user_id)
@@ -541,6 +556,7 @@ class OrganizationAdminService(AdminSubService):
                     organization,
                     member_count=member_counts.get(organization.id, 0),
                     plan_key=plan_keys.get(organization.id),
+                    plan_name=plan_names.get(plan_keys.get(organization.id, "")),
                     owner_username=owner.username if owner else None,
                 ))
         return items
@@ -621,10 +637,15 @@ class OrganizationAdminService(AdminSubService):
             organization = await uow.organization.get_by_id(org_id)
             if not organization:
                 raise NotFoundError(localized("Organization [{org_id}] not found", org_id=org_id))
-            await self._require_plan(uow, plan_key)
+            plan = await SubscriptionGrantService(self._uow_factory).validate_subscription_plan(
+                uow, plan_key, "org",
+            )
             subscription = await self._assign_subscription(
                 uow, org_id, plan_key,
                 parse_iso_datetime(current_period_end), operator_id,
+            )
+            await SubscriptionGrantService(self._uow_factory).replace_cycle_grant(
+                uow, "org", org_id, subscription, plan,
             )
         return self._subscription_item(subscription)
 
@@ -656,11 +677,26 @@ class OrganizationAdminService(AdminSubService):
         await uow.user.bump_authz_version([old_owner_id, new_owner_id])
 
     @staticmethod
+    async def _plan_names(uow, plan_keys) -> Dict[str, str]:
+        """批量解析计划标识对应的计划名称
+
+        Args:
+            uow: 工作单元
+            plan_keys: 计划标识集合
+        """
+        keys = {key for key in plan_keys if key}
+        if not keys:
+            return {}
+        plans = await uow.subscription.list_plans()
+        return {plan.key: plan.name for plan in plans if plan.key in keys}
+
+    @staticmethod
     def _to_item(
         organization: Organization,
         member_count: int,
         plan_key: Optional[str],
         owner_username: Optional[str],
+        plan_name: Optional[str] = None,
     ) -> AdminOrganizationItem:
         """组织领域模型转管理端列表项"""
         return AdminOrganizationItem(
@@ -673,19 +709,9 @@ class OrganizationAdminService(AdminSubService):
             status=organization.status.value,
             member_count=member_count,
             plan_key=plan_key,
+            plan_name=plan_name,
             created_at=iso_utc(organization.created_at),
         )
-
-    @staticmethod
-    async def _require_plan(uow, plan_key: str) -> None:
-        """校验计划存在
-
-        Args:
-            uow: 工作单元
-            plan_key: 计划标识
-        """
-        if not await uow.subscription.get_plan(plan_key):
-            raise BadRequestError(localized("Plan [{plan_key}] not found", plan_key=plan_key))
 
     @staticmethod
     async def _system_role(uow, key: str) -> Optional[Role]:
@@ -733,10 +759,13 @@ class OrganizationAdminService(AdminSubService):
             current_period_end: 周期结束时间
             operator_id: 操作者 ID
         """
+        from datetime import datetime, timezone
+
         subscription = Subscription(
             subject_type=SubscriptionSubjectType.ORG,
             subject_id=org_id,
             plan_key=plan_key,
+            started_at=datetime.now(timezone.utc).replace(tzinfo=None),
             current_period_end=current_period_end,
             created_by=operator_id,
         )

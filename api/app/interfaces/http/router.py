@@ -73,6 +73,7 @@ from app.interfaces.http.sessions import (
 from app.interfaces.http.skills import skill_catalog_routes
 from app.interfaces.http.status import status_routes
 from app.interfaces.http.user_services import user_service_config_routes
+from app.interfaces.http.user_subscription import routes as user_subscription_routes
 from app.interfaces.http.user_settings import assistant_style_routes
 
 
@@ -134,6 +135,8 @@ def create_api_routes() -> APIRouter:
     api_router.include_router(authz_audit_routes.router)
     # 系统管理-订阅计划: SUBSCRIPTION_PLAN_ENABLED=off 时全部404
     api_router.include_router(subscription_routes.router)
+    # 用户端套餐积分: CREDITS_USER_SUBSCRIPTION_ENABLED=off 时全部404
+    api_router.include_router(user_subscription_routes.router)
     # 管理端内容治理(M3): 用户记忆/技能跨用户总览与处置
     api_router.include_router(admin_content_routes.router)
     api_router.include_router(admin_skill_routes.router)

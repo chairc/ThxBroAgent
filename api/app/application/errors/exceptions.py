@@ -40,6 +40,8 @@ __all__ = [
     "ModelNotConfiguredError",
     "ModelNotAccessibleError",
     "ModelQuotaExceededError",
+    "CreditsExhaustedError",
+    "CreditsUnavailableError",
     "ServiceUnavailableError",
     "ServerRequestsError",
 ]
@@ -160,6 +162,26 @@ class ModelQuotaExceededError(AppException):
         self.model_name = model_name or model_id or ""
         self.scope = scope
         super().__init__(status_code=429, code=46002, msg=msg)
+
+
+class CreditsExhaustedError(AppException):
+    """积分额度已耗尽（业务码 49002，阻断对话）
+
+    套餐额度与积分均已用尽，对话前拒绝；前端展示友好提示并引导升级/充值。
+    """
+
+    def __init__(self, msg: str = "Your plan and credit quota have been used up"):
+        super().__init__(status_code=429, code=49002, msg=msg)
+
+
+class CreditsUnavailableError(AppException):
+    """无可用积分额度（业务码 49003，阻断对话）
+
+    用户无个人套餐、无积分、无组织套餐，直接禁止对话。
+    """
+
+    def __init__(self, msg: str = "No credit quota is available"):
+        super().__init__(status_code=403, code=49003, msg=msg)
 
 
 class ServiceUnavailableError(AppException):

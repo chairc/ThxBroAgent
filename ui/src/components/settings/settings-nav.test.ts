@@ -25,7 +25,7 @@ describe('settings-nav', () => {
     expect(DEFAULT_SETTINGS_SECTION).toBe('general')
   })
 
-  it('配置为四组十三项, 其中三项未实现', () => {
+  it('配置为四组十三项, 其中两项未实现', () => {
     expect(SETTINGS_NAV_GROUPS.map((group) => group.key)).toEqual([
       'general',
       'features',
@@ -36,7 +36,6 @@ describe('settings-nav', () => {
     const items = SETTINGS_NAV_GROUPS.flatMap((group) => group.items)
     expect(items).toHaveLength(13)
     expect(items.filter((item) => item.comingSoon).map((item) => item.id)).toEqual([
-      'plan',
       'dataManagement',
       'securityCenter',
     ])

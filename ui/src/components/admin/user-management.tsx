@@ -78,6 +78,7 @@ import {
   type AttachmentFile,
 } from '@/lib/session/session-events'
 import { cn, formatFileSize } from '@/lib/utils'
+import { planNameKey } from '@/lib/plan-labels'
 import { adminApi } from '@/lib/api'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
@@ -971,9 +972,14 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                   ) : (
                     renderRoleBadge(user.role)
                   )}
-                  {user.plan_key && (
-                    <Badge variant="outline" className="mt-1 text-xs">{user.plan_key}</Badge>
-                  )}
+                  {(user.plan_name || user.plan_key) && (() => {
+                    const nameKey = user.plan_name ? planNameKey(user.plan_name) : null
+                    return (
+                      <Badge variant="outline" className="mt-1 text-xs">
+                        {nameKey ? t(nameKey) : (user.plan_name ?? user.plan_key)}
+                      </Badge>
+                    )
+                  })()}
                   {user.org_count ? (
                     <span className="text-xs text-muted-foreground block truncate">
                       {t('admin.users.table.orgCount', { count: user.org_count })}

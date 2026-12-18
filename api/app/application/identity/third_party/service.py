@@ -139,6 +139,7 @@ class ThirdPartyLoginService:
             settings: Optional[Settings] = None,
             provider_resolver: Optional[Callable[[str], Optional[ThirdPartyAuthProvider]]] = None,
             registration_service: Optional[RegistrationService] = None,
+            subscription_grant_service: Optional[Any] = None,
     ) -> None:
         """构造函数
 
@@ -149,6 +150,7 @@ class ThirdPartyLoginService:
             settings: 配置(默认取全局单例)
             provider_resolver: 平台适配器解析函数(由组合根注入)
             registration_service: 复用邮箱验证码与摘要校验的注册服务
+            subscription_grant_service: 注册赠送积分服务(可空)
         """
         self._uow_factory = uow_factory
         self._app_config_service = app_config_service
@@ -156,6 +158,7 @@ class ThirdPartyLoginService:
         self._settings = settings
         self._provider_resolver = provider_resolver
         self._registration_service = registration_service
+        self._subscription_grant_service = subscription_grant_service
 
     @property
     def _config(self) -> Settings:
@@ -542,6 +545,7 @@ class ThirdPartyLoginService:
                     "third-party auto-registered user: user=%s provider=%s",
                     user.id, profile.provider_code,
                 )
+                await self._grant_signup(user.id)
 
         access_token, refresh_token = create_token_pair(user.id, user.auth_version)
         return user, access_token, refresh_token
@@ -838,6 +842,7 @@ class ThirdPartyLoginService:
             ))
 
         await self._delete_pending(pending_token)
+        await self._grant_signup(user.id)
         access_token, refresh_token = create_token_pair(user.id, user.auth_version)
         logger.info(
             "third-party registration completed: user=%s provider=%s", user.id, provider_code,
@@ -845,6 +850,21 @@ class ThirdPartyLoginService:
         return ThirdPartyLoginResult(
             user=user, access_token=access_token, refresh_token=refresh_token,
         )
+
+    async def _grant_signup(self, user_id: str) -> None:
+        """为新注册用户发放赠送积分（失败仅告警，不阻断注册）
+
+        Args:
+            user_id: 新用户 ID
+        """
+        if self._subscription_grant_service is None:
+            return
+        try:
+            await self._subscription_grant_service.grant_signup(user_id)
+        except Exception as exc:
+            logger.warning(
+                "signup credit grant failed (non-blocking): user=%s err=%s", user_id, exc,
+            )
 
     @staticmethod
     def _channel_allowed(requirement: str, channel: str) -> bool:

@@ -102,7 +102,7 @@ describe('DriveQuotaAdmin', () => {
     expect(screen.getByText('只读模式：可查看配额，无编辑权限。')).toBeInTheDocument()
     expect(screen.getByLabelText('默认配额（字节）')).toHaveValue(500)
     expect(screen.getByLabelText('默认配额（字节）')).toBeDisabled()
-    expect(screen.getByText('100')).toBeInTheDocument()
+    expect(screen.getByText('100.00 B')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '重算' })).not.toBeInTheDocument()
   })

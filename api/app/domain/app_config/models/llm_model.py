@@ -19,6 +19,7 @@
 定义官方/个人模型清单、能力标签、配额与健康状态，并提供运行时
 `LLMConfig` 的转换出口；密钥明文只存在于领域对象，落库加密由仓储负责。
 """
+import math
 import uuid
 from datetime import datetime
 from enum import Enum
@@ -37,7 +38,7 @@ from app.domain.app_config.models.app_config import (
 class ModelScope(str, Enum):
     """模型归属范围
 
-    OFFICIAL: 平台官方模型，平台承担费用，向所有用户开放（受配额约束）
+    OFFICIAL: 平台官方模型，向所有用户开放（受配额约束，收费判定以积分倍率为准）
     PERSONAL: 用户个人模型，用户自带密钥，仅本人可用
     """
 
@@ -92,6 +93,7 @@ MODEL_PARAM_KEYS = frozenset({
     "max_retries",
     "timeout_seconds",
     "max_concurrency",
+    "credit_multiplier",
     "extra_headers",
     "extra_body",
     # legacy 导入标记（planner/fast/vision 派生角色），仅内部使用
@@ -176,6 +178,24 @@ class LLMModel(BaseModel):
         问答模型列表与聊天选择器。
         """
         return str((self.params or {}).get("derived_role") or "").strip()
+
+    @property
+    def credit_multiplier(self) -> float:
+        """解析积分消耗倍率（0 表示免费模型，缺省或非法值回退 1.0）"""
+        raw = (self.params or {}).get("credit_multiplier")
+        if (
+            isinstance(raw, (int, float))
+            and not isinstance(raw, bool)
+            and math.isfinite(raw)
+            and raw >= 0
+        ):
+            return float(raw)
+        return 1.0
+
+    @property
+    def is_free_model(self) -> bool:
+        """是否免费模型（积分消耗倍率为 0）"""
+        return self.credit_multiplier == 0
 
     @property
     def resolved_supports_vision(self) -> bool:

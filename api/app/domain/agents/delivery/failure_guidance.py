@@ -41,6 +41,7 @@ ACTION_CHANGE_APPROACH = "change_approach"
 ACTION_COPY_DIAGNOSTICS = "copy_diagnostics"
 ACTION_OPEN_BOT_LIST = "open_bot_list"
 ACTION_NEW_SESSION = "new_session"
+ACTION_OPEN_PLAN_CREDITS = "open_plan_credits"
 
 # 未知错误的兜底文案（不允许空态）
 DEFAULT_HINT = "系统处理时出现异常，本轮未完成，此前已完成的结果已保留。"
@@ -183,6 +184,32 @@ def build_guidance(
                 language,
             ),
             _cap([_action(ACTION_COPY_DIAGNOSTICS)]),
+        )
+
+    if code == "CREDITS_EXHAUSTED":
+        return (
+            pick_localized(
+                "套餐额度与积分已用尽，请升级套餐或充值积分后继续。",
+                "Your plan and credit quota have been used up. Please upgrade your plan or top up credits to continue.",
+                language,
+            ),
+            _cap([
+                _action(ACTION_OPEN_PLAN_CREDITS),
+                _action(ACTION_COPY_DIAGNOSTICS),
+            ]),
+        )
+
+    if code == "CREDITS_UNAVAILABLE":
+        return (
+            pick_localized(
+                "当前没有可用额度，请升级套餐或充值积分后继续。",
+                "No credit quota is available. Please upgrade your plan or top up credits to continue.",
+                language,
+            ),
+            _cap([
+                _action(ACTION_OPEN_PLAN_CREDITS),
+                _action(ACTION_COPY_DIAGNOSTICS),
+            ]),
         )
 
     if code == "BOT_BUDGET_EXCEEDED":

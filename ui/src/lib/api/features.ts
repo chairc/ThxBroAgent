@@ -72,6 +72,16 @@ export type UiFeatures = {
   subscription_plan: boolean;
   /** 组织控制台: 关闭时 /organization 不可用 */
   organization_console: boolean;
+  /** 套餐积分: 额度链与对话扣减总开关 */
+  credits: boolean;
+  /** 套餐积分: 注册赠送 */
+  credits_signup_gift: boolean;
+  /** 套餐积分: 用户端面板入口 */
+  credits_user_subscription: boolean;
+  /** 套餐积分: 管理端配置 */
+  credits_admin: boolean;
+  /** 套餐积分: 充值/升级接口 */
+  credits_recharge: boolean;
   tool_loading_default: "full" | "grouped";
 };
 
@@ -106,6 +116,12 @@ export const DEFAULT_UI_FEATURES: UiFeatures = {
   // 用户与组织域：组织与权限默认生效，订阅计划默认展示
   subscription_plan: true,
   organization_console: false,
+  // 套餐积分：执行/写入类默认关闭；用户端面板为只读投影默认展示
+  credits: false,
+  credits_signup_gift: false,
+  credits_user_subscription: true,
+  credits_admin: false,
+  credits_recharge: true,
   tool_loading_default: "full",
 };
 

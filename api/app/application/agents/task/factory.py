@@ -21,7 +21,12 @@ from app.application.memory.user.service import UserMemoryService, resolve_sessi
 from app.application.sessions.recall.service import SessionRecallService
 from app.application.skills.service import SkillCatalogService
 from app.core.config import get_settings
-from app.core.features import is_bot_runtime_enabled, is_project_memory_enabled
+from app.core.features import (
+    is_bot_runtime_enabled,
+    is_credits_enabled,
+    is_project_memory_enabled,
+    is_turn_usage_enabled,
+)
 from app.domain.agents.classification.query_intent_classifier import DIRECT_REPLY_QUERY_TYPES, classify_query_with_llm
 from app.domain.agents.core.llm_tier_router import resolve_fast_llm
 from app.domain.agents.language import resolve_session_working_language
@@ -64,6 +69,7 @@ class TaskFactoryMixin:
             self, session: Session, message_event: Optional[MessageEvent], bot_profile,
             turn_model: Optional[Any] = None,
             turn_usage: Optional[Any] = None,
+            credit_usage: Optional[Any] = None,
             style_block: Optional[str] = None,
     ) -> Optional[Task]:
         """按意图分流创建直答任务(无沙箱/工具)
@@ -105,6 +111,7 @@ class TaskFactoryMixin:
             llm=turn_model.llm if turn_model is not None else (self._planner_llm or self._llm),
             session_id=session.id,
             turn_usage_accumulator=turn_usage,
+            credit_accumulator=credit_usage,
             turn_model_meta=turn_model,
             style_block=style_block,
         )
@@ -169,6 +176,35 @@ class TaskFactoryMixin:
 
         return TurnUsageAccumulator(
             usage_service, session.user_id, turn_model, session.id,
+        )
+
+    def _build_credit_accumulator(
+            self, session: Session, turn_model: Optional[Any], feature: str = "chat",
+    ) -> Optional[Any]:
+        """为本轮构建积分用量累加器
+
+        Args:
+            session: 会话对象
+            turn_model: 本轮模型解析结果（可空）
+            feature: 功能场景标识（chat/agent，用于功能倍率）
+
+        Returns:
+            积分/用量累加器；积分与每轮统计开关均关闭或未注入服务时为 None
+        """
+        if not is_credits_enabled() and not is_turn_usage_enabled():
+            return None
+        credit_service = getattr(self, "_credit_service", None)
+        if credit_service is None or not session.user_id:
+            return None
+        from app.application.agents.task.credit_accumulator import (
+            CreditUsageAccumulator,
+        )
+
+        model_id = str(getattr(turn_model, "model_id", "") or "") if turn_model else ""
+        multiplier = getattr(turn_model, "credit_multiplier", None) if turn_model else None
+        return CreditUsageAccumulator(
+            credit_service, session.user_id, session.id,
+            model_id=model_id, feature=feature, model_multiplier=multiplier,
         )
 
     async def _acquire_session_sandbox(self, session: Session) -> Sandbox:
@@ -304,14 +340,28 @@ class TaskFactoryMixin:
         style_block = await self._load_user_style_block(session, message_event)
         # 消息级模型选择: 普通会话按 model_id 解析; Bot 会话按 G8 忽略(始终弹出防串轮)
         turn_model = await self._consume_turn_model(session, bot_profile)
+        # 积分额度预检（位于模型解析之后以识别免费模型；开关默认关闭）
+        if message_event is not None and session.user_id:
+            credit_service = getattr(self, "_credit_service", None)
+            if credit_service is not None:
+                await credit_service.precheck(
+                    session.user_id,
+                    model_id=str(getattr(turn_model, "model_id", "") or "") if turn_model else "",
+                    model_multiplier=(
+                        getattr(turn_model, "credit_multiplier", None)
+                        if turn_model is not None else None
+                    ),
+                )
         turn_usage = self._build_turn_usage_accumulator(session, turn_model)
+        credit_usage = self._build_credit_accumulator(session, turn_model, "chat")
         # 0.意图分流: 闲聊/简单问答走无沙箱直答, 其余进入完整 Agent 流程
         direct_task = await self._create_direct_reply_task(
-            session, message_event, bot_profile, turn_model, turn_usage,
+            session, message_event, bot_profile, turn_model, turn_usage, credit_usage,
             style_block=style_block,
         )
         if direct_task is not None:
             return direct_task
+        agent_credit_usage = self._build_credit_accumulator(session, turn_model, "agent")
 
         # 1~3.获取并校验沙箱(唤醒复用 → 预热池 → 即时创建)
         sandbox = await self._acquire_session_sandbox(session)
@@ -587,6 +637,7 @@ class TaskFactoryMixin:
             token_counter=turn_model.token_counter if turn_model is not None else self._token_counter,
             context_window=turn_model.context_window if turn_model is not None else self._context_window,
             turn_usage_accumulator=turn_usage,
+            credit_accumulator=agent_credit_usage,
             turn_model_meta=turn_model,
             tool_cache=self._tool_cache,  # 工具结果缓存(可选)
             tool_execution_config=self._tool_execution_config,  # 工具并行执行配置(可选)

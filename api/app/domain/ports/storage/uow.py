@@ -32,6 +32,7 @@ from app.domain.identity.repositories.organization_repository import Organizatio
 from app.domain.identity.repositories.access_control_repository import AccessControlRepository
 from app.domain.identity.repositories.authz_audit_repository import AuthzAuditRepository
 from app.domain.subscription.repositories.subscription_repository import SubscriptionRepository
+from app.domain.subscription.repositories.credit_repository import CreditRepository
 from app.domain.automation.repositories.automation_repository import (
     ScheduledTaskRepository,
     TemplateTaskRepository,
@@ -74,6 +75,7 @@ class IUnitOfWork(ABC):
     access_control: AccessControlRepository
     authz_audit: AuthzAuditRepository
     subscription: SubscriptionRepository
+    credit: CreditRepository
     scheduled_task: ScheduledTaskRepository
     template_task: TemplateTaskRepository
     task_execution: TaskExecutionRepository

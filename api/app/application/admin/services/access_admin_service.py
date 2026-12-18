@@ -572,6 +572,14 @@ class AccessAdminService(AdminSubService):
             plan_key, source, values = resolve_effective_plan(
                 default_plan, user_plan, org_plan,
             )
+            if source == "user" and user_plan is not None:
+                plan_name = user_plan.name
+            elif source == "org" and org_plan is not None:
+                plan_name = org_plan.name
+            elif source == "default" and default_plan is not None:
+                plan_name = default_plan.name
+            else:
+                plan_name = None
 
         return AdminEffectiveAccessResponse(
             user_id=user.id,
@@ -589,7 +597,7 @@ class AccessAdminService(AdminSubService):
             ],
             permissions=codes,
             entitlements=AdminEffectiveEntitlements(
-                plan_key=plan_key, source=source, values=values,
+                plan_key=plan_key, plan_name=plan_name, source=source, values=values,
             ),
         )
 
