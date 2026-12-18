@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import type { MessageKey } from '@/i18n/types'
@@ -41,8 +42,9 @@ import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import type { AdminSkillReviewItem, AdminSkillReviewListData } from '@/lib/api/types'
 
-/** 技能审核每页数量(4 列 × 4 行) */
-const PAGE_SIZE = 16
+/** 技能审核默认每页数量(4 列 × 4 行) */
+const DEFAULT_PAGE_SIZE = 16
+const PAGE_SIZE_OPTIONS = [16, 32, 48, 96] as const
 
 type ReviewStatus = 'pending' | 'approved' | 'rejected'
 
@@ -99,6 +101,7 @@ export function SkillReviewQueue() {
   const previousStatusRef = useRef<ReviewStatus>('pending')
   const [status, setStatus] = useState<ReviewStatus>('pending')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [data, setData] = useState<AdminSkillReviewListData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -119,7 +122,7 @@ export function SkillReviewQueue() {
       const result = await adminApi.listSkillReviews({
         review_status: status,
         page: nextPage,
-        page_size: PAGE_SIZE,
+        page_size: pageSize,
       })
       setData(result)
       setPage(nextPage)
@@ -128,7 +131,7 @@ export function SkillReviewQueue() {
     } finally {
       setLoading(false)
     }
-  }, [canRead, status, t])
+  }, [canRead, pageSize, status, t])
 
   useEffect(() => {
     if (!canRead) return
@@ -200,7 +203,6 @@ export function SkillReviewQueue() {
   }
   const items = data?.skills ?? []
   const total = data?.total ?? 0
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1
 
   if (!canRead) {
     return (
@@ -334,32 +336,16 @@ export function SkillReviewQueue() {
         )}
       </RefreshableContent>
 
-      {totalPages > 1 && (
-        <nav
-          aria-label={t('admin.skills.review.paginationAria')}
-          className="flex shrink-0 items-center justify-center gap-3 border-t pt-3"
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading || page <= 1}
-            onClick={() => void load(Math.max(1, page - 1))}
-          >
-            {t('admin.skills.pagination.prev')}
-          </Button>
-          <span className="text-sm text-muted-foreground">
-            {t('admin.skills.pagination.page', { page, totalPages, total })}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={loading || page >= totalPages}
-            onClick={() => void load(Math.min(totalPages, page + 1))}
-          >
-            {t('admin.skills.pagination.next')}
-          </Button>
-        </nav>
-      )}
+      <DataPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        ariaLabel={t('admin.skills.review.paginationAria')}
+        pageSizeOptions={PAGE_SIZE_OPTIONS}
+        onPageChange={(nextPage) => void load(nextPage)}
+        onPageSizeChange={setPageSize}
+      />
       </div>
 
       <Dialog open={rejectTarget !== null} onOpenChange={(open) => !open && setRejectTarget(null)}>

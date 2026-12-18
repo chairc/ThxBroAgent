@@ -15,10 +15,11 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Archive, ArchiveRestore, ChevronLeft, ChevronRight, Download, Loader2, Pencil, Search, Trash2, Upload, UserPlus } from 'lucide-react'
+import { Archive, ArchiveRestore, Download, Loader2, Pencil, Search, Trash2, Upload, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
@@ -240,7 +241,6 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
     toast.success(t('admin.identity.export.done', { count: organizations.length }))
   }
 
-  const totalPages = pagination?.total_pages ?? 1
   const pageOrganizationIds = organizations.map((org) => org.org_id)
   const allSelected = pageOrganizationIds.length > 0
     && pageOrganizationIds.every((id) => selection.selected.has(id))
@@ -450,34 +450,15 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
       )}
       </RefreshableContent>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-center gap-3 border-t pt-3">
-        <span className="text-xs text-muted-foreground">{t('admin.identity.org.pageSize')}</span>
-        <Select value={String(pageSize)} onValueChange={(value) => setPageSize(Number(value))}>
-          <SelectTrigger className="h-8 w-20">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {[10, 20, 50].map((size) => (
-              <SelectItem key={size} value={String(size)}>{size}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button variant="outline" size="sm" disabled={loading || page <= 1} onClick={() => changePage(page - 1)}>
-          <ChevronLeft className="h-4 w-4" />
-          {t('admin.users.pagination.prev')}
-        </Button>
-        <span className="text-sm text-muted-foreground">
-          {t('admin.users.pagination.pageInfo', {
-            page,
-            pages: totalPages,
-            total: pagination?.total ?? 0,
-          })}
-        </span>
-        <Button variant="outline" size="sm" disabled={loading || page >= totalPages} onClick={() => changePage(page + 1)}>
-          {t('admin.users.pagination.next')}
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
+      <DataPagination
+        page={page}
+        pageSize={pageSize}
+        total={pagination?.total ?? 0}
+        loading={loading}
+        className="shrink-0"
+        onPageChange={changePage}
+        onPageSizeChange={setPageSize}
+      />
 
       <CreateOrganizationDialog
         open={createOpen}

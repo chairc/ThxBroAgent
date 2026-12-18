@@ -76,11 +76,24 @@ class UserMemoryRepository(ABC):
         ...
 
     @abstractmethod
-    async def list_all(self, limit: int = 500) -> List[UserMemory]:
+    async def list_all(
+            self, limit: int = 500, offset: int = 0, active_only: bool = False,
+    ) -> List[UserMemory]:
         """查询全部用户记忆
 
         Args:
             limit: 返回数量上限
+            offset: 偏移量
+            active_only: 是否仅返回启用记录
+        """
+        ...
+
+    @abstractmethod
+    async def count_all(self, active_only: bool = False) -> int:
+        """统计全部用户记忆数量
+
+        Args:
+            active_only: 是否仅统计启用记录
         """
         ...
 

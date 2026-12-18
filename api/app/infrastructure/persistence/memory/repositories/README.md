@@ -14,7 +14,7 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
-| `db_user_memory_repository.py` | 用户长期记忆PG仓储实现(L2, 双形态升级方案轨道三M1) |
+| `db_user_memory_repository.py` | 用户长期记忆PG仓储实现(L2, 双形态升级方案轨道三M1)；`list_all`/`count_all` 支持 `active_only` 过滤与偏移分页 |
 
 ## 依赖与边界
 

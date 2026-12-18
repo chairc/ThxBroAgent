@@ -158,19 +158,38 @@ class DBUserMemoryRepository(UserMemoryRepository):
         result = await self.db_session.execute(stmt)
         return [_row_to_memory(row) for row in result.scalars().all()]
 
-    async def list_all(self, limit: int = 500) -> List[UserMemory]:
+    async def list_all(
+            self, limit: int = 500, offset: int = 0, active_only: bool = False,
+    ) -> List[UserMemory]:
         """查询全部用户记忆
 
         Args:
             limit: 返回数量上限
+            offset: 偏移量
+            active_only: 是否仅返回启用记录
         """
+        stmt = select(UserMemoryModel)
+        if active_only:
+            stmt = stmt.where(UserMemoryModel.status == "active")
         stmt = (
-            select(UserMemoryModel)
-            .order_by(UserMemoryModel.updated_at.desc())
+            stmt.order_by(UserMemoryModel.updated_at.desc())
+            .offset(max(0, offset))
             .limit(limit)
         )
         result = await self.db_session.execute(stmt)
         return [_row_to_memory(row) for row in result.scalars().all()]
+
+    async def count_all(self, active_only: bool = False) -> int:
+        """统计全部用户记忆数量
+
+        Args:
+            active_only: 是否仅统计启用记录
+        """
+        stmt = select(func.count()).select_from(UserMemoryModel)
+        if active_only:
+            stmt = stmt.where(UserMemoryModel.status == "active")
+        result = await self.db_session.execute(stmt)
+        return int(result.scalar() or 0)
 
     async def search(
             self, user_id: str, query_tsquery: str, top_k: int,

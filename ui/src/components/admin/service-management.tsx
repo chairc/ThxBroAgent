@@ -126,17 +126,17 @@ export function ServiceManagement({
       onChange={handleTabChange}
     >
       {currentTab === 'mcp' && (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col">
           <McpManagement servers={mcpServers} loading={mcpLoading} onRefresh={refreshMCPServers} />
         </div>
       )}
       {currentTab === 'a2a' && (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col">
           <A2aManagement servers={a2aServers} loading={a2aLoading} onRefresh={refreshA2AServers} />
         </div>
       )}
       {currentTab === 'usage' && (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col">
           <UserServiceUsage canTransfer={canTransfer} />
         </div>
       )}

@@ -16,7 +16,7 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
-| `skill_catalog_repository.py` | 技能中心仓储协议 - 统一技能/版本/资源/用户状态/统计的持久化抽象 |
+| `skill_catalog_repository.py` | 技能中心仓储协议 - 统一技能/版本/资源/用户状态/统计的持久化抽象；`list_skills` 支持 `include_disabled` 过滤供后台分页查询 |
 | `skill_repository.py` | Skills仓库接口 - 定义技能持久化的抽象协议 |
 | `skill_usage_repository.py` | 技能使用记录仓储协议(C4效果回流) |
 

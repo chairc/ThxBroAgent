@@ -195,8 +195,17 @@ export const adminApi = {
   // ==================== MCP配置管理 ====================
 
   /** MCP服务列表(仅基础配置,不含工具列表) */
-  listMCPServers: (): Promise<AdminMCPServerListData> => {
-    return get<AdminMCPServerListData>("/admin/mcp-servers");
+  listMCPServers: (params?: {
+    page?: number;
+    page_size?: number;
+    search?: string;
+  }): Promise<AdminMCPServerListData> => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    if (params?.search) query.set("search", params.search);
+    const qs = query.toString();
+    return get<AdminMCPServerListData>(qs ? `/admin/mcp-servers?${qs}` : "/admin/mcp-servers");
   },
 
   /** MCP per-server健康与延迟快照(本副本口径,排障用) */
@@ -352,8 +361,17 @@ export const adminApi = {
   // ==================== A2A配置管理 ====================
 
   /** A2A服务列表(含分类、平台名、授权用户数) */
-  listA2AServers: (): Promise<AdminA2AServerListData> => {
-    return get<AdminA2AServerListData>("/admin/a2a-servers");
+  listA2AServers: (params?: {
+    page?: number;
+    page_size?: number;
+    search?: string;
+  }): Promise<AdminA2AServerListData> => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    if (params?.search) query.set("search", params.search);
+    const qs = query.toString();
+    return get<AdminA2AServerListData>(qs ? `/admin/a2a-servers?${qs}` : "/admin/a2a-servers");
   },
 
   /** 新增A2A服务配置(需超管权限) */
@@ -408,8 +426,17 @@ export const adminApi = {
   // ==================== 内容治理(M3) ====================
 
   /** 用户记忆总览(跨用户, 治理视角, 上限500条) */
-  listAllMemories: (): Promise<AdminMemoryListData> => {
-    return get<AdminMemoryListData>("/admin/content/memories");
+  listAllMemories: (params?: {
+    page?: number;
+    page_size?: number;
+    active_only?: boolean;
+  }): Promise<AdminMemoryListData> => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    if (params?.active_only) query.set("active_only", "true");
+    const qs = query.toString();
+    return get<AdminMemoryListData>(qs ? `/admin/content/memories?${qs}` : "/admin/content/memories");
   },
 
   /** 归档用户记忆(软删: 用户侧不再注入/检索) */
@@ -418,8 +445,17 @@ export const adminApi = {
   },
 
   /** 个人技能总览(跨用户, 治理视角) */
-  listAllPersonalSkills: (): Promise<AdminPersonalSkillListData> => {
-    return get<AdminPersonalSkillListData>("/admin/content/skills");
+  listAllPersonalSkills: (params?: {
+    page?: number;
+    page_size?: number;
+    active_only?: boolean;
+  }): Promise<AdminPersonalSkillListData> => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    if (params?.active_only) query.set("active_only", "true");
+    const qs = query.toString();
+    return get<AdminPersonalSkillListData>(qs ? `/admin/content/skills?${qs}` : "/admin/content/skills");
   },
 
   /** 归档个人技能(治理处置) */
@@ -478,8 +514,15 @@ export const adminApi = {
   // ==================== 桌面端版本管理(AV轮) ====================
 
   /** 发布历史列表(发布时间倒序) */
-  listDesktopReleases: (): Promise<AdminDesktopReleaseListData> => {
-    return get<AdminDesktopReleaseListData>("/admin/desktop-releases");
+  listDesktopReleases: (params?: {
+    page?: number;
+    page_size?: number;
+  }): Promise<AdminDesktopReleaseListData> => {
+    const query = new URLSearchParams();
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    const qs = query.toString();
+    return get<AdminDesktopReleaseListData>(qs ? `/admin/desktop-releases?${qs}` : "/admin/desktop-releases");
   },
 
   /**

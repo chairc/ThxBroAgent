@@ -61,4 +61,13 @@ export const common = {
     '你有哪些mcp，你可以通过这些mcp为我做些什么，我能通过这些mcp分析得到哪些数据辅助我的生产决策？',
   'common.home.greeting': '您好，我是{app}',
   'common.home.subtitle': '我可以帮您完成各种任务，也能自动执行工作流。今天想让我为您做些什么？',
+  'common.pagination.ariaLabel': '分页导航',
+  'common.pagination.total': '共 {total} 条',
+  'common.pagination.pageSize': '每页',
+  'common.pagination.pageSizeOption': '{count} 条',
+  'common.pagination.page': '第 {page} / {totalPages} 页',
+  'common.pagination.prev': '上一页',
+  'common.pagination.next': '下一页',
+  'common.pagination.jumpLabel': '跳转页码',
+  'common.pagination.go': '跳转',
 } as const

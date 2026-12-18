@@ -21,9 +21,6 @@ export const adminSkills = {
   'admin.skills.action.refresh': '刷新',
   'admin.skills.action.close': '关闭',
 
-  'admin.skills.pagination.prev': '上一页',
-  'admin.skills.pagination.next': '下一页',
-  'admin.skills.pagination.page': '第 {page} / {totalPages} 页 (共 {total} 个)',
 
   'admin.skills.toast.refreshed': '已刷新',
   'admin.skills.common.noDescription': '（无描述）',

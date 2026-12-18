@@ -89,8 +89,6 @@ export const adminUsers = {
   'admin.users.action.editProfile': 'Edit basic info',
   'admin.users.action.deleteUser': 'Delete user',
   'admin.users.noReadPermission': 'You do not have permission to view platform users.',
-  'admin.users.pagination.prev': 'Previous',
-  'admin.users.pagination.next': 'Next',
   'admin.users.pendingDeletion.title': 'Accounts pending deletion',
   'admin.users.pendingDeletion.description':
     'Accounts scheduled for permanent deletion. Cancelling restores the account before the due time.',
@@ -107,8 +105,6 @@ export const adminUsers = {
     'Cancel the deletion of "{name}"? The account becomes active again, but removed assets are not restored.',
   'admin.users.pendingDeletion.cancelSuccess': 'Account deletion cancelled',
   'admin.users.pendingDeletion.cancelFailed': 'Failed to cancel account deletion',
-  'admin.users.pagination.pageInfo': 'Page {page} / {pages} ({total} total)',
-  'admin.users.pagination.pageInfoCompact': 'Total {total} · Page {page}/{pages}',
   'admin.users.perm.modePlatformKey': 'Platform Key',
   'admin.users.perm.loadFailed': 'Failed to load {mode} permission data',
   'admin.users.perm.updated': 'Updated platform {mode} permissions for "{name}"',

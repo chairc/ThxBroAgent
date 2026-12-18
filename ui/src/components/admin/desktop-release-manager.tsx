@@ -21,6 +21,7 @@ import { MonitorUp, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { Input } from '@/components/ui/input'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
@@ -56,6 +57,9 @@ export function DesktopReleaseManager() {
   const canRead = can('admin.releases.read')
   const canWrite = can('admin.releases.write')
   const [releases, setReleases] = useState<AdminDesktopReleaseItem[]>([])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   // 上传表单
   const [version, setVersion] = useState('')
@@ -66,12 +70,17 @@ export function DesktopReleaseManager() {
   const [pendingDelete, setPendingDelete] = useState<AdminDesktopReleaseItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  const loadReleases = useCallback(async () => {
+  const loadReleases = useCallback(async (targetPage = 1, targetSize = 20) => {
     if (!canRead) return
     try {
       setLoading(true)
-      const data = await adminApi.listDesktopReleases()
+      const data = await adminApi.listDesktopReleases({
+        page: targetPage,
+        page_size: targetSize,
+      })
       setReleases(data.releases || [])
+      setTotal(data.pagination?.total ?? data.total ?? 0)
+      setPage(targetPage)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('admin.release.toast.loadFailed'))
     } finally {
@@ -81,15 +90,16 @@ export function DesktopReleaseManager() {
 
   /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
   const refreshReleases = useCallback(async () => {
-    await loadReleases()
+    await loadReleases(page, pageSize)
     toast.success(t('admin.release.toast.refreshed'))
-  }, [loadReleases, t])
+  }, [loadReleases, page, pageSize, t])
 
   const { refreshing, refresh } = useRefresh(refreshReleases)
 
   useEffect(() => {
     if (!canRead) return
-    deferTask(loadReleases)
+    deferTask(() => loadReleases(1, pageSize))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canRead, loadReleases])
 
   const handleUpload = async () => {
@@ -117,7 +127,7 @@ export function DesktopReleaseManager() {
       setVersion('')
       setNotes('')
       setFile(null)
-      await loadReleases()
+      await loadReleases(1, pageSize)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('admin.release.toast.publishFailed'))
     } finally {
@@ -132,7 +142,7 @@ export function DesktopReleaseManager() {
       await adminApi.deleteDesktopRelease(pendingDelete.id)
       toast.success(t('admin.release.toast.deleted', { version: pendingDelete.version }))
       setPendingDelete(null)
-      await loadReleases()
+      await loadReleases(page, pageSize)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('admin.release.toast.deleteFailed'))
     } finally {
@@ -155,8 +165,8 @@ export function DesktopReleaseManager() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      <div className="flex shrink-0 items-center justify-between">
         <div>
           <h3 className="text-base font-medium">{t('admin.release.title')}</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
@@ -176,7 +186,7 @@ export function DesktopReleaseManager() {
 
       {/* 上传表单 */}
       {canWrite && (
-      <section className="rounded-lg border bg-card p-4 flex flex-col gap-3">
+      <section className="flex shrink-0 flex-col gap-3 rounded-lg border bg-card p-4">
         <div className="flex items-center gap-2 text-sm font-medium">
           <MonitorUp className="h-4 w-4" />
           {t('admin.release.upload.sectionTitle')}
@@ -221,10 +231,14 @@ export function DesktopReleaseManager() {
       </section>
       )}
 
-      {/* 发布历史 */}
-      <section>
-        <h4 className="text-sm font-medium mb-2">{t('admin.release.history.title')}</h4>
-        <RefreshableContent refreshing={refreshing && releases.length > 0}>
+      {/* 发布历史: 仅表格区域滚动, 分页固定在内容区底部 */}
+      <section className="flex min-h-0 flex-1 flex-col">
+        <h4 className="mb-2 shrink-0 text-sm font-medium">{t('admin.release.history.title')}</h4>
+        <RefreshableContent
+          refreshing={refreshing && releases.length > 0}
+          className="min-h-0 flex-1"
+          contentClassName="h-full overflow-y-auto pb-1 pr-1"
+        >
           {loading && releases.length === 0 ? (
           <div className={cn('text-center py-12 text-muted-foreground text-sm', motionEnabled && 'motion-fade-up')}>{t('common.loading')}</div>
         ) : releases.length === 0 ? (
@@ -258,7 +272,7 @@ export function DesktopReleaseManager() {
                   >
                     <td className="px-4 py-2.5">
                       <span className="font-mono font-medium">{r.version}</span>
-                      {idx === 0 && (
+                      {page === 1 && idx === 0 && (
                         <span className="ml-2 text-xs px-1.5 py-0.5 rounded bg-primary/10 text-primary">
                           {t('admin.release.history.latest')}
                         </span>
@@ -299,6 +313,18 @@ export function DesktopReleaseManager() {
           </div>
         )}
         </RefreshableContent>
+        <DataPagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          className="mt-3 shrink-0"
+          onPageChange={(nextPage) => void loadReleases(nextPage, pageSize)}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize)
+            void loadReleases(1, nextSize)
+          }}
+        />
       </section>
 
       <ConfirmDialog

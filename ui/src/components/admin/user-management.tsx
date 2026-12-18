@@ -18,6 +18,7 @@ import { useState, useCallback, useEffect, useRef, useMemo, type CSSProperties }
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Input } from '@/components/ui/input'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
@@ -29,8 +30,6 @@ import {
   Shield,
   ShieldCheck,
   User as UserIcon,
-  ChevronLeft,
-  ChevronRight,
   Loader2,
   Pencil,
   MessageSquare,
@@ -169,6 +168,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
   /** 搜索查询(防抖后的值,用于API请求) */
   const [searchQuery, setSearchQuery] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [pagination, setPagination] = useState<PaginationMeta | null>(null)
   /** MCP/A2A服务端筛选(影响API查询) */
   const [mcpFilter, setMcpFilter] = useState('')
@@ -238,7 +238,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
       setLoading(true)
       const data = await adminApi.listUsers({
         page: targetPage,
-        page_size: DEFAULT_PAGE_SIZE,
+        page_size: pageSize,
         mcp_server: mcp || undefined,
         a2a_server: a2a || undefined,
         role: role || undefined,
@@ -252,7 +252,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
     } finally {
       if (seq === fetchSeqRef.current) setLoading(false)
     }
-  }, [canReadUsers, t])
+  }, [canReadUsers, pageSize, t])
 
   /** 待注销账户列表(仅超管接口, 失败只影响本区块) */
   const loadPendingDeletions = useCallback(async () => {
@@ -316,9 +316,10 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
     }
     const role = roleFilter === 'all' ? undefined : roleFilter
     selection.clear()
+    setPage(1)
     deferTask(() => fetchUsers(1, mcpFilter, a2aFilter, role, searchQuery || undefined))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mcpFilter, a2aFilter, roleFilter, searchQuery, canReadUsers])
+  }, [mcpFilter, a2aFilter, roleFilter, searchQuery, pageSize, canReadUsers])
 
   /** 使用当前筛选条件刷新当前页(供增删改操作后调用) */
   const refreshCurrentPage = useCallback(() => {
@@ -560,7 +561,6 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
     )
   }
 
-  const totalPages = pagination?.total_pages ?? 1
   const total = pagination?.total ?? 0
 
   /** 用户列表滚动容器: 仅表格区域滚动, 分页固定在底部 */
@@ -1105,35 +1105,15 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
       )}
 
       {/* 分页控件固定在列表底部: 不随表格行数与滚动位置移动 */}
-      <div className="flex shrink-0 items-center justify-center gap-4 border-t pt-3">
-        {totalPages > 1 && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="cursor-pointer"
-            disabled={loading || page <= 1}
-            onClick={() => handlePageChange(page - 1)}
-          >
-            <ChevronLeft className="h-4 w-4" />
-            {t('admin.users.pagination.prev')}
-          </Button>
-        )}
-        <span className="text-sm text-muted-foreground">
-          {t('admin.users.pagination.pageInfo', { page, pages: totalPages, total })}
-        </span>
-        {totalPages > 1 && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="cursor-pointer"
-            disabled={loading || page >= totalPages}
-            onClick={() => handlePageChange(page + 1)}
-          >
-            {t('admin.users.pagination.next')}
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        )}
-      </div>
+      <DataPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        className="shrink-0"
+        onPageChange={handlePageChange}
+        onPageSizeChange={setPageSize}
+      />
 
       {/* 用户级权限绑定弹窗(平台管理员进入仅密钥模式) */}
       <UserPermissionDialog

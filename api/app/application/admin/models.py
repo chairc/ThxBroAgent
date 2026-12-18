@@ -247,6 +247,7 @@ class AdminMCPServerItem(BaseModel):
 class AdminMCPServerListResponse(BaseModel):
     """MCP服务列表响应"""
     mcp_servers: List[AdminMCPServerItem]
+    pagination: Optional[PaginationMeta] = Field(None, description="分页元数据(仅传分页参数时返回)")
 
 
 class AdminMCPServerHealthItem(BaseModel):
@@ -353,6 +354,7 @@ class AdminA2AServerItem(BaseModel):
 class AdminA2AServerListResponse(BaseModel):
     """A2A服务列表响应"""
     a2a_servers: List[AdminA2AServerItem]
+    pagination: Optional[PaginationMeta] = Field(None, description="分页元数据(仅传分页参数时返回)")
 
 
 class CreateA2AServerRequest(BaseModel):

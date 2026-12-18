@@ -18,9 +18,6 @@ export const adminSkills = {
   'admin.skills.action.refresh': 'Refresh',
   'admin.skills.action.close': 'Close',
 
-  'admin.skills.pagination.prev': 'Previous',
-  'admin.skills.pagination.next': 'Next',
-  'admin.skills.pagination.page': 'Page {page} / {totalPages} ({total} total)',
 
   'admin.skills.toast.refreshed': 'Refreshed',
   'admin.skills.common.noDescription': '(No description)',

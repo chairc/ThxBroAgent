@@ -51,6 +51,7 @@ class SkillCatalogRepository(ABC):
             status: str = "",
             owner_user_id: str = "",
             include_archived: bool = False,
+            include_disabled: bool = True,
             sort: str = "updated",
             page: int = 1,
             page_size: int = 20,
@@ -68,6 +69,7 @@ class SkillCatalogRepository(ABC):
             status: 状态
             owner_user_id: 归属用户 ID
             include_archived: 参数
+            include_disabled: 是否包含已停用技能
             sort: 参数
             page: 页码
             page_size: 每页数量

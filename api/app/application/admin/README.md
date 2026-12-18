@@ -34,7 +34,7 @@ settings/
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `base.py` | `AdminSubService`、`parse_iso_datetime`、`iso_utc`、组织/平台权限子集校验 | 管理端子服务基类：共享 UoW 工厂、提示词缓存、logger、时间序列化与防提权校验工具 |
-| `models.py` | `AdminUserItem`、`AdminOrganizationItem`、`AdminRoleItem`、`AdminPermissionListResponse`、`AdminEffectiveAccessResponse`、`AdminPlanItem`、`AdminSubscriptionItem` 等 | 管理端请求/响应 DTO |
+| `models.py` | `AdminUserItem`、`AdminOrganizationItem`、`AdminRoleItem`、`AdminPermissionListResponse`、`AdminEffectiveAccessResponse`、`AdminPlanItem`、`AdminSubscriptionItem`、`PaginationMeta` 等 | 管理端请求/响应 DTO；MCP/A2A 列表响应携带可选 `pagination` |
 | `service.py` | `AdminService` | 系统管理门面 - 按资源组合用户/组织/RBAC/计划/资产/MCP/A2A/权限/用量子服务 |
 
 - `services/`：按资源拆分的管理端子服务：九个由 `AdminService` 门面装配，第三方登录平台配置（`IdentityProviderAdminService`）由独立依赖工厂装配

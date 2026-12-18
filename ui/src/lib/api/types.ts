@@ -240,6 +240,9 @@ export type AdminLLMModelPayload = {
 /** 管理端模型列表响应 */
 export type AdminLLMModelListData = {
   models: AdminLLMModel[];
+  pagination?: PaginationMeta;
+  /** 异常模型数(全量口径) */
+  unhealthy_count?: number;
 };
 
 /** 问题分类模型响应(model=null 表示未配置, 使用主模型派生) */
@@ -266,6 +269,7 @@ export type ModelUsageData = {
   from_date: string;
   to_date: string;
   group_by: ModelUsageGroupBy | string;
+  pagination?: PaginationMeta;
 };
 
 /** 单条模型调用审计 */
@@ -2228,6 +2232,7 @@ export type AdminMemoryItem = {
 export type AdminMemoryListData = {
   memories: AdminMemoryItem[];
   total: number;
+  pagination?: PaginationMeta;
 };
 
 /**
@@ -2250,6 +2255,7 @@ export type AdminPersonalSkillItem = {
 export type AdminPersonalSkillListData = {
   skills: AdminPersonalSkillItem[];
   total: number;
+  pagination?: PaginationMeta;
 };
 
 /**
@@ -2274,6 +2280,7 @@ export type AdminDesktopReleaseItem = {
 export type AdminDesktopReleaseListData = {
   releases: AdminDesktopReleaseItem[];
   total: number;
+  pagination?: PaginationMeta;
 };
 
 /**
@@ -2329,6 +2336,7 @@ export type AdminMCPServer = {
 
 export type AdminMCPServerListData = {
   mcp_servers: AdminMCPServer[];
+  pagination?: PaginationMeta;
 };
 
 /**
@@ -2396,6 +2404,7 @@ export type AdminA2AServer = {
 
 export type AdminA2AServerListData = {
   a2a_servers: AdminA2AServer[];
+  pagination?: PaginationMeta;
 };
 
 /**
@@ -2790,4 +2799,10 @@ export type AdminDriveUserQuota = {
   used_bytes: number;
   quota_bytes: number;
   file_count: number;
+};
+
+/** 管理端用户配额列表响应 */
+export type AdminDriveUserQuotaListData = {
+  users: AdminDriveUserQuota[];
+  pagination?: PaginationMeta;
 };

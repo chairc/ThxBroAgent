@@ -14,7 +14,7 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
-| `db_desktop_release_repository.py` | 桌面端发布记录Postgres仓储实现(AV轮版本管理) |
+| `db_desktop_release_repository.py` | 桌面端发布记录Postgres仓储实现(AV轮版本管理)；`list_all` 支持偏移分页，`count_all` 统计总数 |
 
 ## 依赖与边界
 

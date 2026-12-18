@@ -45,6 +45,7 @@ drive/
 - 单用户配额优先取 `drive_user_quotas`，否则回退 `library_config.default_quota_bytes`（0=不限）。
 - `ensure_capacity` / `add_usage` 供知识库等跨域写入调用；`LIBRARY_QUOTA_ENFORCE_ENABLED` 关闭时只计量不阻断。
 - `recompute_usage` 按文件库节点 + 知识库原文 UTF-8 字节重算；管理端可单用户重算与设置配额。
+- 管理端用户配额列表提供 `list_user_quotas`（按 `limit` 截断，兼容旧调用）与 `list_user_quotas_page`（返回当前页与总数，供后台分页）。
 - JSON 与文件快照不计入额外配额，避免正文重复计量。
 
 ## 依赖

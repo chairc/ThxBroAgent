@@ -75,6 +75,7 @@
 
 ## 动效与交互
 
+- 列表分页统一使用 `@/components/ui/data-pagination` 的 `DataPagination`（总条数、每页条数切换、上一页/下一页与页码跳转），覆盖技能管理、技能审核、资产总览、用户管理、组织管理、服务使用情况、MCP/A2A 管理、内容治理、资料库配额、桌面端发布历史、模型目录（官方/个人）与用量报表；切换每页条数或筛选条件时回到第 1 页，数据均来自后台分页接口。分页固定在内容区底部：页面根容器占满内容区高度（`h-full` 或 `flex-1`）且为 `flex min-h-0 flex-col`，只有列表区域内部滚动（`min-h-0 flex-1 overflow-y-auto`），`DataPagination` 作为尾部 `shrink-0` 兄弟节点不随列表滚动。
 - 切换动效统一走 `playContentEnter`（与前台路由 `template.tsx` 的 `motion-route` 同一组入场关键帧与时长 token）：`?tab=` 主视图切换、`AdminSectionLayout` 内部标签切换、内容治理记忆/技能分区、内容审核状态、服务使用情况 MCP/A2A、角色选中详情与 Bot 选中详情均在切换时播放入场过渡；动效关闭时瞬时切换。
 - 整页切换对齐前台路由：左侧外层视图切换时仅渲染当前视图，`PageHeader` 保持稳定，内容区随 `view` 重挂载并直接使用 `.motion-route` CSS 入场（与前台 `template.tsx` 一致，不在 `useEffect` 中补启动动画，避免首帧先显示再归零的闪动）；内层 `AdminSectionLayout` 标签切换时标题与内容随 `value` 重挂载；`ServiceManagement` 与 `GeneralConfig` 不再用 `hidden` 保活旧标签内容。
 - 列表动效统一走 `useMotion()` 开关：开启时容器/空态追加 `motion-fade-up`，列表项追加 `motion-list-item` 并按 `--motion-index`（封顶 7）设置逐项延迟；关闭时零动画，与全局 `[data-motion="off"]` 兜底一致。

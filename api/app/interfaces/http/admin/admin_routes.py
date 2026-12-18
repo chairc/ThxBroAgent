@@ -34,6 +34,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from fastapi.responses import JSONResponse
 
 from app.application.errors.exceptions import AssetDeletionBlockedError
+from app.application.admin.models import PaginationMeta
 from app.application.admin.service import AdminService
 from app.domain.app_config.models.app_config import (
     MCPServerAuthScheme,
@@ -359,17 +360,45 @@ async def list_user_sessions(
     description="获取MCP服务基础配置列表(不含工具列表,工具通过/mcp-servers/{name}/tools懒加载)",
 )
 async def list_mcp_servers(
+        page: Optional[int] = Query(default=None, ge=1, description="页码(从1开始,不传则不分页)"),
+        page_size: Optional[int] = Query(default=None, ge=1, le=100, description="每页数量(1-100)"),
+        search: Optional[str] = Query(default=None, description="按服务名/平台名/描述/分类搜索"),
         admin_service: AdminService = Depends(get_admin_service),
 ) -> Response[AdminMCPServerListResponse]:
     """列出 MCP 服务
 
     Args:
+        page: 页码（不传则返回全量，保持兼容）
+        page_size: 每页数量
+        search: 搜索关键字
         admin_service: 管理端应用服务（依赖注入）
     """
     servers = await admin_service.list_mcp_servers()
+    if search and search.strip():
+        query = search.strip().lower()
+        servers = [
+            server for server in servers
+            if query in server.server_name.lower()
+            or query in (server.description or "").lower()
+            or query in (server.platform_name or "").lower()
+            or query in server.category.lower()
+        ]
+    pagination = None
+    if page is not None or page_size is not None:
+        current_page = page or 1
+        size = page_size or 20
+        total = len(servers)
+        start = (current_page - 1) * size
+        servers = servers[start:start + size]
+        pagination = PaginationMeta(
+            page=current_page,
+            page_size=size,
+            total=total,
+            total_pages=max(1, (total + size - 1) // size),
+        )
     return Response.success(
         msg="获取MCP服务列表成功",
-        data=AdminMCPServerListResponse(mcp_servers=servers),
+        data=AdminMCPServerListResponse(mcp_servers=servers, pagination=pagination),
     )
 
 
@@ -560,17 +589,46 @@ async def set_mcp_server_enabled(
     description="获取A2A服务列表(含分类、平台名、授权用户数)",
 )
 async def list_a2a_servers(
+        page: Optional[int] = Query(default=None, ge=1, description="页码(从1开始,不传则不分页)"),
+        page_size: Optional[int] = Query(default=None, ge=1, le=100, description="每页数量(1-100)"),
+        search: Optional[str] = Query(default=None, description="按服务ID/名称/描述/URL/平台名搜索"),
         admin_service: AdminService = Depends(get_admin_service),
 ) -> Response[AdminA2AServerListResponse]:
     """列出 A2A 服务
 
     Args:
+        page: 页码（不传则返回全量，保持兼容）
+        page_size: 每页数量
+        search: 搜索关键字
         admin_service: 管理端应用服务（依赖注入）
     """
     servers = await admin_service.list_a2a_servers()
+    if search and search.strip():
+        query = search.strip().lower()
+        servers = [
+            server for server in servers
+            if query in server.id.lower()
+            or query in (server.name or "").lower()
+            or query in (server.description or "").lower()
+            or query in (server.base_url or "").lower()
+            or query in (server.platform_name or "").lower()
+        ]
+    pagination = None
+    if page is not None or page_size is not None:
+        current_page = page or 1
+        size = page_size or 20
+        total = len(servers)
+        start = (current_page - 1) * size
+        servers = servers[start:start + size]
+        pagination = PaginationMeta(
+            page=current_page,
+            page_size=size,
+            total=total,
+            total_pages=max(1, (total + size - 1) // size),
+        )
     return Response.success(
         msg="获取A2A服务列表成功",
-        data=AdminA2AServerListResponse(a2a_servers=servers),
+        data=AdminA2AServerListResponse(a2a_servers=servers, pagination=pagination),
     )
 
 

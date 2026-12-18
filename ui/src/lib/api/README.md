@@ -27,6 +27,8 @@
 
 `fetch.ts` 的 SSE 解析按字节处理跨块 CRLF，测试逐字节验证三种行尾、UTF-8 与末尾无空行的旧载荷。`organizationApi` 支持候选用户查询的可选 `exact` 参数（完整用户名或手机号精确匹配）。`userSettingsApi` 读写 `/user-settings/assistant-style`，用户身份由后端从令牌解析。
 
+管理端列表接口（MCP/A2A、内容治理、资料库配额、桌面端发布历史、模型目录与用量）支持可选 `page`/`page_size` 参数，响应新增可选 `pagination`（`{total, page, page_size, total_pages}`），相关类型已同步扩展，缺省 `pagination` 时组件按当前列表长度降级。
+
 ## 依赖边界
 
 - 仅依赖浏览器 `fetch` / `EventSource` 与 `@/i18n`（错误文案），不导入 React 或 `@/app`。

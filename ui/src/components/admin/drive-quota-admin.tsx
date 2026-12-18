@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { RefreshCw, Save, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useI18n } from '@/i18n/provider'
@@ -40,6 +41,9 @@ export function DriveQuotaAdmin() {
   const canRead = can('admin.drive.read')
   const canWrite = can('admin.drive.write')
   const [users, setUsers] = useState<AdminDriveUserQuota[]>([])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [total, setTotal] = useState(0)
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Record<string, string>>({})
@@ -47,11 +51,13 @@ export function DriveQuotaAdmin() {
   const [defaultQuota, setDefaultQuota] = useState('')
   const [savingDefault, setSavingDefault] = useState(false)
 
-  const load = useCallback(async (keyword: string) => {
+  const load = useCallback(async (keyword: string, targetPage = 1, targetSize = 20) => {
     setLoading(true)
     try {
-      const data = await driveApi.listUserQuotas(keyword)
+      const data = await driveApi.listUserQuotas(keyword, targetPage, targetSize)
       setUsers(data.users)
+      setTotal(data.pagination?.total ?? data.users.length)
+      setPage(targetPage)
       setDraft(
         Object.fromEntries(
           data.users.map((user) => [user.user_id, String(user.quota_bytes)])
@@ -59,6 +65,7 @@ export function DriveQuotaAdmin() {
       )
     } catch {
       setUsers([])
+      setTotal(0)
     } finally {
       setLoading(false)
     }
@@ -71,7 +78,8 @@ export function DriveQuotaAdmin() {
       return
     }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 进入视图时加载用户配额列表
-    void load('')
+    void load('', 1, pageSize)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canRead, load])
 
   useEffect(() => {
@@ -121,7 +129,7 @@ export function DriveQuotaAdmin() {
     try {
       await driveApi.setUserQuota(user.user_id, value)
       toast.success(t('library.toast.saved'))
-      await load(query)
+      await load(query, page, pageSize)
     } catch (error) {
       toast.error(
         t('library.toast.error', {
@@ -139,7 +147,7 @@ export function DriveQuotaAdmin() {
     try {
       await driveApi.recomputeUserUsage(user.user_id)
       toast.success(t('library.admin.recomputed'))
-      await load(query)
+      await load(query, page, pageSize)
     } catch (error) {
       toast.error(
         t('library.toast.error', {
@@ -214,13 +222,13 @@ export function DriveQuotaAdmin() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') void load(query)
+              if (event.key === 'Enter') void load(query, 1, pageSize)
             }}
             placeholder={t('library.admin.searchPlaceholder')}
             className="pl-8"
           />
         </div>
-        <Button variant="outline" size="sm" onClick={() => void load(query)}>
+        <Button variant="outline" size="sm" onClick={() => void load(query, 1, pageSize)}>
           {t('library.common.search')}
         </Button>
       </div>
@@ -313,6 +321,19 @@ export function DriveQuotaAdmin() {
             </div>
           ))}
       </div>
+
+      <DataPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loading}
+        className="shrink-0"
+        onPageChange={(nextPage) => void load(query, nextPage, pageSize)}
+        onPageSizeChange={(nextSize) => {
+          setPageSize(nextSize)
+          void load(query, 1, nextSize)
+        }}
+      />
     </div>
   )
 }

@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
+from app.application.admin.models import PaginationMeta
 from app.application.app_config.catalog.model_catalog_service import AdminModelEntry
 from app.domain.app_config.models.llm_model import (
     LLMModel,
@@ -183,6 +184,8 @@ class AdminLLMModelListResponse(BaseModel):
     """管理端模型列表响应"""
 
     models: List[AdminLLMModelItem] = Field(default_factory=list)
+    pagination: Optional[PaginationMeta] = Field(None, description="分页元数据(仅传分页参数时返回)")
+    unhealthy_count: Optional[int] = Field(None, description="异常模型数(全量口径)")
 
 
 class ClassificationModelResponse(BaseModel):
@@ -231,6 +234,7 @@ class AdminModelUsageResponse(BaseModel):
     from_date: str
     to_date: str
     group_by: str
+    pagination: Optional[PaginationMeta] = Field(None, description="分页元数据(仅传分页参数时返回)")
 
 
 class AdminModelAuditItem(BaseModel):

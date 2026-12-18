@@ -14,7 +14,7 @@
 
 import { API_CONFIG, get, getToken, post, put } from "./fetch";
 import type {
-  AdminDriveUserQuota,
+  AdminDriveUserQuotaListData,
   DriveAttachmentData,
   DriveContentData,
   DriveEntry,
@@ -155,9 +155,17 @@ export const driveApi = {
       session_id: sessionId,
     }),
 
-  listUserQuotas: (query = "", limit = 100): Promise<{ users: AdminDriveUserQuota[] }> => {
-    const params = new URLSearchParams({ query, limit: String(limit) });
-    return get<{ users: AdminDriveUserQuota[] }>(
+  listUserQuotas: (
+    query = "",
+    page = 1,
+    pageSize = 20,
+  ): Promise<AdminDriveUserQuotaListData> => {
+    const params = new URLSearchParams({
+      query,
+      page: String(page),
+      page_size: String(pageSize),
+    });
+    return get<AdminDriveUserQuotaListData>(
       `/admin/drive/users?${params.toString()}`
     );
   },

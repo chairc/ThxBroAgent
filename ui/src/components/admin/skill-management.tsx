@@ -19,6 +19,7 @@ import { toast } from 'sonner'
 import { Briefcase, Globe2, History, Pencil, Search, Server, UserRound } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -113,7 +114,8 @@ function splitList(value: string): string[] {
 }
 
 /** 技能每页数量(4列网格下为3行) */
-const PAGE_SIZE = 12
+const DEFAULT_PAGE_SIZE = 12
+const PAGE_SIZE_OPTIONS = [12, 24, 48, 96] as const
 
 /**
  * 管理端技能管理: 按作用域(个人/系统/公共/工作空间)纵向选项卡切换
@@ -141,6 +143,7 @@ export function SkillManagement() {
   const [detailAssets, setDetailAssets] = useState<SkillAssetItem[]>([])
   const [detailLoading, setDetailLoading] = useState(false)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [total, setTotal] = useState(0)
   const [query, setQuery] = useState('')
   const [q, setQ] = useState('')
@@ -187,7 +190,7 @@ export function SkillManagement() {
     try {
       setLoading(true)
       const [skillData, statData] = await Promise.all([
-        skillCenterApi.listSkills({ scope, page, page_size: PAGE_SIZE, q, sort: 'updated' }),
+        skillCenterApi.listSkills({ scope, page, page_size: pageSize, q, sort: 'updated' }),
         adminApi.getCatalogSkillUsageStats(),
       ])
       setSkills(skillData.skills || [])
@@ -198,7 +201,7 @@ export function SkillManagement() {
     } finally {
       setLoading(false)
     }
-  }, [canRead, scope, page, q, t])
+  }, [canRead, scope, page, pageSize, q, t])
 
   /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
   const refreshAll = useCallback(async () => {
@@ -400,7 +403,7 @@ export function SkillManagement() {
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
   /** 数据缩减后页码越界时收敛到最后一页 */
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 分页数据缩减后的页码边界收敛
@@ -596,32 +599,20 @@ export function SkillManagement() {
         </RefreshableContent>
 
         {/* 分页固定在内容区底部: 不随技能卡片数量与列表滚动位置移动 */}
-        {totalPages > 1 && (
-          <nav
-            aria-label={t('admin.skills.management.paginationAria')}
-            className="flex shrink-0 items-center justify-center gap-3 border-t pt-3"
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || page <= 1}
-              onClick={() => setPage(Math.max(1, page - 1))}
-            >
-              {t('admin.skills.pagination.prev')}
-            </Button>
-            <span className="text-sm text-muted-foreground">
-              {t('admin.skills.pagination.page', { page, totalPages, total })}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || page >= totalPages}
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-            >
-              {t('admin.skills.pagination.next')}
-            </Button>
-          </nav>
-        )}
+        <DataPagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          ariaLabel={t('admin.skills.management.paginationAria')}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          className="shrink-0"
+          onPageChange={setPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize)
+            setPage(1)
+          }}
+        />
       </AdminSectionLayout>
 
       <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>

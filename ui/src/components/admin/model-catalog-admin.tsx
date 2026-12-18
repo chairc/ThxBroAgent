@@ -41,6 +41,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -245,7 +246,14 @@ export function ModelCatalogAdmin() {
   const canRead = can('admin.model.read')
   const canWrite = can('admin.model.write')
   const [view, setView] = useState<AdminView>('official')
-  const [models, setModels] = useState<AdminLLMModel[]>([])
+  const [officialModels, setOfficialModels] = useState<AdminLLMModel[]>([])
+  const [personalModels, setPersonalModels] = useState<AdminLLMModel[]>([])
+  const [officialPage, setOfficialPage] = useState(1)
+  const [personalPage, setPersonalPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [officialTotal, setOfficialTotal] = useState(0)
+  const [personalTotal, setPersonalTotal] = useState(0)
+  const [unhealthyTotal, setUnhealthyTotal] = useState(0)
   const [classification, setClassification] = useState<AdminLLMModel | null>(null)
   const [usageToday, setUsageToday] = useState<Record<string, ModelUsageRow>>({})
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -271,12 +279,26 @@ export function ModelCatalogAdmin() {
       const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(
         today.getDate(),
       ).padStart(2, '0')}`
-      const [list, usage, classificationData] = await Promise.all([
-        modelApi.listAdminModels('all'),
+      const [officialList, personalList, usage, classificationData] = await Promise.all([
+        modelApi.listAdminModels('official', { page: officialPage, page_size: pageSize }),
+        modelApi.listAdminModels('personal', { page: personalPage, page_size: pageSize }),
         modelApi.getAdminModelUsage(iso, iso, 'model'),
         modelApi.getClassificationModel(),
       ])
-      setModels(list.models ?? [])
+      const official = (officialList.models ?? []).filter(
+        (model) => model.scope === 'official' && !model.params?.derived_role,
+      )
+      const personal = (personalList.models ?? []).filter(
+        (model) => model.scope === 'personal',
+      )
+      setOfficialModels(official)
+      setPersonalModels(personal)
+      setOfficialTotal(officialList.pagination?.total ?? official.length)
+      setPersonalTotal(personalList.pagination?.total ?? personal.length)
+      setUnhealthyTotal(
+        officialList.unhealthy_count
+          ?? official.filter((model) => model.health_status === 'unhealthy').length,
+      )
       setClassification(classificationData.model ?? null)
       const snapshot: Record<string, ModelUsageRow> = {}
       ;(usage.rows ?? []).forEach((row) => {
@@ -287,7 +309,7 @@ export function ModelCatalogAdmin() {
     } catch {
       setState('error')
     }
-  }, [canRead])
+  }, [canRead, officialPage, pageSize, personalPage])
 
   useEffect(() => {
     if (!canRead) return
@@ -324,28 +346,22 @@ export function ModelCatalogAdmin() {
     [t],
   )
 
-  const officialModels = useMemo(
-    () =>
-      models.filter(
-        (model) => model.scope === 'official' && !model.params?.derived_role,
-      ),
-    [models],
-  )
-  const personalModels = useMemo(
-    () => models.filter((model) => model.scope === 'personal'),
-    [models],
-  )
-
   /** 顶部统计: 官方数量 / 今日请求 / 今日 Token / 异常模型数 */
   const stats = useMemo(() => {
     const rows = Object.values(usageToday)
     return {
-      official: officialModels.length,
+      official: officialTotal,
       requests: rows.reduce((sum, row) => sum + row.request_count, 0),
       tokens: rows.reduce((sum, row) => sum + row.total_tokens, 0),
-      unhealthy: officialModels.filter((model) => model.health_status === 'unhealthy').length,
+      unhealthy: unhealthyTotal,
     }
-  }, [officialModels, usageToday])
+  }, [officialTotal, unhealthyTotal, usageToday])
+
+  const handlePageSizeChange = (nextSize: number) => {
+    setPageSize(nextSize)
+    setOfficialPage(1)
+    setPersonalPage(1)
+  }
 
   const formatNumber = (value: number) => new Intl.NumberFormat(locale).format(value)
 
@@ -567,7 +583,7 @@ export function ModelCatalogAdmin() {
   }
 
   const renderStats = () => (
-    <div className={cn('grid gap-3 sm:grid-cols-2 lg:grid-cols-4', motionEnabled && 'motion-fade-up')}>
+    <div className={cn('grid shrink-0 gap-3 sm:grid-cols-2 lg:grid-cols-4', motionEnabled && 'motion-fade-up')}>
       {(
         [
           { key: 'official', label: t('admin.models.stat.official'), value: stats.official },
@@ -593,7 +609,7 @@ export function ModelCatalogAdmin() {
   )
 
   const renderOfficial = () => {
-    if (officialModels.length === 0) {
+    if (officialTotal === 0 && officialModels.length === 0) {
       return (
         <div className={cn('flex flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center', motionEnabled && 'motion-fade-up')}>
           <p className="text-sm font-medium">{t('admin.models.emptyOfficial')}</p>
@@ -609,7 +625,8 @@ export function ModelCatalogAdmin() {
     }
 
     return (
-      <ul className={cn('flex flex-col gap-2', motionEnabled && 'motion-fade-up')}>
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <ul className={cn('flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-1 pr-1', motionEnabled && 'motion-fade-up')}>
         {officialModels.map((model, index) => {
           const busy = busyId === model.id
           const usage = usageToday[model.id]
@@ -734,6 +751,16 @@ export function ModelCatalogAdmin() {
           )
         })}
       </ul>
+      <DataPagination
+        className="shrink-0"
+        page={officialPage}
+        pageSize={pageSize}
+        total={officialTotal}
+        loading={state === 'loading'}
+        onPageChange={setOfficialPage}
+        onPageSizeChange={handlePageSizeChange}
+      />
+      </div>
     )
   }
 
@@ -764,7 +791,7 @@ export function ModelCatalogAdmin() {
     const busy = busyId === classification.id
     const unhealthy = classification.health_status === 'unhealthy'
     return (
-      <div className="space-y-3">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-1 pr-1">
         <div className="rounded-lg border p-3">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -863,7 +890,7 @@ export function ModelCatalogAdmin() {
   }
 
   const renderPersonal = () => {
-    if (personalModels.length === 0) {
+    if (personalTotal === 0 && personalModels.length === 0) {
       return (
         <p className={cn('rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           {t('admin.models.emptyPersonal')}
@@ -872,8 +899,9 @@ export function ModelCatalogAdmin() {
     }
 
     return (
-      <div className="space-y-2">
-        <p className="text-xs text-muted-foreground">{t('admin.models.personal.readonlyHint')}</p>
+      <div className="flex min-h-0 flex-1 flex-col gap-2">
+        <p className="shrink-0 text-xs text-muted-foreground">{t('admin.models.personal.readonlyHint')}</p>
+        <div className="min-h-0 flex-1 overflow-y-auto pb-1 pr-1">
         <div className={cn('overflow-x-auto rounded-lg border', motionEnabled && 'motion-fade-up')}>
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
@@ -944,6 +972,16 @@ export function ModelCatalogAdmin() {
             </tbody>
           </table>
         </div>
+        </div>
+        <DataPagination
+          className="shrink-0"
+          page={personalPage}
+          pageSize={pageSize}
+          total={personalTotal}
+          loading={state === 'loading'}
+          onPageChange={setPersonalPage}
+          onPageSizeChange={handlePageSizeChange}
+        />
       </div>
     )
   }
@@ -962,7 +1000,7 @@ export function ModelCatalogAdmin() {
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-medium">{t('admin.models.title')}</h3>
           <p className="mt-1 text-sm text-muted-foreground">{t('admin.models.description')}</p>
@@ -1002,7 +1040,7 @@ export function ModelCatalogAdmin() {
             ) : undefined
           }
         >
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="flex min-h-0 flex-1 flex-col">
             {view === 'usage' ? (
               <ModelUsagePanel />
             ) : state === 'loading' ? (

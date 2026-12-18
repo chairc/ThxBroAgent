@@ -14,7 +14,7 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
-| `user_memory_repository.py` | 用户长期记忆仓储协议(L2, 双形态升级方案轨道三M1) |
+| `user_memory_repository.py` | 用户长期记忆仓储协议(L2, 双形态升级方案轨道三M1)；`list_all` 支持 `offset`/`active_only` 分页，`count_all` 提供全量计数 |
 
 ## 依赖与边界
 

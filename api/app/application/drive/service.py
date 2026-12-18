@@ -708,12 +708,14 @@ class DriveService:
                 user_id, max(int(quota_bytes), 0), updated_by,
             )
 
-    async def list_user_quotas(self, query: str = "", limit: int = 100) -> List[dict]:
-        """管理端：列出用户的用量与配额
+    async def _collect_user_quotas(self, query: str = "") -> List[dict]:
+        """收集用户用量与配额并按已用空间倒序排列
 
         Args:
             query: 用户名/手机号/邮箱模糊匹配
-            limit: 返回上限
+
+        Returns:
+            用户配额字典列表(全量)
         """
         keyword = (query or "").strip().lower()
         async with self._uow_factory() as uow:
@@ -738,7 +740,35 @@ class DriveService:
                     "file_count": file_count,
                 })
         rows.sort(key=lambda item: item["used_bytes"], reverse=True)
+        return rows
+
+    async def list_user_quotas(self, query: str = "", limit: int = 100) -> List[dict]:
+        """管理端：列出用户的用量与配额
+
+        Args:
+            query: 用户名/手机号/邮箱模糊匹配
+            limit: 返回上限
+        """
+        rows = await self._collect_user_quotas(query)
         return rows[:max(1, min(limit, 500))]
+
+    async def list_user_quotas_page(
+            self, query: str = "", page: int = 1, page_size: int = 20,
+    ) -> Tuple[List[dict], int]:
+        """管理端：分页列出用户的用量与配额
+
+        Args:
+            query: 用户名/手机号/邮箱模糊匹配
+            page: 页码(从1开始)
+            page_size: 每页数量
+
+        Returns:
+            (当前页配额列表, 总条数)
+        """
+        rows = await self._collect_user_quotas(query)
+        total = len(rows)
+        start = (max(1, page) - 1) * page_size
+        return rows[start:start + page_size], total
 
     async def grant_agent_write(
             self, user_id: str, entry_id: str, session_id: str,

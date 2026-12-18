@@ -59,4 +59,13 @@ export const common = {
   'common.home.greeting': 'Hi, I am {app}',
   'common.home.subtitle':
     'I can help you with all kinds of tasks and automate workflows. What would you like me to do today?',
+  'common.pagination.ariaLabel': 'Pagination',
+  'common.pagination.total': '{total} items',
+  'common.pagination.pageSize': 'Per page',
+  'common.pagination.pageSizeOption': '{count}',
+  'common.pagination.page': 'Page {page} / {totalPages}',
+  'common.pagination.prev': 'Previous',
+  'common.pagination.next': 'Next',
+  'common.pagination.jumpLabel': 'Go to page',
+  'common.pagination.go': 'Go',
 } as const

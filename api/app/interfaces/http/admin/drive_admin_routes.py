@@ -22,8 +22,11 @@
 """
 import logging
 
+from typing import Annotated, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.application.admin.models import PaginationMeta
 from app.application.admin.settings.service import SystemSettingsService
 from app.application.drive.service import DriveService
 from app.bootstrap.wiring.config import get_system_settings_service
@@ -141,20 +144,37 @@ async def update_default_quota(
 )
 async def list_user_quotas(
         query: str = Query(default="", max_length=100, description="用户名/手机号/邮箱"),
-        limit: int = Query(default=100, ge=1, le=500, description="返回条数上限"),
+        limit: int = Query(default=100, ge=1, le=500, description="返回条数上限(兼容)"),
+        page: Annotated[Optional[int], Query(ge=1, description="页码(从1开始,不传则返回limit内全量)")] = None,
+        page_size: Annotated[Optional[int], Query(ge=1, le=100, description="每页数量(1-100)")] = None,
         service: DriveService = Depends(get_drive_service),
 ) -> Response[AdminDriveUserQuotaListResponse]:
     """列出用户配额
 
     Args:
         query: 搜索关键词
-        limit: 返回上限
+        limit: 返回上限(兼容旧调用)
+        page: 页码(不传则按 limit 返回)
+        page_size: 每页数量
         service: 文件库服务
     """
-    rows = await service.list_user_quotas(query, limit)
+    pagination = None
+    if page is not None or page_size is not None:
+        current_page = page or 1
+        size = page_size or 20
+        rows, total = await service.list_user_quotas_page(query, current_page, size)
+        pagination = PaginationMeta(
+            page=current_page,
+            page_size=size,
+            total=total,
+            total_pages=max(1, (total + size - 1) // size),
+        )
+    else:
+        rows = await service.list_user_quotas(query, limit)
     return Response.success(
         data=AdminDriveUserQuotaListResponse(
-            users=[AdminDriveUserQuotaItem(**row) for row in rows]
+            users=[AdminDriveUserQuotaItem(**row) for row in rows],
+            pagination=pagination,
         )
     )
 

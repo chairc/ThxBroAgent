@@ -20,9 +20,11 @@
 鉴权: 路由策略 admin.content.governance.read / admin.content.governance.write（全局权限依赖）
 """
 import logging
+from typing import Optional
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
+from app.application.admin.models import PaginationMeta
 from app.interfaces.schemas import Response
 from app.infrastructure.storage.postgres import get_uow
 
@@ -31,10 +33,36 @@ router = APIRouter(prefix="/admin/content", tags=["管理端-内容治理"])
 
 
 @router.get(path="/memories", summary="用户记忆总览(跨用户, 治理视角)")
-async def list_all_memories():
-    """列出全部用户长期记忆"""
+async def list_all_memories(
+        page: Optional[int] = Query(default=None, ge=1, description="页码(从1开始,不传则返回前500条)"),
+        page_size: Optional[int] = Query(default=None, ge=1, le=100, description="每页数量(1-100)"),
+        active_only: bool = Query(default=False, description="是否仅返回启用记录"),
+):
+    """列出全部用户长期记忆
+
+    Args:
+        page: 页码（不传则返回前 500 条，保持兼容）
+        page_size: 每页数量
+        active_only: 是否仅返回启用记录
+    """
     async with get_uow() as uow:
-        memories = await uow.user_memory.list_all(limit=500)
+        if page is not None or page_size is not None:
+            current_page = page or 1
+            size = page_size or 20
+            total = await uow.user_memory.count_all(active_only=active_only)
+            memories = await uow.user_memory.list_all(
+                limit=size, offset=(current_page - 1) * size, active_only=active_only,
+            )
+            pagination = PaginationMeta(
+                page=current_page,
+                page_size=size,
+                total=total,
+                total_pages=max(1, (total + size - 1) // size),
+            )
+        else:
+            memories = await uow.user_memory.list_all(limit=500, active_only=active_only)
+            total = len(memories)
+            pagination = None
     items = [
         {
             "memory_id": m.id, "user_id": m.user_id, "content": m.content,
@@ -44,7 +72,11 @@ async def list_all_memories():
         }
         for m in memories
     ]
-    return Response.success(data={"memories": items, "total": len(items)})
+    return Response.success(data={
+        "memories": items,
+        "total": total,
+        "pagination": pagination.model_dump() if pagination else None,
+    })
 
 
 @router.post(path="/memories/{memory_id}/archive", summary="归档用户记忆(治理处置)")
@@ -62,12 +94,41 @@ async def archive_memory(memory_id: str):
 
 
 @router.get(path="/skills", summary="个人技能总览(跨用户, 治理视角)")
-async def list_all_skills():
-    """列出全部个人技能"""
+async def list_all_skills(
+        page: Optional[int] = Query(default=None, ge=1, description="页码(从1开始,不传则返回前100条)"),
+        page_size: Optional[int] = Query(default=None, ge=1, le=100, description="每页数量(1-100)"),
+        active_only: bool = Query(default=False, description="是否仅返回启用技能"),
+):
+    """列出全部个人技能
+
+    Args:
+        page: 页码（不传则返回前 100 条，保持兼容）
+        page_size: 每页数量
+        active_only: 是否仅返回启用技能
+    """
+    pagination = None
     async with get_uow() as uow:
-        skills, _total = await uow.skill_catalog.list_skills(
-            viewer_user_id="", is_admin=True, scope="personal", page=1, page_size=1000,
-        )
+        if page is not None or page_size is not None:
+            current_page = page or 1
+            size = page_size or 20
+            skills, total = await uow.skill_catalog.list_skills(
+                viewer_user_id="", is_admin=True, scope="personal",
+                include_disabled=not active_only,
+                page=current_page, page_size=size,
+            )
+            pagination = PaginationMeta(
+                page=current_page,
+                page_size=size,
+                total=total,
+                total_pages=max(1, (total + size - 1) // size),
+            )
+        else:
+            skills, _total = await uow.skill_catalog.list_skills(
+                viewer_user_id="", is_admin=True, scope="personal",
+                include_disabled=not active_only,
+                page=1, page_size=100,
+            )
+            total = len(skills)
     items = [
         {
             "skill_id": s.id, "user_id": s.owner_user_id, "name": s.name,
@@ -78,7 +139,11 @@ async def list_all_skills():
         }
         for s in skills
     ]
-    return Response.success(data={"skills": items, "total": len(items)})
+    return Response.success(data={
+        "skills": items,
+        "total": total,
+        "pagination": pagination.model_dump() if pagination else None,
+    })
 
 
 @router.post(path="/skills/{skill_id}/archive", summary="归档个人技能(治理处置)")

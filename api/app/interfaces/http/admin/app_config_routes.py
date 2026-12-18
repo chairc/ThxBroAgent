@@ -24,6 +24,7 @@ from typing import Literal, Optional, Dict
 
 from fastapi import APIRouter, Depends, Body, Query
 
+from app.application.admin.models import PaginationMeta
 from app.application.app_config.catalog.model_catalog_service import ModelCatalogService
 from app.application.app_config.catalog.model_health_service import ModelHealthService
 from app.application.app_config.service import AppConfigService
@@ -423,17 +424,37 @@ async def get_ui_features(
 )
 async def list_llm_models(
         scope: Literal["all", "official", "personal"] = "all",
+        page: Optional[int] = Query(default=None, ge=1, description="页码(从1开始,不传则不分页)"),
+        page_size: Optional[int] = Query(default=None, ge=1, le=100, description="每页数量(1-100)"),
         service: ModelCatalogService = Depends(get_model_catalog_service),
 ) -> Response[AdminLLMModelListResponse]:
     """读取模型目录
 
     Args:
         scope: 过滤范围
+        page: 页码（不传则返回全量，保持兼容）
+        page_size: 每页数量
         service: 模型目录服务
     """
     entries = await service.list_models(scope)
+    unhealthy_count = sum(1 for entry in entries if entry.model.health_status.value == "unhealthy")
+    pagination = None
+    if page is not None or page_size is not None:
+        current_page = page or 1
+        size = page_size or 20
+        total = len(entries)
+        start = (current_page - 1) * size
+        entries = entries[start:start + size]
+        pagination = PaginationMeta(
+            page=current_page,
+            page_size=size,
+            total=total,
+            total_pages=max(1, (total + size - 1) // size),
+        )
     return Response.success(data=AdminLLMModelListResponse(
         models=[AdminLLMModelItem.from_entry(entry) for entry in entries],
+        pagination=pagination,
+        unhealthy_count=unhealthy_count,
     ))
 
 
@@ -658,6 +679,8 @@ async def get_model_usage(
         from_date: date = Query(alias="from"),
         to_date: date = Query(alias="to"),
         group_by: Literal["model", "user", "day"] = "model",
+        page: Optional[int] = Query(default=None, ge=1, description="页码(从1开始,不传则不分页)"),
+        page_size: Optional[int] = Query(default=None, ge=1, le=100, description="每页数量(1-100)"),
         service: ModelUsageService = Depends(get_model_usage_service),
 ) -> Response[AdminModelUsageResponse]:
     """读取模型用量聚合
@@ -666,16 +689,32 @@ async def get_model_usage(
         from_date: 起始日期（含）
         to_date: 结束日期（含）
         group_by: 分组维度
+        page: 页码（不传则返回全量，保持兼容）
+        page_size: 每页数量
         service: 用量服务
     """
     if from_date > to_date:
         raise BadRequestError("from must not be later than to")
     rows = await service.aggregate(from_date, to_date, group_by)
+    pagination = None
+    if page is not None or page_size is not None:
+        current_page = page or 1
+        size = page_size or 20
+        total = len(rows)
+        start = (current_page - 1) * size
+        rows = rows[start:start + size]
+        pagination = PaginationMeta(
+            page=current_page,
+            page_size=size,
+            total=total,
+            total_pages=max(1, (total + size - 1) // size),
+        )
     return Response.success(data=AdminModelUsageResponse(
         rows=[AdminModelUsageRow.from_row(row) for row in rows],
         from_date=from_date.isoformat(),
         to_date=to_date.isoformat(),
         group_by=group_by,
+        pagination=pagination,
     ))
 
 

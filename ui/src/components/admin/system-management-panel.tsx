@@ -156,7 +156,8 @@ export function SystemManagementPanel() {
           </div>
         )}
         {view === 'assets' && (
-          <div>
+          // h-full: 资产总览内部为「列表滚动 + 分页固定底部」布局, 需要占满内容区高度
+          <div className="h-full">
             <AssetOverview />
           </div>
         )}
@@ -167,7 +168,8 @@ export function SystemManagementPanel() {
           </div>
         )}
         {view === 'content' && (
-          <div>
+          // h-full: 内容治理内部为「列表滚动 + 分页固定底部」布局, 需要占满内容区高度
+          <div className="h-full">
             <ContentGovernance />
           </div>
         )}
@@ -184,7 +186,8 @@ export function SystemManagementPanel() {
           </div>
         )}
         {view === 'releases' && (
-          <div>
+          // h-full: 桌面端版本管理内部为「历史列表滚动 + 分页固定底部」布局, 需要占满内容区高度
+          <div className="h-full">
             <DesktopReleaseManager />
           </div>
         )}

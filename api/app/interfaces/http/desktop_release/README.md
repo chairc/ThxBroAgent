@@ -14,7 +14,7 @@ desktop_release/
 
 | 文件 | 职责 |
 | --- | --- |
-| `desktop_release_routes.py` | 桌面端版本管理路由(AV轮): 管理端发布/历史/删除 + 匿名最新版查询；管理端接口按 `admin.releases.read/write` 判定 |
+| `desktop_release_routes.py` | 桌面端版本管理路由(AV轮): 管理端发布/历史/删除 + 匿名最新版查询；管理端接口按 `admin.releases.read/write` 判定；历史列表支持可选 `page`/`page_size` 后台分页与响应 `pagination`（不传分页参数保持最近 50 条） |
 
 ## 依赖与边界
 

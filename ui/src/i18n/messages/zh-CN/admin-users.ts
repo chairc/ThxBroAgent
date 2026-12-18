@@ -86,8 +86,6 @@ export const adminUsers = {
   'admin.users.action.editProfile': '编辑基本信息',
   'admin.users.action.deleteUser': '删除用户',
   'admin.users.noReadPermission': '您没有查看平台用户的权限。',
-  'admin.users.pagination.prev': '上一页',
-  'admin.users.pagination.next': '下一页',
   'admin.users.pendingDeletion.title': '待注销账户',
   'admin.users.pendingDeletion.description':
     '已提交注销、等待永久删除的账户。在到期前撤销可恢复账户。',
@@ -104,8 +102,6 @@ export const adminUsers = {
     '确认为“{name}”撤销注销？账户将恢复启用，但已下架的资产不会自动恢复。',
   'admin.users.pendingDeletion.cancelSuccess': '已撤销注销',
   'admin.users.pendingDeletion.cancelFailed': '撤销注销失败',
-  'admin.users.pagination.pageInfo': '第 {page} / {pages} 页 (共 {total} 条)',
-  'admin.users.pagination.pageInfoCompact': '共 {total} 条 · 第 {page}/{pages} 页',
   'admin.users.perm.modePlatformKey': '平台密钥',
   'admin.users.perm.loadFailed': '加载{mode}权限数据失败',
   'admin.users.perm.updated': '已更新「{name}」的平台{mode}权限',

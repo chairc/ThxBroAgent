@@ -88,19 +88,29 @@ class DBDesktopReleaseRepository(IDesktopReleaseRepository):
         model = result.scalar_one_or_none()
         return self._to_domain(model) if model else None
 
-    async def list_all(self, limit: int = 50) -> List[DesktopRelease]:
-        """查询全部桌面端发布记录
+    async def list_all(self, limit: int = 50, offset: int = 0) -> List[DesktopRelease]:
+        """查询桌面端发布记录
 
         Args:
             limit: 返回数量上限
+            offset: 偏移量
         """
         stmt = (
             select(DesktopReleaseModel)
             .order_by(DesktopReleaseModel.created_at.desc())
+            .offset(max(0, offset))
             .limit(limit)
         )
         result = await self.db_session.execute(stmt)
         return [self._to_domain(m) for m in result.scalars().all()]
+
+    async def count_all(self) -> int:
+        """统计桌面端发布记录总数
+        """
+        from sqlalchemy import func
+        stmt = select(func.count()).select_from(DesktopReleaseModel)
+        result = await self.db_session.execute(stmt)
+        return int(result.scalar_one() or 0)
 
     async def get_by_id(self, release_id: str) -> Optional[DesktopRelease]:
         """按 ID 查询桌面端发布记录

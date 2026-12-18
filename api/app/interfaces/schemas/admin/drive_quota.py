@@ -19,6 +19,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from app.application.admin.models import PaginationMeta
+
 
 class AdminDriveUserQuotaItem(BaseModel):
     """用户云空间用量与配额"""
@@ -34,6 +36,7 @@ class AdminDriveUserQuotaItem(BaseModel):
 class AdminDriveUserQuotaListResponse(BaseModel):
     """用户配额列表响应"""
     users: List[AdminDriveUserQuotaItem] = Field(default_factory=list)
+    pagination: Optional[PaginationMeta] = Field(None, description="分页元数据(仅分页查询返回)")
 
 
 class AdminDriveQuotaUpdateRequest(BaseModel):

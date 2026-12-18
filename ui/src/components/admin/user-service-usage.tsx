@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { useRefresh } from '@/hooks/use-refresh'
@@ -33,7 +34,7 @@ import { useMotion } from '@/providers/motion-provider'
 import type { UserServiceUsageData, UserServiceUsageItem } from '@/lib/api/types'
 import { TransferOwnershipDialog } from './transfer-ownership-dialog'
 
-const PAGE_SIZE = 20
+const DEFAULT_PAGE_SIZE = 20
 
 /** 时间戳(秒) → 本地可读时间 */
 function formatTimestamp(value?: number | null): string {
@@ -92,6 +93,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
   const [kind, setKind] = useState<'mcp' | 'a2a'>('mcp')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [data, setData] = useState<UserServiceUsageData | null>(null)
   const [loading, setLoading] = useState(false)
   /** 正在启停的服务(禁用按钮防重复提交) */
@@ -109,7 +111,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
       const result = await adminApi.listUserServiceUsage({
         kind,
         page: nextPage,
-        page_size: PAGE_SIZE,
+        page_size: pageSize,
         search: search.trim() || undefined,
       })
       setData(result)
@@ -119,7 +121,7 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
     } finally {
       setLoading(false)
     }
-  }, [canRead, kind, search, t])
+  }, [canRead, kind, pageSize, search, t])
 
   useEffect(() => {
     if (!canRead) return
@@ -183,8 +185,8 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Button
             variant={kind === 'mcp' ? 'secondary' : 'ghost'}
@@ -219,12 +221,16 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
           </Button>
         </div>
       </div>
-      <div ref={contentRef} className="flex flex-col gap-4">
+      <div ref={contentRef} className="flex min-h-0 flex-1 flex-col gap-4">
       {!canToggleCurrent && (
-        <p className="text-xs text-muted-foreground">{t('admin.users.usage.readonlyHint')}</p>
+        <p className="shrink-0 text-xs text-muted-foreground">{t('admin.users.usage.readonlyHint')}</p>
       )}
 
-      <RefreshableContent refreshing={refreshing && data !== null}>
+      <RefreshableContent
+        refreshing={refreshing && data !== null}
+        className="min-h-0 flex-1"
+        contentClassName="h-full overflow-y-auto pb-1 pr-1"
+      >
       {loading && !data ? (
         <p className="py-12 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
       ) : items.length === 0 ? (
@@ -316,35 +322,15 @@ export function UserServiceUsage({ canTransfer = false }: { canTransfer?: boolea
       )}
       </RefreshableContent>
 
-      {pagination && pagination.total > 0 && (
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>
-            {t('admin.users.pagination.pageInfoCompact', {
-              total: pagination.total,
-              page: pagination.page,
-              pages: Math.max(pagination.total_pages, 1),
-            })}
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || pagination.page <= 1}
-              onClick={() => void load(pagination.page - 1)}
-            >
-              {t('admin.users.pagination.prev')}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || pagination.page >= pagination.total_pages}
-              onClick={() => void load(pagination.page + 1)}
-            >
-              {t('admin.users.pagination.next')}
-            </Button>
-          </div>
-        </div>
-      )}
+      <DataPagination
+        className="shrink-0"
+        page={pagination?.page ?? page}
+        pageSize={pageSize}
+        total={pagination?.total ?? 0}
+        loading={loading}
+        onPageChange={(nextPage) => void load(nextPage)}
+        onPageSizeChange={setPageSize}
+      />
       </div>
 
       <TransferOwnershipDialog

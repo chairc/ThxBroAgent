@@ -25,6 +25,7 @@ import { deferTask } from '@/lib/ui/defer'
 import { Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -64,9 +65,12 @@ export function ModelUsagePanel() {
   const [range, setRange] = useState(defaultRange)
   const [groupBy, setGroupBy] = useState<ModelUsageGroupBy>('model')
   const [rows, setRows] = useState<ModelUsageRow[]>([])
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [total, setTotal] = useState(0)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
 
-  const load = useCallback(async () => {
+  const fetchUsage = useCallback(async (targetPage: number, targetSize: number) => {
     if (range.from > range.to) {
       toast.error(t('admin.models.usage.rangeInvalid'))
       setState('error')
@@ -74,8 +78,13 @@ export function ModelUsagePanel() {
     }
     setState('loading')
     try {
-      const data = await modelApi.getAdminModelUsage(range.from, range.to, groupBy)
+      const data = await modelApi.getAdminModelUsage(range.from, range.to, groupBy, {
+        page: targetPage,
+        page_size: targetSize,
+      })
       setRows(data.rows ?? [])
+      setTotal(data.pagination?.total ?? data.rows?.length ?? 0)
+      setPage(targetPage)
       setState('ready')
     } catch {
       setState('error')
@@ -83,8 +92,10 @@ export function ModelUsagePanel() {
   }, [range.from, range.to, groupBy, t])
 
   useEffect(() => {
-    deferTask(load)
-  }, [load])
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 查询条件或每页条数变化时回到第一页
+    setPage(1)
+    deferTask(() => fetchUsage(1, pageSize))
+  }, [fetchUsage, pageSize])
 
   const formatNumber = (value: number) => new Intl.NumberFormat(locale).format(value)
 
@@ -122,8 +133,8 @@ export function ModelUsagePanel() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1.5">
             <Label htmlFor="model-usage-from">{t('admin.models.usage.from')}</Label>
@@ -167,6 +178,8 @@ export function ModelUsagePanel() {
         </Button>
       </div>
 
+      {/* 报表区: 仅此区域滚动, 分页固定在内容区底部 */}
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-1 pr-1">
       {state === 'loading' ? (
         <div className="flex items-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -180,7 +193,7 @@ export function ModelUsagePanel() {
             size="sm"
             variant="outline"
             className="cursor-pointer"
-            onClick={() => void load()}
+            onClick={() => void fetchUsage(page, pageSize)}
           >
             {t('admin.models.retry')}
           </Button>
@@ -260,6 +273,18 @@ export function ModelUsagePanel() {
             </table>
           </div>
         </>
+      )}
+      </div>
+
+      {state === 'ready' && (
+        <DataPagination
+          className="shrink-0"
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          onPageChange={(nextPage) => void fetchUsage(nextPage, pageSize)}
+          onPageSizeChange={setPageSize}
+        />
       )}
     </div>
   )

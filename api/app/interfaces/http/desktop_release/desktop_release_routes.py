@@ -30,8 +30,9 @@ import logging
 import re
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 
+from app.application.admin.models import PaginationMeta
 from app.application.files.service import FileService
 from app.domain.desktop_release.models.desktop_release import DesktopRelease
 from app.interfaces.schemas import Response
@@ -162,17 +163,39 @@ async def upload_desktop_release(
 
 @admin_router.get(path="", summary="发布历史列表(发布时间倒序)")
 async def list_desktop_releases(
+        page: Optional[int] = Query(default=None, ge=1, description="页码(从1开始,不传则返回最近50条)"),
+        page_size: Optional[int] = Query(default=None, ge=1, le=100, description="每页数量(1-100)"),
         file_service: FileService = Depends(get_file_service),
 ):
     """列出桌面端发布包
 
     Args:
+        page: 页码（不传则返回最近50条，保持兼容）
+        page_size: 每页数量
         file_service: 文件服务(用于生成预签名下载URL)
     """
+    pagination = None
     async with get_uow() as uow:
-        releases = await uow.desktop_release.list_all(limit=50)
+        if page is not None or page_size is not None:
+            current_page = page or 1
+            size = page_size or 20
+            total = await uow.desktop_release.count_all()
+            releases = await uow.desktop_release.list_all(limit=size, offset=(current_page - 1) * size)
+            pagination = PaginationMeta(
+                page=current_page,
+                page_size=size,
+                total=total,
+                total_pages=max(1, (total + size - 1) // size),
+            )
+        else:
+            releases = await uow.desktop_release.list_all(limit=50)
+            total = len(releases)
     items = [await _to_release_item(r, file_service) for r in releases]
-    return Response.success(data={"releases": items, "total": len(items)})
+    return Response.success(data={
+        "releases": items,
+        "total": total,
+        "pagination": pagination.model_dump() if pagination else None,
+    })
 
 
 @admin_router.delete(path="/{release_id}", summary="删除发布记录(不删对象存储安装包)")

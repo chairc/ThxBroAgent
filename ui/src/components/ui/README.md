@@ -12,6 +12,7 @@
 | `switch.tsx` / `field.tsx` / `item.tsx` / `separator.tsx` / `scroll-area.tsx` / `skeleton.tsx` | 开关、字段容器、列表项、分隔线、滚动区域与骨架屏 |
 | `sidebar.tsx` | 应用侧栏基座与 `SidebarTrigger` / `HEADER_SIDEBAR_TRIGGER_CLASS` |
 | `page-header.tsx` | 页面标题栏（标题、描述与操作区） |
+| `data-pagination.tsx` | 通用后台分页导航（`DataPagination`）：总条数、每页条数切换、上一页/下一页与页码跳转，支持禁用与自定义 `aria-label` |
 | `refreshable-content.tsx` / `refresh-icon.tsx` | 刷新反馈容器（动效开启时毛玻璃遮罩 + 加载圈）与旋转图标 |
 | `hover-scroll-text.tsx` | 超长文本悬停滚动展示 |
 | `kbd.tsx` / `sonner.tsx` / `tooltip.tsx` | 快捷键键帽、全局 Toast 容器与 Tooltip |

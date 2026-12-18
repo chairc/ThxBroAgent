@@ -87,9 +87,15 @@ export const modelApi = {
 
   // ---------- 管理端 ----------
 
-  /** 模型目录(scope=all 含个人模型所有者信息) */
-  listAdminModels: (scope: ModelScope | "all" = "all"): Promise<AdminLLMModelListData> => {
-    return get<AdminLLMModelListData>(`/app-config/models?scope=${scope}`);
+  /** 模型目录(scope=all 含个人模型所有者信息; 传 page/page_size 时分页) */
+  listAdminModels: (
+    scope: ModelScope | "all" = "all",
+    params?: { page?: number; page_size?: number },
+  ): Promise<AdminLLMModelListData> => {
+    const query = new URLSearchParams({ scope });
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    return get<AdminLLMModelListData>(`/app-config/models?${query.toString()}`);
   },
 
   /** 问题分类模型(model=null 表示未配置, 使用主模型派生) */
@@ -145,15 +151,21 @@ export const modelApi = {
     );
   },
 
-  /** 用量聚合(from/to 为 YYYY-MM-DD, 含首尾) */
+  /** 用量聚合(from/to 为 YYYY-MM-DD, 含首尾; 传 page/page_size 时分页) */
   getAdminModelUsage: (
     from: string,
     to: string,
     groupBy: ModelUsageGroupBy = "model",
+    params?: { page?: number; page_size?: number },
   ): Promise<ModelUsageData> => {
-    return get<ModelUsageData>(
-      `/app-config/models/usage?from=${from}&to=${to}&group_by=${groupBy}`,
-    );
+    const query = new URLSearchParams({
+      from,
+      to,
+      group_by: groupBy,
+    });
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.page_size) query.set("page_size", String(params.page_size));
+    return get<ModelUsageData>(`/app-config/models/usage?${query.toString()}`);
   },
 
   /** 调用审计分页 */

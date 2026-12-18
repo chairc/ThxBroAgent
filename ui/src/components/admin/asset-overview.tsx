@@ -20,6 +20,7 @@ import { Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
@@ -42,7 +43,7 @@ import type {
   UserRole,
 } from '@/lib/api/types'
 
-const PAGE_SIZE = 20
+const DEFAULT_PAGE_SIZE = 20
 
 const ROLE_LABELS: Record<UserRole, MessageKey> = {
   super_admin: 'admin.system.role.superAdmin',
@@ -109,6 +110,7 @@ export function AssetOverview() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [searchInput, setSearchInput] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<UserRole | 'all'>('all')
@@ -126,7 +128,7 @@ export function AssetOverview() {
     try {
       const result = await adminApi.getAssetOverview({
         page: targetPage,
-        pageSize: PAGE_SIZE,
+        pageSize,
         search: searchQuery || undefined,
         role: roleFilter === 'all' ? undefined : roleFilter,
       })
@@ -138,7 +140,7 @@ export function AssetOverview() {
     } finally {
       if (seq === seqRef.current) setLoading(false)
     }
-  }, [canRead, searchQuery, roleFilter, t])
+  }, [canRead, pageSize, searchQuery, roleFilter, t])
 
   // 搜索输入防抖(300ms), 与用户管理保持一致
   useEffect(() => {
@@ -188,8 +190,8 @@ export function AssetOverview() {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-base font-medium">{t('admin.system.assets.title')}</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -238,7 +240,8 @@ export function AssetOverview() {
 
       <RefreshableContent
         refreshing={refreshing && data !== null}
-        className="space-y-4"
+        className="min-h-0 flex-1"
+        contentClassName="h-full overflow-y-auto space-y-4 pb-1 pr-1"
       >
       {/* 类型维度汇总 */}
       {summary && (
@@ -340,36 +343,18 @@ export function AssetOverview() {
         </div>
       ) : null}
 
-      {pagination && pagination.total > 0 && (
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>
-            {t('admin.system.assets.pagination', {
-              total: pagination.total,
-              page: pagination.page,
-              pages: Math.max(pagination.total_pages, 1),
-            })}
-          </span>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || page <= 1}
-              onClick={() => handlePageChange(page - 1)}
-            >
-              {t('admin.system.assets.prevPage')}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={loading || page >= (pagination.total_pages ?? 1)}
-              onClick={() => handlePageChange(page + 1)}
-            >
-              {t('admin.system.assets.nextPage')}
-            </Button>
-          </div>
-        </div>
-      )}
       </RefreshableContent>
+
+      {/* 分页固定在内容区底部: 不随表格行数与滚动位置移动 */}
+      <DataPagination
+        page={page}
+        pageSize={pageSize}
+        total={pagination?.total ?? 0}
+        loading={loading}
+        className="shrink-0"
+        onPageChange={handlePageChange}
+        onPageSizeChange={setPageSize}
+      />
     </div>
   )
 }

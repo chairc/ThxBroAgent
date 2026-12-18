@@ -14,10 +14,11 @@
 
 'use client'
 
-import { useState, useMemo, useRef, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { toast } from 'sonner'
 import { MoreVertical, Trash2, Plus, Globe, Lock, Search, Wrench, Info } from 'lucide-react'
 import {
@@ -63,7 +64,13 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
   const canWrite = can('admin.mcp.write')
+  const [searchInput, setSearchInput] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
+  const [items, setItems] = useState<AdminMCPServer[]>(servers)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [total, setTotal] = useState(servers.length)
+  const [localLoading, setLocalLoading] = useState(false)
   const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminMCPServer | null }>({
     open: false,
     server: null,
@@ -85,6 +92,44 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
   const editTargetRef = useRef<string | null>(null)
   /** 启停请求在途的服务名集合(防连点发出反向并发请求) */
   const [toggling, setToggling] = useState<Set<string>>(new Set())
+  const loadingVisible = loading || localLoading
+
+  /** 后台分页加载 MCP 服务列表 */
+  const loadPage = useCallback(async (targetPage: number, targetSize: number, keyword: string) => {
+    setLocalLoading(true)
+    try {
+      const data = await adminApi.listMCPServers({
+        page: targetPage,
+        page_size: targetSize,
+        search: keyword || undefined,
+      })
+      setItems(data.mcp_servers || [])
+      setTotal(data.pagination?.total ?? (data.mcp_servers?.length ?? 0))
+      setPage(targetPage)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
+    } finally {
+      setLocalLoading(false)
+    }
+  }, [t])
+
+  // 搜索防抖: 输入变化后回到第 1 页并按关键字查询
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = searchInput.trim()
+      setSearchQuery(next)
+      setPage(1)
+      void loadPage(1, pageSize, next)
+    }, 300)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput, pageSize])
+
+  /** 刷新父级共享列表与当前分页列表 */
+  const reloadAll = useCallback(async (targetPage = page, targetSize = pageSize) => {
+    await onRefresh()
+    await loadPage(targetPage, targetSize, searchQuery)
+  }, [loadPage, onRefresh, page, pageSize, searchQuery])
 
   /**
    * 打开新增/编辑弹窗(编辑时预取工具列表作为多选选项)
@@ -164,7 +209,7 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
           ? t('admin.integrations.common.toastDisabled', { name: server.server_name })
           : t('admin.integrations.common.toastEnabled', { name: server.server_name }),
       )
-      onRefresh()
+      await reloadAll()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     } finally {
@@ -188,7 +233,7 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
           { name: server.server_name },
         ),
       )
-      onRefresh()
+      await reloadAll()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     }
@@ -206,7 +251,8 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
     try {
       await adminApi.deleteMCPServer(deleteTarget.server_name)
       toast.success(t('admin.integrations.common.deleteSuccess'))
-      onRefresh()
+      const nextPage = items.length === 1 && page > 1 ? page - 1 : page
+      await reloadAll(nextPage)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.integrations.common.deleteFailed'))
     } finally {
@@ -232,28 +278,28 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
     )
   }
 
-  // 搜索过滤(按服务名/平台名/描述,已加载的工具名)
+  // 已加载工具名补充过滤(服务名/平台名/描述由后台搜索完成)
   const filteredServers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
-    if (!query) return servers
-    return servers.filter((s) =>
+    if (!query) return items
+    return items.filter((s) =>
       s.server_name.toLowerCase().includes(query) ||
       (s.platform_name || '').toLowerCase().includes(query) ||
       (s.description || '').toLowerCase().includes(query) ||
       (toolsCache[s.server_name]?.tools || []).some((t) => t.name.toLowerCase().includes(query))
     )
-  }, [servers, searchQuery, toolsCache])
+  }, [items, searchQuery, toolsCache])
 
   return (
-    <div className="space-y-3">
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {/* 工具栏: 搜索 + 新增 */}
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder={t('admin.integrations.mcp.searchPlaceholder')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             className="pl-8 h-9"
           />
         </div>
@@ -265,19 +311,21 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
         )}
       </div>
 
+      {/* 列表区: 健康面板、统计与 MCP 列表一起滚动, 分页固定在内容区底部 */}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-1 pr-1">
       {/* per-server健康与延迟(E5排障视图,本副本口径) */}
       <MCPServerHealthPanel />
 
       {/* 统计信息 */}
       <p className="text-sm text-muted-foreground">
-        {loading
+        {loadingVisible
           ? t('common.loading')
           : searchQuery
             ? t('admin.integrations.mcp.countFiltered', {
-                count: filteredServers.length,
+                count: total,
                 total: servers.length,
               })
-            : t('admin.integrations.mcp.count', { count: filteredServers.length })}
+            : t('admin.integrations.mcp.count', { count: total })}
       </p>
       {!canWrite && (
         <p className="text-xs text-muted-foreground">
@@ -285,8 +333,7 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
         </p>
       )}
 
-      {/* MCP列表 */}
-      {filteredServers.length === 0 && !loading ? (
+      {filteredServers.length === 0 && !loadingVisible ? (
         <div className={cn('text-center py-16 text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           <p>
             {searchQuery
@@ -438,6 +485,17 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
           ))}
         </div>
       )}
+      </div>
+
+      <DataPagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loadingVisible}
+        className="shrink-0"
+        onPageChange={(nextPage) => void loadPage(nextPage, pageSize, searchQuery)}
+        onPageSizeChange={setPageSize}
+      />
 
       {/* 新增/编辑对话框(key随server与open变化重挂载,表单以props初始值重置) */}
       <McpEditDialog
@@ -457,8 +515,8 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
             delete next[serverName]
             return next
           })
-          // 2.刷新服务基础列表
-          await onRefresh()
+          // 2.刷新服务基础列表与当前分页
+          await reloadAll()
           // 3.自动重探工具列表,保存后立即呈现最新可用状态
           handleFetchTools(serverName)
         }}

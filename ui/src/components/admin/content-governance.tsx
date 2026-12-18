@@ -22,6 +22,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { adminApi } from '@/lib/api'
@@ -67,6 +68,11 @@ export function ContentGovernance() {
   const [section, setSection] = useState<'memories' | 'skills'>('memories')
   const [memories, setMemories] = useState<AdminMemoryItem[]>([])
   const [skills, setSkills] = useState<AdminPersonalSkillItem[]>([])
+  const [memoryPage, setMemoryPage] = useState(1)
+  const [skillPage, setSkillPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [memoryTotal, setMemoryTotal] = useState(0)
+  const [skillTotal, setSkillTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   /** 仅看生效中(过滤已处置条目, 聚焦待治理项) */
   const [activeOnly, setActiveOnly] = useState(true)
@@ -93,19 +99,21 @@ export function ContentGovernance() {
     }
     try {
       setLoading(true)
-      // 双列表并行加载(总览接口轻量, 一次拉全供本地过滤)
+      // 双列表并行加载(均为后台分页与后台生效过滤)
       const [memoryData, skillData] = await Promise.all([
-        adminApi.listAllMemories(),
-        adminApi.listAllPersonalSkills(),
+        adminApi.listAllMemories({ page: memoryPage, page_size: pageSize, active_only: activeOnly }),
+        adminApi.listAllPersonalSkills({ page: skillPage, page_size: pageSize, active_only: activeOnly }),
       ])
       setMemories(memoryData.memories || [])
       setSkills(skillData.skills || [])
+      setMemoryTotal(memoryData.pagination?.total ?? memoryData.total ?? 0)
+      setSkillTotal(skillData.pagination?.total ?? skillData.total ?? 0)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t('admin.skills.governance.toast.loadFailed'))
     } finally {
       setLoading(false)
     }
-  }, [canRead, t])
+  }, [activeOnly, canRead, memoryPage, pageSize, skillPage, t])
 
   /** 手动刷新: 数据加载与成功提示分离, 最短展示时长由 useRefresh 按动效开关决定 */
   const refreshAll = useCallback(async () => {
@@ -151,28 +159,28 @@ export function ContentGovernance() {
     )
   }
 
-  const visibleMemories = activeOnly ? memories.filter((m) => m.status === 'active') : memories
-  const visibleSkills = activeOnly ? skills.filter((s) => s.status === 'enabled') : skills
+  const visibleMemories = memories
+  const visibleSkills = skills
 
   const sectionOptions = [
     {
       value: 'memories' as const,
       label: t('admin.skills.governance.section.memories', {
-        count: activeOnly ? visibleMemories.length : memories.length,
+        count: memoryTotal,
       }),
     },
     {
       value: 'skills' as const,
       label: t('admin.skills.governance.section.skills', {
-        count: activeOnly ? visibleSkills.length : skills.length,
+        count: skillTotal,
       }),
     },
   ]
 
   return (
-    <div className="flex flex-col gap-4 pb-6">
+    <div className="flex h-full min-h-0 flex-col gap-4">
       {/* 工具栏: 分区切换 + 生效过滤 + 刷新 */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         <SegmentedControl
           options={sectionOptions}
           value={section}
@@ -183,7 +191,11 @@ export function ContentGovernance() {
           <input
             type="checkbox"
             checked={activeOnly}
-            onChange={(e) => setActiveOnly(e.target.checked)}
+            onChange={(e) => {
+              setActiveOnly(e.target.checked)
+              setMemoryPage(1)
+              setSkillPage(1)
+            }}
             className="size-3.5 cursor-pointer accent-primary"
           />
           {t('admin.skills.governance.filter.activeOnly')}
@@ -199,10 +211,12 @@ export function ContentGovernance() {
         )}
       </div>
 
-      {/* 分区内容: 切换记忆 / 技能时整块入场, 与内页左侧标签动效一致 */}
-      <div ref={contentRef}>
+      {/* 分区内容: 切换记忆 / 技能时整块入场, 与内页左侧标签动效一致; 仅此区域滚动, 分页固定在底部 */}
+      <div ref={contentRef} className="flex min-h-0 flex-1 flex-col">
         <RefreshableContent
           refreshing={refreshing && (memories.length > 0 || skills.length > 0)}
+          className="min-h-0 flex-1"
+          contentClassName="h-full overflow-y-auto pb-1 pr-1"
         >
           {loading && memories.length === 0 && skills.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">{t('admin.skills.governance.loading')}</p>
@@ -307,6 +321,23 @@ export function ContentGovernance() {
         )}
         </RefreshableContent>
       </div>
+
+      <DataPagination
+        page={section === 'memories' ? memoryPage : skillPage}
+        pageSize={pageSize}
+        total={section === 'memories' ? memoryTotal : skillTotal}
+        loading={loading}
+        className="shrink-0"
+        onPageChange={(nextPage) => {
+          if (section === 'memories') setMemoryPage(nextPage)
+          else setSkillPage(nextPage)
+        }}
+        onPageSizeChange={(nextSize) => {
+          setPageSize(nextSize)
+          setMemoryPage(1)
+          setSkillPage(1)
+        }}
+      />
 
       <ConfirmDialog
         open={pendingDispose !== null}

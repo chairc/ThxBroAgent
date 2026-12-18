@@ -14,7 +14,7 @@ repositories/
 
 | 文件 | 职责 |
 | --- | --- |
-| `desktop_release_repository.py` | 桌面端发布记录仓储协议(AV轮版本管理) |
+| `desktop_release_repository.py` | 桌面端发布记录仓储协议(AV轮版本管理)；`list_all` 支持 `offset` 分页，`count_all` 提供全量计数 |
 
 ## 依赖与边界
 

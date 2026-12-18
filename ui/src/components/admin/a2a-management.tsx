@@ -14,10 +14,11 @@
 
 'use client'
 
-import { useState, useMemo, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
+import { DataPagination } from '@/components/ui/data-pagination'
 import { toast } from 'sonner'
 import { MoreVertical, Trash2, Plus, Globe, Lock, Search } from 'lucide-react'
 import {
@@ -71,7 +72,13 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
   const canWrite = can('admin.a2a.write')
+  const [searchInput, setSearchInput] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
+  const [items, setItems] = useState<AdminA2AServer[]>(servers)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [total, setTotal] = useState(servers.length)
+  const [localLoading, setLocalLoading] = useState(false)
   const [editDialog, setEditDialog] = useState<{ open: boolean; server: AdminA2AServer | null }>({
     open: false,
     server: null,
@@ -79,6 +86,44 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
   /** 删除确认弹窗目标(非null时显示弹窗) */
   const [deleteTarget, setDeleteTarget] = useState<AdminA2AServer | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const loadingVisible = loading || localLoading
+
+  /** 后台分页加载 A2A 服务列表 */
+  const loadPage = useCallback(async (targetPage: number, targetSize: number, keyword: string) => {
+    setLocalLoading(true)
+    try {
+      const data = await adminApi.listA2AServers({
+        page: targetPage,
+        page_size: targetSize,
+        search: keyword || undefined,
+      })
+      setItems(data.a2a_servers || [])
+      setTotal(data.pagination?.total ?? (data.a2a_servers?.length ?? 0))
+      setPage(targetPage)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
+    } finally {
+      setLocalLoading(false)
+    }
+  }, [t])
+
+  // 搜索防抖: 输入变化后回到第 1 页并按关键字查询
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = searchInput.trim()
+      setSearchQuery(next)
+      setPage(1)
+      void loadPage(1, pageSize, next)
+    }, 300)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput, pageSize])
+
+  /** 刷新父级共享列表与当前分页列表 */
+  const reloadAll = useCallback(async (targetPage = page, targetSize = pageSize) => {
+    await onRefresh()
+    await loadPage(targetPage, targetSize, searchQuery)
+  }, [loadPage, onRefresh, page, pageSize, searchQuery])
 
   const handleToggleEnabled = async (server: AdminA2AServer) => {
     try {
@@ -88,7 +133,7 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
           ? t('admin.integrations.common.toastDisabled', { name: a2aDisplayName(server) })
           : t('admin.integrations.common.toastEnabled', { name: a2aDisplayName(server) }),
       )
-      onRefresh()
+      await reloadAll()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     }
@@ -106,7 +151,7 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
           { name: a2aDisplayName(server) },
         ),
       )
-      onRefresh()
+      await reloadAll()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.integrations.common.actionFailed'))
     }
@@ -124,7 +169,8 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
     try {
       await adminApi.deleteA2AServer(deleteTarget.id)
       toast.success(t('admin.integrations.common.deleteSuccess'))
-      onRefresh()
+      const nextPage = items.length === 1 && page > 1 ? page - 1 : page
+      await reloadAll(nextPage)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('admin.integrations.common.deleteFailed'))
     } finally {
@@ -150,29 +196,29 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
     )
   }
 
-  // 搜索过滤(按名称/服务ID/平台名/描述/URL)
+  // 搜索过滤(服务名/ID/平台/描述/URL 由后台搜索完成)
   const filteredServers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
-    if (!query) return servers
-    return servers.filter((s) =>
+    if (!query) return items
+    return items.filter((s) =>
       (s.name || '').toLowerCase().includes(query) ||
       s.id.toLowerCase().includes(query) ||
       (s.platform_name || '').toLowerCase().includes(query) ||
       (s.description || '').toLowerCase().includes(query) ||
       (s.base_url || '').toLowerCase().includes(query)
     )
-  }, [servers, searchQuery])
+  }, [items, searchQuery])
 
   return (
-    <div className="space-y-3">
+    <div className="flex h-full min-h-0 flex-col gap-3">
       {/* 工具栏: 搜索 + 新增 */}
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder={t('admin.integrations.a2a.searchPlaceholder')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             className="pl-8 h-9"
           />
         </div>
@@ -184,16 +230,18 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
         )}
       </div>
 
+      {/* 列表区: 仅此区域滚动, 分页固定在内容区底部 */}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-1 pr-1">
       {/* 统计信息 */}
       <p className="text-sm text-muted-foreground">
-        {loading
+        {loadingVisible
           ? t('common.loading')
           : searchQuery
             ? t('admin.integrations.a2a.countFiltered', {
-                count: filteredServers.length,
+                count: total,
                 total: servers.length,
               })
-            : t('admin.integrations.a2a.count', { count: filteredServers.length })}
+            : t('admin.integrations.a2a.count', { count: total })}
       </p>
       {!canWrite && (
         <p className="text-xs text-muted-foreground">
@@ -202,7 +250,7 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
       )}
 
       {/* A2A列表 */}
-      {filteredServers.length === 0 && !loading ? (
+      {filteredServers.length === 0 && !loadingVisible ? (
         <div className={cn('text-center py-16 text-muted-foreground', motionEnabled && 'motion-fade-up')}>
           <p>
             {searchQuery
@@ -312,13 +360,24 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
           ))}
         </div>
       )}
+      </div>
+
+      <DataPagination
+        className="shrink-0"
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        loading={loadingVisible}
+        onPageChange={(nextPage) => void loadPage(nextPage, pageSize, searchQuery)}
+        onPageSizeChange={setPageSize}
+      />
 
       {/* 新增/编辑对话框 */}
       <A2aEditDialog
         open={editDialog.open}
         onOpenChange={(open) => setEditDialog({ open, server: editDialog.server })}
         editingServer={editDialog.server}
-        onSuccess={onRefresh}
+        onSuccess={() => void reloadAll()}
       />
 
       {/* 删除确认弹窗 */}
