@@ -606,6 +606,7 @@ class AdminEffectiveEntitlements(BaseModel):
     plan_name: Optional[str] = Field(None, description="生效计划名称")
     source: str = Field("none", description="生效来源(org/user/default/none)")
     values: Dict[str, Any] = Field(default_factory=dict, description="权益键值表")
+    exempt: bool = Field(False, description="是否豁免套餐约束(超管/平台管理员)")
 
 
 class AdminEffectiveAccessResponse(BaseModel):
@@ -647,6 +648,17 @@ class AdminSubscriptionItem(BaseModel):
     status: str = Field(..., description="订阅状态")
     started_at: Optional[str] = Field(None, description="开始时间")
     current_period_end: Optional[str] = Field(None, description="当前周期结束时间")
+
+
+class AdminCancelSubscriptionResult(BaseModel):
+    """取消用户订阅结果"""
+    subject_type: str = Field(..., description="主体类型")
+    subject_id: str = Field(..., description="主体ID")
+    plan_key: str = Field(..., description="被取消的计划标识")
+    plan_name: Optional[str] = Field(None, description="被取消的计划名称")
+    status: str = Field(..., description="取消后的订阅状态")
+    canceled_at: Optional[str] = Field(None, description="取消时间")
+    expired_grants: int = Field(0, description="作废的周期额度条数")
 
 
 class CreateOrganizationRequest(BaseModel):

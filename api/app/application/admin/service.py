@@ -23,6 +23,7 @@
 """
 from app.application.admin.models import AdminA2AServerItem, AdminArchiveOrphanSkillsResponse, AdminAssetImpactResponse, AdminAssetOverviewResponse, AdminMCPServerItem, AdminOrphanAssetsResponse, AdminOwnershipTransferResponse, AdminUserItem, AdminUserServiceEnabledResponse, PaginationMeta, UserServiceUsageItem
 from app.application.admin.models import (
+    AdminCancelSubscriptionResult,
     AdminEffectiveAccessResponse,
     AdminOrgMemberItem,
     AdminOrganizationItem,
@@ -543,4 +544,12 @@ class AdminService:
         return await self._plans.assign_user_subscription(
             user_id=user_id, plan_key=plan_key,
             current_period_end=current_period_end, operator_id=operator_id,
+        )
+
+    async def cancel_user_subscription(
+            self, user_id: str, operator: Optional[User] = None,
+    ) -> AdminCancelSubscriptionResult:
+        """委托至 SubscriptionAdminService。"""
+        return await self._plans.cancel_user_subscription(
+            user_id=user_id, operator=operator,
         )

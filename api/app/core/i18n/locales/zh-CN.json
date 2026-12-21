@@ -433,6 +433,7 @@
     "The plan is not available for upgrade": "该套餐暂不可升级",
     "Plan scope must match the subscription subject type": "套餐类别与订阅主体类型不匹配",
     "The plan is disabled": "该计划已停用",
+    "The user has no active subscription": "该用户没有生效中的套餐",
     "Cannot change scope while active subscriptions exist": "存在生效中的订阅，无法切换计划类别",
     "Insufficient credit balance for adjustment": "积分余额不足，无法回收",
     "The pricing configuration is invalid": "积分换算配置非法",

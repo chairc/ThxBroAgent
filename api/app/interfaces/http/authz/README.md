@@ -36,7 +36,7 @@
 - **码体系**：动作码 `<resource>.<action>`；页面码 `page.admin.*`（平台）与 `page.organization.*`（组织）。目录元数据带 `surface`（`admin` / `organization` / `business` / `retired`），组织目录服务端白名单剔除平台码；退役码不再出现在目录、模板与前端。
 - **执行链路**：`AuthMiddleware`（JWT / `auth_version` / 单请求用户复用）→ 功能开关守卫（关闭即 404）→ 本层策略校验 → 路由处理器（业务不变量 + 审计）。
 - **组织控制台**：`/api/organization/**` 独立于 `/admin/**`，仅组织作用域权限码 + active 成员校验；`ORGANIZATION_CONSOLE_ENABLED` 关闭时全部 404。
-- **授权审计**：角色 / 授予 / 成员变更与业务同事务写 `authz_audit_events`；平台 `GET /admin/authz-audit` 按 `admin.audit.read`（只读分页查询，超管直通，当前无独立前端页面），组织 `GET /organization/organizations/{org_id}/authz-audit` 按 `org.audit.read` 并强制按组织过滤。
+- **授权审计**：角色 / 授予 / 成员变更与订阅取消（`subscription.cancel`）与业务同事务写 `authz_audit_events`；平台 `GET /admin/authz-audit` 按 `admin.audit.read`（只读分页查询，超管直通，当前无独立前端页面），组织 `GET /organization/organizations/{org_id}/authz-audit` 按 `org.audit.read` 并强制按组织过滤。
 - **权限快照**：`users.authz_version` 随授权变更同事务递增；快照键版本化、TTL 30 秒；`AUTHZ_REDIS_CACHE_ENABLED` 默认关闭，Redis 异常回源，数据库异常 503。
 - **运维开关**：`PERMISSION_ENFORCE_MODE`、`AUTHZ_ADMIN_ROUTE_DEFAULT_DENY`、`ORGANIZATION_CONSOLE_ENABLED`、`AUTHZ_REDIS_CACHE_ENABLED`、`AUTHZ_AUDIT_REQUIRED`；关闭态均有与现状一致的断言测试。
 

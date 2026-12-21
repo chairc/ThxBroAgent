@@ -188,6 +188,52 @@ class SubscriptionGrantService:
         ))
         return grant
 
+    async def expire_cycle_grants(
+            self, uow: IUnitOfWork,
+            owner_type: str, owner_id: str,
+            now: Optional[datetime] = None,
+    ) -> int:
+        """把主体全部生效中的周期额度置为过期并记账
+
+        Args:
+            uow: 工作单元
+            owner_type: 归属主体类型（user/org）
+            owner_id: 归属主体 ID
+            now: 当前时间
+
+        Returns:
+            被过期的授予条数
+        """
+        current = now or _utc_now_naive()
+        credit_repo = getattr(uow, "credit", None)
+        if credit_repo is None:
+            return 0
+        expired = 0
+        grants = await credit_repo.list_grants(owner_type, owner_id)
+        for grant in grants:
+            if (
+                grant.source == CreditSourceType.PLAN_CYCLE
+                and grant.status == CreditGrantStatus.ACTIVE
+            ):
+                remaining = grant.remaining
+                grant.status = CreditGrantStatus.EXPIRED
+                grant.updated_at = current
+                await credit_repo.save_grant(grant)
+                expired += 1
+                if remaining > 0:
+                    await credit_repo.append_ledger(CreditLedgerEntry(
+                        owner_type=owner_type,
+                        owner_id=owner_id,
+                        grant_id=grant.id,
+                        plan_key=grant.plan_key,
+                        direction=CreditDirection.EXPIRE,
+                        amount=-remaining,
+                        reason="period_expire",
+                        balance_after=0,
+                        created_at=current,
+                    ))
+        return expired
+
     async def replace_cycle_grant(
             self, uow: IUnitOfWork,
             owner_type: str, owner_id: str,
@@ -206,31 +252,7 @@ class SubscriptionGrantService:
             now: 当前时间
         """
         current = now or _utc_now_naive()
-        credit_repo = getattr(uow, "credit", None)
-        if credit_repo is None:
-            return None
-        grants = await credit_repo.list_grants(owner_type, owner_id)
-        for grant in grants:
-            if (
-                grant.source == CreditSourceType.PLAN_CYCLE
-                and grant.status == CreditGrantStatus.ACTIVE
-            ):
-                remaining = grant.remaining
-                grant.status = CreditGrantStatus.EXPIRED
-                grant.updated_at = current
-                await credit_repo.save_grant(grant)
-                if remaining > 0:
-                    await credit_repo.append_ledger(CreditLedgerEntry(
-                        owner_type=owner_type,
-                        owner_id=owner_id,
-                        grant_id=grant.id,
-                        plan_key=grant.plan_key,
-                        direction=CreditDirection.EXPIRE,
-                        amount=-remaining,
-                        reason="period_expire",
-                        balance_after=0,
-                        created_at=current,
-                    ))
+        await self.expire_cycle_grants(uow, owner_type, owner_id, now=current)
         return await self.ensure_cycle_grant(
             uow, owner_type, owner_id, subscription, plan, now=current,
         )

@@ -661,6 +661,29 @@ async def test_effective_access_keeps_permissions_and_entitlements_separate():
     assert access.entitlements.plan_name == "Pro"
     assert access.entitlements.source == "org"
     assert access.entitlements.values["storage.bytes"] == 2
+    assert access.entitlements.exempt is False
+
+
+@pytest.mark.asyncio
+async def test_effective_access_marks_super_admin_and_admin_as_plan_exempt():
+    """超级管理员与平台管理员的有效权益标记豁免套餐约束"""
+    uow = FakeUow(
+        users=[
+            *_users(),
+            User(id="a1", username="ops", phone="", role=UserRole.ADMIN),
+        ],
+        permissions=_permissions(),
+        roles=_system_roles(),
+        plans=_plans(),
+    )
+
+    super_access = await _access_service(uow).get_effective_access("u2")
+    admin_access = await _access_service(uow).get_effective_access("a1")
+    user_access = await _access_service(uow).get_effective_access("u1")
+
+    assert super_access.entitlements.exempt is True
+    assert admin_access.entitlements.exempt is True
+    assert user_access.entitlements.exempt is False
 
 
 @pytest.mark.asyncio

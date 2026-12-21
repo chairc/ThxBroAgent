@@ -19,7 +19,7 @@ subscription/
 | --- | --- |
 | [`models/`](./models/README.md) | `Plan` / `PlanEntitlement` / `Subscription` / `CreditGrant` / `CreditLedgerEntry` / `TurnUsageRecord` / `TurnUsageSummary` 与状态枚举 |
 | [`repositories/`](./repositories/README.md) | 计划读写、生效订阅查询与"同主体仅一条 active"写入端口；积分额度授予/流水与每轮 token 明细仓储端口 |
-| [`services/`](./services/README.md) | 有效权益解析（组织 → 用户 → 默认计划）、额度链解析（组织 → 个人 → 积分，覆盖 12 条消耗规则）、token-积分换算与定价（模型/功能倍率、缓存权重） |
+| [`services/`](./services/README.md) | 有效权益解析（组织 → 用户 → 默认计划）、超管/平台管理员套餐豁免规则、额度链解析（组织 → 个人 → 积分，覆盖 12 条消耗规则）、token-积分换算与定价（模型/功能倍率、缓存权重） |
 
 ## 依赖与边界
 

@@ -9,7 +9,7 @@
 | `drive/` | 文件库权限解析纯规则（所有者 > 直接共享 > 祖先继承） |
 | `files/` | 文件展示策略与媒体协调器 URL 处理 |
 | `identity/` | 有效权限解析、权限作用面/可配置范围与联系方式模型 |
-| `subscription/` | 订阅权益解析（计划不是角色，不产出权限码） |
+| `subscription/` | 订阅权益解析与超管/平台管理员套餐豁免纯函数（计划不是角色，不产出权限码） |
 | `test_prompt_pack_parity.py` / `test_prompt_packs.py` / `test_prompt_pack_selection.py` | 中英提示词包一致性、manifest 门禁与按工作语言选择 |
 | `test_agent_language.py` / `test_agent_language_registry.py` | 工作语言判定、语言登记表与语言块 |
 | `test_internal_prompt_language.py` / `test_runtime_prompt_language.py` | 与解析器耦合的内部提示词与运行期文案语言选择 |

@@ -239,6 +239,7 @@ ROUTE_POLICIES: dict[tuple[str, str], PermissionPolicy] = {
     ("PUT", "/admin/credits/pricing"): _platform("billing.plan.manage"),
     ("GET", "/admin/credits/usage"): _platform("billing.plan.manage"),
     ("PUT", "/admin/users/{user_id}/subscription"): _platform("billing.plan.manage"),
+    ("DELETE", "/admin/users/{user_id}/subscription"): _platform("billing.plan.manage"),
     ("PUT", "/admin/organizations/{org_id}/subscription"): _platform("billing.plan.manage"),
 
     # ==================== 内容治理 / 系统技能 / 资料库配额 ====================

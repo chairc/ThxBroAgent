@@ -33,7 +33,7 @@ from app.domain.identity.models.organization import (
     OrganizationMemberStatus,
     OrganizationStatus,
 )
-from app.domain.identity.models.user import User
+from app.domain.identity.models.user import User, UserRole
 from app.domain.subscription.models.credit import (
     CreditDirection,
     CreditGrantStatus,
@@ -674,3 +674,72 @@ async def test_upgrade_plan_switches_subscription_and_replaces_cycle_grant(monke
         await service.upgrade_plan("u1", "p1")
     with pytest.raises(BadRequestError):
         await service.upgrade_plan("u1", "hidden")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", [UserRole.SUPER_ADMIN, UserRole.ADMIN])
+async def test_privileged_roles_are_exempt_from_plan_quota(monkeypatch, role):
+    """超管/平台管理员无套餐可对话、不扣积分、摘要标记豁免"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    user = User(id="u1", username="ops", role=role)
+    uow = FakeUow(user)
+    service = CreditService(uow_factory=lambda: uow)
+
+    await service.precheck("u1")  # 无套餐也不阻断
+    assert await service.consume(
+        "u1", prompt_tokens=500, completion_tokens=100, session_id="s1",
+    ) == 0
+    assert uow.credit.ledger == []
+    assert len(uow.credit.turn_usage) == 1
+    assert uow.credit.turn_usage[0].credits_consumed == 0
+    assert uow.credit.turn_usage[0].billing_detail == []
+
+    summary = await service.summary("u1")
+    assert summary["plan_exempt"] is True
+    assert summary["can_chat"] is True
+    assert summary["block_reason"] is None
+
+
+@pytest.mark.asyncio
+async def test_privileged_role_consume_does_not_touch_existing_grants(monkeypatch):
+    """豁免角色已有套餐也不扣减周期额度"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    user = User(id="u1", username="root", role=UserRole.SUPER_ADMIN)
+    uow = FakeUow(user)
+    _setup_personal(uow, monthly=100)
+    sub = await uow.subscription.get_active_subscription("user", "u1")
+    plan = await uow.subscription.get_plan("p1")
+    await SubscriptionGrantService(lambda: uow).ensure_cycle_grant(
+        uow, "user", "u1", sub, plan,
+    )
+    service = CreditService(uow_factory=lambda: uow)
+
+    consumed = await service.consume(
+        "u1", prompt_tokens=500, completion_tokens=0, session_id="s1",
+    )
+
+    assert consumed == 0
+    grants = await uow.credit.list_grants("user", "u1")
+    assert grants[0].consumed == 0
+    assert grants[0].remaining == 100
+    assert not any(
+        entry.direction == CreditDirection.CONSUME
+        for entry in uow.credit.ledger
+    )
+
+
+@pytest.mark.asyncio
+async def test_regular_user_is_still_subject_to_plan_quota(monkeypatch):
+    """普通用户不豁免：无套餐预检仍阻断，摘要标记非豁免"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    user = User(id="u1", username="alice", role=UserRole.USER)
+    uow = FakeUow(user)
+    service = CreditService(uow_factory=lambda: uow)
+
+    with pytest.raises(CreditsUnavailableError):
+        await service.precheck("u1")
+
+    summary = await service.summary("u1")
+    assert summary["plan_exempt"] is False
+    assert summary["can_chat"] is False
+    assert summary["block_reason"] == "no_credit"

@@ -61,6 +61,7 @@ from app.domain.identity.services.access_resolver import (
 )
 from app.domain.subscription.models.plan import SubscriptionSubjectType
 from app.domain.subscription.services.entitlement_resolver import resolve_effective_plan
+from app.domain.subscription.services.plan_exemption import is_plan_exempt_role
 
 _ROLE_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 
@@ -597,7 +598,11 @@ class AccessAdminService(AdminSubService):
             ],
             permissions=codes,
             entitlements=AdminEffectiveEntitlements(
-                plan_key=plan_key, plan_name=plan_name, source=source, values=values,
+                plan_key=plan_key,
+                plan_name=plan_name,
+                source=source,
+                values=values,
+                exempt=is_plan_exempt_role(user.role.value),
             ),
         )
 

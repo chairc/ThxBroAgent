@@ -21,11 +21,13 @@
 `domain/subscription/services/credit_chain.py`。
 """
 from datetime import datetime, timezone
+import logging
 import uuid
 from typing import Any, Dict, List, Optional
 
 from app.application.admin.base import AdminSubService, iso_utc, parse_iso_datetime
 from app.application.admin.models import (
+    AdminCancelSubscriptionResult,
     AdminPlanItem,
     AdminSubscriptionItem,
     CreditGrantItem,
@@ -37,9 +39,18 @@ from app.application.admin.services.subscription_grant_service import (
     SubscriptionGrantService,
 )
 from app.application.errors.exceptions import BadRequestError, NotFoundError
+from app.application.identity.authz_audit_service import record_authz_event
 from app.core.i18n import localized
+from app.domain.identity.models.user import User
 from app.domain.subscription.models.credit import CreditGrantStatus, normalize_credit
-from app.domain.subscription.models.plan import Plan, Subscription, SubscriptionSubjectType
+from app.domain.subscription.models.plan import (
+    Plan,
+    Subscription,
+    SubscriptionStatus,
+    SubscriptionSubjectType,
+)
+
+logger = logging.getLogger(__name__)
 
 _SCALAR_TYPES = (bool, int, float, str)
 _PLAN_SCOPES = ("personal", "organization", "both")
@@ -236,6 +247,77 @@ class SubscriptionAdminService(AdminSubService):
             status=subscription.status.value,
             started_at=iso_utc(subscription.started_at),
             current_period_end=iso_utc(subscription.current_period_end),
+        )
+
+    async def cancel_user_subscription(
+            self, user_id: str, operator: Optional[User] = None,
+    ) -> AdminCancelSubscriptionResult:
+        """取消用户生效套餐并同步清理周期额度与审计
+
+        同一 UoW 事务内完成：订阅置为 canceled、有效期截止到当前时间、
+        生效中的周期额度全部作废并写 period_expire 流水、追加审计事件。
+
+        Args:
+            user_id: 用户 ID
+            operator: 操作者（写入审计事件）
+
+        Raises:
+            NotFoundError: 用户不存在
+            BadRequestError: 用户当前没有生效订阅
+        """
+        async with self._uow_factory() as uow:
+            user = await uow.user.get_by_id_for_update(user_id)
+            if not user:
+                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
+            subscription = await uow.subscription.get_active_subscription(
+                SubscriptionSubjectType.USER.value, user_id,
+            )
+            if subscription is None:
+                raise BadRequestError(localized("The user has no active subscription"))
+            plan = await uow.subscription.get_plan(subscription.plan_key)
+            now = _utc_now_naive()
+            previous_period_end = subscription.current_period_end
+            subscription.status = SubscriptionStatus.CANCELED
+            subscription.current_period_end = now
+            await uow.subscription.save_subscription(subscription)
+            expired_grants = await self._grant_service.expire_cycle_grants(
+                uow, SubscriptionSubjectType.USER.value, user_id, now=now,
+            )
+            detail = {
+                "plan_key": subscription.plan_key,
+                "plan_name": plan.name if plan is not None else None,
+                "previous_status": SubscriptionStatus.ACTIVE.value,
+                "previous_period_end": iso_utc(previous_period_end),
+                "result": SubscriptionStatus.CANCELED.value,
+                "canceled_at": iso_utc(now),
+                "expired_grants": expired_grants,
+            }
+            await record_authz_event(
+                uow,
+                action="subscription.cancel",
+                target_type="user",
+                operator=operator,
+                target_id=user_id,
+                target_user_id=user_id,
+                detail=detail,
+            )
+        logger.info(
+            "admin_audit action=cancel_user_subscription operator=%s target=%s "
+            "plan_key=%s plan_name=%s expired_grants=%s result=canceled",
+            operator.id if operator is not None else "system",
+            user_id,
+            detail["plan_key"],
+            detail["plan_name"],
+            expired_grants,
+        )
+        return AdminCancelSubscriptionResult(
+            subject_type=SubscriptionSubjectType.USER.value,
+            subject_id=user_id,
+            plan_key=detail["plan_key"],
+            plan_name=detail["plan_name"],
+            status=SubscriptionStatus.CANCELED.value,
+            canceled_at=detail["canceled_at"],
+            expired_grants=expired_grants,
         )
 
     async def grant_credits(

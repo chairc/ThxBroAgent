@@ -6,8 +6,8 @@
 
 | 文件 | 覆盖点 |
 | --- | --- |
-| `test_admin_org_rbac_feature_off.py` | 订阅计划开关默认开启与关闭守卫 404、组织/RBAC 管理接口注册、功能开关快照字段 |
-| `test_permission_policy_coverage.py` | 权限策略表覆盖：受守卫路由必有策略、无孤儿条目、公开路由无策略、重复键与 `/api` 前缀归一 |
+| `test_admin_org_rbac_feature_off.py` | 订阅计划开关默认开启与关闭守卫 404、组织/RBAC/取消套餐管理接口注册与守卫、功能开关快照字段 |
+| `test_permission_policy_coverage.py` | 权限策略表覆盖：受守卫路由必有策略、无孤儿条目、公开路由无策略、重复键与 `/api` 前缀归一、取消套餐路由按 `billing.plan.manage` |
 | `test_permission_enforcer_modes.py` | 鉴权执行依赖：默认 on / shadow 观测、超管直通、平台管理员只读组织、组织作用域与成员校验、404 策略与 503 fail-closed、管理前缀默认拒绝与不可委派路由 |
 | `test_permission_boundary.py` | 权限边界与退役码收口：RBAC 只覆盖管理端路由，业务对象仍走 ACL / 归属校验 |
 | `test_admin_platform_scope.py` | 平台作用域权限码与平台管理员可访问范围 |
@@ -23,5 +23,5 @@
 | `test_drive_routes.py` | 文件库目录/文件、正文、共享/外链、收藏与 Agent 授权路由契约 |
 | `test_third_party_routes.py` | 第三方登录授权、回调与绑定/解绑路由契约 |
 | `test_user_model_routes.py` | 聊天模型目录、个人模型自助管理与模型选择路由契约 |
-| `test_user_subscription_routes.py` | 用户端套餐积分路由（用量/充值/升级）与管理端 token 用量路由委托契约 |
+| `test_user_subscription_routes.py` | 用户端套餐积分路由（用量/充值/升级）、管理端 token 用量与取消用户套餐路由委托契约 |
 

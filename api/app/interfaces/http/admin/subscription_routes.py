@@ -25,6 +25,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.application.admin.models import (
     AdjustCreditsRequest,
+    AdminCancelSubscriptionResult,
     AdminPlanItem,
     AdminPlanListResponse,
     AdminSubscriptionItem,
@@ -349,6 +350,32 @@ async def assign_user_subscription(
         operator_id=current_user.id,
     )
     return Response.success(data=subscription, msg="Subscription updated")
+
+
+@router.delete(
+    path="/users/{user_id}/subscription",
+    response_model=Response[AdminCancelSubscriptionResult],
+    summary="取消用户套餐",
+    description="取消用户当前生效套餐：订阅置为 canceled、有效期截止、周期额度作废并记录审计日志",
+)
+async def cancel_user_subscription(
+        user_id: str,
+        _flag: None = Depends(require_subscription_plan_enabled),
+        admin_service: AdminService = Depends(get_admin_service),
+        current_user: User = Depends(get_current_user),
+) -> Response[AdminCancelSubscriptionResult]:
+    """取消用户套餐
+
+    Args:
+        user_id: 用户 ID
+        _flag: 开关守卫
+        admin_service: 管理服务
+        current_user: 当前用户
+    """
+    result = await admin_service.cancel_user_subscription(
+        user_id=user_id, operator=current_user,
+    )
+    return Response.success(data=result, msg="Subscription canceled")
 
 
 @router.put(

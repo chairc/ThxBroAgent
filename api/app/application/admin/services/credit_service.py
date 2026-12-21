@@ -71,6 +71,7 @@ from app.domain.subscription.services.credit_pricing import (
     normalize_pricing,
     validate_pricing,
 )
+from app.domain.subscription.services.plan_exemption import is_plan_exempt_user
 
 logger = logging.getLogger(__name__)
 
@@ -425,6 +426,9 @@ class CreditService:
         if not is_credits_enabled():
             return
         async with self._uow_factory() as uow:
+            user = await uow.user.get_by_id(user_id)
+            if is_plan_exempt_user(user):
+                return
             pricing = await self._load_pricing(uow)
             if (
                 model_multiplier is not None
@@ -498,13 +502,17 @@ class CreditService:
             weight = float(pricing["cached_token_weight"])
             billable = prompt * (1 - cache_ratio * (1 - weight)) + completion
             now = _utc_now_naive()
+            user = await uow.user.get_by_id(user_id)
+            exempt = is_plan_exempt_user(user)
             context: Optional[_ChainContext] = None
             org_id: Optional[str] = None
-            if credits_on:
+            if exempt:
+                org = await self._resolve_active_org(uow, user)
+                org_id = org.id if org is not None else None
+            elif credits_on:
                 context = await self._resolve_chain(uow, user_id)
                 org_id = context.org_id
             else:
-                user = await uow.user.get_by_id(user_id)
                 org = (
                     await self._resolve_active_org(uow, user)
                     if user is not None else None
@@ -525,6 +533,10 @@ class CreditService:
                 credit_multiplier=round(model_mult, 4),
                 created_at=now,
             )
+            if exempt:
+                if usage_on:
+                    await uow.credit.save_turn_usage(record)
+                return 0.0
             if not credits_on:
                 if usage_on:
                     await uow.credit.save_turn_usage(record)
@@ -789,9 +801,11 @@ class CreditService:
             user_id: 用户 ID
         """
         async with self._uow_factory() as uow:
-            context = await self._resolve_chain(uow, user_id)
-            if not await uow.user.get_by_id(user_id):
+            user = await uow.user.get_by_id(user_id)
+            if not user:
                 return self._empty_summary()
+            exempt = is_plan_exempt_user(user)
+            context = await self._resolve_chain(uow, user_id)
             sources = []
             for segment in context.segments:
                 sources.append({
@@ -810,7 +824,7 @@ class CreditService:
             total_granted = normalize_credit(sum(segment.granted for segment in context.segments))
             total_consumed = normalize_credit(sum(segment.consumed for segment in context.segments))
             total_remaining = normalize_credit(sum(segment.remaining for segment in context.segments))
-            can_chat = total_remaining > 0
+            can_chat = exempt or total_remaining > 0
             block_reason = None
             if not can_chat:
                 block_reason = "exhausted" if context.segments else "no_credit"
@@ -825,6 +839,7 @@ class CreditService:
                 "effective_until": iso_utc(context.effective_until),
                 "period_start": iso_utc(context.period_start),
                 "period_end": iso_utc(context.effective_until),
+                "plan_exempt": exempt,
             }
 
     @staticmethod
@@ -841,6 +856,7 @@ class CreditService:
             "effective_until": None,
             "period_start": None,
             "period_end": None,
+            "plan_exempt": False,
         }
 
     async def list_ledger(

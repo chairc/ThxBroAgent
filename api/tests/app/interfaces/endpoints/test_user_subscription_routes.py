@@ -18,7 +18,10 @@
 import pytest
 
 from app.core.features import is_credits_recharge_enabled
-from app.interfaces.http.admin.subscription_routes import get_credit_usage
+from app.interfaces.http.admin.subscription_routes import (
+    cancel_user_subscription,
+    get_credit_usage,
+)
 from app.interfaces.http.user_subscription.routes import (
     RechargeRequest,
     UpgradeRequest,
@@ -82,10 +85,23 @@ class _FakeAdminService:
 
     def __init__(self) -> None:
         self.credit_calls = []
+        self.cancel_calls = []
 
     async def get_credit_usage(self, owner_type, owner_id, page=1, page_size=20):
         self.credit_calls.append((owner_type, owner_id, page, page_size))
         return {"items": [], "total": 0, "page": page, "page_size": page_size, "summary": {}}
+
+    async def cancel_user_subscription(self, user_id, operator=None):
+        self.cancel_calls.append((user_id, getattr(operator, "id", None)))
+        return {
+            "subject_type": "user",
+            "subject_id": user_id,
+            "plan_key": "p1",
+            "plan_name": "Pro",
+            "status": "canceled",
+            "canceled_at": "2026-12-21T00:00:00+00:00",
+            "expired_grants": 1,
+        }
 
 
 def test_recharge_feature_defaults_on_and_can_disable(monkeypatch):
@@ -131,3 +147,22 @@ async def test_admin_credit_usage_route_delegates_to_admin_service():
 
     assert result.code == 200
     assert admin_service.credit_calls == [("org", "org1", 1, 20)]
+
+
+@pytest.mark.asyncio
+async def test_admin_cancel_user_subscription_route_delegates_to_admin_service():
+    """管理端取消用户套餐路由委托管理服务并透传操作者"""
+    from types import SimpleNamespace
+
+    admin_service = _FakeAdminService()
+    operator = SimpleNamespace(id="admin-1")
+
+    result = await cancel_user_subscription(
+        user_id="u1", _flag=None, admin_service=admin_service, current_user=operator,
+    )
+
+    assert result.code == 200
+    assert result.msg == "Subscription canceled"
+    assert result.data["status"] == "canceled"
+    assert result.data["plan_key"] == "p1"
+    assert admin_service.cancel_calls == [("u1", "admin-1")]

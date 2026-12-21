@@ -17,6 +17,7 @@
 """管理端组织 / 角色 / 权限 / 计划 HTTP DTO（定义在 application/admin/models.py）。"""
 from app.application.admin.models import (
     AddOrganizationMemberRequest,
+    AdminCancelSubscriptionResult,
     AdminEffectiveAccessResponse,
     AdminEffectiveEntitlements,
     AdminEffectiveRoleItem,
@@ -43,6 +44,7 @@ from app.application.admin.models import (
 
 __all__ = [
     "AddOrganizationMemberRequest",
+    "AdminCancelSubscriptionResult",
     "AdminEffectiveAccessResponse",
     "AdminEffectiveEntitlements",
     "AdminEffectiveRoleItem",
