@@ -138,13 +138,6 @@ const ASSIGNABLE_ROLE_OPTIONS: { value: UserRole; labelKey: MessageKey }[] = [
 /** 默认每页数量 */
 const DEFAULT_PAGE_SIZE = 20
 
-/** 用户表格自适应列模板（套餐列 auto 随内容撑开，窄屏保留横向滚动） */
-const USER_TABLE_GRID =
-  'grid-cols-[2.25rem_minmax(8rem,1.7fr)_minmax(7rem,1.1fr)_minmax(7rem,1.1fr)_minmax(7rem,auto)_minmax(6.5rem,0.9fr)_minmax(4rem,0.55fr)_minmax(4rem,0.55fr)_minmax(6.5rem,0.85fr)_auto]'
-
-/** 用户表格最小宽度（避免多列挤压错位） */
-const USER_TABLE_MIN_WIDTH = 'min-w-[1120px]'
-
 /** 解析用户套餐展示名（内置计划本地化，缺失回退计划标识） */
 function resolveUserPlanLabel(
   user: Pick<AdminUser, 'plan_name' | 'plan_key'>,
@@ -895,30 +888,50 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         >
         <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
           <div className={cn('rounded-lg border overflow-x-auto', motionEnabled && 'motion-fade-up')}>
-          {/* 表头 */}
-          <div className={cn('grid gap-3 px-4 py-2.5 bg-muted/50 text-xs font-medium text-muted-foreground border-b items-center', USER_TABLE_GRID, USER_TABLE_MIN_WIDTH)}>
-            <input
-              type="checkbox"
-              className="accent-primary"
-              aria-label={t('admin.identity.batch.selectAll')}
-              checked={users.length > 0 && users.every((user) => selection.selected.has(user.user_id))}
-              onChange={(event) => selection.toggleAll(
-                users.map((user) => user.user_id),
-                event.target.checked,
-              )}
-            />
-            <span>{t('admin.users.table.username')}</span>
-            <span>{t('admin.users.table.phone')}</span>
-            <span>{t('admin.users.table.role')}</span>
-            <span>{t('admin.users.table.plan')}</span>
-            <span>{t('admin.users.table.status')}</span>
-            <span className="text-center">MCP</span>
-            <span className="text-center">A2A</span>
-            <span>{t('admin.users.table.createdAt')}</span>
-            <span className="text-right">{t('admin.users.table.actions')}</span>
-          </div>
-          {/* 表体 */}
-          {users.map((user, index) => {
+          <table className="w-full min-w-[1120px] table-auto border-collapse">
+            {/* 表头 */}
+            <thead>
+              <tr className="border-b bg-muted/50 text-xs font-medium text-muted-foreground">
+                <th scope="col" className="w-10 py-2.5 pl-4 pr-1 text-left align-middle">
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    aria-label={t('admin.identity.batch.selectAll')}
+                    checked={users.length > 0 && users.every((user) => selection.selected.has(user.user_id))}
+                    onChange={(event) => selection.toggleAll(
+                      users.map((user) => user.user_id),
+                      event.target.checked,
+                    )}
+                  />
+                </th>
+                <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-left align-middle">
+                  {t('admin.users.table.username')}
+                </th>
+                <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-left align-middle">
+                  {t('admin.users.table.phone')}
+                </th>
+                <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-left align-middle">
+                  {t('admin.users.table.role')}
+                </th>
+                <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-left align-middle">
+                  {t('admin.users.table.plan')}
+                </th>
+                <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-left align-middle">
+                  {t('admin.users.table.status')}
+                </th>
+                <th scope="col" className="px-3 py-2.5 text-center align-middle">MCP</th>
+                <th scope="col" className="px-3 py-2.5 text-center align-middle">A2A</th>
+                <th scope="col" className="whitespace-nowrap px-3 py-2.5 text-left align-middle">
+                  {t('admin.users.table.createdAt')}
+                </th>
+                <th scope="col" className="whitespace-nowrap py-2.5 pl-3 pr-4 text-right align-middle">
+                  {t('admin.users.table.actions')}
+                </th>
+              </tr>
+            </thead>
+            {/* 表体 */}
+            <tbody>
+            {users.map((user, index) => {
             const isProtectedUser = user.role === 'super_admin'
             /** 超管/管理员默认拥有全部平台权限: MCP/A2A列展示「全部」 */
             const isPrivilegedRole = isProtectedUser || user.role === 'admin'
@@ -929,12 +942,10 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             const planLabel = resolveUserPlanLabel(user, t)
             const planExempt = isPlanExemptRole(user.role)
             return (
-              <div
+              <tr
                 key={user.user_id}
                 className={cn(
-                  'grid gap-3 px-4 py-3 items-center border-b last:border-b-0 hover:bg-muted/30 transition-colors',
-                  USER_TABLE_GRID,
-                  USER_TABLE_MIN_WIDTH,
+                  'border-b last:border-b-0 hover:bg-muted/30 transition-colors',
                   motionEnabled && 'motion-list-item',
                 )}
                 style={
@@ -944,33 +955,37 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                 }
               >
                 {/* 多选(批量启停/导出基于当前页选择) */}
-                <input
-                  type="checkbox"
-                  className="accent-primary"
-                  aria-label={t('admin.identity.batch.selectRow', { name: user.username })}
-                  checked={selection.isSelected(user.user_id)}
-                  onChange={() => selection.toggle(user.user_id)}
-                />
+                <td className="w-10 py-3 pl-4 pr-1 align-middle">
+                  <input
+                    type="checkbox"
+                    className="accent-primary"
+                    aria-label={t('admin.identity.batch.selectRow', { name: user.username })}
+                    checked={selection.isSelected(user.user_id)}
+                    onChange={() => selection.toggle(user.user_id)}
+                  />
+                </td>
                 {/* 用户名 */}
-                <div className="min-w-0">
+                <td className="px-3 py-3 align-middle">
                   <div className="flex items-center gap-2">
                     <span className="font-medium text-sm truncate">{user.username}</span>
                     {isProtectedUser && (
-                      <span className="text-xs text-muted-foreground">
+                      <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
                         {t('admin.users.protected')}
                       </span>
                     )}
                   </div>
                   {user.display_name && (
-                    <span className="text-xs text-muted-foreground truncate block">
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
                       {user.display_name}
                     </span>
                   )}
-                </div>
+                </td>
                 {/* 手机号 */}
-                <span className="text-sm text-muted-foreground">{user.phone || '-'}</span>
+                <td className="whitespace-nowrap px-3 py-3 align-middle text-sm text-muted-foreground">
+                  {user.phone || '-'}
+                </td>
                 {/* 角色(需 admin.users.write,受保护账户只读;平台管理员附加显示管理域) */}
-                <div>
+                <td className="px-3 py-3 align-middle">
                   {canWriteUsers && !isProtectedUser ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
@@ -999,58 +1014,62 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                     renderRoleBadge(user.role)
                   )}
                   {user.org_count ? (
-                    <span className="text-xs text-muted-foreground block truncate">
+                    <span className="mt-1 block whitespace-nowrap text-xs text-muted-foreground">
                       {t('admin.users.table.orgCount', { count: user.org_count })}
                     </span>
                   ) : null}
-                </div>
+                </td>
                 {/* 套餐信息（独立列，自适应宽度、不截断不换行） */}
-                <div className="flex items-center whitespace-nowrap">
-                  {planLabel ? (
-                    <Badge variant="outline" className="whitespace-nowrap text-xs">
-                      {planLabel}
-                    </Badge>
-                  ) : planExempt ? (
-                    <Badge variant="secondary" className="whitespace-nowrap text-xs">
-                      {t('admin.users.planExempt')}
-                    </Badge>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">-</span>
-                  )}
-                </div>
+                <td className="whitespace-nowrap px-3 py-3 align-middle">
+                  <div className="flex items-center whitespace-nowrap">
+                    {planLabel ? (
+                      <Badge variant="outline" className="whitespace-nowrap text-xs">
+                        {planLabel}
+                      </Badge>
+                    ) : planExempt ? (
+                      <Badge variant="secondary" className="whitespace-nowrap text-xs">
+                        {t('admin.users.planExempt')}
+                      </Badge>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">-</span>
+                    )}
+                  </div>
+                </td>
                 {/* 状态(超管账户受保护不可禁用;管理员不可禁用自己;写码控制启停) */}
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={user.is_active}
-                    onCheckedChange={() => handleToggleStatus(user)}
-                    disabled={isProtectedUser || isSelf || !canWriteUsers}
-                    title={isSelf
-                      ? t('admin.users.action.cannotDisableSelf')
-                      : isProtectedUser
-                        ? t('admin.users.protected')
-                        : undefined}
-                    className="data-[state=checked]:bg-success-600 dark:data-[state=checked]:bg-success-500"
-                  />
-                  <span className={`text-xs ${user.is_active ? 'text-success-600 dark:text-success-400' : 'text-muted-foreground'}`}>
-                    {isSelf
-                      ? t('admin.users.status.currentAccount')
-                      : user.is_active
-                        ? t('admin.users.status.enabled')
-                        : t('admin.users.status.disabled')}
-                  </span>
-                </div>
+                <td className="whitespace-nowrap px-3 py-3 align-middle">
+                  <div className="flex items-center gap-2 whitespace-nowrap">
+                    <Switch
+                      checked={user.is_active}
+                      onCheckedChange={() => handleToggleStatus(user)}
+                      disabled={isProtectedUser || isSelf || !canWriteUsers}
+                      title={isSelf
+                        ? t('admin.users.action.cannotDisableSelf')
+                        : isProtectedUser
+                          ? t('admin.users.protected')
+                          : undefined}
+                      className="data-[state=checked]:bg-success-600 dark:data-[state=checked]:bg-success-500"
+                    />
+                    <span className={`text-xs ${user.is_active ? 'text-success-600 dark:text-success-400' : 'text-muted-foreground'}`}>
+                      {isSelf
+                        ? t('admin.users.status.currentAccount')
+                        : user.is_active
+                          ? t('admin.users.status.enabled')
+                          : t('admin.users.status.disabled')}
+                    </span>
+                  </div>
+                </td>
                 {/* MCP授权数(点击管理MCP授权与个人密钥;特权角色同样需配置密钥) */}
-                <div className="text-center">
+                <td className="px-3 py-3 text-center align-middle">
                   <button
                     onClick={() => setPermDialog({ open: true, user, mode: 'mcp' })}
-                    className="text-xs text-primary hover:underline cursor-pointer"
+                    className="cursor-pointer text-xs text-primary hover:underline"
                     title={t('admin.users.action.manageMcp')}
                   >
                     {mcpCount}
                   </button>
-                </div>
+                </td>
                 {/* A2A授权数(点击仅配置A2A权限;平台管理员只读) */}
-                <div className="text-center">
+                <td className="px-3 py-3 text-center align-middle">
                   {isPlatformAdmin ? (
                     <span
                       className="text-xs text-muted-foreground"
@@ -1061,82 +1080,86 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                   ) : (
                     <button
                       onClick={() => setPermDialog({ open: true, user, mode: 'a2a' })}
-                      className="text-xs text-primary hover:underline cursor-pointer"
+                      className="cursor-pointer text-xs text-primary hover:underline"
                       title={t('admin.users.action.manageA2a')}
                     >
                       {isPrivilegedRole ? t('admin.users.action.all') : a2aCount}
                     </button>
                   )}
-                </div>
+                </td>
                 {/* 创建时间 */}
-                <span className="text-xs text-muted-foreground">
+                <td className="whitespace-nowrap px-3 py-3 align-middle text-xs text-muted-foreground">
                   {user.created_at ? new Date(user.created_at).toLocaleDateString('zh-CN') : '-'}
-                </span>
+                </td>
                 {/* 操作(按动作码; 平台管理员额外提供密钥入口; 受保护超管账户不可编辑/删除) */}
-                <div className="flex justify-end gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                    onClick={() => setDetailTarget(user)}
-                    title={t('admin.identity.users.detail')}
-                    aria-label={t('admin.identity.users.detail')}
-                  >
-                    <Eye className="h-4 w-4" />
-                  </Button>
-                  {(!isProtectedUser || isSuperAdmin) && (
+                <td className="py-3 pl-3 pr-4 align-middle">
+                  <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                     <Button
                       variant="ghost"
                       size="icon"
                       className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                      onClick={() => handleSessionsClick(user)}
-                      title={isPlatformAdmin
-                        ? t('admin.users.action.viewSessionsPlatform')
-                        : t('admin.users.action.viewSessions')}
+                      onClick={() => setDetailTarget(user)}
+                      title={t('admin.identity.users.detail')}
+                      aria-label={t('admin.identity.users.detail')}
                     >
-                      <MessageSquare className="h-4 w-4" />
+                      <Eye className="h-4 w-4" />
                     </Button>
-                  )}
-                  {isPlatformAdmin && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                      onClick={() => setPermDialog({ open: true, user, mode: 'mcp' })}
-                      title={t('admin.users.action.managePlatformKeys')}
-                    >
-                      <KeyRound className="h-4 w-4" />
-                    </Button>
-                  )}
-                  {canWriteUsers && (!isProtectedUser || isSuperAdmin) && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
-                      onClick={() => handleEditClick(user)}
-                      title={t('admin.users.action.editProfile')}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                  )}
-                  <PermissionGate code="admin.users.write">
-                    {!isProtectedUser && (
+                    {(!isProtectedUser || isSuperAdmin) && (
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 cursor-pointer text-destructive hover:text-destructive"
-                        onClick={() => handleDeleteClick(user)}
-                        title={t('admin.users.action.deleteUser')}
-                        aria-label={t('admin.users.action.deleteUser')}
+                        className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
+                        onClick={() => handleSessionsClick(user)}
+                        title={isPlatformAdmin
+                          ? t('admin.users.action.viewSessionsPlatform')
+                          : t('admin.users.action.viewSessions')}
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <MessageSquare className="h-4 w-4" />
                       </Button>
                     )}
-                  </PermissionGate>
-                </div>
-              </div>
+                    {isPlatformAdmin && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
+                        onClick={() => setPermDialog({ open: true, user, mode: 'mcp' })}
+                        title={t('admin.users.action.managePlatformKeys')}
+                      >
+                        <KeyRound className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {canWriteUsers && (!isProtectedUser || isSuperAdmin) && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 cursor-pointer text-muted-foreground hover:text-primary"
+                        onClick={() => handleEditClick(user)}
+                        title={t('admin.users.action.editProfile')}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                    )}
+                    <PermissionGate code="admin.users.write">
+                      {!isProtectedUser && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 cursor-pointer text-destructive hover:text-destructive"
+                          onClick={() => handleDeleteClick(user)}
+                          title={t('admin.users.action.deleteUser')}
+                          aria-label={t('admin.users.action.deleteUser')}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </PermissionGate>
+                  </div>
+                </td>
+              </tr>
             )
           })}
+            </tbody>
+          </table>
           </div>
         </div>
         </RefreshableContent>

@@ -37,7 +37,7 @@
 | `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式、注册方式、邮箱 SMTP 与 Agent 配置；品牌/导航/登录/SMTP 仍超管专属，Agent 配置按 `admin.settings.read` 加载、`admin.settings.write` 编辑（无读码提示无权限，无写码只读禁用并隐藏保存）；开关文案不绑定控件，图片上传使用本地化按钮 |
 | `general-config.test.tsx` | 登录配置分区、第三方平台内嵌与“点击文案不切换开关”的行为断言 |
 | `third-party-login.tsx` | 第三方登录平台配置（内嵌于登录配置「其他登录方式」）：CRUD、启停、排序、密钥只写不读、连通性测试 |
-| `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口；列表独立「套餐信息」列（自适应列宽 `minmax(...,auto)`、`whitespace-nowrap` 不截断不换行，超管/平台管理员无套餐时展示豁免徽标），优先展示 `plan_name`（内置计划本地化）、缺失回退 `plan_key`；编辑弹窗新增套餐信息区与「取消套餐」（需 `billing.plan.manage` 且订阅计划开关开启）：二次确认提示风险与影响范围，确认后调用取消接口、刷新列表并关闭弹窗 |
+| `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口；列表采用原生 `<table>`（`table-auto` + `min-w-[1120px]` 横向滚动）共享列宽，独立「套餐信息」列 `whitespace-nowrap` 不截断不换行，超管/平台管理员无套餐时展示豁免徽标，优先展示 `plan_name`（内置计划本地化）、缺失回退 `plan_key`；编辑弹窗新增套餐信息区与「取消套餐」（需 `billing.plan.manage` 且订阅计划开关开启）：二次确认提示风险与影响范围，确认后调用取消接口、刷新列表并关闭弹窗 |
 | `user-management.test.tsx` | 读取码门控、平台管理员写操作入口、会话查看入口、超管保护、独立套餐信息列渲染与不换行样式、编辑弹窗取消套餐确认/权限与开关门控断言 |
 | `permission-gate.tsx` | 按权限码显隐子节点的通用闸门（`code` / `orgId` / `fallback`）；只做前端可见性，服务端同码校验仍是安全边界 |
 | `service-management.tsx` | 服务管理容器：左侧标签按权限过滤并切换 MCP（`admin.mcp.read`）/ A2A（`admin.a2a.read`）/ 服务使用情况（`admin.server.overview.read`），无任何可见标签提示无权限；仅渲染当前标签并随切换重挂载；共享 MCP/A2A 列表按对应读码加载 |

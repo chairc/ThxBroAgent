@@ -183,14 +183,50 @@ describe('UserManagement 会话查看入口', () => {
     const badge = enterpriseBadge.closest('span') ?? enterpriseBadge
     expect(badge.className).toContain('whitespace-nowrap')
     expect(badge.className).not.toContain('truncate')
-    const cell = enterpriseBadge.closest('div')
+    const cell = enterpriseBadge.closest('td')
     expect(cell?.className).toContain('whitespace-nowrap')
-    // 表格行使用自适应列模板与最小宽度
-    const row = enterpriseBadge.closest('.grid')
-    expect(row?.className).toContain('min-w-[1120px]')
-    expect(row?.className).toContain('auto)')
+    // 原生表格共享列宽：自适应列宽 + 最小宽度，表头与各行单元格数量一致
+    const table = enterpriseBadge.closest('table')
+    expect(table?.className).toContain('table-auto')
+    expect(table?.className).toContain('min-w-[1120px]')
+    const headerCells = Array.from(table!.querySelectorAll('thead th'))
+    const planHeaderIndex = headerCells.findIndex((th) => th.textContent?.includes('套餐信息'))
+    expect(planHeaderIndex).toBeGreaterThanOrEqual(0)
+    const planCellIndex = Array.from(cell!.parentElement!.children).indexOf(cell!)
+    expect(planCellIndex).toBe(planHeaderIndex)
+    for (const row of Array.from(table!.querySelectorAll('tbody tr'))) {
+      expect(row.querySelectorAll('td')).toHaveLength(headerCells.length)
+    }
     // 超管无套餐时展示豁免标记
     expect(screen.getByText('套餐豁免')).toBeTruthy()
+  })
+
+  it('受保护账户与普通用户混排时列仍与表头对齐', async () => {
+    state.role = 'super_admin'
+    state.isSuperAdmin = true
+    state.users = [
+      { user_id: 's1', username: 'root', phone: '', role: 'super_admin', is_active: true },
+      {
+        user_id: 'u1', username: 'alice', phone: '13800000000', role: 'user', is_active: true,
+        plan_key: 'plan-uuid-1', plan_name: 'Enterprise',
+      },
+    ]
+    renderManagement()
+
+    await waitFor(() => expect(screen.getByText('root')).toBeTruthy())
+    expect(screen.getByText('(受保护)')).toBeTruthy()
+    const table = document.querySelector('table')!
+    const headerCells = table.querySelectorAll('thead th')
+    const rows = Array.from(table.querySelectorAll('tbody tr'))
+    expect(rows).toHaveLength(2)
+    rows.forEach((row) => {
+      expect(row.querySelectorAll('td')).toHaveLength(headerCells.length)
+    })
+    const planHeaderIndex = Array.from(headerCells).findIndex(
+      (th) => th.textContent?.trim() === '套餐信息',
+    )
+    const alicePlanCell = screen.getByText('Enterprise').closest('td')!
+    expect(Array.from(alicePlanCell.parentElement!.children).indexOf(alicePlanCell)).toBe(planHeaderIndex)
   })
 
   it('编辑弹窗套餐信息区：确认弹窗提示风险并调用取消套餐接口后刷新', async () => {
