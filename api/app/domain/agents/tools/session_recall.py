@@ -19,7 +19,8 @@
 设计思路(对齐 KnowledgeTool 模式):
 1.工具为会话级实例, 构造时绑定user_id+当前会话id, 检索范围服务端硬过滤;
 2.默认排除当前会话(其内容已在上下文中, 召回历史会话才有增量价值);
-3.召回服务异常绝不影响会话主链路, 全部降级为结构化ToolResult错误。
+3.当前会话所属分叉/派生家族整体隔离, 源会话、兄弟分支与下游分叉不进入召回;
+4.召回服务异常绝不影响会话主链路, 全部降级为结构化ToolResult错误。
 """
 import logging
 from typing import TYPE_CHECKING, Dict, List, Optional
@@ -70,6 +71,7 @@ class SessionRecallTool(BaseTool):
             "检索当前用户历史会话中的消息内容(全文匹配)。"
             "适用场景: 用户提及'之前/上次/我们做过...'类历史任务且当前上下文缺少细节时,"
             "用本工具找回历史会话中的做法、结论或交付物说明。"
+            "仅检索与当前会话相互独立的历史会话: 同一分叉分支的源会话、兄弟分支与派生子会话会被隔离,不会返回。"
             "返回按相关度排序的命中消息(含会话标题/角色/时间/摘要), 需要完整上下文时提示用户打开对应会话。"
         ),
         parameters={
@@ -83,7 +85,7 @@ class SessionRecallTool(BaseTool):
             },
             "include_current": {
                 "type": "boolean",
-                "description": "(可选)是否包含当前会话内容,默认false排除(当前对话已在上下文中)",
+                "description": "(可选)是否包含当前会话自身内容,默认false排除(当前对话已在上下文中);同分支其他会话始终隔离",
             },
         },
         required=["query"],
@@ -129,6 +131,8 @@ class SessionRecallTool(BaseTool):
                     exclude_session_id=exclude,
                     extra_tokens=extra_tokens,
                     fetch_k=fetch_k,
+                    current_session_id=self._current_session_id or None,
+                    include_current=include_current,
                 )
 
             hits = await rerankable_search(

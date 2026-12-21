@@ -20,7 +20,7 @@ agents/
 | --- | --- | --- |
 | `drive.py` | `DriveAgentPort` | `domain/agents/tools/drive.py` |
 | `knowledge.py` | `KnowledgeRetriever` | `domain/agents/tools/knowledge.py` |
-| `session_recall.py` | `SessionRecaller`、`SessionRecallHitView` | `domain/agents/tools/session_recall.py` |
+| `session_recall.py` | `SessionRecaller`（支持当前会话与分支家族隔离参数）、`SessionRecallHitView` | `domain/agents/tools/session_recall.py` |
 | `skill_catalog.py` | `SkillCatalog` | `domain/agents/tools/skill_authoring.py` |
 | `user_memory.py` | `UserMemoryStore`、`UserMemoryView` | `domain/agents/tools/user_memory.py` |
 

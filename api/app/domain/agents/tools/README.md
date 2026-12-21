@@ -75,7 +75,7 @@ tools/
 | `result_recall.py` | 溢出结果召回工具包(E4 Inline & Spill): 按句柄读回归档的超长工具结果 |
 | `schema_i18n.py` | 工具 schema 英文描述目录：`BaseTool.get_tools(language)` 按工具名覆盖 function/参数描述，未登记项回退中文 |
 | `search.py` | 联网搜索工具。 |
-| `session_recall.py` | 跨会话召回工具包: Agent会话内检索当前用户的历史会话消息(L3全文召回) |
+| `session_recall.py` | 跨会话召回工具包: Agent会话内检索当前用户的历史会话消息(L3全文召回)，同源分叉/派生家族整体隔离 |
 | `shell.py` | 沙箱 Shell 工具。 |
 | `skill.py` | SkillTool - Agent可调用的技能工具，提供技能列表、匹配、指南获取能力 |
 | `skill_authoring.py` | 技能沉淀工具包 - Agent 会话内保存可复用方法 |

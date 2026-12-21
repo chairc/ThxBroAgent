@@ -52,3 +52,5 @@ python -m pytest -q
 `db_session_repository.py` 以 DELETE RETURNING 结果清除关联事件并登记文件编号，覆盖单条、空会话和任务批量删除。
 
 `session_ledger_repository.py` 一次查询合并全部活跃主会话和限量历史，保留用户与子任务边界。
+
+`db_session_repository.py` 的 `get_branch_session_ids` 以递归 CTE 沿 `forked_from_session_id` 与 `parent_session_id` 双向边计算分支家族；`session_event_repository.py` 的 `search_events` 支持 `exclude_session_ids` 批量排除同一分支家族会话。

@@ -36,3 +36,5 @@ python -m pytest -q
 - 上层包：[domain/sessions/README.md](../README.md)
 
 `session_repository.py` 历史条数独立于活跃条数。
+
+`session_repository.py` 的 `get_branch_session_ids` 定义分支家族会话查询端口（分叉与 Worker 派生边无向连通）；`search_events` 支持 `exclude_session_ids` 批量隔离分支家族。

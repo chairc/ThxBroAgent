@@ -106,6 +106,33 @@ async def test_session_recall_tool_consumes_port() -> None:
 
 
 @pytest.mark.asyncio
+async def test_session_recall_tool_forwards_branch_isolation_params() -> None:
+    """工具始终透传当前会话 ID 与 include_current，供服务端做分支家族隔离"""
+    calls: list[dict[str, Any]] = []
+
+    class _RecordingRecaller:
+        async def recall(self, user_id: str, query: str, **kwargs: Any):
+            calls.append({"user_id": user_id, "query": query, **kwargs})
+            return []
+
+    tool = SessionRecallTool(
+        recall_service=_RecordingRecaller(),
+        user_id="u1",
+        current_session_id="fork_b",
+    )
+
+    await tool.search_sessions(query="历史")
+    await tool.search_sessions(query="历史", include_current=True)
+
+    assert calls[0]["current_session_id"] == "fork_b"
+    assert calls[0]["include_current"] is False
+    assert calls[0]["exclude_session_id"] == "fork_b"
+    assert calls[1]["current_session_id"] == "fork_b"
+    assert calls[1]["include_current"] is True
+    assert calls[1]["exclude_session_id"] is None
+
+
+@pytest.mark.asyncio
 async def test_skill_authoring_tool_consumes_port() -> None:
     """技能工具经端口保存；服务缺失时返回引导错误"""
     tool = SkillAuthoringTool(skill_service=_FakeSkillCatalog(), user_id="u1")

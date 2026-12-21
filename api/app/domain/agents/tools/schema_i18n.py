@@ -644,14 +644,19 @@ TOOL_SCHEMA_EN: Dict[str, Dict[str, Any]] = {
         "description": (
             "Search message content in the current user's past sessions (full-text). Use when the "
             "user mentions history ('before/last time/we did...') and the current context lacks "
-            "details, to recall approaches, conclusions, or deliverable descriptions. Returns "
+            "details, to recall approaches, conclusions, or deliverable descriptions. Only "
+            "independent sessions are searched: the source session, sibling forks, and derived "
+            "child sessions in the same fork branch are isolated and never returned. Returns "
             "relevance-ranked hits (session title/role/time/summary); when full context is needed, "
             "suggest the user open that session."
         ),
         "parameters": {
             "query": "Search keywords or question description (enter Chinese directly; the server tokenizes)",
             "top_k": "(Optional) Number of results, default 5, max 10",
-            "include_current": "(Optional) Whether to include the current session, default false (it is already in context)",
+            "include_current": (
+                "(Optional) Whether to include the current session itself, default false "
+                "(it is already in context); other sessions in the same branch stay isolated"
+            ),
         },
     },
     "shell_execute": {

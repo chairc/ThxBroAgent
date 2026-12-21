@@ -130,6 +130,24 @@ class SessionRepository(Protocol):
         """
         ...
 
+    async def get_branch_session_ids(
+            self, session_id: str, user_id: Optional[str] = None,
+    ) -> List[str]:
+        """查询会话所属分支家族的全部会话 ID（含自身）
+
+        分支家族按派生关系（分叉 ``forked_from_session_id`` 与 Worker 派生
+        ``parent_session_id``）的无向连通分量计算，同一家族内任意会话的
+        跨会话召回必须整体隔离。
+
+        Args:
+            session_id: 会话 ID
+            user_id: 会话属主 ID（可选，用于收敛遍历范围）
+
+        Returns:
+            分支家族内全部会话 ID（含自身，去重排序）；session_id 为空时返回空列表
+        """
+        ...
+
     async def exists_by_sandbox_id(self, sandbox_id: str) -> bool:
         """判断沙箱是否已绑定会话
 
@@ -187,6 +205,7 @@ class SessionRepository(Protocol):
             query_tsquery: str,
             top_k: int = 5,
             exclude_session_id: Optional[str] = None,
+            exclude_session_ids: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """检索会话事件
 
@@ -194,7 +213,8 @@ class SessionRepository(Protocol):
             user_id: 用户 ID
             query_tsquery: 参数
             top_k: 参数
-            exclude_session_id: 参数
+            exclude_session_id: 需排除的单个会话 ID
+            exclude_session_ids: 需批量排除的会话 ID 列表（分支家族隔离）
         """
         ...
 

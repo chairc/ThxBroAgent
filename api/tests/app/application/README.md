@@ -14,6 +14,7 @@
 | `files/` | 文件服务 URL 处理 |
 | `identity/` | OIDC/第三方/注册/注销/清理/权限快照/访问摘要/个性化/令牌 |
 | `knowledge/` | 知识库配额集成 |
+| `sessions/` | 会话分支创建与跨会话召回的分支家族严格隔离 |
 | `skills/` | 个人技能目录创建与编辑 |
 | `test_knowledge_index.py` | 向量输入、分块编辑与重排开关行为 |
 | `test_project_assignment.py` | 移动、重命名和删除只开启一个工作单元 |

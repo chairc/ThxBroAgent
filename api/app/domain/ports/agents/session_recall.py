@@ -45,6 +45,8 @@ class SessionRecaller(Protocol):
             exclude_session_id: Optional[str] = None,
             extra_tokens: Optional[list[str]] = None,
             fetch_k: Optional[int] = None,
+            current_session_id: Optional[str] = None,
+            include_current: bool = False,
     ) -> Sequence[SessionRecallHitView]:
         """按关键词召回用户历史会话消息
 
@@ -55,6 +57,8 @@ class SessionRecaller(Protocol):
             exclude_session_id: 需要排除的会话 ID
             extra_tokens: 查询扩展 token
             fetch_k: 宽召回内部检索条数
+            current_session_id: 当前会话 ID（其所属分支家族整体隔离）
+            include_current: 是否允许当前会话自身进入结果（家族其他会话仍隔离）
 
         Returns:
             按相关度降序排列的命中列表

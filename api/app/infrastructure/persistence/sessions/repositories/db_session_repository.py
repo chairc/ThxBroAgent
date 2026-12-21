@@ -22,7 +22,7 @@ import logging
 from datetime import datetime
 from typing import List, Optional, Tuple
 
-from sqlalchemy import Delete, select, delete, update, func, or_, and_
+from sqlalchemy import Delete, String, literal, select, delete, update, func, or_, and_, union_all
 
 from app.domain.identity.repositories.account_cleanup_repository import DeletedSessionAssets
 from app.infrastructure.persistence.sessions.models.session_event import SessionEventModel
@@ -250,6 +250,54 @@ class DBSessionRepository(
             )
             for r in result.all()
         ]
+
+    async def get_branch_session_ids(
+            self, session_id: str, user_id: Optional[str] = None,
+    ) -> List[str]:
+        """查询会话所属分支家族的全部会话 ID（含自身）
+
+        分支家族按派生关系无向连通分量计算：
+        - 分叉边：``forked_from_session_id``（源会话、兄弟分支、下游分叉）
+        - Worker 派生边：``parent_session_id``（子任务会话）
+        user_id 非空时仅遍历该用户的会话边（派生会话继承属主），避免全表扫描。
+
+        Args:
+            session_id: 会话 ID
+            user_id: 会话属主 ID（可选，用于收敛遍历范围）
+
+        Returns:
+            分支家族会话 ID 列表（含自身，去重排序）
+        """
+        if not session_id:
+            return []
+        edge_conditions = [SessionModel.forked_from_session_id.is_not(None)]
+        parent_conditions = [SessionModel.parent_session_id.is_not(None)]
+        if user_id:
+            edge_conditions.append(SessionModel.user_id == user_id)
+            parent_conditions.append(SessionModel.user_id == user_id)
+        edges = union_all(
+            select(
+                SessionModel.forked_from_session_id.label("src"),
+                SessionModel.id.label("dst"),
+            ).where(*edge_conditions),
+            select(
+                SessionModel.parent_session_id.label("src"),
+                SessionModel.id.label("dst"),
+            ).where(*parent_conditions),
+        ).cte("session_branch_edges")
+        bidirectional = union_all(
+            select(edges.c.src, edges.c.dst),
+            select(edges.c.dst.label("src"), edges.c.src.label("dst")),
+        ).cte("session_branch_bidirectional")
+        branch = select(literal(session_id, type_=String(255)).label("id")).cte(
+            "session_branch_tree", recursive=True,
+        )
+        branch = branch.union(
+            select(bidirectional.c.dst).where(bidirectional.c.src == branch.c.id)
+        )
+        stmt = select(branch.c.id)
+        result = await self.db_session.execute(stmt)
+        return sorted({str(row[0]) for row in result.all() if row[0]})
 
     async def exists_by_sandbox_id(self, sandbox_id: str) -> bool:
         """判断沙箱是否已绑定会话

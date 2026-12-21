@@ -272,6 +272,7 @@ class SessionEventRepositoryMixin:
             query_tsquery: str,
             top_k: int = 5,
             exclude_session_id: Optional[str] = None,
+            exclude_session_ids: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """检索会话事件
 
@@ -279,7 +280,8 @@ class SessionEventRepositoryMixin:
             user_id: 用户 ID
             query_tsquery: 参数
             top_k: 参数
-            exclude_session_id: 参数
+            exclude_session_id: 需排除的单个会话 ID
+            exclude_session_ids: 需批量排除的会话 ID 列表（分支家族隔离）
         """
         if not query_tsquery.strip():
             return []
@@ -290,8 +292,11 @@ class SessionEventRepositoryMixin:
             SessionModel.user_id == user_id,
             SessionEventModel.search_vector.op("@@")(ts_query),
         ]
+        excluded_ids = {sid for sid in (exclude_session_ids or []) if sid}
         if exclude_session_id:
-            conditions.append(SessionEventModel.session_id != exclude_session_id)
+            excluded_ids.add(exclude_session_id)
+        if excluded_ids:
+            conditions.append(SessionEventModel.session_id.notin_(sorted(excluded_ids)))
         stmt = (
             select(
                 SessionEventModel.session_id,
