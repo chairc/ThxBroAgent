@@ -11,3 +11,5 @@
 `test_model_vision_degrade.py` 验证模型视觉能力解析与含图片消息的降级提示。
 
 `test_turn_model_injection.py` 验证每轮 `model_id` 注入、Bot 会话忽略选择与开关关闭零行为。
+
+`test_chat_stream_cursor.py` 验证输出流续传游标兜底：UUID/空游标回退 `0-0`，合法 Redis Stream ID 原样透传。

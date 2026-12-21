@@ -18,7 +18,7 @@ wait.py
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `pipeline.py` | `ChatPipelineMixin` | 聊天管线 mixin：一轮会话的锁获取、任务创建等待、输出流转发与收尾 |
-| `stream.py` | `ChatEventStreamMixin` | 聊天事件流 mixin：任务输出流消费、断连补发与跨副本任务可见性宽限 |
+| `stream.py` | `ChatEventStreamMixin` | 聊天事件流 mixin：任务输出流消费（非法/空续传游标回退 `0-0` 从流头回放）、断连补发与跨副本任务可见性宽限 |
 | `wait.py` | `ChatTaskWaitMixin` | 聊天等待 mixin：任务创建/SSE 重连期间的就绪轮询与软警告心跳 |
 
 ## 软警告文案

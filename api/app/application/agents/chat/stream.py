@@ -17,6 +17,7 @@
 """聊天事件流 mixin：任务输出流消费、断连补发与跨副本任务可见性宽限。"""
 import asyncio
 import logging
+import re
 import time
 from app.domain.agents.delivery.failure_guidance import apply_guidance
 from app.domain.agents.language import pick_localized, resolve_session_working_language, status_text
@@ -36,6 +37,9 @@ from app.application.agents.runtime.shared import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Redis Stream ID 格式: "timestamp-sequence"(纯数字-纯数字)
+_STREAM_START_ID_PATTERN = re.compile(r"^\d+-\d+$")
 
 
 class ChatEventStreamMixin:
@@ -111,11 +115,16 @@ class ChatEventStreamMixin:
         Args:
             session_id: 会话ID
             task: 任务实例
-            latest_event_id: 上次消费的事件ID(用于断连恢复)
+            latest_event_id: 上次消费的事件ID(用于断连恢复; 非法格式/空值回退流头回放)
 
         Yields:
             BaseEvent: 从输出流读取的事件
         """
+        # 续传游标仅接受合法 Redis Stream ID("数字-数字"): DB事件id(UUID)或空值
+        # 直接透传会让队列层回退 '$' 并跳过输出流中已入队事件(如最终答案/标题),
+        # 此类情况从流头 '0-0' 全量回放, 前端按 event_id 去重。
+        if not latest_event_id or not _STREAM_START_ID_PATTERN.match(latest_event_id):
+            latest_event_id = "0-0"
         last_event_time = time.time()
         # 软警告计时器(60秒无事件时发送"任务执行中"提示)
         # 连接保活由EventSourceResponse(ping=15)的SSE comment帧自动处理,无需额外心跳。

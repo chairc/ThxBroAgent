@@ -86,6 +86,26 @@ def test_message_sse_event_ask_options_default_empty():
     assert sse.data.ask_options == []
 
 
+def test_message_sse_event_carries_heartbeat_flag():
+    event = MessageEvent(
+        role="assistant",
+        message="正在思考，请稍候...",
+        is_streaming=True,
+        is_heartbeat=True,
+    )
+
+    sse = MessageSSEEvent.from_event(event)
+    dumped = sse.model_dump()["data"]
+
+    assert dumped["is_heartbeat"] is True
+
+
+def test_message_sse_event_heartbeat_flag_defaults_false():
+    sse = MessageSSEEvent.from_event(MessageEvent(role="assistant", message="hi"))
+
+    assert sse.data.is_heartbeat is False
+
+
 def test_tag_turn_model_only_touches_assistant_messages():
     runner = AgentTaskRunner.__new__(AgentTaskRunner)
     runner._turn_model_meta = _meta()

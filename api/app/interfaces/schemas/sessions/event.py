@@ -142,6 +142,9 @@ class MessageEventData(BaseEventData):
     is_streaming: bool = False  # 流式delta标记，True表示增量chunk
     is_final: bool = False  # 最终答案标记，True 表示会话最终答案（summarize 输出）
     is_thinking: bool = False  # 思考过程标记，True 表示思考内容增量(前端路由到「思考中」区域)
+    # 心跳/软警告标记(只增不改): True表示SSE-only进度心跳(必伴随is_streaming=True),
+    # 前端据此过滤不进入对话时间线; 默认False与既有载荷语义一致
+    is_heartbeat: bool = False
     is_ask: bool = False  # ask_user提问标记，True 表示提问文本(前端豁免中间正文收纳)
     # 反问候选答案(只增不改): 空列表表示未提供，前端按原正文渲染
     ask_options: List[str] = Field(default_factory=list)
@@ -179,6 +182,7 @@ class MessageSSEEvent(BaseSSEEvent):
                 is_streaming=getattr(event, "is_streaming", False),
                 is_final=getattr(event, "is_final", False),
                 is_thinking=getattr(event, "is_thinking", False),
+                is_heartbeat=getattr(event, "is_heartbeat", False),
                 is_ask=getattr(event, "is_ask", False),
                 ask_options=getattr(event, "ask_options", []) or [],
                 bot_id=getattr(event, "bot_id", None),
