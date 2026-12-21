@@ -25,6 +25,7 @@ import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { toast } from 'sonner'
 import {
+  Ban,
   Trash2,
   Search,
   Shield,
@@ -71,6 +72,7 @@ import { ReplayViewPanel } from '@/components/admin/replay-view-panel'
 import { FilePreviewPanel } from '@/components/preview/file-preview-panel'
 import { EmbeddedVNC } from '@/components/vnc/embedded-vnc'
 import { useSessionDetail } from '@/hooks/use-session-detail'
+import { useUiFeatures } from '@/hooks/use-ui-features'
 import {
   eventsToTimeline,
   getLatestPlanFromEvents,
@@ -79,6 +81,7 @@ import {
 } from '@/lib/session/session-events'
 import { cn, formatFileSize } from '@/lib/utils'
 import { planNameKey } from '@/lib/plan-labels'
+import { isPlanExemptRole } from '@/lib/plan-exemption'
 import { adminApi } from '@/lib/api'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
@@ -135,6 +138,23 @@ const ASSIGNABLE_ROLE_OPTIONS: { value: UserRole; labelKey: MessageKey }[] = [
 /** 默认每页数量 */
 const DEFAULT_PAGE_SIZE = 20
 
+/** 用户表格自适应列模板（套餐列 auto 随内容撑开，窄屏保留横向滚动） */
+const USER_TABLE_GRID =
+  'grid-cols-[2.25rem_minmax(8rem,1.7fr)_minmax(7rem,1.1fr)_minmax(7rem,1.1fr)_minmax(7rem,auto)_minmax(6.5rem,0.9fr)_minmax(4rem,0.55fr)_minmax(4rem,0.55fr)_minmax(6.5rem,0.85fr)_auto]'
+
+/** 用户表格最小宽度（避免多列挤压错位） */
+const USER_TABLE_MIN_WIDTH = 'min-w-[1120px]'
+
+/** 解析用户套餐展示名（内置计划本地化，缺失回退计划标识） */
+function resolveUserPlanLabel(
+  user: Pick<AdminUser, 'plan_name' | 'plan_key'>,
+  t: (key: MessageKey) => string,
+): string | null {
+  if (!user.plan_name && !user.plan_key) return null
+  const nameKey = user.plan_name ? planNameKey(user.plan_name) : null
+  return nameKey ? t(nameKey) : (user.plan_name ?? user.plan_key ?? null)
+}
+
 /**
  * 用户管理视图
  *
@@ -151,6 +171,7 @@ const DEFAULT_PAGE_SIZE = 20
 export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMCPServer[]; a2aServers: AdminA2AServer[] }) {
   const { t, locale } = useI18n()
   const { enabled: motionEnabled } = useMotion()
+  const features = useUiFeatures()
   /** 平台角色显示名（角色表可改名，用户列表随之更新） */
   const [platformRoleNames, setPlatformRoleNames] = useState<Record<string, string>>({})
   /** 当前登录用户: 用于超管专属区块与「不能操作自己」校验 */
@@ -875,7 +896,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         <div ref={listScrollRef} className="min-h-0 flex-1 overflow-y-auto">
           <div className={cn('rounded-lg border overflow-x-auto', motionEnabled && 'motion-fade-up')}>
           {/* 表头 */}
-          <div className="grid grid-cols-[2.25rem_2fr_1.5fr_1.5fr_1fr_0.8fr_0.8fr_1fr_1.3fr] gap-3 px-4 py-2.5 bg-muted/50 text-xs font-medium text-muted-foreground border-b min-w-[960px] items-center">
+          <div className={cn('grid gap-3 px-4 py-2.5 bg-muted/50 text-xs font-medium text-muted-foreground border-b items-center', USER_TABLE_GRID, USER_TABLE_MIN_WIDTH)}>
             <input
               type="checkbox"
               className="accent-primary"
@@ -889,6 +910,7 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             <span>{t('admin.users.table.username')}</span>
             <span>{t('admin.users.table.phone')}</span>
             <span>{t('admin.users.table.role')}</span>
+            <span>{t('admin.users.table.plan')}</span>
             <span>{t('admin.users.table.status')}</span>
             <span className="text-center">MCP</span>
             <span className="text-center">A2A</span>
@@ -904,11 +926,15 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
             const isSelf = currentUser?.user_id === user.user_id
             const mcpCount = user.mcp_count ?? 0
             const a2aCount = user.a2a_count ?? 0
+            const planLabel = resolveUserPlanLabel(user, t)
+            const planExempt = isPlanExemptRole(user.role)
             return (
               <div
                 key={user.user_id}
                 className={cn(
-                  'grid grid-cols-[2.25rem_2fr_1.5fr_1.5fr_1fr_0.8fr_0.8fr_1fr_1.3fr] gap-3 px-4 py-3 items-center border-b last:border-b-0 hover:bg-muted/30 transition-colors min-w-[960px]',
+                  'grid gap-3 px-4 py-3 items-center border-b last:border-b-0 hover:bg-muted/30 transition-colors',
+                  USER_TABLE_GRID,
+                  USER_TABLE_MIN_WIDTH,
                   motionEnabled && 'motion-list-item',
                 )}
                 style={
@@ -972,19 +998,25 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
                   ) : (
                     renderRoleBadge(user.role)
                   )}
-                  {(user.plan_name || user.plan_key) && (() => {
-                    const nameKey = user.plan_name ? planNameKey(user.plan_name) : null
-                    return (
-                      <Badge variant="outline" className="mt-1 text-xs">
-                        {nameKey ? t(nameKey) : (user.plan_name ?? user.plan_key)}
-                      </Badge>
-                    )
-                  })()}
                   {user.org_count ? (
                     <span className="text-xs text-muted-foreground block truncate">
                       {t('admin.users.table.orgCount', { count: user.org_count })}
                     </span>
                   ) : null}
+                </div>
+                {/* 套餐信息（独立列，自适应宽度、不截断不换行） */}
+                <div className="flex items-center whitespace-nowrap">
+                  {planLabel ? (
+                    <Badge variant="outline" className="whitespace-nowrap text-xs">
+                      {planLabel}
+                    </Badge>
+                  ) : planExempt ? (
+                    <Badge variant="secondary" className="whitespace-nowrap text-xs">
+                      {t('admin.users.planExempt')}
+                    </Badge>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">-</span>
+                  )}
                 </div>
                 {/* 状态(超管账户受保护不可禁用;管理员不可禁用自己;写码控制启停) */}
                 <div className="flex items-center gap-2">
@@ -1236,6 +1268,8 @@ export function UserManagement({ mcpServers, a2aServers }: { mcpServers: AdminMC
         onOpenChange={(open) => !open && setEditTarget(null)}
         user={editTarget}
         canEditRole={canWriteUsers}
+        canCancelPlan={can('billing.plan.manage')}
+        subscriptionPlanEnabled={features.subscription_plan}
         roleLabel={roleLabel}
         onSuccess={handleProfileUpdated}
       />
@@ -1827,6 +1861,10 @@ type EditUserProfileDialogProps = Readonly<{
   user: AdminUser | null
   /** 是否具备 admin.users.write：可修改角色与登录密码 */
   canEditRole: boolean
+  /** 是否具备 billing.plan.manage：可触发取消套餐 */
+  canCancelPlan: boolean
+  /** 订阅计划功能开关（关闭时隐藏套餐操作入口） */
+  subscriptionPlanEnabled: boolean
   /** 角色展示名（来自角色表，可被平台管理员改名） */
   roleLabel: (role: UserRole) => string
   onSuccess: () => void
@@ -1840,12 +1878,22 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 /**
  * 编辑用户信息弹窗
  *
- * 可编辑字段: 角色 / 显示名称 / 手机号 / 邮箱 / 头像URL。
+ * 可编辑字段: 角色 / 显示名称 / 手机号 / 邮箱 / 头像URL；
+ * 套餐信息区展示当前套餐并提供「取消套餐」（需 billing.plan.manage）。
  * - 打开时以用户当前信息预填
  * - 仅提交发生变化的字段(部分更新)
  * - 角色需 admin.users.write，且 super_admin 为受保护角色不可变更
  */
-function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabel, onSuccess }: EditUserProfileDialogProps) {
+function EditUserProfileDialog({
+  open,
+  onOpenChange,
+  user,
+  canEditRole,
+  canCancelPlan,
+  subscriptionPlanEnabled,
+  roleLabel,
+  onSuccess,
+}: EditUserProfileDialogProps) {
   const { t } = useI18n()
   const [role, setRole] = useState<UserRole>('user')
   const [displayName, setDisplayName] = useState('')
@@ -1856,11 +1904,19 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
   const [newPassword, setNewPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [errors, setErrors] = useState<{ phone?: string; email?: string; password?: string }>({})
+  /** 取消套餐二次确认弹窗 */
+  const [cancelPlanOpen, setCancelPlanOpen] = useState(false)
+  const [cancelingPlan, setCancelingPlan] = useState(false)
 
   /** 目标账户是否为受保护的超管: 其角色不可修改 */
   const targetIsSuperAdmin = user?.role === 'super_admin'
   /** 是否允许修改角色(具备写码且目标非受保护账户) */
   const roleEditable = canEditRole && !targetIsSuperAdmin
+  /** 当前套餐展示名与豁免标记 */
+  const planLabel = user ? resolveUserPlanLabel(user, t) : null
+  const planExempt = isPlanExemptRole(user?.role)
+  const hasPlan = Boolean(planLabel)
+  const canCancel = canCancelPlan && subscriptionPlanEnabled && hasPlan
 
   // 打开时以用户当前信息预填表单: 渲染期比较上一次的入参, 不用 effect 同步
   // 初值为 undefined 哨兵: 首次渲染也执行一次填充, 与改造前 effect 挂载即运行一致
@@ -1877,6 +1933,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
       setAvatar(user.avatar || '')
       setNewPassword('')
       setErrors({})
+      setCancelPlanOpen(false)
     }
   }
 
@@ -1894,6 +1951,23 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
     }
     setErrors(next)
     return Object.keys(next).length === 0
+  }
+
+  /** 确认取消套餐：调用后端事务取消并刷新列表 */
+  const handleCancelPlan = async () => {
+    if (!user) return
+    setCancelingPlan(true)
+    try {
+      await adminApi.cancelUserSubscription(user.user_id)
+      toast.success(t('admin.users.edit.cancelPlanSuccess', { name: user.username }))
+      setCancelPlanOpen(false)
+      onSuccess()
+      onOpenChange(false)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('admin.users.edit.cancelPlanFailed'))
+    } finally {
+      setCancelingPlan(false)
+    }
   }
 
   const handleSubmit = async () => {
@@ -1946,6 +2020,7 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
@@ -2012,6 +2087,45 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
                     : t('admin.users.edit.roleReadonly')}
                 </span>
               </div>
+            )}
+          </div>
+          {/* 套餐信息与取消套餐 */}
+          <div className="space-y-1.5 border-t border-border pt-4">
+            <Label>{t('admin.users.edit.planSection')}</Label>
+            <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {planLabel ? (
+                  <Badge variant="outline" className="whitespace-nowrap text-xs">
+                    {planLabel}
+                  </Badge>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    {t('admin.users.edit.noPlan')}
+                  </span>
+                )}
+                {planExempt && (
+                  <Badge variant="secondary" className="whitespace-nowrap text-xs">
+                    {t('admin.users.planExempt')}
+                  </Badge>
+                )}
+              </div>
+              {canCancel && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 shrink-0 cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => setCancelPlanOpen(true)}
+                >
+                  <Ban className="size-3.5" aria-hidden />
+                  {t('admin.users.edit.cancelPlan')}
+                </Button>
+              )}
+            </div>
+            {planExempt && (
+              <p className="text-xs text-muted-foreground">
+                {t('admin.users.edit.planExemptHint')}
+              </p>
             )}
           </div>
           {/* 显示名称 */}
@@ -2103,6 +2217,21 @@ function EditUserProfileDialog({ open, onOpenChange, user, canEditRole, roleLabe
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <ConfirmDialog
+      open={cancelPlanOpen}
+      onOpenChange={setCancelPlanOpen}
+      title={t('admin.users.edit.cancelPlanConfirmTitle')}
+      description={t('admin.users.edit.cancelPlanConfirmDescription', {
+        name: user?.username || '',
+        plan: planLabel || user?.plan_name || user?.plan_key || '',
+      })}
+      confirmText={t('admin.users.edit.cancelPlanConfirm')}
+      cancelText={t('common.cancel')}
+      loading={cancelingPlan}
+      onConfirm={() => void handleCancelPlan()}
+    />
+  </>
   )
 }
 

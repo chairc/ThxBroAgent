@@ -292,6 +292,8 @@ export const settings = {
   'settings.plan.statusLabel': '套餐状态',
   'settings.plan.statusActive': '生效中',
   'settings.plan.statusNone': '无生效套餐',
+  'settings.plan.exempt': '套餐豁免',
+  'settings.plan.exemptHint': '超级管理员与平台管理员不受套餐计划与积分额度限制。',
   'settings.plan.validUntil': '有效期至',
   'settings.plan.noExpiry': '长期有效',
   'settings.plan.totalRemaining': '剩余总额度',

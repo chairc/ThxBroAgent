@@ -18,6 +18,7 @@
 | `ui/` | 界面偏好与浏览器交互辅助（动效、主题过渡、快捷键、剪贴板、通知、effect 调度） |
 | `config/` | 构建期品牌配置（应用名 / 智能体昵称） |
 | `utils/` | 跨域基础工具：`cn()` 类名合并、相对时间格式化、文件大小格式化、`runSequential()` 顺序批量执行（`index.ts` 为 `@/lib/utils` 的解析目标） |
+| `plan-labels.ts` / `plan-exemption.ts` | 计划与权益本地化键映射；超管/平台管理员套餐豁免角色判定（与服务端 `plan_exemption.py` 对齐） |
 
 ## 模块入口
 

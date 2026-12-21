@@ -66,6 +66,7 @@ import type {
   AdminPlan,
   AdminPlanListData,
   AdminSubscription,
+  AdminCancelSubscriptionResult,
   CreateOrganizationParams,
   UpdateOrganizationParams,
   CreateRoleParams,
@@ -815,4 +816,8 @@ export const adminApi = {
     params: AssignSubscriptionParams,
   ): Promise<AdminSubscription> =>
     put<AdminSubscription>(`/admin/users/${userId}/subscription`, params),
+
+  /** 取消用户当前生效套餐（需 billing.plan.manage） */
+  cancelUserSubscription: (userId: string): Promise<AdminCancelSubscriptionResult> =>
+    del<AdminCancelSubscriptionResult>(`/admin/users/${userId}/subscription`),
 };

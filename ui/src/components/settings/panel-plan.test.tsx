@@ -180,4 +180,22 @@ describe('PanelPlan', () => {
     expect(await screen.findByText('暂无可用额度，请升级套餐或充值积分')).toBeTruthy()
     expect(screen.getAllByText('暂无可用额度').length).toBeGreaterThan(0)
   })
+
+  it('豁免角色展示套餐豁免且不显示阻断提示', async () => {
+    mocks.getSummary.mockResolvedValue({
+      sources: [],
+      total_granted: 0,
+      total_consumed: 0,
+      total_remaining: 0,
+      can_chat: true,
+      block_reason: null,
+      subscription_status: 'none',
+      effective_until: null,
+      plan_exempt: true,
+    })
+    renderPanel()
+    expect(await screen.findByText('套餐豁免')).toBeTruthy()
+    expect(screen.getByText('超级管理员与平台管理员不受套餐计划与积分额度限制。')).toBeTruthy()
+    expect(screen.queryByText('暂无可用额度，请升级套餐或充值积分')).toBeNull()
+  })
 })

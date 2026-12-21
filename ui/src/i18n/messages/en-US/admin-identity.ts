@@ -629,6 +629,7 @@ export const adminIdentity = {
   'admin.identity.userDetail.permissionsEmpty': 'No permission granted',
   'admin.identity.userDetail.entitlements': 'Effective entitlements',
   'admin.identity.userDetail.plan': 'Plan',
+  'admin.identity.userDetail.planExempt': 'Plan-exempt',
   'admin.identity.userDetail.source': 'Source',
   'admin.identity.userDetail.entitlementsEmpty': 'No entitlement configured',
   'admin.identity.userDetail.loadFailed': 'Failed to load effective access',

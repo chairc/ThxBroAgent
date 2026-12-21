@@ -251,6 +251,9 @@ export function PanelPlan() {
                     ? t('settings.plan.statusActive')
                     : t('settings.plan.statusNone')}
                 </Badge>
+                {summary.plan_exempt && (
+                  <Badge variant="secondary">{t('settings.plan.exempt')}</Badge>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={() => void openUpgrade()}>
@@ -277,6 +280,11 @@ export function PanelPlan() {
                 )}
               </div>
             </div>
+            {summary.plan_exempt && (
+              <p className="mt-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-sm text-primary">
+                {t('settings.plan.exemptHint')}
+              </p>
+            )}
             {!summary.can_chat && (
               <p className="mt-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
                 {blockedText}

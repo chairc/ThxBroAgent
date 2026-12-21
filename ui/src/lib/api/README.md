@@ -17,7 +17,7 @@
 | `system-settings.ts` | 公开品牌/导航配置与系统设置覆盖项 |
 | `features.ts` | 前端功能开关快照（`UiFeatures`，含 `organization_console` 等） |
 | `models.ts` | 模型目录、个人模型与聊天模型选择 |
-| `admin.ts` | 管理端接口（用户/组织/角色/权限/计划/套餐积分额度与定价/内容治理/技能/MCP/A2A/资产/配额/版本发布/授权审计等） |
+| `admin.ts` | 管理端接口（用户/组织/角色/权限/计划/用户订阅分配与取消/套餐积分额度与定价/内容治理/技能/MCP/A2A/资产/配额/版本发布/授权审计等） |
 | `subscription.ts` | 用户端套餐积分接口：摘要、流水、每轮 token 用量、可升级计划、充值积分、升级套餐 |
 | `organization.ts` | 组织控制台独立请求层：只访问 `/organization/**`，不 import `admin.ts`，类型在本文件独立定义 |
 | `bots.ts` / `knowledge.ts` / `memory.ts` / `project.ts` | Bot 目录与入站、知识库、用户记忆、项目 |

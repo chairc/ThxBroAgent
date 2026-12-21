@@ -1999,6 +1999,8 @@ export type AdminEffectiveEntitlements = {
   plan_name?: string | null;
   source: "org" | "user" | "default" | "none";
   values: Record<string, unknown>;
+  /** 是否豁免套餐约束(超级管理员/平台管理员) */
+  exempt?: boolean;
 };
 
 /** 有效访问预览(只读,不参与鉴权) */
@@ -2041,6 +2043,17 @@ export type AdminSubscription = {
   status: string;
   started_at?: string | null;
   current_period_end?: string | null;
+};
+
+/** 取消用户订阅结果 */
+export type AdminCancelSubscriptionResult = {
+  subject_type: "user" | "org";
+  subject_id: string;
+  plan_key: string;
+  plan_name?: string | null;
+  status: string;
+  canceled_at?: string | null;
+  expired_grants: number;
 };
 
 /** 新建组织参数 */
@@ -2195,6 +2208,8 @@ export type PlanCreditsSummary = {
   effective_until?: string | null;
   period_start?: string | null;
   period_end?: string | null;
+  /** 是否豁免套餐约束(超级管理员/平台管理员) */
+  plan_exempt?: boolean;
 };
 
 /** 用户端积分流水项 */

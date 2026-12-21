@@ -519,6 +519,7 @@ export const adminIdentity = {
   'admin.identity.userDetail.permissionsEmpty': '没有可用权限',
   'admin.identity.userDetail.entitlements': '有效权益',
   'admin.identity.userDetail.plan': '计划',
+  'admin.identity.userDetail.planExempt': '套餐豁免',
   'admin.identity.userDetail.source': '来源',
   'admin.identity.userDetail.entitlementsEmpty': '尚未配置权益',
   'admin.identity.userDetail.loadFailed': '加载有效访问失败',

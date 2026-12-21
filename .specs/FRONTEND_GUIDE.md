@@ -146,7 +146,7 @@
 | 云盘配额 | `page.admin.drivequota` | `admin.drive.read` | `admin.drive.write` | 受资料库开关控制显示；全局默认配额与单用户配额使用同一组码；不再依赖超管专属 `system-settings` |
 | 通用配置 | `page.admin.config` | Agent 标签 `admin.settings.read` | Agent 标签 `admin.settings.write` | 品牌 / 导航 / 登录方式 / SMTP / 身份源仍为超管专属（前端保留 `isSuperAdmin` 分支） |
 | 平台授权审计（无独立页面） | —（当前无前端页面码 / 导航入口） | `admin.audit.read` | —（只读） | 仅对应 `GET /api/admin/authz-audit`：按时间倒序分页查询平台作用域授权变更事件，支持 `action` / `actor_user_id` / `target_user_id` / `from` / `to` 筛选，`page/page_size` 上限 200；平台作用域按码判定、超管直通；组织审计另走 `org.audit.read` |
-| 订阅计划（用户中心附加） | 无页面码；超管或持 `billing.plan.manage` + `subscription_plan` 开关 | `billing.plan.manage` | `billing.plan.manage`（计划更新、用户订阅、组织订阅） | 四条计划 / 订阅接口均按平台码 `billing.plan.manage` 判定，不在超管专属名单；平台角色可配置该码；仅超管或持码平台管理员可见 |
+| 订阅计划（用户中心附加） | 无页面码；超管或持 `billing.plan.manage` + `subscription_plan` 开关 | `billing.plan.manage` | `billing.plan.manage`（计划更新、用户订阅分配/取消、组织订阅） | 计划 / 订阅接口（含 `DELETE /admin/users/{user_id}/subscription` 取消用户套餐）均按平台码 `billing.plan.manage` 判定，不在超管专属名单；平台角色可配置该码；仅超管或持码平台管理员可见；超级管理员与平台管理员全局豁免套餐计划约束（积分预检/扣减/摘要与有效权益预览统一生效） |
 | 组织控制台（独立 `/organization`） | `page.organization.overview` / `members` / `roles` / `permissions` / `audit` | `org.read` / `org.user.read` 等 | `org.write` / `org.member.invite` / `org.member.remove` / `org.user.write` / `org.role.manage` / `org.audit.read` | 仅组织 owner / admin 使用，请求 `/organization/**`，不得包含平台码 |
 
 > 前端三态门控现状：用户管理、角色 / 权限面板、组织管理、通用配置 Agent、模型目录、桌面发布、云盘配额、资产总览、孤儿资产、服务管理（MCP / A2A / 服务使用情况）、技能管理、内容治理、内容审核、工具包、Bot 管理均已按“无读码不请求并提示 / 只读隐藏写入口 / 读写可操作”实现。
@@ -284,6 +284,7 @@
 | GET  | `/admin/plans`                                        | 计划列表 + 权益矩阵              | `billing.plan.manage`（平台码，超管直通） |
 | PUT  | `/admin/plans/{plan_key}`                             | 更新计划与权益（值必须是标量）         | `billing.plan.manage`（平台码，超管直通） |
 | PUT  | `/admin/users/{user_id}/subscription`                 | 分配用户订阅                   | `billing.plan.manage`（平台码，超管直通） |
+| DELETE | `/admin/users/{user_id}/subscription`               | 取消用户当前生效套餐（事务内同步状态/有效期/周期额度/审计） | `billing.plan.manage`（平台码，超管直通） |
 | PUT  | `/admin/organizations/{org_id}/subscription`          | 分配组织订阅（解析时优先于用户订阅）      | `billing.plan.manage`（平台码，超管直通） |
 | GET  | `/admin/authz-audit`                                  | 平台授权审计事件（只读分页 / 筛选；无独立前端页面） | `admin.audit.read`（平台码，超管直通） |
 

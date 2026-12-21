@@ -26,7 +26,8 @@
 | `user-plan-panel.tsx` | 计划分区：按个人/组织类别筛选（分段筛选控件）与新建计划；横向四列计划卡片展示当前套餐名称、描述（内置默认描述本地化）、是否默认标记、计划类别徽标与逐条图标权益列表（存储容量转可读单位、模型档位本地化），内置计划按名称显示专属图标，默认套餐带主题边框强调；点击卡片或编辑打开弹窗，统一修改名称（Free/Pro/Max/Ultra 预设下拉 + 自定义）、描述、档位排序、计划类别与权益（支持自由添加内置/自定义权益条目与删除已有条目，存储容量数字+单位、模型档位下拉）；删除前弹窗确认（默认计划与存在订阅记录的计划不可删）；另提供额度发放/调整、积分换算配置与用户/组织订阅分配（用户按用户名或手机号模糊搜索，组织按 ID；按主体类型过滤可选计划）；入口对超管或持 `billing.plan.manage` 的平台管理员开放 |
 | `plan-entitlement-fields.tsx` | 计划权益字段渲染：`storage.bytes` 接入 `StorageSizeInput`、`models.tier` 下拉、其余沿用文本输入；未知权益键回退显示原 key |
 | `credit-pricing-dialog.tsx` | 积分换算配置弹窗：默认换算率、模型倍率、功能倍率与缓存权重全量保存 |
-| `user-detail-dialog.tsx` | 用户详情：平台身份、组织内角色、有效权限与有效权益只读预览，可切换组织作用域；有效权益套餐优先显示计划名称 `plan_name`（内置计划本地化），缺失回退 `plan_key` |
+| `user-detail-dialog.tsx` | 用户详情：平台身份、组织内角色、有效权限与有效权益只读预览，可切换组织作用域；有效权益套餐优先显示计划名称 `plan_name`（内置计划本地化），缺失回退 `plan_key`；`entitlements.exempt` 为真（或旧响应按 `platform_role` 兜底）时展示套餐豁免徽标 |
+| `user-detail-dialog.test.tsx` | 用户详情：有效权益套餐豁免徽标与旧响应缺字段按平台身份兜底断言 |
 | `batch-action-bar.tsx` | 批量操作条：展示选中数量、承载批量动作与清空选择 |
 | `csv-import-dialog.tsx` | 通用 CSV 导入弹窗：模板下载、逐行校验预览、顺序执行与成功/失败汇总 |
 | `permission-category.ts` | 权限分类 → 文案键的显式映射，避免模板字符串拼动态键 |
@@ -36,8 +37,8 @@
 | `general-config.tsx` | 通用配置：平台品牌、侧边栏、登录方式、注册方式、邮箱 SMTP 与 Agent 配置；品牌/导航/登录/SMTP 仍超管专属，Agent 配置按 `admin.settings.read` 加载、`admin.settings.write` 编辑（无读码提示无权限，无写码只读禁用并隐藏保存）；开关文案不绑定控件，图片上传使用本地化按钮 |
 | `general-config.test.tsx` | 登录配置分区、第三方平台内嵌与“点击文案不切换开关”的行为断言 |
 | `third-party-login.tsx` | 第三方登录平台配置（内嵌于登录配置「其他登录方式」）：CRUD、启停、排序、密钥只写不读、连通性测试 |
-| `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口；套餐徽标优先展示计划名称 `plan_name`（内置计划本地化），缺失回退 `plan_key` |
-| `user-management.test.tsx` | 读取码门控、平台管理员写操作入口、会话查看入口与超管保护断言 |
+| `user-management.tsx` | 平台用户管理：查看与筛选需 `admin.users.read`，创建/编辑/启停/重置密码/删除需 `admin.users.write`；无读码显示无权限且不请求列表；操作按钮按动作码显隐（平台管理员持写码也可编辑/删除普通用户），超管账户受保护；待注销账户区块为超管专属；平台管理员隐藏超管行的「查看会话」入口；列表独立「套餐信息」列（自适应列宽 `minmax(...,auto)`、`whitespace-nowrap` 不截断不换行，超管/平台管理员无套餐时展示豁免徽标），优先展示 `plan_name`（内置计划本地化）、缺失回退 `plan_key`；编辑弹窗新增套餐信息区与「取消套餐」（需 `billing.plan.manage` 且订阅计划开关开启）：二次确认提示风险与影响范围，确认后调用取消接口、刷新列表并关闭弹窗 |
+| `user-management.test.tsx` | 读取码门控、平台管理员写操作入口、会话查看入口、超管保护、独立套餐信息列渲染与不换行样式、编辑弹窗取消套餐确认/权限与开关门控断言 |
 | `permission-gate.tsx` | 按权限码显隐子节点的通用闸门（`code` / `orgId` / `fallback`）；只做前端可见性，服务端同码校验仍是安全边界 |
 | `service-management.tsx` | 服务管理容器：左侧标签按权限过滤并切换 MCP（`admin.mcp.read`）/ A2A（`admin.a2a.read`）/ 服务使用情况（`admin.server.overview.read`），无任何可见标签提示无权限；仅渲染当前标签并随切换重挂载；共享 MCP/A2A 列表按对应读码加载 |
 | `service-management.test.tsx` | 标签整页切换断言：切换 MCP / A2A / 服务使用情况时旧视图卸载、仅渲染当前子视图 |

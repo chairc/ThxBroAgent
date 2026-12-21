@@ -320,6 +320,8 @@ export const settings = {
   'settings.plan.statusLabel': 'Plan status',
   'settings.plan.statusActive': 'Active',
   'settings.plan.statusNone': 'No active plan',
+  'settings.plan.exempt': 'Plan-exempt',
+  'settings.plan.exemptHint': 'Super admins and platform admins are not restricted by plans or credit quotas.',
   'settings.plan.validUntil': 'Valid until',
   'settings.plan.noExpiry': 'No expiry',
   'settings.plan.totalRemaining': 'Remaining total',

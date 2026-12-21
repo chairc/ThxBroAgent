@@ -38,6 +38,7 @@ import { adminApi } from '@/lib/api'
 import type { AdminEffectiveAccess, AdminOrganization, AdminRole, AdminUser } from '@/lib/api/types'
 import { deferTask } from '@/lib/ui/defer'
 import { planNameKey } from '@/lib/plan-labels'
+import { isPlanExemptRole } from '@/lib/plan-exemption'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
@@ -291,7 +292,7 @@ export function UserDetailDialog({
                     {t('admin.identity.userDetail.entitlements')}
                   </p>
                   <div className="rounded-md border p-2 text-xs">
-                    <p className="mb-1">
+                    <p className="mb-1 flex flex-wrap items-center gap-1.5">
                       {t('admin.identity.userDetail.plan')}: <span className="font-medium">{(() => {
                         const planName = access.entitlements.plan_name
                         const key = planName ? planNameKey(planName) : null
@@ -300,6 +301,11 @@ export function UserDetailDialog({
                       })()}</span>
                       {' · '}
                       {t('admin.identity.userDetail.source')}: {access.entitlements.source}
+                      {(access.entitlements.exempt ?? isPlanExemptRole(access.platform_role)) && (
+                        <Badge variant="secondary" className="whitespace-nowrap text-xs font-normal">
+                          {t('admin.identity.userDetail.planExempt')}
+                        </Badge>
+                      )}
                     </p>
                     {Object.entries(access.entitlements.values).length === 0 ? (
                       <p className="text-muted-foreground">{t('admin.identity.userDetail.entitlementsEmpty')}</p>
