@@ -85,6 +85,8 @@ export type ModelParams = {
   max_concurrency?: number;
   /** 积分消耗倍率（0 为免费模型；1 为基准，越大同 token 扣分越多） */
   credit_multiplier?: number;
+  /** 缓存 token 权重（0~1；0 表示缓存命中输入不计费；缺省沿用全局配置） */
+  cached_token_weight?: number;
   /** 模型目录角色: fast=问题分类; 角色记录不进入问答模型列表 */
   derived_role?: "fast" | "planner" | "vision";
   [key: string]: unknown;

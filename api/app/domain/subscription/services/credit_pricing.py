@@ -17,8 +17,10 @@
 """积分定价与换算（纯函数）。
 
 支持全局默认换算率、模型倍率、功能倍率与缓存 token 权重；
+缓存权重支持模型级覆盖，未配置时回退全局配置；
 未配置时退化为「ceil((prompt + completion) / token_rate)」。
 """
+import math
 from typing import Any, Dict, Optional
 
 from app.domain.subscription.models.credit import ceil_credit
@@ -67,6 +69,29 @@ def normalize_pricing(raw: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return pricing
 
 
+def resolve_cached_token_weight(
+        model_weight: Optional[float],
+        pricing: Optional[Dict[str, Any]] = None,
+) -> float:
+    """解析生效的缓存 token 权重（模型级合法值优先，否则回退全局配置）
+
+    Args:
+        model_weight: 模型级权重（None 或非法值表示未配置）
+        pricing: 全局定价配置（None 使用默认）
+
+    Returns:
+        生效权重（0~1，全局缺省为 1.0）
+    """
+    if (
+        isinstance(model_weight, (int, float))
+        and not isinstance(model_weight, bool)
+        and math.isfinite(model_weight)
+        and 0 <= model_weight <= 1
+    ):
+        return float(model_weight)
+    return float(normalize_pricing(pricing)["cached_token_weight"])
+
+
 def compute_credit_cost(
         *,
         prompt_tokens: int,
@@ -76,6 +101,7 @@ def compute_credit_cost(
         feature: str = "chat",
         plan_rate: Optional[int] = None,
         pricing: Optional[Dict[str, Any]] = None,
+        cached_token_weight: Optional[float] = None,
 ) -> float:
     """计算一次调用的应扣积分
 
@@ -87,6 +113,7 @@ def compute_credit_cost(
         feature: 功能场景标识（chat/agent/search/image 等）
         plan_rate: 被扣减段所属计划的 token_rate（优先于全局默认）
         pricing: 定价配置（None 使用默认）
+        cached_token_weight: 模型级缓存 token 权重（None 回退全局配置）
 
     Returns:
         应扣积分（token 为 0 时返回 0.0，正数向上取整到 2 位小数且最小 0.01）
@@ -101,7 +128,7 @@ def compute_credit_cost(
     if effective_rate <= 0:
         effective_rate = int(config["default_token_rate"])
     cache_ratio = (cached / prompt) if prompt > 0 else 0.0
-    weight = float(config["cached_token_weight"])
+    weight = resolve_cached_token_weight(cached_token_weight, config)
     billable = prompt * (1 - cache_ratio * (1 - weight)) + completion
     model_mult = config["model_multipliers"].get(
         model_id, config["model_multipliers"].get("*", 1.0),

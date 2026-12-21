@@ -69,6 +69,7 @@ from app.domain.subscription.services.credit_chain import (
 )
 from app.domain.subscription.services.credit_pricing import (
     normalize_pricing,
+    resolve_cached_token_weight,
     validate_pricing,
 )
 from app.domain.subscription.services.plan_exemption import is_plan_exempt_user
@@ -182,8 +183,8 @@ class CreditService:
     @staticmethod
     async def _resolve_model_charge(
             uow: IUnitOfWork, model_id: str, pricing: Dict[str, Any],
-    ) -> Tuple[float, str]:
-        """解析模型积分消耗倍率与展示名称（模型配置优先，其次全局定价配置）
+    ) -> Tuple[float, str, Optional[float]]:
+        """解析模型积分消耗倍率、展示名称与模型级缓存权重（模型配置优先，其次全局定价配置）
 
         Args:
             uow: 工作单元
@@ -191,9 +192,11 @@ class CreditService:
             pricing: 已规范化的全局定价配置
 
         Returns:
-            (积分消耗倍率, 模型展示名称)；倍率 0 表示免费模型
+            (积分消耗倍率, 模型展示名称, 模型级缓存权重)；倍率 0 表示免费模型，
+            缓存权重为 None 表示模型未配置
         """
         model_name = ""
+        model_cached_weight: Optional[float] = None
         if model_id:
             llm_models = getattr(uow, "llm_model", None)
             if llm_models is not None:
@@ -204,6 +207,7 @@ class CreditService:
                         or getattr(model, "model_name", "")
                         or ""
                     )
+                    model_cached_weight = getattr(model, "cached_token_weight", None)
                     raw = (getattr(model, "params", None) or {}).get("credit_multiplier")
                     if (
                         isinstance(raw, (int, float))
@@ -211,10 +215,10 @@ class CreditService:
                         and math.isfinite(raw)
                         and raw >= 0
                     ):
-                        return float(raw), model_name
+                        return float(raw), model_name, model_cached_weight
         multipliers = pricing.get("model_multipliers") or {}
         fallback = float(multipliers.get(model_id, multipliers.get("*", 1.0)))
-        return fallback, model_name
+        return fallback, model_name, model_cached_weight
 
     @staticmethod
     async def _load_pricing(uow: IUnitOfWork) -> Dict[str, Any]:
@@ -437,7 +441,7 @@ class CreditService:
             ):
                 multiplier = float(model_multiplier)
             else:
-                multiplier, _ = await self._resolve_model_charge(uow, model_id, pricing)
+                multiplier, _, _ = await self._resolve_model_charge(uow, model_id, pricing)
             if multiplier <= 0:
                 return
             context = await self._resolve_chain(uow, user_id)
@@ -462,6 +466,7 @@ class CreditService:
             session_id: Optional[str] = None,
             model_multiplier: Optional[float] = None,
             request_count: int = 1,
+            cached_token_weight: Optional[float] = None,
     ) -> float:
         """对话结算：按链序逐段扣减积分并落每轮 token 明细（不抛出阻断异常）
 
@@ -475,6 +480,7 @@ class CreditService:
             session_id: 会话 ID
             model_multiplier: 已解析的模型倍率（0 表示免费模型；缺省按模型/全局配置解析）
             request_count: 本轮模型调用次数
+            cached_token_weight: 模型级缓存 token 权重（缺省按模型配置解析，非法值回落全局定价配置）
 
         Returns:
             实际扣减积分（最多两位小数）
@@ -488,7 +494,9 @@ class CreditService:
         cached = max(0, min(int(cached_tokens or 0), prompt))
         async with self._uow_factory() as uow:
             pricing = await self._load_pricing(uow)
-            config_mult, model_name = await self._resolve_model_charge(uow, model_id, pricing)
+            config_mult, model_name, config_cached_weight = await self._resolve_model_charge(
+                uow, model_id, pricing,
+            )
             if (
                 model_multiplier is not None
                 and math.isfinite(float(model_multiplier))
@@ -499,7 +507,10 @@ class CreditService:
                 model_mult = config_mult
             feature_mult = float(pricing["feature_multipliers"].get(feature, 1.0))
             cache_ratio = cached / prompt if prompt > 0 else 0.0
-            weight = float(pricing["cached_token_weight"])
+            weight = resolve_cached_token_weight(
+                cached_token_weight if cached_token_weight is not None else config_cached_weight,
+                pricing,
+            )
             billable = prompt * (1 - cache_ratio * (1 - weight)) + completion
             now = _utc_now_naive()
             user = await uow.user.get_by_id(user_id)

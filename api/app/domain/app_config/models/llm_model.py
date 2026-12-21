@@ -94,6 +94,7 @@ MODEL_PARAM_KEYS = frozenset({
     "timeout_seconds",
     "max_concurrency",
     "credit_multiplier",
+    "cached_token_weight",
     "extra_headers",
     "extra_body",
     # legacy 导入标记（planner/fast/vision 派生角色），仅内部使用
@@ -196,6 +197,19 @@ class LLMModel(BaseModel):
     def is_free_model(self) -> bool:
         """是否免费模型（积分消耗倍率为 0）"""
         return self.credit_multiplier == 0
+
+    @property
+    def cached_token_weight(self) -> Optional[float]:
+        """解析模型级缓存 token 权重（缺省或非法值返回 None，表示沿用全局配置）"""
+        raw = (self.params or {}).get("cached_token_weight")
+        if (
+            isinstance(raw, (int, float))
+            and not isinstance(raw, bool)
+            and math.isfinite(raw)
+            and 0 <= raw <= 1
+        ):
+            return float(raw)
+        return None
 
     @property
     def resolved_supports_vision(self) -> bool:

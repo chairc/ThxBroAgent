@@ -130,6 +130,9 @@ export const adminModels = {
   'admin.models.field.creditMultiplier': 'Credit consumption multiplier',
   'admin.models.field.creditMultiplierHint':
     '0 means a free model; 1 is the baseline and higher values consume more credits for the same tokens.',
+  'admin.models.field.cachedTokenWeight': 'Cached token weight',
+  'admin.models.field.cachedTokenWeightHint':
+    '0-1; leave blank to use the global credit pricing setting; 0 makes cached input free.',
   'admin.models.field.thinkingMode': 'Thinking mode',
   'admin.models.thinkingMode.enabled': 'Enabled',
   'admin.models.thinkingMode.disabled': 'Disabled',
@@ -150,6 +153,7 @@ export const adminModels = {
   'admin.models.error.baseUrlRequired': 'Base URL is required',
   'admin.models.error.modelNameRequired': 'Model name is required',
   'admin.models.error.creditMultiplierInvalid': 'Credit multiplier must be 0 or greater',
+  'admin.models.error.cachedTokenWeightInvalid': 'Cached token weight must be between 0 and 1',
   'admin.models.error.saveFailed': 'Failed to save the model',
   'admin.models.test.action': 'Test connection',
   'admin.models.test.running': 'Testing...',

@@ -61,6 +61,7 @@ class ResolvedTurnModel(BaseModel):
     daily_request_limit: int = 0
     daily_token_limit: int = 0
     credit_multiplier: float = 1.0
+    cached_token_weight: Optional[float] = None
     llm: Any = Field(exclude=True)
     token_counter: Any = Field(exclude=True)
 
@@ -213,6 +214,7 @@ class TurnModelResolver:
             daily_request_limit=model.daily_request_limit,
             daily_token_limit=model.daily_token_limit,
             credit_multiplier=model.credit_multiplier,
+            cached_token_weight=model.cached_token_weight,
             llm=self._build_llm(model),
             token_counter=self._token_counter(model.model_name),
         )

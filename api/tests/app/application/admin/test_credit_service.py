@@ -406,6 +406,112 @@ async def test_consume_decimal_credit_multiplier(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_consume_model_cached_token_weight_overrides_global(monkeypatch):
+    """模型 params.cached_token_weight 优先于全局权重，并落入 billable_tokens"""
+    from app.domain.app_config.models.llm_model import LLMModel
+
+    class FakeLLMModelRepo:
+        def __init__(self, models):
+            self.models = models
+
+        async def get(self, model_id):
+            return self.models.get(model_id)
+
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    uow = FakeUow(User(id="u1", username="u1"))
+    uow.subscription.plans["p1"] = _plan("p1", 100, rate=1000)
+    uow.subscription.subscriptions[("user", "u1")] = Subscription(
+        subject_type=SubscriptionSubjectType.USER,
+        subject_id="u1",
+        plan_key="p1",
+        status=SubscriptionStatus.ACTIVE,
+        started_at=_now(),
+        current_period_end=_now() + timedelta(days=30),
+    )
+    uow.system_setting.values["credit_pricing"] = {
+        "default_token_rate": 1000,
+        "cached_token_weight": 1.0,
+    }
+    uow.llm_model = FakeLLMModelRepo({
+        "m1": LLMModel(
+            id="m1", display_name="Model 1", base_url="https://api.example.com/v1",
+            model_name="m1", params={"cached_token_weight": 0.2},
+        ),
+    })
+    service = CreditService(uow_factory=lambda: uow)
+
+    consumed = await service.consume(
+        "u1", prompt_tokens=1000, cached_tokens=500, completion_tokens=0,
+        model_id="m1", session_id="s1",
+    )
+
+    assert consumed == 0.6  # (500 + 500 * 0.2) / 1000
+    record = uow.credit.turn_usage[0]
+    assert record.billable_tokens == 600.0
+    assert record.cached_tokens == 500
+
+
+@pytest.mark.asyncio
+async def test_consume_falls_back_to_global_cached_token_weight(monkeypatch):
+    """模型未配置或传入非法缓存权重时回落全局定价配置"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    uow = FakeUow(User(id="u1", username="u1"))
+    uow.subscription.plans["p1"] = _plan("p1", 100, rate=1000)
+    uow.subscription.subscriptions[("user", "u1")] = Subscription(
+        subject_type=SubscriptionSubjectType.USER,
+        subject_id="u1",
+        plan_key="p1",
+        status=SubscriptionStatus.ACTIVE,
+        started_at=_now(),
+        current_period_end=_now() + timedelta(days=30),
+    )
+    uow.system_setting.values["credit_pricing"] = {
+        "default_token_rate": 1000,
+        "cached_token_weight": 0.5,
+    }
+    service = CreditService(uow_factory=lambda: uow)
+
+    consumed = await service.consume(
+        "u1", prompt_tokens=1000, cached_tokens=500, completion_tokens=0,
+        session_id="s1",
+    )
+    assert consumed == 0.75  # (500 + 500 * 0.5) / 1000
+    assert uow.credit.turn_usage[0].billable_tokens == 750.0
+
+    consumed = await service.consume(
+        "u1", prompt_tokens=1000, cached_tokens=500, completion_tokens=0,
+        session_id="s1", cached_token_weight=2.0,
+    )
+    assert consumed == 0.75
+    assert uow.credit.turn_usage[1].billable_tokens == 750.0
+
+
+@pytest.mark.asyncio
+async def test_consume_default_cached_weight_keeps_billable_sum(monkeypatch):
+    """未配置模型与全局缓存权重时 billable_tokens 等于 prompt + completion"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    uow = FakeUow(User(id="u1", username="u1"))
+    uow.subscription.plans["p1"] = _plan("p1", 100, rate=1000)
+    uow.subscription.subscriptions[("user", "u1")] = Subscription(
+        subject_type=SubscriptionSubjectType.USER,
+        subject_id="u1",
+        plan_key="p1",
+        status=SubscriptionStatus.ACTIVE,
+        started_at=_now(),
+        current_period_end=_now() + timedelta(days=30),
+    )
+    service = CreditService(uow_factory=lambda: uow)
+
+    consumed = await service.consume(
+        "u1", prompt_tokens=1000, cached_tokens=500, completion_tokens=100,
+        session_id="s1",
+    )
+
+    assert consumed == 1.1
+    assert uow.credit.turn_usage[0].billable_tokens == 1100.0
+
+
+@pytest.mark.asyncio
 async def test_switch_off_keeps_behavior_unchanged(monkeypatch):
     """CREDITS_ENABLED=off 时预检放行、不扣费；TURN_USAGE_ENABLED=off 时不写每轮明细"""
     monkeypatch.setenv("CREDITS_ENABLED", "off")

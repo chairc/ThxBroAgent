@@ -138,6 +138,14 @@ def _validate_params(params: Dict) -> Dict:
         if not math.isfinite(multiplier) or multiplier < 0:
             raise BadRequestError("credit_multiplier must be 0 or greater")
         normalized["credit_multiplier"] = multiplier
+    if "cached_token_weight" in raw:
+        try:
+            weight = float(raw["cached_token_weight"])
+        except (TypeError, ValueError) as e:
+            raise BadRequestError("cached_token_weight must be a number") from e
+        if not math.isfinite(weight) or not 0 <= weight <= 1:
+            raise BadRequestError("cached_token_weight must be between 0 and 1")
+        normalized["cached_token_weight"] = weight
     for key in ("extra_headers", "extra_body"):
         if key in raw:
             value = raw[key]

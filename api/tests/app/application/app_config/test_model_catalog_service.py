@@ -297,6 +297,38 @@ async def test_credit_multiplier_param_validated():
 
 
 @pytest.mark.asyncio
+async def test_cached_token_weight_param_validated():
+    """模型 params 接受 0~1 的缓存 token 权重，拒绝越界与非数字"""
+    uow = _FakeUow()
+    service = _service(uow)
+    saved = await service.create_official(_official(
+        params={"cached_token_weight": 0.25},
+    ))
+    assert saved.params["cached_token_weight"] == 0.25
+    assert saved.cached_token_weight == 0.25
+    zero = await service.create_official(_official(
+        display_name="零权重模型", model_name="deepseek-flash-zero",
+        params={"cached_token_weight": 0},
+    ))
+    assert zero.cached_token_weight == 0
+    full = await service.create_official(_official(
+        display_name="全价模型", model_name="deepseek-flash-full",
+        params={"cached_token_weight": 1},
+    ))
+    assert full.cached_token_weight == 1
+    assert _official().cached_token_weight is None
+    for bad in (-0.1, 1.5, "abc"):
+        with pytest.raises(BadRequestError):
+            await service.create_personal(
+                "u1",
+                _personal(
+                    display_name=f"bad-weight-{bad}",
+                    params={"cached_token_weight": bad},
+                ),
+            )
+
+
+@pytest.mark.asyncio
 async def test_unknown_params_rejected():
     uow = _FakeUow()
     service = _service(uow)

@@ -16,7 +16,7 @@ models/
 | 文件 | 职责 |
 | --- | --- |
 | `app_config.py` | 运行时配置领域模型，含登录开关、默认关闭的注册渠道、第三方联系方式策略与资料库默认配额。 |
-| `llm_model.py` | 模型目录领域模型：`LLMModel`/`ModelScope`/`ModelProvider`/`ModelQuota`，`to_llm_config()` 为运行时唯一转换出口；`resolved_role` 标识 fast/planner/vision 角色记录；`params.credit_multiplier` 为积分消耗倍率（0=免费、非 0=收费，`credit_multiplier` / `is_free_model` 属性解析）。 |
+| `llm_model.py` | 模型目录领域模型：`LLMModel`/`ModelScope`/`ModelProvider`/`ModelQuota`，`to_llm_config()` 为运行时唯一转换出口；`resolved_role` 标识 fast/planner/vision 角色记录；`params.credit_multiplier` 为积分消耗倍率（0=免费、非 0=收费，`credit_multiplier` / `is_free_model` 属性解析）；`params.cached_token_weight` 为模型级缓存 token 权重（0~1，缺省或非法值返回 None 沿用全局配置，`cached_token_weight` 属性解析）。 |
 
 ## 依赖与边界
 

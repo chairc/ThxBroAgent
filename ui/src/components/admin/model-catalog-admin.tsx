@@ -107,6 +107,7 @@ type AdminForm = {
   daily_token_limit: string
   temperature: string
   credit_multiplier: string
+  cached_token_weight: string
   thinking_mode: 'enabled' | 'disabled' | 'off'
   reasoning_effort: 'low' | 'medium' | 'high' | 'max' | 'xhigh'
   max_retries: string
@@ -130,6 +131,7 @@ const EMPTY_FORM: AdminForm = {
   daily_token_limit: '0',
   temperature: '',
   credit_multiplier: '1',
+  cached_token_weight: '',
   thinking_mode: 'enabled',
   reasoning_effort: 'high',
   max_retries: '',
@@ -176,6 +178,7 @@ function formFromModel(model: AdminLLMModel): AdminForm {
     daily_token_limit: String(model.daily_token_limit),
     temperature: asText(params.temperature),
     credit_multiplier: asText(params.credit_multiplier ?? 1),
+    cached_token_weight: asText(params.cached_token_weight),
     thinking_mode: (params.thinking_mode as AdminForm['thinking_mode']) ?? 'enabled',
     reasoning_effort: (params.reasoning_effort as AdminForm['reasoning_effort']) ?? 'high',
     max_retries: asText(params.max_retries),
@@ -209,6 +212,8 @@ function toPayload(form: AdminForm, editing: AdminLLMModel | null): AdminLLMMode
   if (temperature !== undefined) params.temperature = temperature
   const creditMultiplier = numberParam(form.credit_multiplier)
   if (creditMultiplier !== undefined) params.credit_multiplier = creditMultiplier
+  const cachedWeight = numberParam(form.cached_token_weight)
+  if (cachedWeight !== undefined) params.cached_token_weight = cachedWeight
   const maxRetries = numberParam(form.max_retries)
   if (maxRetries !== undefined) params.max_retries = maxRetries
   const timeout = numberParam(form.timeout_seconds)
@@ -245,6 +250,12 @@ function validateForm(form: AdminForm): MessageKey | null {
     const multiplier = Number(form.credit_multiplier)
     if (!Number.isFinite(multiplier) || multiplier < 0) {
       return 'admin.models.error.creditMultiplierInvalid'
+    }
+  }
+  if (form.cached_token_weight.trim()) {
+    const cachedWeight = Number(form.cached_token_weight)
+    if (!Number.isFinite(cachedWeight) || cachedWeight < 0 || cachedWeight > 1) {
+      return 'admin.models.error.cachedTokenWeightInvalid'
     }
   }
   return null
@@ -1296,6 +1307,23 @@ export function ModelCatalogAdmin() {
                     />
                     <p className="text-xs text-muted-foreground">
                       {t('admin.models.field.creditMultiplierHint')}
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="admin-model-cached-weight">
+                      {t('admin.models.field.cachedTokenWeight')}
+                    </Label>
+                    <Input
+                      id="admin-model-cached-weight"
+                      inputMode="decimal"
+                      value={form.cached_token_weight}
+                      onChange={(event) =>
+                        patchForm({ cached_token_weight: event.target.value })
+                      }
+                      disabled={saving}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      {t('admin.models.field.cachedTokenWeightHint')}
                     </p>
                   </div>
                   {editorKind !== 'classification' && (

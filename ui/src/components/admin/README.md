@@ -52,7 +52,7 @@
 | `replay-view-panel.tsx` | 会话步骤回放面板：步骤状态、工具成败与回放时间线 |
 | `transfer-ownership-dialog.tsx` | 资产所有权转移弹窗（Bot / MCP / A2A / 用户服务共用） |
 | `model-provider.tsx` | 模型供应商入口：直接渲染数据库模型目录（分类/官方/个人/用量） |
-| `model-catalog-admin.tsx` | 模型目录（左侧栏四视图：问题分类模型 / 问答官方模型 / 问答个人模型 / 用量统计）；读取需 `admin.model.read`、写入需 `admin.model.write`（无读码提示无权限且不请求，无写码隐藏增删改/启停/巡检/默认入口）；分类模型固定 fast 角色，右侧编辑抽屉分接入/能力/参数/配额四组；参数组可设置模型「积分消耗倍率」（默认 1，允许 0；存入模型 `params.credit_multiplier`，0 判定为免费模型、非 0 为收费模型） |
+| `model-catalog-admin.tsx` | 模型目录（左侧栏四视图：问题分类模型 / 问答官方模型 / 问答个人模型 / 用量统计）；读取需 `admin.model.read`、写入需 `admin.model.write`（无读码提示无权限且不请求，无写码隐藏增删改/启停/巡检/默认入口）；分类模型固定 fast 角色，右侧编辑抽屉分接入/能力/参数/配额四组；参数组可设置模型「积分消耗倍率」（默认 1，允许 0；存入模型 `params.credit_multiplier`，0 判定为免费模型、非 0 为收费模型）与「缓存 token 权重」（0~1，留空不写入，沿用全局积分换算配置；存入 `params.cached_token_weight`） |
 | `model-usage.tsx` | 用量报表：日期范围 + 分组维度（模型/用户/天）+ 柱状图 + 表格 + 前端本地 CSV 导出 |
 | `content-governance.tsx` / `content-review.tsx` | 内容治理与审核；内容治理查看按 `admin.content.governance.read`、归档按 `admin.content.governance.write`（无读码不请求，无写码只读隐藏归档）；内容审核由 `SkillReviewQueue` 按 `admin.content.review.*` 门控；内容治理顶部分段控件切换记忆 / 技能时，分区内容复用统一入场过渡（动效关闭时瞬时切换） |
 | `content-governance.test.tsx` | 无读码不请求断言与分区切换双状态断言：无 `admin.content.governance.read` 提示无权限且不请求，动效开启播放一次、关闭零调用 |

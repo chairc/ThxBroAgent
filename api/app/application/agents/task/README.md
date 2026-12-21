@@ -19,7 +19,7 @@ credit_accumulator.py
 | --- | --- | --- |
 | `factory.py` | `TaskFactoryMixin` | 任务工厂 mixin：按会话创建 Task（意图分流、沙箱获取、Runner 装配、模型解析后积分额度预检、积分用量累加器构建） |
 | `launcher.py` | `TaskLaunchMixin` | 任务启动 mixin：后台创建任务、投递消息、启动执行与启动埋点；积分额度错误（49002/49003）收敛 |
-| `credit_accumulator.py` | `CreditUsageAccumulator` | 本轮 LLM 用量 → 积分/每轮明细累加器（sink 同步累加含模型倍率，flush 时写每轮 token 明细；积分开关开启时同时扣减，失败不阻断） |
+| `credit_accumulator.py` | `CreditUsageAccumulator` | 本轮 LLM 用量 → 积分/每轮明细累加器（sink 同步累加并透传模型倍率与模型级缓存权重，flush 时写每轮 token 明细；积分开关开启时同时扣减，失败不阻断） |
 
 ## 依赖
 

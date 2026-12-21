@@ -280,6 +280,53 @@ describe('ModelCatalogAdmin', () => {
     expect(mocks.updateAdminModel.mock.calls[0][1].params.credit_multiplier).toBe(0)
   })
 
+  it('编辑抽屉回填并保存模型级缓存 token 权重', async () => {
+    mocks.listAdminModels.mockResolvedValue({
+      models: [
+        { ...officialA, params: { cached_token_weight: 0.25 } },
+        officialB,
+        personalModel,
+      ],
+    })
+    mocks.updateAdminModel.mockResolvedValue(officialA)
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑「官方 A」' }))
+    const weightInput = screen.getByLabelText('缓存 token 权重')
+    expect(weightInput).toHaveValue('0.25')
+
+    fireEvent.change(weightInput, { target: { value: '0.3' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(mocks.updateAdminModel).toHaveBeenCalled())
+    expect(mocks.updateAdminModel.mock.calls[0][1].params.cached_token_weight).toBe(0.3)
+  })
+
+  it('缓存 token 权重留空时不写入 params', async () => {
+    mocks.updateAdminModel.mockResolvedValue(officialA)
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑「官方 A」' }))
+    expect(screen.getByLabelText('缓存 token 权重')).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => expect(mocks.updateAdminModel).toHaveBeenCalled())
+    expect(mocks.updateAdminModel.mock.calls[0][1].params).not.toHaveProperty(
+      'cached_token_weight',
+    )
+  })
+
+  it('缓存 token 权重越界时阻止保存', async () => {
+    renderAdmin()
+
+    fireEvent.click(await screen.findByRole('button', { name: '编辑「官方 A」' }))
+    fireEvent.change(screen.getByLabelText('缓存 token 权重'), { target: { value: '1.5' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    expect(screen.getByText('缓存 token 权重必须在 0 到 1 之间')).toBeInTheDocument()
+    expect(mocks.updateAdminModel).not.toHaveBeenCalled()
+  })
+
   it('编辑已有模型时密钥留空可复用已保存密钥测试连接', async () => {
     renderAdmin()
 

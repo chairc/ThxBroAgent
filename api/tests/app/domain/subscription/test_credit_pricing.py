@@ -20,6 +20,7 @@ from app.domain.subscription.services.credit_pricing import (
     DEFAULT_CREDIT_PRICING,
     compute_credit_cost,
     normalize_pricing,
+    resolve_cached_token_weight,
     validate_pricing,
 )
 
@@ -70,6 +71,29 @@ def test_cached_token_weight_applies():
         pricing=DEFAULT_CREDIT_PRICING,
     )
     assert default_cost == 1
+
+
+def test_resolve_cached_token_weight_priority():
+    """模型级合法权重优先，缺省或非法值回退全局配置"""
+    pricing = normalize_pricing({"cached_token_weight": 0.4})
+    assert resolve_cached_token_weight(0.25, pricing) == 0.25
+    assert resolve_cached_token_weight(0, pricing) == 0.0
+    assert resolve_cached_token_weight(1, pricing) == 1.0
+    assert resolve_cached_token_weight(None, pricing) == 0.4
+    assert resolve_cached_token_weight(1.5, pricing) == 0.4
+    assert resolve_cached_token_weight(-0.1, pricing) == 0.4
+    assert resolve_cached_token_weight(True, pricing) == 0.4
+    assert resolve_cached_token_weight(None, DEFAULT_CREDIT_PRICING) == 1.0
+
+
+def test_model_cached_token_weight_overrides_pricing():
+    """compute_credit_cost 使用模型级缓存权重覆盖全局权重"""
+    cost = compute_credit_cost(
+        prompt_tokens=1000, completion_tokens=0, cached_tokens=500,
+        pricing=normalize_pricing({"cached_token_weight": 1.0}),
+        cached_token_weight=0.2,
+    )
+    assert cost == 0.6  # (500 + 500 * 0.2) / 1000
 
 
 def test_zero_tokens_returns_zero():

@@ -38,6 +38,7 @@ class CreditUsageAccumulator:
             model_id: str = "",
             feature: str = "chat",
             model_multiplier: Optional[float] = None,
+            cached_token_weight: Optional[float] = None,
     ) -> None:
         """构造函数
 
@@ -48,6 +49,7 @@ class CreditUsageAccumulator:
             model_id: 本轮模型 ID（用于模型倍率）
             feature: 功能场景（chat/agent 等）
             model_multiplier: 已解析的模型积分倍率（0 表示免费）
+            cached_token_weight: 模型级缓存 token 权重（None 表示沿用全局配置）
         """
         self._credit_service = credit_service
         self._user_id = user_id
@@ -55,6 +57,7 @@ class CreditUsageAccumulator:
         self._model_id = model_id
         self._feature = feature
         self._model_multiplier = model_multiplier
+        self._cached_token_weight = cached_token_weight
         self._requests = 0
         self._prompt_tokens = 0
         self._completion_tokens = 0
@@ -103,6 +106,7 @@ class CreditUsageAccumulator:
                 session_id=self._session_id,
                 model_multiplier=self._model_multiplier,
                 request_count=self._requests,
+                cached_token_weight=self._cached_token_weight,
             )
         except Exception as exc:
             logger.warning(

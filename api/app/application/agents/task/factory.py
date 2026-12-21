@@ -202,9 +202,13 @@ class TaskFactoryMixin:
 
         model_id = str(getattr(turn_model, "model_id", "") or "") if turn_model else ""
         multiplier = getattr(turn_model, "credit_multiplier", None) if turn_model else None
+        cached_weight = (
+            getattr(turn_model, "cached_token_weight", None) if turn_model else None
+        )
         return CreditUsageAccumulator(
             credit_service, session.user_id, session.id,
             model_id=model_id, feature=feature, model_multiplier=multiplier,
+            cached_token_weight=cached_weight,
         )
 
     async def _acquire_session_sandbox(self, session: Session) -> Sandbox:

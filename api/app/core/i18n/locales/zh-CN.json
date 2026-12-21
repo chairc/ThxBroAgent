@@ -451,6 +451,8 @@
     "The default plan cannot be deleted": "默认计划不可删除",
     "Cannot delete a plan that has subscriptions": "该计划已有订阅记录，不可删除",
     "credit_multiplier must be a number": "积分消耗倍率必须为数字",
-    "credit_multiplier must be 0 or greater": "积分消耗倍率必须大于或等于 0"
+    "credit_multiplier must be 0 or greater": "积分消耗倍率必须大于或等于 0",
+    "cached_token_weight must be a number": "缓存 token 权重必须为数字",
+    "cached_token_weight must be between 0 and 1": "缓存 token 权重必须在 0 到 1 之间"
   }
 }

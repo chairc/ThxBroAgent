@@ -132,6 +132,26 @@ async def test_resolve_personal_model_builds_llm_and_caches(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_resolve_exposes_model_cached_token_weight(monkeypatch):
+    """解析结果透传模型级缓存 token 权重（未配置为 None）"""
+    monkeypatch.setattr(
+        resolver_module, "create_llm",
+        lambda config: _StubLLM(supports_images=True),
+    )
+    repo = _FakeModelRepo([
+        _model(id="weighted", params={"cached_token_weight": 0.25}),
+        _model(id="plain"),
+    ])
+    resolver = _resolver(repo)
+
+    weighted = await resolver.resolve("u1", "weighted")
+    plain = await resolver.resolve("u1", "plain")
+
+    assert weighted.cached_token_weight == 0.25
+    assert plain.cached_token_weight is None
+
+
+@pytest.mark.asyncio
 async def test_resolve_rejects_other_users_personal_model(monkeypatch):
     monkeypatch.setattr(
         resolver_module, "create_llm",
