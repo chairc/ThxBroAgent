@@ -6,7 +6,7 @@
 
 | 文件 | 职责 |
 |---|---|
-| `session-events.ts` | SSE 事件归一化与合并、流式去重、时间线构建、附件/文件/错误动作解析、计划提取、时长与时间戳格式化；助手交付附件按轮次隔离（历史轮次已出卡的同路径文件不再重复展示）；助手消息的 `model_id/model_name/model_scope` 原样透传到时间线（供模型徽标） |
+| `session-events.ts` | SSE 事件归一化与合并、流式去重、时间线构建、附件/文件/错误动作解析、计划提取、时长与时间戳格式化；心跳按结构化 `is_heartbeat` 过滤并保留文案前缀兜底（含直答中英心跳），最终答案跨 `title` 原位替换同类流式消息；助手交付附件按轮次隔离（历史轮次已出卡的同路径文件不再重复展示）；助手消息的 `model_id/model_name/model_scope` 原样透传到时间线（供模型徽标） |
 | `session-completion.ts` | 「后台完成未查看」会话记账（`localStorage`，含订阅与上限淘汰） |
 | `session-dispatch-state.ts` | 运行中派活入口可见性判定（只依赖会话状态与是否已有轮次）、运行中发送是否需要先打断当前轮 |
 | `send-queue.ts` | 本地发送队列的阶段推进规则（idle / awaiting-start / running），供 `@/hooks/use-session-send-queue` 串行派发 |

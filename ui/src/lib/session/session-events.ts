@@ -73,6 +73,7 @@ export function normalizeEvents(rawList: unknown): SSEEventData[] {
  *
  *  兜底前缀须覆盖全部心跳产出点：
  *  - "正在准备运行环境"/"任务执行中": 沙箱创建/LLM执行期间软警告
+ *  - "正在思考"/"Thinking, please wait": 直答链路等待心跳(中英文)
  *  - "异步任务[": task_wait 长等待心跳(文案如"异步任务[shell_xxx]仍在执行中(已等待90秒)...")
  *  - "命令仍在沙箱中执行": Shell同步收割轮询心跳(文案含动态秒数)
  *
@@ -89,6 +90,8 @@ function isHeartbeatMessage(msg: ChatMessage): boolean {
   return (
     text.startsWith("正在准备运行环境") ||
     text.startsWith("任务执行中") ||
+    text.startsWith("正在思考") ||
+    text.startsWith("Thinking, please wait") ||
     text.startsWith("异步任务[") ||
     text.startsWith("命令仍在沙箱中执行")
   );
@@ -105,6 +108,7 @@ function isHeartbeatMessage(msg: ChatMessage): boolean {
  *     心跳消息由 eventsToTimeline 的 hasRealContent 预扫描独立过滤
  * - is_final=true 的 assistant 最终答案：替换最后一条「非思考流式消息」（若存在），否则新增。
  *   思考消息不被最终答案替换（思考属过程性内容，独立展示）。
+ *   若中间夹有不进入时间线的 title 事件，跨过它原位替换，避免流式心跳/片段残留。
  * - 其余事件：直接追加。
  *
  * 返回新数组（不修改原数组），适合 setEvents((prev) => appendEventWithStreaming(prev, ev))。
@@ -154,18 +158,22 @@ export function appendEventWithStreaming(
       return [...prev, ev];
     } else if (msgData.role === "assistant" && msgData.is_final) {
       const isThinking = !!msgData.is_thinking;
-      const last = prev[prev.length - 1];
-      const lastMsg = last?.data as ChatMessage | undefined;
-      // 替换最后一条「同类(思考/非思考)流式消息」:
-      // - 非思考 is_final: 替换最终答案累积流式消息
+      // 最终答案应替换其前一条「同类(思考/非思考)流式消息」:
+      // - 非思考 is_final: 替换最终答案累积流式消息(含流式心跳)
       // - 思考 is_final: 替换思考累积流式消息(聚合为完整思考,前端 ThoughtBlock 据此折叠)
+      // 中间可能夹着不进入时间线的 title 事件(直答首轮: 心跳→title→最终答案):
+      // 跳过 title 回找流式消息原位替换, 避免旧心跳/流式片段残留在事件流中。
+      let targetIdx = prev.length - 1;
+      while (targetIdx >= 0 && prev[targetIdx].type === "title") targetIdx -= 1;
+      const target = targetIdx >= 0 ? prev[targetIdx] : undefined;
+      const targetMsg = target?.data as ChatMessage | undefined;
       if (
-        last?.type === "message" &&
-        lastMsg?.role === "assistant" &&
-        lastMsg?.is_streaming &&
-        !!lastMsg?.is_thinking === isThinking
+        target?.type === "message" &&
+        targetMsg?.role === "assistant" &&
+        targetMsg?.is_streaming &&
+        !!targetMsg?.is_thinking === isThinking
       ) {
-        return [...prev.slice(0, -1), ev];
+        return [...prev.slice(0, targetIdx), ev, ...prev.slice(targetIdx + 1)];
       }
       return [...prev, ev];
     }

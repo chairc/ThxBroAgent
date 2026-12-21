@@ -42,7 +42,7 @@ const CJK = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/
 const WHITELIST = [
   {
     file: 'lib/session/session-events.ts',
-    match: /正在准备运行环境|任务执行中|异步任务\[|命令仍在沙箱中执行/,
+    match: /正在准备运行环境|任务执行中|正在思考|异步任务\[|命令仍在沙箱中执行/,
     reason: '心跳文案前缀: 与后端 SSE 文本匹配, 属数据语义判定, 翻译会导致心跳失效',
   },
   {

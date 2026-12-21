@@ -15,7 +15,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   appendServerEvent, buildLocalUserMessageEvent, describeQueuedEvent, eventsToTimeline,
-  formatDuration, mergeServerEvents, resolveAttachmentStatus, upsertSessionFile,
+  formatDuration, getLatestActivityText, mergeServerEvents, resolveAttachmentStatus, upsertSessionFile,
 } from './session-events'
 import type { TimelineItem } from './session-events'
 import type { SessionFile, SSEEventData } from '@/lib/api/types'
@@ -160,5 +160,94 @@ describe('会话恢复和回显', function sessionEvents() {
     const pending = { ...current, id: 'temp', sync_status: 'SYNCING' }
     expect(resolveAttachmentStatus(pending, live)).toMatchObject({ id: 'new', sync_status: 'SYNCED' })
     expect(upsertSessionFile([old, pending], current)).toEqual(live)
+  })
+})
+
+describe('心跳消息与最终答案替换', function heartbeatStreaming() {
+  type MessageData = {
+    role?: string
+    message?: string
+    is_heartbeat?: boolean
+    is_streaming?: boolean
+    is_thinking?: boolean
+  }
+
+  const messageEvent = (data: MessageData & Record<string, unknown>): SSEEventData =>
+    ({ type: 'message', data }) as unknown as SSEEventData
+  const userEvent = (): SSEEventData => messageEvent({ role: 'user', message: '你好', event_id: 'u1' })
+  const heartbeatEvent = (text: string, flagged: boolean): SSEEventData =>
+    messageEvent({
+      role: 'assistant',
+      message: text,
+      is_streaming: true,
+      is_final: false,
+      is_thinking: false,
+      ...(flagged ? { is_heartbeat: true } : {}),
+      event_id: `hb-${text}`,
+    })
+  const titleEvent = (): SSEEventData =>
+    ({ type: 'title', data: { title: '你好', event_id: 't1' } }) as unknown as SSEEventData
+  const finalEvent = (text: string, isThinking = false): SSEEventData =>
+    messageEvent({
+      role: 'assistant',
+      message: text,
+      is_final: true,
+      is_thinking: isThinking,
+      event_id: `final-${text}`,
+    })
+
+  function appendAll(events: SSEEventData[]): SSEEventData[] {
+    return events.reduce<SSEEventData[]>((prev, ev) => appendServerEvent(prev, ev), [])
+  }
+
+  function assistantTexts(events: SSEEventData[]): string[] {
+    return eventsToTimeline(events)
+      .filter((item) => item.kind === 'assistant')
+      .map((item) => (item.kind === 'assistant' ? item.data.message : ''))
+  }
+
+  it('直答首轮心跳与最终答案之间夹着 title 时，心跳被原位替换且时间线只保留最终答案', function directReplyFirstTurn() {
+    const events = appendAll([
+      userEvent(),
+      heartbeatEvent('正在思考，请稍候...', true),
+      heartbeatEvent('正在思考，请稍候...', true),
+      titleEvent(),
+      finalEvent('你好！有什么可以帮你？'),
+    ])
+    expect(
+      events.filter((ev) => ev.type === 'message' && (ev.data as MessageData).is_heartbeat === true),
+    ).toHaveLength(0)
+    expect(eventsToTimeline(events).map((item) => item.kind)).toEqual(['user', 'assistant'])
+    expect(assistantTexts(events)).toEqual(['你好！有什么可以帮你？'])
+  })
+
+  it('心跳进行中不进入时间线，并作为活动文案展示', function heartbeatActivity() {
+    const events = appendAll([userEvent(), heartbeatEvent('正在思考，请稍候...', true)])
+    expect(eventsToTimeline(events).map((item) => item.kind)).toEqual(['user'])
+    expect(getLatestActivityText(events)).toBe('正在思考，请稍候...')
+  })
+
+  it('旧后端缺 is_heartbeat 时按中英文前缀兜底过滤心跳', function legacyPrefixFallback() {
+    const chinese = appendAll([
+      userEvent(),
+      heartbeatEvent('正在思考，请稍候...', false),
+      titleEvent(),
+      finalEvent('你好！'),
+    ])
+    expect(assistantTexts(chinese)).toEqual(['你好！'])
+    expect(eventsToTimeline(chinese).map((item) => item.kind)).toEqual(['user', 'assistant'])
+
+    const english = appendAll([userEvent(), heartbeatEvent('Thinking, please wait...', false)])
+    expect(eventsToTimeline(english).map((item) => item.kind)).toEqual(['user'])
+  })
+
+  it('最终答案不替换思考流式消息，思考聚合仍按 is_thinking 分组', function finalKeepsThinking() {
+    const events = appendAll([
+      userEvent(),
+      messageEvent({ role: 'assistant', message: '思考中', is_streaming: true, is_thinking: true }),
+      finalEvent('最终答案'),
+    ])
+    expect(eventsToTimeline(events).map((item) => item.kind)).toEqual(['user', 'thought', 'assistant'])
+    expect(assistantTexts(events)).toEqual(['最终答案'])
   })
 })
