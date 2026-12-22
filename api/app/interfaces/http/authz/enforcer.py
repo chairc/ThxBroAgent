@@ -44,7 +44,7 @@ from app.domain.identity.services.access_resolver import (
     SCOPE_ORGANIZATION,
     SCOPE_PLATFORM,
 )
-from app.infrastructure.storage.postgres import get_uow
+from app.bootstrap.wiring.resources import get_uow
 from app.interfaces.http.authz.policy import (
     PermissionPolicy,
     is_admin_prefixed_path,

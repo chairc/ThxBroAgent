@@ -45,7 +45,7 @@ from app.core.security import (
     is_token_blacklisted,
     token_auth_version,
 )
-from app.infrastructure.storage.postgres import get_uow
+from app.bootstrap.wiring.resources import get_uow
 
 logger = logging.getLogger(__name__)
 

@@ -26,7 +26,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketDisconnect as StarletteWebSocketDisconnect
 
 from app.core.security import _validate_token_type
-from app.infrastructure.connector.local_node_bridge import bridge, bridge_loop_to_node
+from app.bootstrap.wiring.resources import bridge_loop_to_node, get_local_node_bridge
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/connector", tags=["本地节点连接器"])
@@ -70,6 +70,7 @@ async def connector_ws(websocket: WebSocket) -> None:
         # 面板审批模式(AA): 会话UI按其禁用更宽选项(节点侧仍兜底裁决)
         "approval_mode": str(hello.get("approval_mode") or "")[:16],
     }
+    bridge = get_local_node_bridge()
     await bridge.register(node_id, user_id, meta)
     await websocket.send_json({"type": "registered"})
     logger.info(f"Local node online: node={node_id}, user={user_id}, platform={meta['platform']}")

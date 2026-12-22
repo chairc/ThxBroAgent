@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app.application.admin.models import PaginationMeta
 from app.interfaces.schemas import Response
-from app.infrastructure.storage.postgres import get_uow
+from app.bootstrap.wiring.resources import get_uow
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin/content", tags=["管理端-内容治理"])

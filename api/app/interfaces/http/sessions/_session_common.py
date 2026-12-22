@@ -89,7 +89,7 @@ async def _validate_session_ownership(
 async def _get_user_role(user_id: str) -> Optional[UserRole]:
     """查询用户角色(DB不可用时返回None, 调用方按无权限处理)"""
     try:
-        from app.infrastructure.storage.postgres import get_uow
+        from app.bootstrap.wiring.resources import get_uow
         async with get_uow() as uow:
             user = await uow.user.get_by_id(user_id)
         return user.role if user else None

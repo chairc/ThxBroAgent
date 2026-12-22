@@ -12,7 +12,7 @@
 | `interfaces/` | HTTP 端点契约、权限执行器、中间件与 i18n |
 | `bootstrap/` | 部署相关配置模型 |
 | `core/` | 进程配置、i18n 目录、功能开关模式 |
-| `test_architecture_boundaries.py` | 架构边界守护：反向依赖与领域框架导入只减不增 |
+| `test_architecture_boundaries.py` | 架构边界守护：反向依赖、领域框架导入与接口层基础设施导入只减不增 |
 | `test_authz_migration_contract.py` | 权限相关迁移契约（权限码 / 角色授予 / downgrade 一致性） |
 
 ## 约束

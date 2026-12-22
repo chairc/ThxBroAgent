@@ -69,8 +69,8 @@ async def sandbox_callback(
     """
     callback_manager = None
     try:
-        from app.infrastructure.external.task_callback import RedisStreamTaskCallbackManager
-        callback_manager = RedisStreamTaskCallbackManager()
+        from app.bootstrap.wiring.resources import create_task_callback_manager
+        callback_manager = create_task_callback_manager()
     except Exception as e:
         logger.warning(
             f"Sandbox callback received but TaskCallbackManager creation failed, task_id={payload.task_id}: {e}"

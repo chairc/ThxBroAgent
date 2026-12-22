@@ -552,7 +552,7 @@ async def get_skill(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     state = None
     try:
-        from app.infrastructure.storage.postgres import get_uow
+        from app.bootstrap.wiring.resources import get_uow
         async with get_uow() as uow:
             state = await uow.skill_catalog.get_state(user.id, skill_id)
     except Exception:

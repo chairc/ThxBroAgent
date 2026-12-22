@@ -29,7 +29,7 @@ interfaces/
 ## 依赖与边界
 
 - 只做协议转换：参数校验 → 调用 `application` 服务 → 统一响应；不写业务规则。
-- 不得直接访问数据库或基础设施客户端；跨层能力经应用服务注入。
+- 不得直接导入 `app.infrastructure` 或访问数据库/基础设施客户端；请求级资源（UoW、Redis、本地节点桥、任务回调管理器）经 `bootstrap/wiring/resources.py` 装配入口获取，由架构测试守护。
 
 ## 验证
 

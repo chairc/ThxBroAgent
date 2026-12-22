@@ -34,7 +34,7 @@ from app.core.features import (
 )
 from app.core.security import get_current_user_id
 from app.domain.identity.models.user import User
-from app.infrastructure.storage.postgres import get_uow
+from app.bootstrap.wiring.resources import get_uow
 
 logger = logging.getLogger(__name__)
 
