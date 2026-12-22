@@ -23,10 +23,11 @@
 切换模型只需修改 config.yaml 的 context_window,无需手动调整阈值。
 """
 import logging
-import os
 from dataclasses import dataclass
+from typing import Any, Mapping
 
-import yaml
+from app.domain.ports.runtime.providers import load_runtime_config_sources
+from app.domain.ports.sandbox.contract import SANDBOX_WORKDIR
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,7 @@ class MemoryConfig:
     # 超过该阈值的原始结果先归档沙箱文件(消息留引用,LLM可用read_file分页读取),
     # 再进入现有截断管线; 低于该阈值纯截断(现状, 零归档开销)。
     oversized_archive_min_chars: int = 16000  # 触发归档的最小原始字符数(大于最大截断阈值12000一档)
-    oversized_archive_dir: str = "/home/ubuntu/.tool_snapshots"  # 沙箱归档目录(点前缀不进交付物扫描)
+    oversized_archive_dir: str = f"{SANDBOX_WORKDIR}/.tool_snapshots"  # 沙箱归档目录(点前缀不进交付物扫描)
     # E4滞回防抖(避免阈值附近大小结果交替导致"归档-召回"反复抖动):
     # - 低水位 = 高水位 × ratio: 进入溢出态后,中等结果也稳定归档(与截断阈值对齐);
     # - 冷却期: 进入溢出态后至少保持该时长,期间不因小结果退出(不反复切换);
@@ -268,81 +269,63 @@ def _resolve_reference_context_window() -> int:
     return _REFERENCE_CONTEXT_WINDOW
 
 
-def _load_memory_profile_from_config() -> str:
-    """从config.yaml读取memory_config.profile(配置预设)
+def _resolve_memory_profile(memory_section: Mapping[str, Any]) -> str:
+    """校验 memory_config.profile(配置预设)
 
-    读取config.yaml中的memory_config.profile(balanced/lightweight/heavy),
-    失败时返回默认值"balanced"。
+    Args:
+        memory_section: config.yaml 中 memory_config 原始配置段
 
-    示例config.yaml:
-        memory_config:
-          profile: lightweight  # 简单场景用轻量预设
+    Returns:
+        balanced/lightweight/heavy；缺失或非法值告警并回退 balanced
     """
-    config_path = os.environ.get("APP_CONFIG_FILEPATH", "config.yaml")
     try:
-        with open(config_path, 'r', encoding='utf-8') as f:
-            config = yaml.safe_load(f)
-        profile = config.get('memory_config', {}).get('profile', 'balanced')
-        if profile in _PROFILE_THRESHOLDS:
-            return profile
-        logger.warning(
-            f"Invalid memory_config.profile value in config.yaml ({profile}), using default balanced"
-        )
-        return 'balanced'
+        profile = memory_section.get('profile', 'balanced')
     except Exception:
         return 'balanced'
+    if profile in _PROFILE_THRESHOLDS:
+        return profile
+    logger.warning(
+        f"Invalid memory_config.profile value in config.yaml ({profile}), using default balanced"
+    )
+    return 'balanced'
 
 
-def _load_compression_strategy_from_config() -> str:
-    """从config.yaml读取memory_config.compression_strategy(压缩策略)
+def _resolve_compression_strategy(memory_section: Mapping[str, Any]) -> str:
+    """校验 memory_config.compression_strategy(压缩策略)
 
-    读取config.yaml中的memory_config.compression_strategy(auto/proactive/reactive),
-    失败时返回默认值"auto"。
+    Args:
+        memory_section: config.yaml 中 memory_config 原始配置段
 
-    示例config.yaml:
-        memory_config:
-          compression_strategy: reactive  # 已知简单场景用被动压缩
+    Returns:
+        auto/proactive/reactive；缺失或非法值告警并回退 auto
     """
-    config_path = os.environ.get("APP_CONFIG_FILEPATH", "config.yaml")
     valid_strategies = {"auto", "proactive", "reactive"}
     try:
-        with open(config_path, 'r', encoding='utf-8') as f:
-            config = yaml.safe_load(f)
-        strategy = config.get('memory_config', {}).get('compression_strategy', 'auto')
-        if strategy in valid_strategies:
-            return strategy
-        logger.warning(
-            f"Invalid compression_strategy value in config.yaml ({strategy}), using default auto"
-        )
-        return 'auto'
+        strategy = memory_section.get('compression_strategy', 'auto')
     except Exception:
         return 'auto'
+    if strategy in valid_strategies:
+        return strategy
+    logger.warning(
+        f"Invalid compression_strategy value in config.yaml ({strategy}), using default auto"
+    )
+    return 'auto'
 
 
-def _load_spill_policy_from_config() -> dict:
-    """从config.yaml读取memory_config.spill_*(E4滞回阈值)
+def _resolve_spill_policy(memory_section: Mapping[str, Any]) -> dict:
+    """提取 memory_config.spill_*(E4滞回阈值)
 
-    读取失败/字段缺失时返回空dict(create_memory_config使用默认值),
-    非法值由create_memory_config夹取,配置错误不影响启动。
+    Args:
+        memory_section: config.yaml 中 memory_config 原始配置段
 
-    示例config.yaml:
-        memory_config:
-          spill_hysteresis_ratio: 0.75
-          spill_recovery_checks: 2
-          spill_cooldown_seconds: 60
+    Returns:
+        仅包含已声明键的字典；空段返回空字典，非法值由 create_memory_config 夹取
     """
-    config_path = os.environ.get("APP_CONFIG_FILEPATH", "config.yaml")
-    try:
-        with open(config_path, 'r', encoding='utf-8') as f:
-            config = yaml.safe_load(f) or {}
-        memory_config = config.get('memory_config', {}) or {}
-        policy = {}
-        for key in ("spill_hysteresis_ratio", "spill_recovery_checks", "spill_cooldown_seconds"):
-            if key in memory_config:
-                policy[key] = memory_config[key]
-        return policy
-    except Exception:
-        return {}
+    policy = {}
+    for key in ("spill_hysteresis_ratio", "spill_recovery_checks", "spill_cooldown_seconds"):
+        if key in memory_section:
+            policy[key] = memory_section[key]
+    return policy
 
 
 # 模块级单例 - 默认阈值基准
@@ -350,12 +333,14 @@ def _load_spill_policy_from_config() -> dict:
 #   - 百分比阈值由 profile 决定(balanced/lightweight/heavy)
 #   - 绝对值按 context_window/128K 比例缩放,保底值兜底
 #   - 压缩策略 auto 下: 多步骤任务主动压缩,简单对话被动压缩(省计算)
+# 配置文件/环境变量读取由组合根提供（bootstrap/wiring/runtime.py），领域侧只做校验与降级
+_DEFAULT_MEMORY_SECTION = load_runtime_config_sources().memory_config
 _CONTEXT_WINDOW = _resolve_reference_context_window()
-_PROFILE = _load_memory_profile_from_config()
-_COMPRESSION_STRATEGY = _load_compression_strategy_from_config()
+_PROFILE = _resolve_memory_profile(_DEFAULT_MEMORY_SECTION)
+_COMPRESSION_STRATEGY = _resolve_compression_strategy(_DEFAULT_MEMORY_SECTION)
 DEFAULT_MEMORY_CONFIG = create_memory_config(
     _CONTEXT_WINDOW, _PROFILE, _COMPRESSION_STRATEGY,
-    **_load_spill_policy_from_config(),
+    **_resolve_spill_policy(_DEFAULT_MEMORY_SECTION),
 )
 
 
@@ -383,15 +368,9 @@ def load_context_state_block_config() -> ContextStateBlockConfig:
     - 非法值/读取失败一律回落默认（关闭、8000），配置错误不影响启动
     - max_chars 夹取到 [200, 8000]（状态块硬上限）
     """
-    file_conf = {}
-    try:
-        config_path = os.environ.get("APP_CONFIG_FILEPATH", "config.yaml")
-        with open(config_path, "r", encoding="utf-8") as f:
-            loaded = yaml.safe_load(f) or {}
-        file_conf = (loaded.get("memory_config", {}) or {}).get("context_state_block", {}) or {}
-        if not isinstance(file_conf, dict):
-            file_conf = {}
-    except Exception:
+    sources = load_runtime_config_sources()
+    file_conf = (sources.memory_config or {}).get("context_state_block", {}) or {}
+    if not isinstance(file_conf, dict):
         file_conf = {}
 
     raw_enabled = file_conf.get("enabled", False)
@@ -402,10 +381,10 @@ def load_context_state_block_config() -> ContextStateBlockConfig:
     max_chars = _clamp_int(file_conf.get("max_chars", _STATE_BLOCK_MAX_CHARS_LIMIT),
                           200, _STATE_BLOCK_MAX_CHARS_LIMIT, _STATE_BLOCK_MAX_CHARS_LIMIT)
 
-    env_enabled = os.environ.get("CONTEXT_STATE_BLOCK_ENABLED", "").strip().lower()
+    env_enabled = str(sources.context_state_block_env.get("enabled", "")).strip().lower()
     if env_enabled:
         enabled = env_enabled in _ON_VALUES
-    env_max = os.environ.get("CONTEXT_STATE_BLOCK_MAX_CHARS", "").strip()
+    env_max = str(sources.context_state_block_env.get("max_chars", "")).strip()
     if env_max:
         max_chars = _clamp_int(env_max, 200, _STATE_BLOCK_MAX_CHARS_LIMIT,
                               _STATE_BLOCK_MAX_CHARS_LIMIT)

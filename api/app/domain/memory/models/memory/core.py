@@ -19,6 +19,7 @@ import hashlib
 import logging
 import re
 from app.domain.memory.models.memory_config import DEFAULT_MEMORY_CONFIG as _CFG
+from app.domain.ports.sandbox.contract import SANDBOX_WORKDIR
 from enum import IntEnum
 from pydantic import BaseModel
 from typing import Optional
@@ -169,7 +170,7 @@ class KeyFact(BaseModel):
                 # URL解析失败保留原始内容(降级处理,不阻断去重)
                 logger.debug(f"URL dedup parsing failed, keeping original content: {e}")
         elif category == "file":
-            normalized = normalized.replace("/home/ubuntu/", "")
+            normalized = normalized.replace(f"{SANDBOX_WORKDIR}/", "")
         else:
             normalized = re.sub(r'\s+', ' ', normalized)
         return hashlib.md5(f"{category}:{normalized}".encode()).hexdigest()

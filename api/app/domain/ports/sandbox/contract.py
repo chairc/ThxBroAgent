@@ -35,6 +35,8 @@ SANDBOX_WORKSPACE_DIR = f"{SANDBOX_WORKDIR}/workspace"
 SKILL_MANIFEST_PATH = f"{SANDBOX_WORKDIR}/.skill_manifest.json"
 # P11异步任务状态文件目录(生产方:shell async wrapper;消费方:callback_agent)
 TASK_STATUS_DIR = "/tmp/task_status"
+# P11异步任务 wrapper 脚本沙箱落点(API 写入后 nohup 后台执行)
+TASK_WRAPPER_PATH_TEMPLATE = "/tmp/p11_wrapper_{task_id}.py"
 
 # === 交付物契约 ===
 # 可交付格式集合(交付链路识别的文件类型, 不再对最终交付格式额外收紧)

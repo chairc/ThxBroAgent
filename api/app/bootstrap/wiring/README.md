@@ -23,7 +23,7 @@ wiring/
 ├── projects.py  # 项目域服务装配。
 ├── queue.py  # 同会话排队执行服务装配（开关关闭时零副作用）。
 ├── resources.py  # 接口层运行期资源装配：UoW 工厂、Redis、会话 Pub/Sub 池、本地节点桥、任务回调管理器。
-├── runtime.py  # 运行期能力注册：把基础设施实现注册到应用层端口。
+├── runtime.py  # 运行期能力注册：把基础设施实现注册到应用层端口，并提供运行期配置来源读取。
 ├── sessions.py  # 会话域装配：会话服务、任务账本、唤醒、Worker 派生、分叉。
 ├── skills.py  # 技能服务与技能中心服务的装配（数据库为唯一事实来源）。
 ├── status.py  # 存活/健康状态服务装配。
@@ -51,7 +51,7 @@ wiring/
 | `projects.py` | 项目域服务装配。 |
 | `queue.py` | 同会话排队执行服务装配（开关关闭时零副作用）。 |
 | `resources.py` | 接口层运行期资源装配：`get_uow`、`get_redis`、会话 Pub/Sub 池、本地节点桥与任务回调管理器，供 `interfaces` 通过组合根入口获取基础设施能力。 |
-| `runtime.py` | 运行期能力注册：把基础设施实现注册到应用层端口。 |
+| `runtime.py` | 运行期能力注册：把基础设施实现注册到应用层端口，并读取 `config.yaml` / `experiments.yaml` / 环境变量为领域侧提供运行期配置原始来源。 |
 | `sessions.py` | 会话域装配：会话服务、任务账本、唤醒、Worker 派生、分叉。 |
 | `skills.py` | 技能服务与技能中心服务的装配（数据库为唯一事实来源）。 |
 | `status.py` | 存活/健康状态服务装配。 |

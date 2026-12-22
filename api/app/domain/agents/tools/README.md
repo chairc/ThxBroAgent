@@ -62,7 +62,7 @@ tools/
 | `drive.py` | 文件库工具包: 列表/检索/读取/新建/修改(修改需会话级授权) |
 | `file.py` | 文件工具 |
 | `knowledge.py` | 知识库工具包: Agent会话内检索用户知识库(FTS关键词召回) |
-| `loading_mode.py` | U7 工具加载模式配置 |
+| `loading_mode.py` | U7 工具加载模式配置：配置段与环境变量由组合根经运行期能力端口提供，领域侧负责解析与非法值降级 |
 | `local_shell.py` | 本地节点工具包: Agent会话内操作用户桌面(local_node执行面) |
 | `mcp.py` | MCP 客户端管理与工具。 |
 | `mcp_auth.py` | MCP服务鉴权策略 - 请求头构建的单一实现(B模式) |
@@ -76,7 +76,7 @@ tools/
 | `schema_i18n.py` | 工具 schema 英文描述目录：`BaseTool.get_tools(language)` 按工具名覆盖 function/参数描述，未登记项回退中文 |
 | `search.py` | 联网搜索工具。 |
 | `session_recall.py` | 跨会话召回工具包: Agent会话内检索当前用户的历史会话消息(L3全文召回)，同源分叉/派生家族整体隔离 |
-| `shell.py` | 沙箱 Shell 工具。 |
+| `shell.py` | 沙箱 Shell 工具：回调地址与 P11 回调开关来自 `app.core.config`，工作目录与 wrapper 路径复用 `domain/ports/sandbox/contract.py` 契约。 |
 | `skill.py` | SkillTool - Agent可调用的技能工具，提供技能列表、匹配、指南获取能力 |
 | `skill_authoring.py` | 技能沉淀工具包 - Agent 会话内保存可复用方法 |
 | `task_callback.py` | 异步任务回调通知工具() |

@@ -35,7 +35,7 @@ import os
 from typing import Dict, List, Optional
 
 from app.domain.ports.sandbox.sandbox import Sandbox
-from app.domain.ports.sandbox.contract import SKILL_MANIFEST_PATH
+from app.domain.ports.sandbox.contract import SANDBOX_WORKDIR, SKILL_MANIFEST_PATH
 from app.domain.skills.services.skill_service import SkillService
 
 logger = logging.getLogger(__name__)
@@ -212,7 +212,7 @@ async def _upload_skill_file(
     if data is None:
         logger.warning(f"Skill resource content missing, skipping upload: {skill.name}/{rel_path}")
         return
-    sandbox_path = f"/home/ubuntu/{rel_path}"
+    sandbox_path = f"{SANDBOX_WORKDIR}/{rel_path}"
     async with semaphore:
         try:
             result = await sandbox.upload_file(

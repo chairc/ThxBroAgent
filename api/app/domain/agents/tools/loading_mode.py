@@ -27,11 +27,10 @@
 非法值一律回落 full，配置错误不影响启动。
 """
 import logging
-import os
 from dataclasses import dataclass
 from typing import Tuple
 
-import yaml
+from app.domain.ports.runtime.providers import load_runtime_config_sources
 
 logger = logging.getLogger(__name__)
 
@@ -69,27 +68,21 @@ def _parse_groups(raw) -> Tuple[str, ...]:
 def load_tool_loading_config() -> ToolLoadingConfig:
     """读取工具加载配置（config.yaml 打底，环境变量覆盖）
 
-    读取失败/值非法返回默认 full，不抛异常。
+    配置文件/环境变量读取由组合根提供；读取失败/值非法返回默认 full，不抛异常。
     """
-    file_conf = {}
-    try:
-        config_path = os.environ.get("APP_CONFIG_FILEPATH", "config.yaml")
-        with open(config_path, "r", encoding="utf-8") as f:
-            loaded = yaml.safe_load(f) or {}
-        file_conf = (loaded.get("tool_loading", {}) or {})
-        if not isinstance(file_conf, dict):
-            file_conf = {}
-    except Exception:
+    sources = load_runtime_config_sources()
+    file_conf = sources.tool_loading or {}
+    if not isinstance(file_conf, dict):
         file_conf = {}
 
     mode = str(file_conf.get("mode", MODE_FULL)).strip().lower()
     groups = _parse_groups(file_conf.get("groups", ()))
     warning = ""
 
-    env_mode = os.environ.get("TOOL_LOADING_MODE", "").strip().lower()
+    env_mode = str(sources.tool_loading_env.get("mode", "")).strip().lower()
     if env_mode:
         mode = env_mode
-    env_groups = os.environ.get("TOOL_LOADING_GROUPS", "").strip()
+    env_groups = str(sources.tool_loading_env.get("groups", "")).strip()
     if env_groups:
         groups = _parse_groups(env_groups)
 

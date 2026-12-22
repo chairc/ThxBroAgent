@@ -2379,7 +2379,7 @@ class PlannerReActFlow(BaseFlow):
             for filename in files:
                 local_path = os.path.join(root, filename)
                 rel_path = os.path.relpath(local_path, skill.path).replace("\\", "/")
-                sandbox_path = f"/home/ubuntu/{rel_path}"
+                sandbox_path = f"{SANDBOX_WORKDIR}/{rel_path}"
                 script_paths.append(sandbox_path)
         if not script_paths:
             return ""
