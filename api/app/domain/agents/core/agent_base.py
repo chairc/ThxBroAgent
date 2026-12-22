@@ -2314,7 +2314,7 @@ class BaseAgent(ABC):
                 merged.extend((idx, "unknown", err_msg) for idx, err_msg in unknown_results.items())
                 merged.sort(key=lambda x: x[0])
 
-                for idx, kind, payload in merged:
+                for _idx, kind, payload in merged:
                     if kind == "unknown":
                         tool_messages.append(payload)
                     else:

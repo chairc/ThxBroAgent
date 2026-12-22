@@ -359,18 +359,7 @@ class PlannerReActFlow(BaseFlow):
             budget_tracker=budget_tracker,
             session_id=session_id,
         )
-        # DeepResearchTool保持停用(维持2026-09-15下线决策,注入同一
-        # SearchTool实例的注释块保留以便后续恢复):
-        # deep_research_tool = DeepResearchTool(
-        #     search_tool=search_tool,
-        #     llm=llm,
-        #     json_parser=json_parser,
-        #     max_depth=deep_research_config.max_depth if deep_research_config else 2,
-        #     results_per_search=deep_research_config.results_per_search if deep_research_config else 5,
-        #     max_insights=deep_research_config.max_insights if deep_research_config else 20,
-        #     time_limit=deep_research_config.time_limit_seconds if deep_research_config else 120,
-        #     budget_tracker=budget_tracker,
-        # )
+        # DeepResearchTool 维持停用(2026-09-15 下线决策;恢复需另行评估并补工具注册与提示词)
 
         # ShellTool注入callback_manager支持async_mode;TaskCallbackTool提供task_wait能力
         # E3: 注册表注入后,P11异步启动绑定会话、task_wait对未完成任务挂起(ASYNC_WAITING)
@@ -2375,7 +2364,7 @@ class PlannerReActFlow(BaseFlow):
         if not os.path.isdir(scripts_dir):
             return ""
         script_paths = []
-        for root, dirs, files in os.walk(scripts_dir):
+        for root, _dirs, files in os.walk(scripts_dir):
             for filename in files:
                 local_path = os.path.join(root, filename)
                 rel_path = os.path.relpath(local_path, skill.path).replace("\\", "/")
