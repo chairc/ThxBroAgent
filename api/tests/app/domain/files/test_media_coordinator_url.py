@@ -15,7 +15,6 @@
 # limitations under the License.
 
 """媒体协调器上传后返回预签名 URL 单元测试。"""
-from io import BytesIO
 from types import SimpleNamespace
 
 import pytest

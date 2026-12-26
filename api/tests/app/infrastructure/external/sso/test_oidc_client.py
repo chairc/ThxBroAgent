@@ -16,7 +16,6 @@
 
 """OIDC 客户端单元测试(发现/JWKS/令牌交换/验签/client_credentials)。"""
 import base64
-import json
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs
 

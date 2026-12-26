@@ -15,8 +15,6 @@
 # limitations under the License.
 
 """MinIO 适配器测试(注入 fake boto3 客户端)。"""
-from io import BytesIO
-
 import pytest
 from botocore.exceptions import ClientError
 

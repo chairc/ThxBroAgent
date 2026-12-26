@@ -23,7 +23,6 @@ from app.application.identity.authz_audit_service import (
     query_audit_events,
     record_authz_event,
 )
-from app.core import features
 from app.domain.identity.models.organization import (
     Organization,
     OrganizationMember,

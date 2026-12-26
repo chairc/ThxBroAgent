@@ -25,7 +25,7 @@ from typing import Any, List, Tuple
 import pytest
 
 from app.application.agents.chat.stream import ChatEventStreamMixin
-from app.domain.sessions.models.event import BaseEvent, DoneEvent
+from app.domain.sessions.models.event import DoneEvent
 
 
 class _FakeOutputQueue:
