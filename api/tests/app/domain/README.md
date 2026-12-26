@@ -23,6 +23,7 @@
 | `test_metrics_persister_port.py` / `test_async_handle_registry_injection.py` | 指标持久化端口与异步句柄注入 |
 | `test_planner_round_scope_redis.py` / `test_query_intent_classifier.py` | 规划轮次范围与查询意图分类 |
 | `test_session_history_hydration.py` / `test_domain_errors.py` | 会话历史补全与领域异常 |
+| `test_react_agent_step_events.py` | ReActAgent 步骤执行异步路径：开始事件、反问转 WaitEvent 与事件顺序 |
 
 ## 验证
 
