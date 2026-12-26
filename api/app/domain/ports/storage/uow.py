@@ -99,12 +99,12 @@ class IUnitOfWork(ABC):
     session_queue: SessionQueueRepository
 
     @abstractmethod
-    async def commit(self):
+    async def commit(self) -> None:
         """提交数据库数据持久化"""
         ...
 
     @abstractmethod
-    async def rollback(self):
+    async def rollback(self) -> None:
         """数据库回滚"""
         ...
 

@@ -33,7 +33,7 @@
 import logging
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from typing import Callable, Optional, Protocol
+from typing import Any, Callable, Optional, Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +161,7 @@ def with_ttft(stats: LLMUsageStats, ttft_seconds: Optional[float]) -> LLMUsageSt
     return replace(stats, ttft_seconds=ttft_seconds)
 
 
-def extract_usage(usage) -> LLMUsageStats:
+def extract_usage(usage: Any) -> LLMUsageStats:
     """从OpenAI SDK usage对象提取用量(兼容DeepSeek扩展字段)
 
     缓存字段兼容:

@@ -16,7 +16,7 @@
 
 """授权审计查询的请求 / 响应模型（平台与组织控制台共用）。"""
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -53,7 +53,7 @@ class AuthzAuditListResponse(BaseModel):
     pagination: AuthzAuditPagination
 
 
-def to_event_item(event) -> AuthzAuditEventItem:
+def to_event_item(event: Any) -> AuthzAuditEventItem:
     """领域审计事件 → 响应项
 
     Args:
