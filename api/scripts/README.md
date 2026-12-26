@@ -8,7 +8,6 @@
 | --- | --- |
 | `bootstrap_admin.py` | 一次性初始化本地超级管理员（幂等：不存在则创建并设 `super_admin`，已存在则提升/启用；默认不覆盖已有密码，`--reset-password` 重置；不输出密码/哈希） |
 | `encrypt_credentials.py` | 一次性加密存量自建凭证（MCP `headers`、A2A `auth_config`、用户 MCP 个人 Key）；幂等，已加密且 `key_id` 匹配当前密钥的值保持不变 |
-| `import_hermes_skills.py` | 将 Hermes 内置技能中通用子集转译为本项目文件技能（过滤专属工具依赖，工具名映射，支持 `--dry-run`） |
 | `migrate_skills_to_db.py` | 技能迁移：`api/skills/` 文件与旧 `user_skills` 表 → 统一技能存储；按 owner+name 幂等、独立事务、支持 `--dry-run` / `--verify` |
 
 ## 使用约定
