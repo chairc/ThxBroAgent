@@ -25,7 +25,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Optional, Tuple
+from typing import Any, AsyncGenerator, Optional, Tuple
 from urllib.parse import urlencode
 
 import httpx
@@ -513,7 +513,7 @@ class OidcClient:
         return payload
 
     @asynccontextmanager
-    async def _http_context(self) -> AsyncIterator[httpx.AsyncClient]:
+    async def _http_context(self) -> AsyncGenerator[httpx.AsyncClient, None]:
         """提供 httpx 客户端上下文(注入客户端复用,否则按配置创建并关闭)
 
         Yields:

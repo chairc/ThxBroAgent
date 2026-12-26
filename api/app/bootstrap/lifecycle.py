@@ -25,7 +25,7 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from typing import AsyncGenerator
 
 from alembic import command
 from alembic.config import Config
@@ -131,7 +131,7 @@ async def _seed_mcp_a2a_config() -> None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """创建FastAPI应用生命周期上下文管理器
 
     Args:
