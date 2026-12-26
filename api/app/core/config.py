@@ -27,6 +27,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
 
+# 嵌入服务默认值：装配层环境变量默认与 EmbeddingService 构造默认共用，避免连接串/模型名漂移
+DEFAULT_EMBEDDING_OLLAMA_BASE_URL = "http://ollama:11434"
+DEFAULT_EMBEDDING_OLLAMA_MODEL = "bge-m3"
+DEFAULT_EMBEDDING_DIM = 768
+
 
 class Settings(BaseSettings):
     """项目后端中控配置信息，从.env或者环境变量中加载数据"""
