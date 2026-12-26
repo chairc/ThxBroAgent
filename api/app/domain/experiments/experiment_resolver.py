@@ -44,6 +44,8 @@ import hashlib
 import logging
 from typing import Any, Dict, Optional, Tuple
 
+from app.domain.ports.runtime.providers import load_experiment_config
+
 logger = logging.getLogger(__name__)
 
 # 默认预算调整(与 budget_tracker._TASK_TYPE_BUDGET_ADJUSTMENTS 一致,降级时使用)
@@ -74,37 +76,12 @@ class ExperimentResolver:
         """构造函数
 
         Args:
-            config: 可选的实验配置字典,None 时尝试从 experiments.yaml 加载,
-                    加载失败则使用默认硬编码值
+            config: 可选的实验配置字典,None 时由组合根读取 experiments.yaml 提供,
+                    缺失或读取失败则降级到默认硬编码值
         """
         self._config = config
         if self._config is None:
-            self._config = self._load_config()
-
-    def _load_config(self) -> Optional[Dict[str, Any]]:
-        """从 experiments.yaml 加载实验配置
-
-        降级策略: 文件不存在/解析失败时返回 None,使用默认硬编码值
-        """
-        try:
-            import yaml
-            from pathlib import Path
-            # 尝试多个可能的配置路径
-            for config_path in [
-                Path("config/experiments.yaml"),
-                Path("api/config/experiments.yaml"),
-                Path("/app/config/experiments.yaml"),
-            ]:
-                if config_path.exists():
-                    with open(config_path, "r", encoding="utf-8") as f:
-                        data = yaml.safe_load(f)
-                        logger.info(f"Experiment config loaded: {config_path}")
-                        return data
-        except ImportError:
-            logger.debug("PyYAML not installed, experiment grouping degraded to default config")
-        except Exception as e:
-            logger.debug(f"Experiment config load failed (degraded to default): {e}")
-        return None
+            self._config = load_experiment_config()
 
     def resolve(self, session_id: str) -> Tuple[str, Dict[str, Dict[str, int]]]:
         """解析会话的实验组与对应预算调整配置

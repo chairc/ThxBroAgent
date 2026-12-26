@@ -31,7 +31,7 @@ memory/
 | `truncation.py` | `truncate_tool_result`、`truncate_tool_result_dynamic`、`_get_standard_max_len`、`_truncate_content_internal`、`strip_image_data` |
 | `browser_truncation.py` | `_truncate_browser_view_result`、`_truncate_interactive_elements`、`_truncate_field_to_fit`、`evict_image_data`、`evict_browser_view_content` |
 | `compression.py` | `compact`、`emergency_compact`、`auto_compact`、`_compress_tool_content`、`_merge_consecutive_tool_messages` |
-| `summary.py` | `extract_key_facts`、`get_key_facts_text`、`get_summary_for_injection`、`reset_task_context` |
+| `summary.py` | `extract_key_facts`（按角色拆分的提取辅助 `_collect_user_key_facts` / `_collect_tool_key_facts` / `_collect_assistant_key_facts`）、`get_key_facts_text`、`get_summary_for_injection`、`reset_task_context` |
 | `sanitize.py` | `sanitize_tool_message_pairing`、`_should_preserve_reasoning` |
 
 ## 组合关系

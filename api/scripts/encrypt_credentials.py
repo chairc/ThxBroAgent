@@ -60,7 +60,6 @@ from app.infrastructure.security.credential_cipher import (  # noqa: E402
     CredentialDecryptionError,
     FernetCredentialCipher,
     decrypt_secret_payload,
-    encrypt_secret_payload,
     get_credential_cipher,
 )
 from app.infrastructure.storage.postgres import get_postgres, get_session_factory  # noqa: E402

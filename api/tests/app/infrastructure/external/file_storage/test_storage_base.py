@@ -16,7 +16,6 @@
 
 """对象存储公共适配层测试(对象键/上传落库/下载/预签名/历史直链)。"""
 import re
-from io import BytesIO
 
 import pytest
 

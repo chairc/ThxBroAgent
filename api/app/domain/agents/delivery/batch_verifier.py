@@ -29,7 +29,7 @@ Batch 39 扩展:
   (prompt 层通用引导 + 量化目标感知的具体引导)
 """
 import re
-from typing import Optional, Tuple
+from typing import Any, Optional, Tuple
 
 from app.domain.agents.language import pick_localized
 
@@ -70,7 +70,7 @@ def extract_quantified_target(step_description: str) -> Optional[int]:
     return None
 
 
-def count_completed_items(step) -> int:
+def count_completed_items(step: Any) -> int:
     """统计步骤实际完成数: 多通道取max
 
     三通道设计(覆盖上下文压缩后的多种输出形态):
@@ -100,7 +100,7 @@ def count_completed_items(step) -> int:
     return count
 
 
-def verify_batch_completeness(step, language: Optional[str] = None) -> Tuple[bool, str]:
+def verify_batch_completeness(step: Any, language: Optional[str] = None) -> Tuple[bool, str]:
     """校验批量任务完整性
 
     Args:

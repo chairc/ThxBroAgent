@@ -21,7 +21,6 @@ import re
 
 import pytest
 
-from app.domain.agents.prompts.zh import react as zh_react
 from app.domain.agents.prompts.zh import system as zh_system
 from app.domain.agents.prompts.en import planner as en_planner
 from app.domain.agents.prompts.en import react as en_react

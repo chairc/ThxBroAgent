@@ -19,7 +19,7 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Tuple
 
 from app.application.admin.settings.email_service import EmailConfigurationService
 from app.application.app_config.service import AppConfigService
@@ -144,7 +144,7 @@ class RegistrationService:
     async def register(
         self, challenge_id: str, address: str, verification_code: str,
         username: str, password: str, phone: str = "",
-    ):
+    ) -> Tuple[User, str, str]:
         """校验邮箱挑战并创建普通用户与已验证联系方式
 
         Args:
@@ -204,7 +204,7 @@ class RegistrationService:
                 )
         return user, *create_token_pair(user.id, user.auth_version)
 
-    async def email_login(self, email: str, password: str):
+    async def email_login(self, email: str, password: str) -> Tuple[User, str, str]:
         """通过已验证的归一化邮箱地址认证用户"""
         auth_config = await self._app_config_service.get_auth_config()
         if not auth_config.email_login_enabled:

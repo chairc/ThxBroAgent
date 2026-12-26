@@ -23,7 +23,7 @@ from app.core.timeutil import utc_now
 from app.domain.agents.delivery.failure_guidance import apply_guidance
 from app.domain.sessions.models.event import ErrorEvent, MessageEvent
 from app.domain.sessions.models.session import SessionStatus
-from app.domain.ports.runtime.providers import get_online_node, publish_node_notify
+from app.domain.ports.runtime.providers import publish_node_notify
 from app.domain.ports.runtime.providers import get_redis
 from typing import Optional
 from app.application.agents.runtime.shared import (

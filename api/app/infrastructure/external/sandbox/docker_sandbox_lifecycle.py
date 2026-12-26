@@ -104,7 +104,7 @@ class DockerSandboxLifecycleMixin:
         if not ip_address and "Networks" in network_settings:
             networks = network_settings["Networks"]
             # 3.循环遍历每一项网络配置
-            for network_name, network_config in networks.items():
+            for _network_name, network_config in networks.items():
                 if "IPAddress" in network_config and network_config["IPAddress"]:
                     ip_address = network_config["IPAddress"]
                     break

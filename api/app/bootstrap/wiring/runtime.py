@@ -18,11 +18,22 @@
 
 组合根职责：应用层只依赖 `app.domain.ports.runtime.providers`，具体实现由本
 模块在启动时注册，避免应用层反向依赖 infrastructure 或 bootstrap。
+
+同时承担领域层运行期配置来源的读取（config.yaml / experiments.yaml / 环境变量），
+领域侧只接收已解析的原始配置快照并保留默认值与非法输入降级语义。
 """
 import logging
-from typing import Any, Optional
+import os
+from pathlib import Path
+from typing import Any, Mapping, Optional
 
-from app.domain.ports.runtime.providers import RuntimeProviders, configure_runtime_providers
+import yaml
+
+from app.domain.ports.runtime.providers import (
+    RuntimeConfigSources,
+    RuntimeProviders,
+    configure_runtime_providers,
+)
 from app.infrastructure.connector.local_node_bridge import bridge
 from app.infrastructure.external.llm.embeddings import EmbeddingService
 from app.infrastructure.external.image.image_compressor import ImageCompressorAdapter
@@ -33,11 +44,8 @@ from app.infrastructure.external.task_callback import RedisStreamTaskCallbackMan
 from app.infrastructure.storage.async_handle_registry import RedisAsyncHandleRegistry
 from app.infrastructure.storage.mcp_runtime_version import bump_mcp_runtime_version
 from app.infrastructure.storage.redis import get_redis
+from app.infrastructure.storage.postgres import get_uow as _get_uow
 from app.infrastructure.storage.context_spill_registry import SessionSpillRegistry
-from app.infrastructure.storage.session_list_cache import (
-    get_session_list_cache,
-    notify_session_list_updated,
-)
 from app.infrastructure.storage.user_tool_config_cache import invalidate_user_tool_config
 
 logger = logging.getLogger(__name__)
@@ -58,6 +66,31 @@ async def _publish_node_notify(
         是否已投递
     """
     return await bridge.publish_notify(user_id, event, title, message)
+
+
+def _notify_session_list_updated(user_id: Optional[str]) -> Any:
+    """通知会话列表缓存失效(惰性导入,避免注册前加载领域记忆模型)
+
+    Args:
+        user_id: 用户 ID；None 表示全量通知
+
+    Returns:
+        可等待的通知结果
+    """
+    from app.infrastructure.storage.session_list_cache import notify_session_list_updated
+
+    return notify_session_list_updated(user_id)
+
+
+def _get_session_list_cache() -> Any:
+    """获取会话列表缓存单例(惰性导入,避免注册前加载领域记忆模型)
+
+    Returns:
+        会话列表缓存实例
+    """
+    from app.infrastructure.storage.session_list_cache import get_session_list_cache
+
+    return get_session_list_cache()
 
 
 def _create_embedding_service(**kwargs: Any) -> Any:
@@ -130,6 +163,74 @@ async def _extract_session_memories(
     )
 
 
+def _read_app_config_yaml() -> Mapping[str, Any]:
+    """读取 APP_CONFIG_FILEPATH 指向的配置文件
+
+    读取/解析失败或顶层不是映射时返回空映射，由调用方按默认值降级。
+
+    Returns:
+        config.yaml 顶层映射
+    """
+    config_path = os.environ.get("APP_CONFIG_FILEPATH", "config.yaml")
+    try:
+        with open(config_path, "r", encoding="utf-8") as f:
+            loaded = yaml.safe_load(f)
+        return loaded if isinstance(loaded, dict) else {}
+    except Exception:
+        return {}
+
+
+def _load_runtime_config_sources() -> RuntimeConfigSources:
+    """读取领域运行配置的原始来源快照
+
+    Returns:
+        memory_config / tool_loading 配置段与环境变量原始值
+    """
+    loaded = _read_app_config_yaml()
+    memory_section = loaded.get("memory_config", {})
+    if not isinstance(memory_section, dict):
+        memory_section = {}
+    tool_loading = loaded.get("tool_loading", {})
+    if not isinstance(tool_loading, dict):
+        tool_loading = {}
+    return RuntimeConfigSources(
+        memory_config=memory_section,
+        context_state_block_env={
+            "enabled": os.environ.get("CONTEXT_STATE_BLOCK_ENABLED", ""),
+            "max_chars": os.environ.get("CONTEXT_STATE_BLOCK_MAX_CHARS", ""),
+        },
+        tool_loading=tool_loading,
+        tool_loading_env={
+            "mode": os.environ.get("TOOL_LOADING_MODE", ""),
+            "groups": os.environ.get("TOOL_LOADING_GROUPS", ""),
+        },
+    )
+
+
+def _load_experiment_config() -> Optional[Mapping[str, Any]]:
+    """读取实验配置 experiments.yaml
+
+    按既有部署路径顺序探测；文件不存在或解析失败返回 None（降级到默认预算）。
+
+    Returns:
+        实验配置映射或 None
+    """
+    try:
+        for config_path in (
+            Path("config/experiments.yaml"),
+            Path("api/config/experiments.yaml"),
+            Path("/app/config/experiments.yaml"),
+        ):
+            if config_path.exists():
+                with open(config_path, "r", encoding="utf-8") as f:
+                    data = yaml.safe_load(f)
+                    logger.info(f"Experiment config loaded: {config_path}")
+                    return data
+    except Exception as e:
+        logger.debug(f"Experiment config load failed (degraded to default): {e}")
+    return None
+
+
 def register_runtime_providers() -> None:
     """注册运行期能力实现(幂等，可重复调用)"""
     configure_runtime_providers(
@@ -137,8 +238,9 @@ def register_runtime_providers() -> None:
             invalidate_user_tool_config=invalidate_user_tool_config,
             bump_mcp_runtime_version=bump_mcp_runtime_version,
             get_redis=get_redis,
-            notify_session_list_updated=notify_session_list_updated,
-            get_session_list_cache=get_session_list_cache,
+            get_uow=_get_uow,
+            notify_session_list_updated=_notify_session_list_updated,
+            get_session_list_cache=_get_session_list_cache,
             create_llm=create_llm,
             create_embedding_service=_create_embedding_service,
             get_oidc_client=get_oidc_client,
@@ -150,6 +252,8 @@ def register_runtime_providers() -> None:
             create_image_compressor=_create_image_compressor,
             create_session_spill_registry=_create_session_spill_registry,
             extract_session_memories=_extract_session_memories,
+            load_runtime_config_sources=_load_runtime_config_sources,
+            load_experiment_config=_load_experiment_config,
         )
     )
 

@@ -14,15 +14,22 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""LLM HTTP 适配器共享的重试与超时常量。
+"""LLM HTTP 适配器共享的重试策略与执行辅助。
 
-集中定义可重试状态码、退避策略与看门狗裕量，供 OpenAI / Anthropic /
-Gemini 适配器复用。
+集中定义可重试状态码、退避策略与看门狗裕量，并提供非流式调用的统一重试执行器，
+供 OpenAI / Anthropic / Gemini 适配器复用。
 """
+from typing import Any, Awaitable, Callable, Optional
+
 from tenacity import (
+    AsyncRetrying,
     RetryCallState,
+    retry_if_exception_type,
+    stop_after_attempt,
     wait_exponential,
 )
+
+from app.domain.ports.llm.exceptions import RetryableLLMError
 
 # 可重试的 HTTP 状态码：限流与服务端瞬时错误
 _RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
@@ -53,4 +60,35 @@ def _select_wait_strategy(retry_state: RetryCallState) -> float:
     return wait_exponential(**_DEFAULT_BACKOFF)(retry_state)
 
 
-__all__ = [name for name in globals() if name.startswith("_")]
+async def invoke_with_retry(
+        invoke_once: Callable[[], Awaitable[Any]],
+        max_retries: int,
+        wait_strategy: Optional[Callable[[RetryCallState], float]] = None,
+) -> Any:
+    """在统一重试策略下执行非流式 LLM 调用
+
+    仅对 `RetryableLLMError` 重试，重试等待按 `wait_strategy`（默认
+    `_select_wait_strategy`）选择退避曲线；不可重试错误与最终失败原样抛出，
+    由调用方决定降级语义。
+
+    Args:
+        invoke_once: 单次调用协程工厂（每次重试重新构造）
+        max_retries: 最大尝试次数
+        wait_strategy: 可选退避策略覆盖（测试可注入零等待）
+
+    Returns:
+        单次调用返回值
+    """
+    result: Any = None
+    async for attempt in AsyncRetrying(
+        retry=retry_if_exception_type(RetryableLLMError),
+        stop=stop_after_attempt(max_retries),
+        wait=wait_strategy or _select_wait_strategy,
+        reraise=True,
+    ):
+        with attempt:
+            result = await invoke_once()
+    return result
+
+
+__all__ = [name for name in globals() if name.startswith("_")] + ["invoke_with_retry"]

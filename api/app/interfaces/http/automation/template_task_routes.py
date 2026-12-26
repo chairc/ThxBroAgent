@@ -36,8 +36,8 @@ from app.interfaces.schemas.automation.automation import (
     CreateTaskResponse,
     TriggerTaskResponse,
     ListTaskExecutionResponse,
-    TaskExecutionItem,
 )
+from app.interfaces.http.automation.execution_item import to_execution_item
 from app.bootstrap.wiring.automation import get_automation_service
 
 logger = logging.getLogger(__name__)
@@ -58,28 +58,6 @@ def _to_task_item(task) -> TemplateTaskItem:
         last_triggered_at=as_utc(task.last_triggered_at),
         created_at=as_utc(task.created_at),
         updated_at=as_utc(task.updated_at),
-    )
-
-
-def _to_execution_item(execution) -> TaskExecutionItem:
-    """执行记录领域模型→Schema
-
-    时间字段统一经 as_utc 补UTC标识(详见 as_utc 文档)。
-    """
-    return TaskExecutionItem(
-        execution_id=execution.id,
-        task_id=execution.task_id,
-        task_type=execution.task_type,
-        task_name=execution.task_name,
-        session_id=execution.session_id,
-        trigger_type=execution.trigger_type,
-        status=execution.status,
-        message_snapshot=execution.message_snapshot,
-        attachments_snapshot=execution.attachments_snapshot,
-        error=execution.error,
-        started_at=as_utc(execution.started_at),
-        finished_at=as_utc(execution.finished_at),
-        created_at=as_utc(execution.created_at),
     )
 
 
@@ -257,6 +235,6 @@ async def list_template_task_executions(
     )
     return Response.success(
         data=ListTaskExecutionResponse(
-            executions=[_to_execution_item(e) for e in executions]
+            executions=[to_execution_item(e) for e in executions]
         )
     )

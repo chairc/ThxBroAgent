@@ -1,6 +1,6 @@
 # domain/ports/runtime
 
-应用层运行期能力端口与缓存键。
+应用层与核心层运行期能力端口与缓存键。
 
 ## 目录结构
 
@@ -16,7 +16,7 @@ runtime/
 | 文件 | 职责 |
 | --- | --- |
 | `cache_keys.py` | 用户工具配置缓存的共享键与 TTL |
-| `providers.py` | 应用层运行期能力端口 |
+| `providers.py` | 应用层与核心层运行期能力端口：运行期能力注册（Redis/UoW/LLM/回调/句柄等）与运行期配置原始来源（`config.yaml` 配置段、`context_state_block`/`tool_loading` 环境变量、`experiments.yaml`）读取 |
 
 ## 依赖与边界
 

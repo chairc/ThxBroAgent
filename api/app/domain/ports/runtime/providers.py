@@ -22,10 +22,30 @@
 bootstrap。
 """
 import logging
-from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Optional
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Mapping, Optional
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class RuntimeConfigSources:
+    """组合根读取的运行期配置原始来源快照
+
+    Attributes:
+        memory_config: config.yaml 中 memory_config 原始配置段
+        context_state_block_env: 阶段切换压缩相关环境变量原始值
+        tool_loading: config.yaml 中 tool_loading 原始配置段
+        tool_loading_env: 工具加载模式相关环境变量原始值
+    """
+
+    memory_config: Mapping[str, Any] = field(default_factory=dict)
+    context_state_block_env: Mapping[str, str] = field(default_factory=dict)
+    tool_loading: Mapping[str, Any] = field(default_factory=dict)
+    tool_loading_env: Mapping[str, str] = field(default_factory=dict)
+
+
+_DEFAULT_CONFIG_SOURCES = RuntimeConfigSources()
 
 
 @dataclass(frozen=True)
@@ -36,6 +56,7 @@ class RuntimeProviders:
         invalidate_user_tool_config: 失效用户工具配置快照(None 表示全量)
         bump_mcp_runtime_version: 递增 MCP 运行时版本号
         get_redis: 获取 Redis 客户端
+        get_uow: 获取请求级 Unit of Work 实例
         notify_session_list_updated: 通知前端会话列表刷新
         get_session_list_cache: 获取会话列表缓存
         create_llm: 按配置构建 LLM 客户端
@@ -49,11 +70,14 @@ class RuntimeProviders:
         create_image_compressor: 构建图片压缩器
         create_session_spill_registry: 构建会话级溢出句柄共享登记
         extract_session_memories: 会话终局记忆提取(未注册时为 None)
+        load_runtime_config_sources: 读取配置段与环境变量原始来源(未注册时返回空来源)
+        load_experiment_config: 读取实验配置内容(未注册时返回 None)
     """
 
     invalidate_user_tool_config: Callable[[Optional[str]], Awaitable[None]]
     bump_mcp_runtime_version: Callable[[], Awaitable[None]]
     get_redis: Callable[[], Any]
+    get_uow: Callable[[], Any]
     notify_session_list_updated: Callable[[Optional[str]], Awaitable[None]]
     get_session_list_cache: Callable[[], Any]
     create_llm: Callable[[Any], Any]
@@ -67,6 +91,8 @@ class RuntimeProviders:
     create_image_compressor: Callable[[], Any]
     create_session_spill_registry: Callable[[], Any]
     extract_session_memories: Optional[Callable[..., Awaitable[None]]] = None
+    load_runtime_config_sources: Optional[Callable[[], RuntimeConfigSources]] = None
+    load_experiment_config: Optional[Callable[[], Optional[Mapping[str, Any]]]] = None
 
 
 _providers: Optional[RuntimeProviders] = None
@@ -102,6 +128,15 @@ def _require() -> RuntimeProviders:
 def get_redis() -> Any:
     """获取 Redis 客户端"""
     return _require().get_redis()
+
+
+def get_uow() -> Any:
+    """获取请求级 Unit of Work 实例
+
+    Returns:
+        满足 `IUnitOfWork` 的实例
+    """
+    return _require().get_uow()
 
 
 async def invalidate_user_tool_config(user_id: Optional[str] = None) -> None:
@@ -243,3 +278,35 @@ def get_memory_extractor() -> Optional[Callable[..., Awaitable[None]]]:
     if _providers is None:
         return None
     return _providers.extract_session_memories
+
+
+def load_runtime_config_sources() -> RuntimeConfigSources:
+    """读取运行期配置段与环境变量原始来源
+
+    组合根未注册或未提供配置来源时返回空来源，由调用方按既有默认值降级。
+
+    Returns:
+        配置原始来源快照
+    """
+    if _providers is None:
+        return _DEFAULT_CONFIG_SOURCES
+    loader = getattr(_providers, "load_runtime_config_sources", None)
+    if loader is None:
+        return _DEFAULT_CONFIG_SOURCES
+    return loader()
+
+
+def load_experiment_config() -> Optional[Mapping[str, Any]]:
+    """读取实验配置内容
+
+    组合根未注册或未提供实验配置时返回 None，由调用方降级到默认预算。
+
+    Returns:
+        实验配置映射；缺失返回 None
+    """
+    if _providers is None:
+        return None
+    loader = getattr(_providers, "load_experiment_config", None)
+    if loader is None:
+        return None
+    return loader()

@@ -51,7 +51,7 @@ from app.domain.identity.models.organization import (
 from app.domain.identity.models.role import Role
 from app.domain.identity.models.user import User, UserRole
 from app.domain.identity.services.access_resolver import resolve_manageable_org_ids
-from app.domain.subscription.models.plan import Plan, Subscription, SubscriptionSubjectType
+from app.domain.subscription.models.plan import Subscription, SubscriptionSubjectType
 from app.application.admin.services.subscription_grant_service import SubscriptionGrantService
 
 _SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")

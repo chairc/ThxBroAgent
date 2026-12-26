@@ -27,39 +27,17 @@ from fastapi import APIRouter, Depends, Query
 from app.application.automation.service import AutomationService
 from app.core.security import get_current_user_id
 from app.domain.automation.models.automation import TaskType
-from app.interfaces.schemas import Response, as_utc
+from app.interfaces.schemas import Response
 from app.interfaces.schemas.automation.automation import (
     ListTaskExecutionResponse,
     TaskExecutionItem,
     ExecutionPaginationMeta,
 )
+from app.interfaces.http.automation.execution_item import to_execution_item
 from app.bootstrap.wiring.automation import get_automation_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/task-executions", tags=["任务执行模块"])
-
-
-def _to_execution_item(execution) -> TaskExecutionItem:
-    """执行记录领域模型→Schema
-
-    时间字段统一经 as_utc 补UTC标识: 模型存naive UTC时间, 不补时区直接序列化会被前端
-    按浏览器本地时区解析, 导致执行时长恒差8小时(详见 as_utc 文档)。
-    """
-    return TaskExecutionItem(
-        execution_id=execution.id,
-        task_id=execution.task_id,
-        task_type=execution.task_type,
-        task_name=execution.task_name,
-        session_id=execution.session_id,
-        trigger_type=execution.trigger_type,
-        status=execution.status,
-        message_snapshot=execution.message_snapshot,
-        attachments_snapshot=execution.attachments_snapshot,
-        error=execution.error,
-        started_at=as_utc(execution.started_at),
-        finished_at=as_utc(execution.finished_at),
-        created_at=as_utc(execution.created_at),
-    )
 
 
 @router.get(
@@ -101,7 +79,7 @@ async def list_executions(
         )
         return Response.success(
             data=ListTaskExecutionResponse(
-                executions=[_to_execution_item(e) for e in executions]
+                executions=[to_execution_item(e) for e in executions]
             )
         )
     # 分页查询(支持task_name模糊搜索)
@@ -112,7 +90,7 @@ async def list_executions(
     total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0
     return Response.success(
         data=ListTaskExecutionResponse(
-            executions=[_to_execution_item(e) for e in executions],
+            executions=[to_execution_item(e) for e in executions],
             pagination=ExecutionPaginationMeta(
                 page=page, page_size=page_size, total=total, total_pages=total_pages,
             ),
@@ -138,7 +116,7 @@ async def get_execution(
         service: 服务对象
     """
     execution = await service.get_execution(current_user_id, execution_id)
-    return Response.success(data=_to_execution_item(execution))
+    return Response.success(data=to_execution_item(execution))
 
 
 @router.delete(

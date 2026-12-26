@@ -37,7 +37,7 @@ from app.application.files.service import FileService
 from app.domain.desktop_release.models.desktop_release import DesktopRelease
 from app.interfaces.schemas import Response
 from app.bootstrap.wiring.files import get_file_service
-from app.infrastructure.storage.postgres import get_uow
+from app.bootstrap.wiring.resources import get_uow
 from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)

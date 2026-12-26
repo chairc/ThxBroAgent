@@ -98,18 +98,22 @@ class _Segment:
 
     @property
     def granted(self) -> float:
+        """链段累计授予额度(各 grant 授予额度之和)"""
         return normalize_credit(sum(normalize_credit(grant.amount) for grant in self.grants))
 
     @property
     def consumed(self) -> float:
+        """链段累计已消费额度(各 grant 已消费额度之和)"""
         return normalize_credit(sum(normalize_credit(grant.consumed) for grant in self.grants))
 
     @property
     def remaining(self) -> float:
+        """链段剩余可用额度(各 grant 剩余额度之和)"""
         return normalize_credit(sum(normalize_credit(grant.remaining) for grant in self.grants))
 
     @property
     def status(self) -> str:
+        """链段状态: 剩余额度大于 0 为 active，否则为 exhausted"""
         return "active" if self.remaining > 0 else "exhausted"
 
 

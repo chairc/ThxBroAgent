@@ -42,8 +42,8 @@ from app.application.sessions.lifecycle.service import SessionService
 from app.domain.sessions.projections.replay_view_builder import ReplayView, build_replay_view
 from app.core.security import get_current_user_id
 from app.domain.sessions.models.session import Session
-from app.infrastructure.storage.redis import get_redis
-from app.infrastructure.storage.pubsub_pool import (
+from app.bootstrap.wiring.resources import (
+    get_redis,
     get_session_pubsub_pool,
     is_multiplex_enabled,
 )
@@ -544,10 +544,10 @@ async def get_local_node(
     Args:
         current_user_id: 当前用户 ID
     """
-    from app.infrastructure.connector.local_node_bridge import bridge
+    from app.bootstrap.wiring.resources import get_local_node_bridge
 
     try:
-        node = await bridge.get_online_node(current_user_id)
+        node = await get_local_node_bridge().get_online_node(current_user_id)
     except Exception:
         node = None
     if not node:
@@ -590,8 +590,9 @@ async def request_local_node_dir(
         current_user_id: 当前用户 ID
         locale: 请求语言
     """
-    from app.infrastructure.connector.local_node_bridge import bridge
+    from app.bootstrap.wiring.resources import get_local_node_bridge
 
+    bridge = get_local_node_bridge()
     dir_path = payload.dir.strip().rstrip("\\/").replace("/", "\\")
     # 仅接受Windows绝对盘符路径(AE最小面: 当前节点形态为Windows)
     if not re.fullmatch(r"[A-Za-z]:\\.{1,248}", dir_path):

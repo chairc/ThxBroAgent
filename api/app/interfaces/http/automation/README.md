@@ -7,6 +7,7 @@
 ```text
 automation/
 ├── __init__.py  # 包入口
+├── execution_item.py  # 执行记录领域模型到接口 Schema 的统一转换
 ├── routine_routes.py  # Q5例程路由 - 从会话蒸馏创建/列表/详情/更新/启停/删除
 ├── scheduled_task_routes.py  # 定时任务路由 - CRUD/启停/手动触发/执行历史
 ├── task_execution_routes.py  # 任务执行历史路由 - 全局执行历史/执行详情
@@ -18,6 +19,7 @@ automation/
 
 | 文件 | 职责 |
 | --- | --- |
+| `execution_item.py` | 执行记录领域模型到接口 Schema 的统一转换（时间补 UTC 标识） |
 | `routine_routes.py` | Q5例程路由 - 从会话蒸馏创建/列表/详情/更新/启停/删除 |
 | `scheduled_task_routes.py` | 定时任务路由 - CRUD/启停/手动触发/执行历史 |
 | `task_execution_routes.py` | 任务执行历史路由 - 全局执行历史/执行详情 |

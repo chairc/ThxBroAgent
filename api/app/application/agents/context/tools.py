@@ -18,7 +18,6 @@
 import json
 import logging
 from app.application.drive.service import DriveService
-from app.application.skills.service import SkillCatalogService
 from app.core.features import is_library_agent_tools_enabled
 from app.domain.agents.core.llm_tier_router import resolve_fast_llm
 from app.domain.agents.tools.drive import DriveTool

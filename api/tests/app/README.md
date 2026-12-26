@@ -10,9 +10,9 @@
 | `domain/` | 领域模型、纯函数与提示词门禁 |
 | `infrastructure/` | 外部适配器、持久化仓储与存储 |
 | `interfaces/` | HTTP 端点契约、权限执行器、中间件与 i18n |
-| `bootstrap/` | 部署相关配置模型 |
+| `bootstrap/` | 部署相关配置模型、运行期配置来源读取（config.yaml/环境变量/experiments.yaml） |
 | `core/` | 进程配置、i18n 目录、功能开关模式 |
-| `test_architecture_boundaries.py` | 架构边界守护：反向依赖与领域框架导入只减不增 |
+| `test_architecture_boundaries.py` | 架构边界守护：反向依赖、核心层依赖约束（仅允许经 domain.ports 访问端口）、领域框架导入与接口层基础设施导入只减不增 |
 | `test_authz_migration_contract.py` | 权限相关迁移契约（权限码 / 角色授予 / downgrade 一致性） |
 
 ## 约束

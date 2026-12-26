@@ -26,6 +26,8 @@ from typing import Dict, Optional, List, Any, Union
 from pydantic import BaseModel, HttpUrl, Field, ConfigDict, model_validator, field_validator
 from typing_extensions import Literal
 
+from app.domain.ports.sandbox.contract import SANDBOX_WORKSPACE_DIR
+
 
 class ThinkingMode(str, Enum):
     """DeepSeek V4思考模式枚举
@@ -367,7 +369,7 @@ class FilePresentationConfig(BaseModel):
     # 设计意图: /home/ubuntu/workspace/和/tmp/设计用于存放中间产物,根目录存放最终交付物
     # 最可靠信号: 即使AI未遵守提示词将中间产物放对目录,路径仍是强过滤信号
     intermediate_path_prefixes: List[str] = Field(default_factory=lambda: [
-        "/home/ubuntu/workspace/",
+        f"{SANDBOX_WORKSPACE_DIR}/",
         "/tmp/",
     ])
     script_extensions: List[str] = Field(default_factory=lambda: [".py", ".js"])  # 脚本类过程文件扩展名

@@ -20,6 +20,7 @@ experiments/
 
 - 依赖只能向内：不得 import `application` / `interfaces` / `infrastructure` / `bootstrap`。
 - 跨层能力通过 `app/domain/ports` 的 Protocol 获取；实现由组合根注入。
+- 实验配置（`experiments.yaml` 读取与部署路径探测）由组合根经 `domain/ports/runtime/providers.load_experiment_config` 提供，领域侧只做分组解析与默认预算降级，不直接读取配置文件。
 
 ## 验证
 

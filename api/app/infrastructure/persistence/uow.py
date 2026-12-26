@@ -76,11 +76,11 @@ class DBUnitOfWork(IUnitOfWork):
         self._deleted_assets = deleted_assets
         self.db_session: Optional[AsyncSession] = None
 
-    async def commit(self):
+    async def commit(self) -> None:
         """提交数据库持久化"""
         await self.db_session.commit()
 
-    async def rollback(self):
+    async def rollback(self) -> None:
         """数据库回退操作"""
         await self.db_session.rollback()
 

@@ -33,7 +33,7 @@
 """
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Coroutine, Dict, List, Optional, Tuple
 
 from app.application.agents.service import AgentService
 from app.domain.sessions.models.event import ErrorEvent, WaitEvent
@@ -57,7 +57,7 @@ _BUSY_RETRY_INTERVAL_SECONDS = 30.0
 _BACKGROUND_TASKS: set = set()
 
 
-def spawn_wake_task(coro) -> None:
+def spawn_wake_task(coro: Coroutine[Any, Any, Any]) -> None:
     """以fire-and-forget方式启动唤醒协程(持引用防GC,异常自消化)
 
     Args:

@@ -28,7 +28,7 @@ api/
 │   └── interfaces/          # 接口层：REST/SSE/WS 路由、Schema、中间件、鉴权策略
 ├── alembic/                 # 数据库迁移脚本与运行入口
 ├── config/                  # 实验开关配置（experiments.yaml）
-├── scripts/                 # 运维脚本（管理员引导、凭证加密、技能导入/迁移）
+├── scripts/                 # 运维脚本（管理员引导、凭证加密、技能迁移）
 ├── tests/                   # 单元测试（按 app 分层组织）；tests/integration 为需真实 Postgres 的集成用例
 ├── skills/                  # 技能源文件(仅迁移/回退用; 生产事实来源为数据库)
 ├── config.yaml              # 运行时配置：Agent/搜索/文件展示/记忆等

@@ -37,7 +37,7 @@ from app.domain.identity.models.user import User
 from app.interfaces.http.dependencies import get_current_user
 from app.interfaces.schemas import Response
 from app.bootstrap.wiring.skills import get_skill_catalog_service, get_skill_service
-from app.infrastructure.storage.postgres import get_uow
+from app.bootstrap.wiring.resources import get_uow
 from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)

@@ -34,6 +34,12 @@ from typing import List, Optional
 
 import httpx
 
+from app.core.config import (
+    DEFAULT_EMBEDDING_DIM,
+    DEFAULT_EMBEDDING_OLLAMA_BASE_URL,
+    DEFAULT_EMBEDDING_OLLAMA_MODEL,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,9 +49,9 @@ class EmbeddingService:
     def __init__(
             self,
             provider: str = "ollama",
-            ollama_base_url: str = "http://ollama:11434",
-            default_model: str = "bge-m3",
-            default_dim: int = 768,
+            ollama_base_url: str = DEFAULT_EMBEDDING_OLLAMA_BASE_URL,
+            default_model: str = DEFAULT_EMBEDDING_OLLAMA_MODEL,
+            default_dim: int = DEFAULT_EMBEDDING_DIM,
             timeout: float = 30.0,
     ) -> None:
         """

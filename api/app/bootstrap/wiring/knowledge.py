@@ -23,6 +23,11 @@ import logging
 
 from app.application.drive.service import DriveService
 from app.application.knowledge.service import KnowledgeService
+from app.core.config import (
+    DEFAULT_EMBEDDING_DIM,
+    DEFAULT_EMBEDDING_OLLAMA_BASE_URL,
+    DEFAULT_EMBEDDING_OLLAMA_MODEL,
+)
 from app.core.features import is_library_enabled
 from app.infrastructure.external.file_storage.factory import get_file_storage
 from app.infrastructure.storage.postgres import get_uow
@@ -53,10 +58,12 @@ def get_knowledge_service() -> KnowledgeService:
         embed_service = EmbeddingService(
             provider=embed_provider,
             ollama_base_url=os.environ.get(
-                "EMBEDDING_OLLAMA_BASE_URL", "http://ollama:11434",
+                "EMBEDDING_OLLAMA_BASE_URL", DEFAULT_EMBEDDING_OLLAMA_BASE_URL,
             ),
-            default_model=os.environ.get("EMBEDDING_OLLAMA_MODEL", "bge-m3"),
-            default_dim=int(os.environ.get("EMBEDDING_DIM", "768")),
+            default_model=os.environ.get(
+                "EMBEDDING_OLLAMA_MODEL", DEFAULT_EMBEDDING_OLLAMA_MODEL,
+            ),
+            default_dim=int(os.environ.get("EMBEDDING_DIM", str(DEFAULT_EMBEDDING_DIM))),
         )
     return KnowledgeService(
         uow_factory=get_uow,

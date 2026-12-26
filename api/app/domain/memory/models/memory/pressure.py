@@ -26,7 +26,7 @@ from app.domain.memory.models.memory.core import (
 class MemoryPressureMixin:
     """记忆 token 压力：上限检查与压缩压力预测。"""
 
-    def check_token_limit(self, token_counter, context_window: int, threshold: float = 0.7) -> bool:
+    def check_token_limit(self, token_counter: Any, context_window: int, threshold: float = 0.7) -> bool:
         """判断是否接近上下文窗口阈值（基于 token 计数）
 
         与 should_compress/is_context_overflow（基于消息条数）并存，
@@ -48,7 +48,7 @@ class MemoryPressureMixin:
             return False
 
     def predict_token_pressure(
-            self, token_counter, context_window: int, pending_tokens: int = 0,
+            self, token_counter: Any, context_window: int, pending_tokens: int = 0,
     ) -> Dict[str, Any]:
         """预测token压力等级,指导主动压缩决策
 

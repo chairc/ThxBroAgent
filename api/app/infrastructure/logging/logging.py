@@ -24,7 +24,7 @@ import sys
 from app.core.config import get_settings
 
 
-def setup_logging():
+def setup_logging() -> None:
     """配置项目的日志系统，涵盖日志等级、输出格式、输出渠道等"""
     # 1.获取项目配置
     settings = get_settings()

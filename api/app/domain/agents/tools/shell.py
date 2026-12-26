@@ -20,14 +20,18 @@
 """
 import asyncio
 import logging
-import os
 import re
 import time
 import uuid
 from typing import Awaitable, Callable, Optional, TYPE_CHECKING
 
+from app.core.config import get_settings
 from app.domain.ports.sandbox.sandbox import Sandbox
-from app.domain.ports.sandbox.contract import TASK_STATUS_DIR
+from app.domain.ports.sandbox.contract import (
+    SANDBOX_WORKDIR,
+    TASK_STATUS_DIR,
+    TASK_WRAPPER_PATH_TEMPLATE,
+)
 from app.domain.ports.task.callback import TaskCallbackManager
 from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
@@ -52,11 +56,12 @@ _SYNC_POLL_MAX_SECONDS = 600
 # 沙箱内pip安装大依赖耗时>10分钟,收割期间零事件导致任务被300s硬超时误杀。
 _POLL_HEARTBEAT_SECONDS = 30
 
-# Batch 40 / 方向1: 沙箱回调模式配置
+# Batch 40 / 方向1: 沙箱回调模式配置（统一从 app.core.config 配置入口读取）
+_settings = get_settings()
 # API 回调端点 URL(沙箱 → API 方向, Docker 网络内通信)
-_API_CALLBACK_URL = os.getenv("SANDBOX_CALLBACK_URL", "http://api:8000/api/internal/sandbox/callback")
+_API_CALLBACK_URL = _settings.sandbox_callback_url
 # 模式开关(True 时优先使用沙箱侧执行+回调,False 时降级到 asyncio.Task 轮询)
-_P11_ENABLED = os.getenv("P11_SANDBOX_CALLBACK_ENABLED", "true").lower() == "true"
+_P11_ENABLED = _settings.p11_sandbox_callback_enabled
 # P11启动自检延迟(秒): wrapper首行即写初始状态文件,启动后探测其存在性;
 # 崩溃(语法/解释器/权限)则文件缺失→判定失败降级asyncio路径。沙箱侧
 # python3冷启动+写文件<1s,1.5s余量足够,相对分钟级异步任务开销可忽略
@@ -232,7 +237,7 @@ class ShellTool(BaseTool):
             },
             "exec_dir": {
                 "type": "string",
-                "description": "(可选)执行命令的工作目录(绝对路径),省略时使用默认目录 /home/ubuntu",
+                "description": f"(可选)执行命令的工作目录(绝对路径),省略时使用默认目录 {SANDBOX_WORKDIR}",
             },
             "command": {
                 "type": "string",
@@ -285,7 +290,7 @@ class ShellTool(BaseTool):
                 session_id = self._get_default_session_id()
                 logger.debug(f"shell_execute no session_id passed, reusing default session: {session_id}")
         if not exec_dir:
-            exec_dir = "/home/ubuntu"
+            exec_dir = SANDBOX_WORKDIR
 
         # 同步模式: 保持原行为,向后兼容
         if not async_mode:
@@ -608,7 +613,7 @@ class ShellTool(BaseTool):
         Returns:
             True 表示 启动成功, False 表示失败(调用方降级到 asyncio.Task)
         """
-        wrapper_path = f"/tmp/p11_wrapper_{task_id}.py"
+        wrapper_path = TASK_WRAPPER_PATH_TEMPLATE.format(task_id=task_id)
         try:
             # 1.写入 wrapper 脚本到沙箱(状态目录占位符替换为契约值)
             wrapper_script = _P11_WRAPPER_TEMPLATE.replace("__TASK_STATUS_DIR__", TASK_STATUS_DIR)

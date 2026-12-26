@@ -28,11 +28,6 @@ import logging
 from typing import List, Dict, Any, Optional
 
 from openai import APIError, APIStatusError, APITimeoutError, APIConnectionError, RateLimitError
-from tenacity import (
-    AsyncRetrying,
-    retry_if_exception_type,
-    stop_after_attempt,
-)
 
 from app.domain.errors import ServerRequestsError
 from app.domain.ports.llm.dsml_parser import parse_dsml_to_tool_calls, strip_dsml_artifacts
@@ -49,6 +44,7 @@ logger = logging.getLogger(__name__)
 from app.infrastructure.external.llm.http_retry import (
     _RETRYABLE_STATUS_CODES,
     _select_wait_strategy,
+    invoke_with_retry,
 )
 
 
@@ -206,17 +202,13 @@ class OpenaiLlmInvocationMixin:
             response_format: 响应格式
             tool_choice: 工具选择策略
         """
-        result: Optional[Dict[str, Any]] = None
-        async for attempt in AsyncRetrying(
-            retry=retry_if_exception_type(RetryableLLMError),
-            stop=stop_after_attempt(self._max_retries),
-            wait=_select_wait_strategy,
-            reraise=True,
-        ):
-            with attempt:
-                result = await self._invoke_once(
-                    messages, tools, response_format, tool_choice
-                )
+        result: Optional[Dict[str, Any]] = await invoke_with_retry(
+            lambda: self._invoke_once(
+                messages, tools, response_format, tool_choice
+            ),
+            self._max_retries,
+            wait_strategy=_select_wait_strategy,
+        )
         return result
 
     @staticmethod

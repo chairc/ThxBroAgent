@@ -267,7 +267,7 @@ class LocalNodeBridge:
             remaining_ms = max(1000, int((deadline - _now()) * 1000))
             result = await r.xread({key: last_id}, count=1, block=min(remaining_ms, _POLL_BLOCK_MAX_MS))
             for _stream, entries in result:
-                for entry_id, fields in entries:
+                for _entry_id, fields in entries:
                     return dict(fields)  # 单命令单结果,首条即终态
         return None
 

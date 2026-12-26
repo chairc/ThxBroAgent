@@ -27,6 +27,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
 
+# 嵌入服务默认值：装配层环境变量默认与 EmbeddingService 构造默认共用，避免连接串/模型名漂移
+DEFAULT_EMBEDDING_OLLAMA_BASE_URL = "http://ollama:11434"
+DEFAULT_EMBEDDING_OLLAMA_MODEL = "bge-m3"
+DEFAULT_EMBEDDING_DIM = 768
+
 
 class Settings(BaseSettings):
     """项目后端中控配置信息，从.env或者环境变量中加载数据"""
@@ -212,6 +217,10 @@ class Settings(BaseSettings):
     # 与sandbox_ttl_minutes区分:后者为容器内服务超时(分钟),本项为中控侧空闲销毁(秒)。
     # 默认2小时(7200秒),可通过.env的SANDBOX_IDLE_TTL_SECONDS覆盖。
     sandbox_idle_ttl_seconds: int = 7200
+    # 沙箱异步任务回调端点(沙箱 → API 方向, Docker 网络内通信)
+    sandbox_callback_url: str = "http://api:8000/api/internal/sandbox/callback"
+    # 沙箱回调模式开关(True 时优先沙箱侧执行+回调, False 时降级 asyncio.Task 轮询)
+    p11_sandbox_callback_enabled: bool = True
 
     # === 文件交付链路(P1-P5, 文件交付链路优化方案.md) ===
     # 异步同步开关: 开启后文件同步移出任务收尾路径,done不再等待上传;

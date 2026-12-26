@@ -133,7 +133,7 @@ class MemoryTruncationMixin:
 
     def truncate_tool_result_dynamic(
             self, content: Any, function_name: str = "",
-            token_counter=None, context_window: int = 0,
+            token_counter: Any = None, context_window: int = 0,
     ) -> Any:
         """基于剩余token预算动态截断工具结果
 

@@ -18,9 +18,12 @@
 | `test_drive_tool.py` / `test_tool_service_protocols.py` | 文件库工具与领域工具协议 |
 | `test_image_types.py` / `test_image_compressor_port.py` | 图片格式判定与压缩端口契约 |
 | `test_memory_extraction_provider.py` | 记忆抽取提供者 |
+| `test_runtime_config_consumers.py` | 领域侧运行配置消费（memory/tool_loading/experiment 默认值、非法与缺失降级、沙箱回调配置入口） |
+| `test_memory_key_facts.py` | `Memory.extract_key_facts` 行为特征（需求/步骤/工具/决策提取、去重与配额） |
 | `test_metrics_persister_port.py` / `test_async_handle_registry_injection.py` | 指标持久化端口与异步句柄注入 |
 | `test_planner_round_scope_redis.py` / `test_query_intent_classifier.py` | 规划轮次范围与查询意图分类 |
 | `test_session_history_hydration.py` / `test_domain_errors.py` | 会话历史补全与领域异常 |
+| `test_react_agent_step_events.py` | ReActAgent 步骤执行异步路径：开始事件、反问转 WaitEvent 与事件顺序 |
 
 ## 验证
 

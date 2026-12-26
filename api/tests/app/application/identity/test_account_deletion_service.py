@@ -14,7 +14,6 @@
 
 """Tests for self-service account deletion, freeze, recovery and admin review."""
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest

@@ -31,7 +31,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 
 from app.core.config import get_settings
-from app.infrastructure.storage.redis import get_redis
+from app.domain.ports.runtime.providers import get_redis
 from app.core.i18n import localized
 
 logger = logging.getLogger(__name__)
