@@ -39,6 +39,7 @@ from typing import Any, Dict, Optional
 
 from app.core.config import get_settings
 from app.core.i18n.locale import DEFAULT_LOCALE, normalize_locale
+from app.domain.ports.runtime.providers import get_redis, get_uow
 
 logger = logging.getLogger(__name__)
 
@@ -306,8 +307,6 @@ def apply_app_config_overrides(app_config: Any) -> Any:
     if not paths:
         return app_config
     try:
-        from app.domain.app_config.models.app_config import AppConfig
-
         data = app_config.model_dump(mode="json")
         applied = False
         for path, value in paths.items():
@@ -315,7 +314,7 @@ def apply_app_config_overrides(app_config: Any) -> Any:
                 applied = True
         if not applied:
             return app_config
-        return AppConfig.model_validate(data)
+        return type(app_config).model_validate(data)
     except Exception as e:
         logger.error(f"Applying DB config overrides failed, reverted to original config.yaml values: {e}")
         return app_config
@@ -337,8 +336,6 @@ def set_overrides(values: Dict[str, Any]) -> None:
 async def get_system_settings_version() -> str:
     """读取系统设置版本号(Redis异常返回空串, 不影响主流程)"""
     try:
-        from app.infrastructure.storage.redis import get_redis
-
         version = await get_redis().client.get(SYSTEM_SETTINGS_VERSION_KEY)
         return str(version) if version is not None else "0"
     except Exception as e:
@@ -349,8 +346,6 @@ async def get_system_settings_version() -> str:
 async def bump_system_settings_version() -> None:
     """递增系统设置版本号(多副本热更新信号, 静默失败)"""
     try:
-        from app.infrastructure.storage.redis import get_redis
-
         await get_redis().client.incr(SYSTEM_SETTINGS_VERSION_KEY)
         logger.info("System settings version bumped (all replicas will reload DB config)")
     except Exception as e:
@@ -375,8 +370,6 @@ async def refresh_system_settings_overlay(force: bool = False) -> str:
         return remote
 
     try:
-        from app.infrastructure.storage.postgres import get_uow
-
         async with get_uow() as uow:
             values = await uow.system_setting.get_all()
     except Exception as e:

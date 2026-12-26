@@ -56,6 +56,7 @@ class RuntimeProviders:
         invalidate_user_tool_config: 失效用户工具配置快照(None 表示全量)
         bump_mcp_runtime_version: 递增 MCP 运行时版本号
         get_redis: 获取 Redis 客户端
+        get_uow: 获取请求级 Unit of Work 实例
         notify_session_list_updated: 通知前端会话列表刷新
         get_session_list_cache: 获取会话列表缓存
         create_llm: 按配置构建 LLM 客户端
@@ -76,6 +77,7 @@ class RuntimeProviders:
     invalidate_user_tool_config: Callable[[Optional[str]], Awaitable[None]]
     bump_mcp_runtime_version: Callable[[], Awaitable[None]]
     get_redis: Callable[[], Any]
+    get_uow: Callable[[], Any]
     notify_session_list_updated: Callable[[Optional[str]], Awaitable[None]]
     get_session_list_cache: Callable[[], Any]
     create_llm: Callable[[Any], Any]
@@ -126,6 +128,15 @@ def _require() -> RuntimeProviders:
 def get_redis() -> Any:
     """获取 Redis 客户端"""
     return _require().get_redis()
+
+
+def get_uow() -> Any:
+    """获取请求级 Unit of Work 实例
+
+    Returns:
+        满足 `IUnitOfWork` 的实例
+    """
+    return _require().get_uow()
 
 
 async def invalidate_user_tool_config(user_id: Optional[str] = None) -> None:

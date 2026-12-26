@@ -44,6 +44,7 @@ from app.infrastructure.external.task_callback import RedisStreamTaskCallbackMan
 from app.infrastructure.storage.async_handle_registry import RedisAsyncHandleRegistry
 from app.infrastructure.storage.mcp_runtime_version import bump_mcp_runtime_version
 from app.infrastructure.storage.redis import get_redis
+from app.infrastructure.storage.postgres import get_uow as _get_uow
 from app.infrastructure.storage.context_spill_registry import SessionSpillRegistry
 from app.infrastructure.storage.user_tool_config_cache import invalidate_user_tool_config
 
@@ -237,6 +238,7 @@ def register_runtime_providers() -> None:
             invalidate_user_tool_config=invalidate_user_tool_config,
             bump_mcp_runtime_version=bump_mcp_runtime_version,
             get_redis=get_redis,
+            get_uow=_get_uow,
             notify_session_list_updated=_notify_session_list_updated,
             get_session_list_cache=_get_session_list_cache,
             create_llm=create_llm,
