@@ -9,7 +9,7 @@ OpenAI 兼容协议的 LLM 端口实现，包入口导出 `OpenAILLM`；同时�
 | `__init__.py` | 包入口，导出 `OpenAILLM` |
 | `llm.py` | 组合各子模块职责并暴露配置属性（`LLM` 端口实现入口） |
 | `request.py` | 请求参数构建：思考参数、图片压缩/降级与网关参数兼容 |
-| `invocation.py` | 单次/重试调用与响应解析 |
+| `invocation.py` | 单次调用与响应解析（重试复用共享执行器） |
 | `stream.py` | 流式响应与增量内容转换 |
 | `support.py` | 网关参数拒绝特征标记（`reasoning_effort` / `tool_choice`） |
 

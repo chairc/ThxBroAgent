@@ -26,7 +26,7 @@ llm/
 ├── factory.py  # LLM 实例工厂，按 LLMConfig.provider 创建对应的 LLM 实现
 ├── http_llm_base.py  # HTTP 协议适配器基类(重试/限流/SSE/用量/参数降级)
 ├── http_message_codec.py  # OpenAI 消息内容解析(文本/图片/工具参数/图片兜底)
-└── http_retry.py  # 共享重试状态码、退避策略与看门狗裕量
+└── http_retry.py  # 共享重试状态码、退避策略、看门狗裕量与非流式重试执行器
 ```
 
 ## 模块与入口
@@ -37,7 +37,7 @@ llm/
 | `gemini/llm.py` | Gemini contents/functionDeclarations 转换、thought 分片归入推理内容、thinkingConfig 注入与 400 参数降级、SSE 流式与用量上报。 |
 | `openai/llm.py` | 实现 `LLM` 端口并组合 OpenAI 适配器职责 |
 | `openai/request.py` | 构建请求参数，处理思考参数、图片压缩/降级及网关参数兼容 |
-| `openai/invocation.py` | 单次/重试调用与响应解析 |
+| `openai/invocation.py` | 单次调用与响应解析（重试执行复用 `http_retry.invoke_with_retry`） |
 | `openai/stream.py` | 流式响应与增量内容转换 |
 | `openai/support.py` | 网关参数拒绝特征标记（reasoning_effort / tool_choice） |
 | `embeddings.py` | 嵌入服务: 将文本转为向量(支持Ollama + 扩展接口) |
@@ -45,7 +45,7 @@ llm/
 | `factory.py` | 按 `provider` 分派 OpenAI/Anthropic/Gemini 实现。 |
 | `http_llm_base.py` | HTTP 适配器公共骨架：httpx 客户端、并发信号量、网络层重试、400 参数降级重发、图片被拒降档/剥离、SSE 解析。 |
 | `http_message_codec.py` | OpenAI content 的文本/图片/工具参数解析与图片被拒兜底。 |
-| `http_retry.py` | 可重试状态码、502/503 专属退避与看门狗裕量。 |
+| `http_retry.py` | 可重试状态码、502/503 专属退避、看门狗裕量与非流式调用统一重试执行器。 |
 
 ## 使用示例
 

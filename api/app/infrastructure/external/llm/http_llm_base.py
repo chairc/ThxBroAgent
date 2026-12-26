@@ -29,7 +29,6 @@ import time
 from typing import Any, AsyncGenerator, Dict, List, Optional, Tuple
 
 import httpx
-from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt
 
 from app.core.config import get_settings
 from app.domain.app_config.models.app_config import LLMConfig, ThinkingMode
@@ -48,6 +47,7 @@ from app.infrastructure.external.llm.http_message_codec import (
 from app.infrastructure.external.llm.http_retry import (
     _WATCHDOG_TIMEOUT_MARGIN_SECONDS,
     _select_wait_strategy,
+    invoke_with_retry,
 )
 
 logger = logging.getLogger(__name__)
@@ -321,15 +321,11 @@ class BaseHttpLLM(LLM):
             response_format: 响应格式约束
             tool_choice: 工具选择策略
         """
-        result: Optional[Dict[str, Any]] = None
-        async for attempt in AsyncRetrying(
-            retry=retry_if_exception_type(RetryableLLMError),
-            stop=stop_after_attempt(self._max_retries),
-            wait=_select_wait_strategy,
-            reraise=True,
-        ):
-            with attempt:
-                result = await self._invoke_once(messages, tools, response_format, tool_choice)
+        result: Optional[Dict[str, Any]] = await invoke_with_retry(
+            lambda: self._invoke_once(messages, tools, response_format, tool_choice),
+            self._max_retries,
+            wait_strategy=_select_wait_strategy,
+        )
         return result
 
     async def astream(
