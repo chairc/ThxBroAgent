@@ -27,6 +27,8 @@ from app.application.admin.base import (
     ensure_platform_permission_subset,
     require_organization_access,
 )
+from app.application.admin.services.access_admin_effective_mixin import AccessEffectiveAccessMixin
+from app.application.admin.services.access_admin_role_mixin import AccessRoleUpdateMixin
 from app.application.admin.models import (
     AdminEffectiveAccessResponse,
     AdminEffectiveEntitlements,
@@ -53,20 +55,14 @@ from app.domain.identity.models.permission import (
 from app.domain.identity.models.role import Role
 from app.domain.identity.models.user import User, UserRole
 from app.domain.identity.services.access_resolver import (
-    SCOPE_ORGANIZATION,
-    SUPER_ADMIN_ROLE,
-    resolve_effective_permission_codes,
     resolve_platform_user_permission_codes,
-    resolve_scoped_permission_codes,
 )
-from app.domain.subscription.models.plan import SubscriptionSubjectType
-from app.domain.subscription.services.entitlement_resolver import resolve_effective_plan
 from app.domain.subscription.services.plan_exemption import is_plan_exempt_role
 
 _ROLE_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
 
 
-class AccessAdminService(AdminSubService):
+class AccessAdminService(AccessRoleUpdateMixin, AccessEffectiveAccessMixin, AdminSubService):
     """角色与权限子服务"""
 
     async def list_permissions(self) -> AdminPermissionListResponse:
@@ -259,85 +255,20 @@ class AccessAdminService(AdminSubService):
             operator: 操作者
         """
         async with self._uow_factory() as uow:
-            role = await uow.access_control.get_role(role_id)
-            if not role:
-                raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
+            role = await self._get_role_or_raise(uow, role_id)
             if role.scope == "platform":
-                if org_id is not None:
-                    raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
-                if (
-                    operator is not None
-                    and operator.role is not UserRole.SUPER_ADMIN
-                    and role.key == SUPER_ADMIN_ROLE
-                ):
-                    raise ForbiddenError(localized(
-                        "Only a super administrator can edit the super administrator role",
-                    ))
-                if permission_codes is not None and role.key == SUPER_ADMIN_ROLE:
-                    raise BadRequestError(
-                        "Super administrator permissions always include every permission "
-                        "and cannot be modified",
-                    )
+                self._validate_platform_role_update(role, org_id, operator, permission_codes)
             else:
-                if (
-                    org_id is None
-                    and operator is not None
-                    and operator.role is not UserRole.SUPER_ADMIN
-                ):
-                    raise ForbiddenError(localized(
-                        "Organization roles must be managed through the organization endpoint",
-                    ))
-                if org_id is not None and role.org_id is not None and role.org_id != org_id:
-                    raise NotFoundError(localized("Role [{role_id}] not found", role_id=role_id))
-                if operator is not None and org_id is not None:
-                    await require_organization_access(
-                        uow, operator, org_id, "org.role.manage",
-                    )
-                elif operator is not None and role.org_id is not None:
-                    await require_organization_access(
-                        uow, operator, role.org_id, "org.role.manage",
-                    )
-                if role.is_system:
-                    # 内置角色名称与描述固定；权限码可配置（owner/admin 亦适用），
-                    # 仍受平台码过滤与操作者权限子集限制
-                    if name is not None or description is not None:
-                        raise BadRequestError("System role names are read-only")
-            if name is not None:
-                normalized_name = name.strip()
-                if not normalized_name:
-                    raise BadRequestError("A role name is required")
-                role.name = normalized_name
-            if description is not None:
-                role.description = description.strip()
-            if permission_codes is not None:
-                role.permission_codes = await self._require_permission_codes(
-                    uow, permission_codes,
+                await self._validate_organization_role_update(
+                    uow, role, org_id, name, description, operator,
                 )
-                if role.scope == "organization":
-                    self._reject_organization_role_codes(role.permission_codes)
-                    await self._reject_disabled_organization_asset_codes(
-                        uow, role.permission_codes,
-                    )
-                    if operator is not None:
-                        scope_org_id = role.org_id or org_id
-                        if scope_org_id:
-                            await ensure_permission_subset(
-                                uow, operator, scope_org_id, role.permission_codes,
-                            )
-                else:
-                    self._reject_platform_role_codes(role.permission_codes)
-                    if operator is not None:
-                        await ensure_platform_permission_subset(
-                            uow, operator, role.permission_codes,
-                        )
+            self._apply_role_fields(role, name, description)
+            await self._apply_role_permission_update(
+                uow, role, org_id, operator, permission_codes,
+            )
             await uow.access_control.save_role(role)
             if permission_codes is not None:
-                holder_ids = set(await uow.access_control.list_role_holder_ids(role.id))
-                if role.scope == "platform" and role.key in {item.value for item in UserRole}:
-                    holder_ids.update(
-                        user.id for user in await uow.user.list_by_role(role.key)
-                    )
-                await uow.user.bump_authz_version(sorted(holder_ids))
+                await self._bump_role_holders(uow, role)
             await record_authz_event(
                 uow,
                 action="role.update",
@@ -350,19 +281,7 @@ class AccessAdminService(AdminSubService):
                     "permission_codes": len(role.permission_codes),
                 },
             )
-            if role.scope == "platform":
-                assignment_count = (
-                    len(await uow.user.list_by_role(role.key))
-                    if role.key in {item.value for item in UserRole}
-                    else await uow.access_control.count_role_assignments(role.id)
-                )
-                allowed_asset_codes = None
-            else:
-                assignment_count = await uow.access_control.count_role_assignments(role.id)
-                allowed_asset_codes = {
-                    code for code in await self._platform_user_permission_codes(uow)
-                    if is_asset_permission_code(code)
-                }
+            assignment_count, allowed_asset_codes = await self._collect_role_update_stats(uow, role)
         return self._role_item(role, assignment_count, allowed_asset_codes=allowed_asset_codes)
 
     async def delete_role(
@@ -493,94 +412,18 @@ class AccessAdminService(AdminSubService):
             org_id: 预览作用域组织 ID（空 = 全量授予并集）
         """
         async with self._uow_factory() as uow:
-            user = await uow.user.get_by_id(user_id)
-            if not user:
-                raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
-            if org_id is not None and not await uow.organization.get_by_id(org_id):
-                raise NotFoundError(localized("Organization [{org_id}] not found", org_id=org_id))
-
+            user = await self._load_effective_user(uow, user_id, org_id)
             assignments = await uow.access_control.list_user_assignments(user_id)
             scoped = [
                 assignment for assignment in assignments
                 if org_id is None or assignment.org_id in (None, org_id)
             ]
-            all_codes = None
-            if user.role.value == SUPER_ADMIN_ROLE:
-                all_codes = [item.code for item in await uow.access_control.list_permissions()]
-            platform_roles = await uow.access_control.list_platform_roles()
-            platform_role = next(
-                (role for role in platform_roles if role.key == user.role.value),
-                None,
+            codes = await self._resolve_effective_codes(
+                uow, user, org_id, assignments, scoped,
             )
-            platform_role_codes = platform_role.permission_codes if platform_role else []
-            platform_user_codes = resolve_platform_user_permission_codes(platform_roles)
-            if org_id is not None:
-                codes = resolve_scoped_permission_codes(
-                    platform_role=user.role.value,
-                    platform_role_codes=platform_role_codes,
-                    assignments=assignments,
-                    org_id=org_id,
-                    scope=SCOPE_ORGANIZATION,
-                    all_permission_codes=all_codes,
-                    platform_user_codes=platform_user_codes,
-                )
-            else:
-                # 全量授予并集预览：平台级授予与平台角色保持既有预览口径；
-                # 组织授予中的 asset 码按平台 user 角色上限过滤，避免历史失效授权显示为生效
-                ceiling = set(platform_user_codes)
-                preview_assignments = []
-                for assignment in scoped:
-                    if assignment.org_id is None:
-                        preview_assignments.append(assignment)
-                        continue
-                    filtered_codes = [
-                        code for code in assignment.role.permission_codes
-                        if not is_asset_permission_code(code) or code in ceiling
-                    ]
-                    if filtered_codes == assignment.role.permission_codes:
-                        preview_assignments.append(assignment)
-                        continue
-                    preview_assignments.append(assignment.model_copy(update={
-                        "role": assignment.role.model_copy(update={
-                            "permission_codes": filtered_codes,
-                        }),
-                    }))
-                codes = resolve_effective_permission_codes(
-                    user.role.value, preview_assignments, all_codes,
-                )
-                if user.role.value != SUPER_ADMIN_ROLE and platform_role:
-                    # 平台角色自身勾选的权限也计入有效权限（超管恒为全部权限）
-                    codes = sorted(set(codes) | set(platform_role_codes))
-
-            default_plan = await uow.subscription.get_default_plan()
-            user_plan = None
-            user_plan_key = (
-                await uow.subscription.list_active_plan_keys(
-                    SubscriptionSubjectType.USER.value, [user_id],
-                )
-            ).get(user_id)
-            if user_plan_key:
-                user_plan = await uow.subscription.get_plan(user_plan_key)
-            org_plan = None
-            if org_id is not None:
-                org_plan_key = (
-                    await uow.subscription.list_active_plan_keys(
-                        SubscriptionSubjectType.ORG.value, [org_id],
-                    )
-                ).get(org_id)
-                if org_plan_key:
-                    org_plan = await uow.subscription.get_plan(org_plan_key)
-            plan_key, source, values = resolve_effective_plan(
-                default_plan, user_plan, org_plan,
+            plan_key, plan_name, source, values = await self._resolve_entitlement_preview(
+                uow, user, org_id,
             )
-            if source == "user" and user_plan is not None:
-                plan_name = user_plan.name
-            elif source == "org" and org_plan is not None:
-                plan_name = org_plan.name
-            elif source == "default" and default_plan is not None:
-                plan_name = default_plan.name
-            else:
-                plan_name = None
 
         return AdminEffectiveAccessResponse(
             user_id=user.id,

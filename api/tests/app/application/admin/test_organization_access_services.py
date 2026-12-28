@@ -1238,3 +1238,161 @@ async def test_platform_permission_item_carries_surface():
     assert surfaces["admin.users.write"] == "admin"
     assert surfaces["org.read"] == "organization"
     assert surfaces["library.read"] == "business"
+
+
+@pytest.mark.asyncio
+async def test_update_role_missing_role_or_cross_org_role_raises_not_found():
+    """更新不存在的角色或跨组织角色返回 NotFound"""
+    uow = _uow()
+    service = _access_service(uow)
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    created = await service.create_role(
+        org_id=org.org_id, key="auditor", name="Auditor",
+        permission_codes=["org.read"],
+    )
+
+    with pytest.raises(NotFoundError):
+        await service.update_role("missing-role", name="X")
+
+    with pytest.raises(NotFoundError):
+        await service.update_role(
+            created.role_id, name="Renamed", org_id="other-org",
+        )
+
+
+@pytest.mark.asyncio
+async def test_super_admin_role_rename_allowed_only_for_super_admin():
+    """仅超管可修改超管角色名称；超管角色权限码始终不可修改"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=_permissions(),
+        roles=[*_system_roles(), *_platform_roles()],
+    )
+    service = _access_service(uow)
+    admin_operator = User(id="pa", username="pa", role=UserRole.ADMIN)
+    super_operator = next(user for user in _users() if user.role is UserRole.SUPER_ADMIN)
+
+    with pytest.raises(ForbiddenError):
+        await service.update_role(
+            "role-platform-super_admin", name="Renamed", operator=admin_operator,
+        )
+
+    renamed = await service.update_role(
+        "role-platform-super_admin", name="Root", operator=super_operator,
+    )
+    assert renamed.name == "Root"
+
+    with pytest.raises(BadRequestError):
+        await service.update_role(
+            "role-platform-super_admin",
+            permission_codes=["admin.users.write"],
+            operator=super_operator,
+        )
+
+
+@pytest.mark.asyncio
+async def test_update_org_role_permission_codes_must_be_subset_of_operator():
+    """组织角色更新权限码不得超出操作者自身拥有的权限子集"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            *_permissions(),
+            Permission(code="org.role.manage", resource="org", action="role.manage", category="organization"),
+            Permission(code="org.billing", resource="org", action="billing", category="organization"),
+        ],
+        roles=[
+            Role(
+                id="role-owner", key="owner", name="Owner", is_system=True,
+                permission_codes=["org.read", "org.member.remove", "org.role.manage"],
+            ),
+            Role(
+                id="role-viewer", key="viewer", name="Viewer", is_system=True,
+                permission_codes=["org.read"],
+            ),
+        ],
+        plans=_plans(),
+    )
+    service = _access_service(uow)
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    created = await service.create_role(
+        org_id=org.org_id, key="auditor", name="Auditor",
+        permission_codes=["org.read"],
+    )
+    operator = uow.user.users["u1"]
+
+    with pytest.raises(ForbiddenError):
+        await service.update_role(
+            created.role_id,
+            permission_codes=["org.billing"],
+            org_id=org.org_id,
+            operator=operator,
+        )
+
+    updated = await service.update_role(
+        created.role_id,
+        permission_codes=["org.read", "org.member.remove"],
+        org_id=org.org_id,
+        operator=operator,
+    )
+    assert updated.permission_codes == sorted(["org.read", "org.member.remove"])
+
+
+@pytest.mark.asyncio
+async def test_effective_access_missing_user_or_org_raises_not_found():
+    """有效访问预览对缺失用户或缺失组织返回 NotFound"""
+    uow = _uow()
+    service = _access_service(uow)
+
+    with pytest.raises(NotFoundError):
+        await service.get_effective_access("ghost")
+
+    with pytest.raises(NotFoundError):
+        await service.get_effective_access("u1", "missing-org")
+
+
+@pytest.mark.asyncio
+async def test_effective_access_org_scope_merges_platform_and_org_roles():
+    """组织作用域有效权限并入平台非特权码与目标组织角色码，平台特权码被过滤"""
+    uow = FakeUow(
+        users=_users(),
+        permissions=[
+            *_permissions(),
+            Permission(code="admin.roles.read", resource="admin.roles", action="read", category="admin"),
+        ],
+        roles=[
+            *_system_roles(),
+            Role(
+                id="role-platform-user", key="user", name="Member",
+                scope="platform", is_system=True,
+                permission_codes=["library.read", "admin.roles.read"],
+            ),
+            Role(
+                id="role-platform-super_admin", key="super_admin", name="Super Admin",
+                scope="platform", is_system=True,
+            ),
+            Role(
+                id="role-org-custom", key="custom", name="Custom",
+                org_id="org-1", permission_codes=["org.read"],
+            ),
+        ],
+        plans=_plans(),
+    )
+    org = await _org_service(uow).create_organization(
+        slug="design", name="Design", owner_user_id="u1",
+    )
+    uow.access_control.roles["role-org-custom"] = uow.access_control.roles["role-org-custom"].model_copy(
+        update={"org_id": org.org_id},
+    )
+    uow.access_control.grants.append(("u1", "role-org-custom", org.org_id))
+
+    access = await _access_service(uow).get_effective_access("u1", org.org_id)
+
+    assert "org.read" in access.permissions
+    assert "library.read" in access.permissions
+    assert "admin.roles.read" not in access.permissions
+    assert "admin.users.write" not in access.permissions
+    assert any(item.role_id == "role-org-custom" for item in access.roles)

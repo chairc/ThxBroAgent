@@ -8,6 +8,8 @@
 __init__.py
 a2a_admin_service.py
 access_admin_service.py
+access_admin_role_mixin.py
+access_admin_effective_mixin.py
 asset_admin_service.py
 credit_service.py
 identity_provider_admin_service.py
@@ -24,8 +26,10 @@ user_admin_service.py
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
+| `access_admin_role_mixin.py` | `AccessRoleUpdateMixin` | 角色更新子步骤：平台/组织范围校验、字段与权限码更新、持有者版本递增及更新后统计 |
+| `access_admin_effective_mixin.py` | `AccessEffectiveAccessMixin` | 有效访问预览子步骤：用户/组织加载、平台与组织权限码合并、订阅权益计划解析 |
 | `a2a_admin_service.py` | `A2AAdminService` | A2A 管理子服务：列表与卡片元数据、卡片失效、增删改与启停 |
-| `access_admin_service.py` | `AccessAdminService` | 平台/组织角色 CRUD、权限目录（含平台作用域组织角色权限目录 `list_organization_role_permissions`）、角色授予、有效访问预览与防提权校验；角色可配置码按作用域限制（平台：`admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`；组织：`org.*` / `page.organization.*` / `asset.*`），组织端 `asset.*` 目录与授权受平台内置 `user` 角色已勾选码限制（未勾选不展示、不可授予，角色响应过滤历史失效 asset 码），非超管平台角色写入受自身平台权限子集限制，平台授予仍超管专属；有效访问权益返回 `plan_name` 与 `exempt`（超管/平台管理员套餐豁免） |
+| `access_admin_service.py` | `AccessAdminService` | 平台/组织角色 CRUD、权限目录（含平台作用域组织角色权限目录 `list_organization_role_permissions`）、角色授予、有效访问预览与防提权校验；角色可配置码按作用域限制（平台：`admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`；组织：`org.*` / `page.organization.*` / `asset.*`），组织端 `asset.*` 目录与授权受平台内置 `user` 角色已勾选码限制（未勾选不展示、不可授予，角色响应过滤历史失效 asset 码），非超管平台角色写入受自身平台权限子集限制，平台授予仍超管专属；有效访问权益返回 `plan_name` 与 `exempt`（超管/平台管理员套餐豁免）；`update_role`/`get_effective_access` 入口保留，复杂校验与解析由下述两个 Mixin 承载 |
 | `asset_admin_service.py` | `AssetAdminService` | 资产处置子服务：影响面预检、处置计划、资产总览、转移与孤儿资产归档 |
 | `credit_service.py` | `CreditService` | 积分额度编排：链解析/预检（免费模型与超管/平台管理员豁免）/结算（按链序逐段扣减并写每轮 token 明细、溢出记录；豁免角色不扣减）/发放/调整/汇总（返回 `plan_exempt`）/流水/定价；用户维度 token 用量查询；用户自助充值入账与套餐升级 |
 | `identity_provider_admin_service.py` | `IdentityProviderAdminService` | 第三方登录平台配置 CRUD 与连通性测试 |
