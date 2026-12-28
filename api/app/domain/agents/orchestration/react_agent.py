@@ -269,7 +269,7 @@ class ReActAgent(
                         # 其他ToolEvent fall through到yield event,供前端展示工具调用详情
                         yield event
                     continue
-                elif isinstance(event, MessageEvent) and not getattr(event, "is_thinking", False):
+                if isinstance(event, MessageEvent) and not getattr(event, "is_thinking", False):
                     # 改进A: is_thinking 守卫 — 思考事件透传到末尾 yield event,不被解析为 Step JSON
                     events, action = await self._handle_final_message_event(runtime, event, tool_called)
                     for ev in events:
@@ -280,13 +280,15 @@ class ReActAgent(
                         should_retry = True
                         break
                     continue
-                elif isinstance(event, ErrorEvent):
+                if isinstance(event, ErrorEvent):
                     events, action = self._handle_error_event(runtime, event)
                     for ev in events:
                         yield ev
                     if action == "retry":
                         should_retry = True
                         break
+                    yield event
+                    continue
                 yield event
 
             if not should_retry:

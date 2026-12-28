@@ -555,10 +555,12 @@ class PlannerReActFlow(
             if self.status == FlowStatus.IDLE:
                 logger.info(f"Planner&ReAct flow state changed from {FlowStatus.IDLE} to {FlowStatus.PLANNING}")
                 self.status = FlowStatus.PLANNING
-            elif self.status == FlowStatus.PLANNING:
+                continue
+            if self.status == FlowStatus.PLANNING:
                 async for event in self._run_planning_phase(message):
                     yield event
-            elif self.status == FlowStatus.EXECUTING:
+                continue
+            if self.status == FlowStatus.EXECUTING:
                 self.plan.status = ExecutionStatus.RUNNING
 
                 step = self.plan.get_next_step()
@@ -574,13 +576,16 @@ class PlannerReActFlow(
 
                 async for event in self._run_executing_phase(step, message):
                     yield event
-            elif self.status == FlowStatus.UPDATING:
+                continue
+            if self.status == FlowStatus.UPDATING:
                 async for event in self._run_updating_phase(step):
                     yield event
-            elif self.status == FlowStatus.SUMMARIZING:
+                continue
+            if self.status == FlowStatus.SUMMARIZING:
                 async for event in self._run_summarizing_phase(message):
                     yield event
-            elif self.status == FlowStatus.COMPLETED:
+                continue
+            if self.status == FlowStatus.COMPLETED:
                 self.plan.status = ExecutionStatus.COMPLETED
                 self.status = FlowStatus.IDLE
                 yield PlanEvent(status=PlanEventStatus.COMPLETED, plan=self.plan)
