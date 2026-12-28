@@ -130,13 +130,8 @@ async def _seed_mcp_a2a_config() -> None:
         logger.error(f"MCP/A2A config seeding failed (non-blocking): {str(e)}")
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """创建FastAPI应用生命周期上下文管理器
-
-    Args:
-        app: 应用
-    """
+async def _bootstrap_foundation() -> None:
+    """初始化日志、迁移、基础客户端、配置种子与提示词缓存"""
     # 0.重新初始化日志系统(uvicorn启动时dictConfig会影响根日志处理器，需要在此重新配置)
     setup_logging()
 
@@ -180,6 +175,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as e:
         logger.warning(f"Skills prompt cache initialization failed (non-blocking): {str(e)}")
 
+
+async def _initialize_sandbox_runtime() -> None:
+    """初始化沙箱预热池、孤儿清理、TTL 消费与文件同步后台（均失败降级）"""
     # 回收无主的空闲沙箱容器(预热池泄漏兜底,须在池初始化之前执行:
     # 先清理上一代进程遗留的超龄running池成员,再让本进程创建新的池成员)
     try:
@@ -233,6 +231,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as e:
         logger.warning(f"File sync worker start failed (non-blocking, Runner falls back to sync path): {e}")
 
+
+async def _start_background_workers() -> None:
+    """启动调度器/事件订阅/僵尸会话恢复/排队派发/账号清理/健康巡检/A2A恢复（均失败降级）"""
     # 5.启动定时任务调度器(从DB reconcile全部enabled任务, 失败仅降级不阻断)
     try:
         scheduler = await get_task_scheduler()
@@ -280,93 +281,113 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as e:
         logger.warning(f"A2A inbound startup recovery failed (non-blocking): {str(e)}")
 
+
+async def _stop_background_workers() -> None:
+    """按启动逆序停止后台工作器（单步失败不阻断后续关闭）"""
+    # 停止到期清理任务(未处理账户保留冻结与租约, 由其他副本或下次启动继续)
+    try:
+        await stop_account_cleanup_worker()
+    except Exception as e:
+        logger.warning(f"Account cleanup worker shutdown failed (non-blocking): {str(e)}")
+
+    # 停止模型健康巡检循环(未完成的巡检由下次启动继续)
+    try:
+        await stop_model_health_probe()
+    except Exception as e:
+        logger.warning(f"Model health probe shutdown failed (non-blocking): {str(e)}")
+
+    # 停止排队派发循环(未完成的排队行保留 running, 交由其他副本回收)
+    try:
+        await shutdown_queued_execution()
+    except Exception as e:
+        logger.warning(f"Queued dispatch loop shutdown failed (non-blocking): {str(e)}")
+
+    # 7.关闭MCP事件常驻订阅器(断开长连接,停止事件分发)
+    try:
+        subscriber = await get_mcp_event_subscriber()
+        await subscriber.stop()
+    except Exception as e:
+        logger.warning(f"MCP event subscriber shutdown failed (non-blocking): {str(e)}")
+
+    # 7.1关闭定时任务调度器(不打断在跑执行)
+    try:
+        scheduler = await get_task_scheduler()
+        await scheduler.shutdown()
+    except Exception as e:
+        logger.warning(f"Scheduled task scheduler shutdown failed (non-blocking): {str(e)}")
+
+
+async def _shutdown_runtime_services() -> None:
+    """停止沙箱/同步/订阅运行时、关闭 Agent 与基础客户端"""
+    # 停止分布式TTL消费循环(取消后台轮询Task)
+    try:
+        await get_sandbox_ttl_manager().stop_consumer()
+    except Exception as e:
+        logger.warning(f"Distributed TTL consumer loop shutdown failed (non-blocking): {e}")
+
+    # 停止沙箱TTL泄漏对账循环
+    try:
+        await stop_sandbox_ttl_reconcile()
+    except Exception as e:
+        logger.warning(f"Sandbox TTL reconcile loop shutdown failed (non-blocking): {e}")
+
+    # 停止文件同步后台Worker(取消Reconciler对账循环)
+    try:
+        await shutdown_file_sync_worker()
+    except Exception as e:
+        logger.warning(f"File sync worker shutdown failed (non-blocking): {e}")
+
+    # 关闭沙箱预热池(销毁所有待命沙箱)
+    try:
+        await shutdown_sandbox_pool()
+    except Exception as e:
+        logger.warning(f"Sandbox pool shutdown failed (non-blocking): {e}")
+
+    # 停止会话订阅多路复用池(T1.1: 关闭专用pubsub连接与读循环)
+    try:
+        await get_session_pubsub_pool().shutdown()
+    except Exception as e:
+        logger.warning(f"Session subscription multiplex pool shutdown failed (non-blocking): {e}")
+
+    try:
+        # 8.等待agent服务关闭
+        logger.info("Agent service shutting down")
+        agent_service = await get_agent_service()
+        await asyncio.wait_for(agent_service.shutdown(), timeout=30.0)
+        logger.info("Agent service shut down successfully")
+    except asyncio.TimeoutError:
+        logger.warning("Agent service shutdown timed out, forcing shutdown; some tasks will be released")
+    except Exception as e:
+        logger.error(f"Error during agent service shutdown: {str(e)}")
+
+    # 6.关闭其他应用
+    await get_redis().shutdown()
+    await get_postgres().shutdown()
+
+    # T4.1: 标记本worker进程已退出(清理multiproc指标残留,防止livesum虚高)
+    try:
+        if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+            from prometheus_client import multiprocess as _mp
+            _mp.mark_process_dead(os.getpid())
+    except Exception:
+        pass
+
+    logger.info("API service shut down successfully")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """创建FastAPI应用生命周期上下文管理器
+
+    Args:
+        app: 应用
+    """
+    await _bootstrap_foundation()
+    await _initialize_sandbox_runtime()
+    await _start_background_workers()
     try:
         # 6.lifespan分界点
         yield
     finally:
-        # 停止到期清理任务(未处理账户保留冻结与租约, 由其他副本或下次启动继续)
-        try:
-            await stop_account_cleanup_worker()
-        except Exception as e:
-            logger.warning(f"Account cleanup worker shutdown failed (non-blocking): {str(e)}")
-
-        # 停止模型健康巡检循环(未完成的巡检由下次启动继续)
-        try:
-            await stop_model_health_probe()
-        except Exception as e:
-            logger.warning(f"Model health probe shutdown failed (non-blocking): {str(e)}")
-
-        # 停止排队派发循环(未完成的排队行保留 running, 交由其他副本回收)
-        try:
-            await shutdown_queued_execution()
-        except Exception as e:
-            logger.warning(f"Queued dispatch loop shutdown failed (non-blocking): {str(e)}")
-
-        # 7.关闭MCP事件常驻订阅器(断开长连接,停止事件分发)
-        try:
-            subscriber = await get_mcp_event_subscriber()
-            await subscriber.stop()
-        except Exception as e:
-            logger.warning(f"MCP event subscriber shutdown failed (non-blocking): {str(e)}")
-
-        # 7.1关闭定时任务调度器(不打断在跑执行)
-        try:
-            scheduler = await get_task_scheduler()
-            await scheduler.shutdown()
-        except Exception as e:
-            logger.warning(f"Scheduled task scheduler shutdown failed (non-blocking): {str(e)}")
-
-        # 停止分布式TTL消费循环(取消后台轮询Task)
-        try:
-            await get_sandbox_ttl_manager().stop_consumer()
-        except Exception as e:
-            logger.warning(f"Distributed TTL consumer loop shutdown failed (non-blocking): {e}")
-
-        # 停止沙箱TTL泄漏对账循环
-        try:
-            await stop_sandbox_ttl_reconcile()
-        except Exception as e:
-            logger.warning(f"Sandbox TTL reconcile loop shutdown failed (non-blocking): {e}")
-
-        # 停止文件同步后台Worker(取消Reconciler对账循环)
-        try:
-            await shutdown_file_sync_worker()
-        except Exception as e:
-            logger.warning(f"File sync worker shutdown failed (non-blocking): {e}")
-
-        # 关闭沙箱预热池(销毁所有待命沙箱)
-        try:
-            await shutdown_sandbox_pool()
-        except Exception as e:
-            logger.warning(f"Sandbox pool shutdown failed (non-blocking): {e}")
-
-        # 停止会话订阅多路复用池(T1.1: 关闭专用pubsub连接与读循环)
-        try:
-            await get_session_pubsub_pool().shutdown()
-        except Exception as e:
-            logger.warning(f"Session subscription multiplex pool shutdown failed (non-blocking): {e}")
-
-        try:
-            # 8.等待agent服务关闭
-            logger.info("Agent service shutting down")
-            agent_service = await get_agent_service()
-            await asyncio.wait_for(agent_service.shutdown(), timeout=30.0)
-            logger.info("Agent service shut down successfully")
-        except asyncio.TimeoutError:
-            logger.warning("Agent service shutdown timed out, forcing shutdown; some tasks will be released")
-        except Exception as e:
-            logger.error(f"Error during agent service shutdown: {str(e)}")
-
-        # 6.关闭其他应用
-        await get_redis().shutdown()
-        await get_postgres().shutdown()
-
-        # T4.1: 标记本worker进程已退出(清理multiproc指标残留,防止livesum虚高)
-        try:
-            if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
-                from prometheus_client import multiprocess as _mp
-                _mp.mark_process_dead(os.getpid())
-        except Exception:
-            pass
-
-        logger.info("API service shut down successfully")
+        await _stop_background_workers()
+        await _shutdown_runtime_services()

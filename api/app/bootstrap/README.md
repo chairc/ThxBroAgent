@@ -15,7 +15,7 @@ bootstrap/
 
 | 文件 | 职责 |
 | --- | --- |
-| `lifecycle.py` | 进程生命周期编排：启动/关闭钩子的唯一入口。 |
+| `lifecycle.py` | 进程生命周期编排：启动/关闭钩子的唯一入口；内部按阶段拆为 `_bootstrap_foundation`（日志/迁移/Redis/Postgres/种子/覆盖层/技能缓存）、`_initialize_sandbox_runtime`（沙箱池/孤儿清理/TTL/文件同步）、`_start_background_workers` 与逆序 `_stop_background_workers`/`_shutdown_runtime_services`，单步失败仅降级不阻断 |
 
 ## 子包
 
