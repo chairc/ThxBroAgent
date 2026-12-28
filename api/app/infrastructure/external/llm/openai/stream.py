@@ -22,7 +22,7 @@
 """
 import logging
 import time
-from typing import List, Dict, Any, Optional, AsyncGenerator
+from typing import List, Dict, Any, Optional, AsyncGenerator, Tuple
 
 from openai import APIError, APIStatusError, APITimeoutError, APIConnectionError, RateLimitError
 
@@ -46,6 +46,239 @@ from app.infrastructure.external.llm.http_retry import (
 
 class OpenaiLlmStreamMixin:
     """OpenAI LLM 适配器的stream职责。"""
+
+    _STREAM_USAGE_OPTIONS = {"include_usage": True}
+
+    def _build_stream_kwargs(
+            self,
+            messages: List[Dict[str, Any]],
+            tools: List[Dict[str, Any]] = None,
+            response_format: Dict[str, Any] = None,
+            tool_choice: str = None,
+            keep_response_format: bool = False,
+            *,
+            include_usage: bool = True,
+    ) -> Dict[str, Any]:
+        """构造流式请求参数
+
+        Args:
+            messages: 消息列表
+            tools: 工具列表
+            response_format: 响应格式
+            tool_choice: 工具选择策略
+            keep_response_format: 是否保留响应格式
+            include_usage: 是否请求末块携带 usage
+
+        Returns:
+            传给 chat.completions.create 的参数
+        """
+        create_kwargs = self._build_create_kwargs(
+            messages, tools, response_format, tool_choice,
+        )
+        create_kwargs["stream"] = True
+        # 可观测性(Phase 0): 请求末块携带usage(真实token数+缓存命中)
+        if include_usage:
+            create_kwargs["stream_options"] = dict(self._STREAM_USAGE_OPTIONS)
+        # keep_response_format=False时移除response_format(默认行为,Summarize场景防JSON片段)
+        # keep_response_format=True时保留(ReAct流式场景,delta_content仅累积不直推前端)
+        if not keep_response_format:
+            create_kwargs.pop("response_format", None)
+        return create_kwargs
+
+    async def _create_stream_response(
+            self,
+            messages: List[Dict[str, Any]],
+            tools: List[Dict[str, Any]],
+            response_format: Dict[str, Any],
+            tool_choice: str,
+            keep_response_format: bool,
+    ) -> Any:
+        """建立流式连接并在 400 时按既有优先级自愈重发
+
+        Args:
+            messages: 消息列表
+            tools: 工具列表
+            response_format: 响应格式
+            tool_choice: 工具选择策略
+            keep_response_format: 是否保留响应格式
+
+        Returns:
+            SDK 流式响应对象
+        """
+        create_kwargs = self._build_stream_kwargs(
+            messages, tools, response_format, tool_choice, keep_response_format,
+        )
+        try:
+            return await self._client.chat.completions.create(**create_kwargs)
+        except APIStatusError as e:
+            recovered = await self._recover_stream_status_error(
+                e,
+                create_kwargs,
+                messages=messages,
+                tools=tools,
+                response_format=response_format,
+                tool_choice=tool_choice,
+                keep_response_format=keep_response_format,
+            )
+            if recovered is None:
+                raise
+            return recovered
+
+    async def _recover_stream_status_error(
+            self,
+            error: APIStatusError,
+            create_kwargs: Dict[str, Any],
+            *,
+            messages: List[Dict[str, Any]],
+            tools: List[Dict[str, Any]],
+            response_format: Dict[str, Any],
+            tool_choice: str,
+            keep_response_format: bool,
+    ) -> Optional[Any]:
+        """处理流式建连 400 的运行时自愈重发
+
+        优先级保持既有实现：先移除 stream_options 重发；该分支命中后不再触发
+        tool_choice/图片参数自愈（流式路径现状，拆分不改语义）。
+
+        Args:
+            error: SDK 抛出的 APIStatusError
+            create_kwargs: 首次请求参数
+            messages: 消息列表
+            tools: 工具列表
+            response_format: 响应格式
+            tool_choice: 工具选择策略
+            keep_response_format: 是否保留响应格式
+
+        Returns:
+            自愈重发后的流式响应；未命中任何自愈分支时返回 None
+        """
+        if getattr(error, "status_code", None) == 400 and "stream_options" in create_kwargs:
+            # 部分兼容网关不支持stream_options(400): 降级重发,仅丢失流式usage统计
+            logger.warning("LLM gateway does not support stream_options, resending with fallback (streaming usage stats lost)")
+            create_kwargs.pop("stream_options", None)
+            return await self._client.chat.completions.create(**create_kwargs)
+
+        if self._should_recover_tool_choice(error, tool_choice):
+            # 运行时参数自愈: required被网关拒绝→置位后重建kwargs重发
+            # (流式路径tenacity不适用,局部重发;降级后不再发送tool_choice并恢复思考)
+            self._tool_choice_rejected = True
+            logger.warning(
+                f"tool_choice='required' rejected by gateway (streaming, model {self._model_name}), "
+                f"degraded to omitting the parameter and resending: {str(error)}"
+            )
+            retry_kwargs = self._build_stream_kwargs(
+                messages, tools, response_format, None, keep_response_format,
+            )
+            return await self._client.chat.completions.create(**retry_kwargs)
+
+        image_kind = self._classify_stream_image_rejection(error, messages)
+        if image_kind:
+            self._apply_stream_image_recovery(image_kind, error)
+            retry_kwargs = self._build_stream_kwargs(
+                messages, tools, response_format, tool_choice, keep_response_format,
+                include_usage=False,
+            )
+            return await self._client.chat.completions.create(**retry_kwargs)
+
+        return None
+
+    def _should_recover_tool_choice(
+            self,
+            error: APIStatusError,
+            tool_choice: str,
+    ) -> bool:
+        """判断 400 是否属于 tool_choice='required' 被拒的自愈场景
+
+        Args:
+            error: SDK 抛出的 APIStatusError
+            tool_choice: 本次请求的工具选择策略
+
+        Returns:
+            是否应置位并去掉 tool_choice 重发
+        """
+        return (
+            getattr(error, "status_code", None) == 400
+            and tool_choice == "required"
+            and not getattr(self, "_tool_choice_rejected", False)
+            and self._is_tool_choice_rejection(str(error))
+        )
+
+    def _classify_stream_image_rejection(
+            self,
+            error: APIStatusError,
+            messages: List[Dict[str, Any]],
+    ) -> Optional[str]:
+        """判断 400 是否属于图片被拒及对应语义档位
+
+        Args:
+            error: SDK 抛出的 APIStatusError
+            messages: 本次请求消息
+
+        Returns:
+            "size" / "capability"；不适用时返回 None
+        """
+        if getattr(error, "status_code", None) != 400:
+            return None
+        if not self._supports_image_input or getattr(self, "_images_rejected", False):
+            return None
+        if not self._contains_image_url(messages):
+            return None
+        return self._classify_image_rejection(str(error))
+
+    def _apply_stream_image_recovery(self, kind: str, error: APIStatusError) -> None:
+        """记录图片自愈档位并输出降级日志
+
+        Args:
+            kind: 图片拒绝语义档位（size / capability）
+            error: 触发的 APIStatusError
+        """
+        if kind == "capability" or getattr(self, "_image_downscale_done", False):
+            self._images_rejected = True
+            logger.warning(
+                f"image_url content rejected by gateway (streaming, model {self._model_name}, kind={kind}), "
+                f"degraded to stripping images and resending (subsequent requests in this session will omit images): {str(error)}"
+            )
+        else:
+            self._image_downscale_done = True
+            logger.warning(
+                f"Image size rejected by gateway (streaming, model {self._model_name}), "
+                f"downscaled (half budget/half width) and recompressed before resend to preserve multimodal capability: {str(error)}"
+            )
+
+    @staticmethod
+    def _extract_stream_choice(
+            choice: Any,
+    ) -> Tuple[str, str, Optional[List[Dict[str, Any]]], Optional[str]]:
+        """提取单个 choice 的增量内容与结束原因
+
+        Args:
+            choice: 流式 chunk 的首个 choice
+
+        Returns:
+            (delta_content, delta_reasoning, delta_tool_calls, finish_reason)
+        """
+        delta = choice.delta
+        delta_content = ""
+        delta_reasoning = ""
+        delta_tool_calls = None
+
+        if delta:
+            if hasattr(delta, "content") and delta.content:
+                delta_content = delta.content
+            # 思考类模型（DeepSeek/GLM 等）的推理内容增量（SDK 扩展字段，用 hasattr 安全检查）
+            if hasattr(delta, "reasoning_content") and delta.reasoning_content:
+                delta_reasoning = delta.reasoning_content
+            # 流式tool_calls增量(OpenAI SDK: delta.tool_calls按index分片返回)
+            # 每个分片包含index/id/type/function.name/function.arguments的部分内容
+            # 调用方按index累积合并,构建完整tool_calls
+            if hasattr(delta, "tool_calls") and delta.tool_calls:
+                delta_tool_calls = [
+                    tc.model_dump(exclude_none=True) if hasattr(tc, "model_dump") else tc
+                    for tc in delta.tool_calls
+                ]
+
+        finish_reason = choice.finish_reason if choice.finish_reason else None
+        return delta_content, delta_reasoning, delta_tool_calls, finish_reason
 
     async def astream(
             self,
@@ -77,74 +310,11 @@ class OpenaiLlmStreamMixin:
         # 信号量在流式连接期间持有,generator关闭时finally释放
         lease = await self._acquire_slot("stream")
         try:
-            create_kwargs = self._build_create_kwargs(
-                messages, tools, response_format, tool_choice
-            )
-            create_kwargs["stream"] = True
-            # 可观测性(Phase 0): 请求末块携带usage(真实token数+缓存命中)
-            create_kwargs["stream_options"] = {"include_usage": True}
-            # keep_response_format=False时移除response_format(默认行为,Summarize场景防JSON片段)
-            # keep_response_format=True时保留(ReAct流式场景,delta_content仅累积不直推前端)
-            if not keep_response_format:
-                create_kwargs.pop("response_format", None)
-
             logger.info(f"Calling OpenAI client to send streaming LLM request: {self._model_name}")
             request_start = time.monotonic()
-            try:
-                response = await self._client.chat.completions.create(**create_kwargs)
-            except APIStatusError as e:
-                # 部分兼容网关不支持stream_options(400): 降级重发,仅丢失流式usage统计
-                if getattr(e, "status_code", None) == 400 and "stream_options" in create_kwargs:
-                    logger.warning("LLM gateway does not support stream_options, resending with fallback (streaming usage stats lost)")
-                    create_kwargs.pop("stream_options", None)
-                    response = await self._client.chat.completions.create(**create_kwargs)
-                elif (getattr(e, "status_code", None) == 400
-                      and tool_choice == "required"
-                      and not getattr(self, "_tool_choice_rejected", False)
-                      and self._is_tool_choice_rejection(str(e))):
-                    # 运行时参数自愈: required被网关拒绝→置位后重建kwargs重发
-                    # (流式路径tenacity不适用,局部重发;降级后不再发送tool_choice并恢复思考)
-                    self._tool_choice_rejected = True
-                    logger.warning(
-                        f"tool_choice='required' rejected by gateway (streaming, model {self._model_name}), "
-                        f"degraded to omitting the parameter and resending: {str(e)}"
-                    )
-                    create_kwargs = self._build_create_kwargs(
-                        messages, tools, response_format, None,
-                    )
-                    create_kwargs["stream"] = True
-                    create_kwargs["stream_options"] = {"include_usage": True}
-                    if not keep_response_format:
-                        create_kwargs.pop("response_format", None)
-                    response = await self._client.chat.completions.create(**create_kwargs)
-                elif (getattr(e, "status_code", None) == 400
-                      and self._supports_image_input
-                      and not getattr(self, "_images_rejected", False)
-                      and self._contains_image_url(messages)
-                      and (kind := self._classify_image_rejection(str(e)))):
-                    # 运行时图片自愈(流式路径, 对齐hermes两档语义): 体积类先降档
-                    # 重压缩重发(保多模态能力); 能力类/降档后仍拒才持久剥离
-                    if kind == "capability" or getattr(self, "_image_downscale_done", False):
-                        self._images_rejected = True
-                        logger.warning(
-                            f"image_url content rejected by gateway (streaming, model {self._model_name}, kind={kind}), "
-                            f"degraded to stripping images and resending (subsequent requests in this session will omit images): {str(e)}"
-                        )
-                    else:
-                        self._image_downscale_done = True
-                        logger.warning(
-                            f"Image size rejected by gateway (streaming, model {self._model_name}), "
-                            f"downscaled (half budget/half width) and recompressed before resend to preserve multimodal capability: {str(e)}"
-                        )
-                    create_kwargs = self._build_create_kwargs(
-                        messages, tools, response_format, tool_choice,
-                    )
-                    create_kwargs["stream"] = True
-                    if not keep_response_format:
-                        create_kwargs.pop("response_format", None)
-                    response = await self._client.chat.completions.create(**create_kwargs)
-                else:
-                    raise
+            response = await self._create_stream_response(
+                messages, tools, response_format, tool_choice, keep_response_format,
+            )
 
             # 流式首内容token时间(TTFT)与末块usage的采集状态
             first_token_ts: Optional[float] = None
@@ -165,29 +335,10 @@ class OpenaiLlmStreamMixin:
                     pending_usage = chunk.usage
                 if not chunk.choices:
                     continue
-                choice = chunk.choices[0]
-                delta = choice.delta
 
-                delta_content = ""
-                delta_reasoning = ""
-                delta_tool_calls = None
-
-                if delta:
-                    if hasattr(delta, "content") and delta.content:
-                        delta_content = delta.content
-                    # 思考类模型（DeepSeek/GLM 等）的推理内容增量（SDK 扩展字段，用 hasattr 安全检查）
-                    if hasattr(delta, "reasoning_content") and delta.reasoning_content:
-                        delta_reasoning = delta.reasoning_content
-                    # 流式tool_calls增量(OpenAI SDK: delta.tool_calls按index分片返回)
-                    # 每个分片包含index/id/type/function.name/function.arguments的部分内容
-                    # 调用方按index累积合并,构建完整tool_calls
-                    if hasattr(delta, "tool_calls") and delta.tool_calls:
-                        delta_tool_calls = [
-                            tc.model_dump(exclude_none=True) if hasattr(tc, "model_dump") else tc
-                            for tc in delta.tool_calls
-                        ]
-
-                finish_reason = choice.finish_reason if choice.finish_reason else None
+                delta_content, delta_reasoning, delta_tool_calls, finish_reason = (
+                    self._extract_stream_choice(chunk.choices[0])
+                )
 
                 # TTFT: 首个携带实际内容的chunk(排除role-only块与keep-alive块)
                 if first_token_ts is None and (delta_content or delta_reasoning or delta_tool_calls):
