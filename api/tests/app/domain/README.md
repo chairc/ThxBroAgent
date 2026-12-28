@@ -29,6 +29,7 @@
 | `test_planner_agent_update_plan.py` | PlannerAgent 计划更新拆分特征：已完成前缀保留、步骤去重/继承/ID 收敛、修订说明、解析失败与全完成延展 |
 | `test_agent_task_runner_lifecycle.py` | AgentTaskRunner 生命周期拆分特征：usage 作用域/累加器刷盘、事件泵与异常收口、等待提前返回、销毁与清理委托 |
 | `test_mcp_runtime.py` | MCP 拆分特征：工具 schema 摘要/分发、重复轮询与非查询失败提示、管理器清理、注册表辅助、超时降级、鉴权判定与熔断恢复 |
+| `test_memory_compression_content.py` | 工具内容压缩拆分特征：多模态/ToolResult 解包、浏览器/shell/文件/搜索/通用截断输出与空内容标记 |
 | `test_react_agent_step_events.py` | ReActAgent 步骤执行异步路径：开始事件、反问转 WaitEvent 与事件顺序 |
 | `test_replay_view_builder.py` | 轨迹回放聚合视图：完整率恒等、轮次/步骤/工具分组、摘要截断与轮次耗时 |
 
