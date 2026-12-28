@@ -24,7 +24,7 @@ from typing import Any, Optional, AsyncGenerator, Dict, List, Tuple
 
 from app.domain.sessions.models.event import BaseEvent, MessageEvent, PlanEvent, PlanEventStatus
 from app.domain.sessions.models.message import Message
-from app.domain.sessions.models.plan import Plan, Step, ExecutionStatus
+from app.domain.sessions.models.plan import Plan, Step
 from app.domain.agents.delivery.deliverable_verifier import normalize_acceptance_criteria
 from app.core.features import is_reply_language_enabled
 from app.domain.agents.language import (
@@ -37,6 +37,7 @@ from app.domain.agents.prompts.registry.packs import PromptPack, get_prompt_pack
 from app.domain.agents.prompts.zh.planner import PLANNER_SYSTEM_PROMPT
 from app.domain.agents.prompts.zh.system import SYSTEM_PROMPT_CORE
 from app.domain.agents.core.agent_base import BaseAgent
+from app.domain.agents.orchestration.planner_update_mixin import PlannerUpdateMixin
 
 """
 多Agent系统/flow=PlannerAgent+ReActAgent
@@ -61,7 +62,7 @@ ReActAgent:
 logger = logging.getLogger(__name__)
 
 
-class PlannerAgent(BaseAgent):
+class PlannerAgent(PlannerUpdateMixin, BaseAgent):
     """规划Agent，用于将用户的任务/需求拆解成多个子步骤"""
     name: str = "planner"
     # 仅加载核心片段(身份+能力+MCP规则+交付规则+重要提示),不加载执行场景片段
@@ -407,115 +408,22 @@ class PlannerAgent(BaseAgent):
             plan: 计划
             step: 步骤
         """
-        prior_steps_context = self._build_prior_steps_context(plan, step.id)
         language = plan.language if is_reply_language_enabled() else None
         pack = self._apply_prompt_pack(language)
-        query = pack.update_plan.format(
-            plan=plan.model_dump_json(),
-            step=step.model_dump_json(),
-            prior_steps_context=prior_steps_context,
-        )
-        query = with_language_block(query, language)
-
-        # 失败步骤追加恢复决策指令,引导LLM选择重试/跳过/终止
-        if step.status == ExecutionStatus.FAILED:
-            query += self._build_recovery_directive(step)
+        query = self._build_update_plan_query(plan, step, language, pack)
 
         async for event in self.invoke(query):
             if isinstance(event, MessageEvent) and not getattr(event, "is_thinking", False):
                 # 改进A: is_thinking 守卫 — 思考事件落入 else 透传,不被解析为 Plan JSON
                 logger.info(f"PlannerAgent generated message: {event.message}")
-                try:
-                    parsed_obj = await self._json_parser.invoke(event.message)
-                    updated_plan = Plan.model_validate(parsed_obj)
-                    if language:
-                        updated_plan.language = language
-                    # 同create_plan: 更新计划时同样收敛判据格式,防止非法判据回流
-                    normalize_acceptance_criteria(updated_plan)
-                except Exception as e:
-                    logger.warning(f"Plan update JSON parsing failed, keeping original plan: {str(e)}")
+                updated_plan = await self._parse_updated_plan(event.message, language)
+                if updated_plan is None:
                     yield PlanEvent(plan=plan, status=PlanEventStatus.UPDATED)
                     continue
 
-                new_steps = [Step.model_validate(s) for s in updated_plan.steps]
-
-                first_pending_index = None
-                for idx, s in enumerate(plan.steps):
-                    if not s.done:
-                        first_pending_index = idx
-                        break
-
-                if first_pending_index is not None:
-                    # 捕获原始未完成步骤，用于变更检测（在修改plan.steps之前）
-                    original_remaining = plan.steps[first_pending_index:]
-                    original_count = len(original_remaining)
-
-                    # 提取LLM修订说明：用于判断步骤减少是否为有意行为
-                    # 当LLM明确说明取消原因时，应尊重其决策，不再恢复已取消的步骤
-                    llm_revision_message = (updated_plan.message or "").strip()
-
-                    # 批次 38: 步骤去重 — 移除与已完成步骤描述重复的新步骤
-                    # 根因: 批次 37 E2E 发现 LLM 在 update_plan 时返回重复步骤
-                    # (如步骤6和步骤11描述完全相同),导致任务进度显示混乱(已完成步骤显示⏳)
-                    new_steps = self._deduplicate_steps(new_steps, plan.steps[:first_pending_index])
-                    # step_type 继承兜底: LLM 在纯状态推进场景常省略 step_type 字段,
-                    # 从原计划同ID步骤继承,保持执行阶段结构化判定的连续性
-                    self._inherit_step_types(new_steps, plan.steps)
-
-                    updated_steps = plan.steps[:first_pending_index]
-                    updated_steps.extend(new_steps)
-                    # 步骤保护：仅当LLM未提供修订说明时才保留原步骤作为兜底
-                    # LLM提供修订说明表示步骤减少是有意行为（如"任务已完成，取消后续步骤"），
-                    # 此时恢复已取消步骤会覆盖LLM的决策，导致已取消的任务被重复执行
-                    steps_protected = False
-                    if len(new_steps) < original_count and not llm_revision_message:
-                        logger.warning(
-                            f"Step count decreased after plan update with no revision note: {original_count} → {len(new_steps)}, "
-                            f"possibly an abnormal response; preserving original unfinished steps as fallback"
-                        )
-                        preserved = plan.steps[first_pending_index + len(new_steps):]
-                        for s in preserved:
-                            if not s.done:
-                                updated_steps.append(s)
-                        steps_protected = True
-                    # ID唯一性收敛(生产2356ed9c实锤): 已完成前缀与新步骤可能含
-                    # 同id不同描述的重复(描述去重无法命中),同id保留最后出现者
-                    updated_steps = self._collapse_duplicate_step_ids(updated_steps)
-                    plan.steps = updated_steps
-
-                    # 步骤保护生效时，实际计划未发生变更，无需输出修订说明
-                    if not steps_protected:
-                        steps_changed = self._detect_step_changes(original_remaining, new_steps)
-                        revision_message = llm_revision_message
-                        # 兜底机制：LLM未返回修订说明时，自动生成变更摘要
-                        if steps_changed and not revision_message:
-                            revision_message = self._build_revision_summary(original_remaining, new_steps) or ""
-                        if steps_changed and revision_message:
-                            logger.info(f"Plan revised, explaining changes to user: {revision_message[:80]}")
-                            yield MessageEvent(message=revision_message)
-                else:
-                    # 全步骤完成时的任务延展(初始提交延续的静默丢弃缺陷修复):
-                    # 最后一步完成→plan全done→first_pending=None,旧逻辑整块跳过,
-                    # LLM规划的后续新步骤被静默吞掉→提前总结交付缺陷结果。
-                    # 未完成新步骤是合法"任务延展"信号: 追加并继续执行;
-                    # 空/全完成步骤视为任务收尾确认,保持原计划进入总结。
-                    pending_new = [s for s in new_steps if not s.done]
-                    if pending_new:
-                        existing_ids = {s.id for s in plan.steps}
-                        appended = [s for s in pending_new if s.id not in existing_ids]
-                        if appended:
-                            self._inherit_step_types(appended, plan.steps)
-                            plan.steps.extend(appended)
-                            logger.info(
-                                f"LLM appended extension steps after all plan steps completed: {len(appended)} "
-                                f"(e.g. {appended[0].description[:40]}...)"
-                            )
-                            revision_message = (updated_plan.message or "").strip()
-                            if revision_message:
-                                yield MessageEvent(message=revision_message)
-                    else:
-                        logger.debug("All plan steps completed and LLM added no new steps, proceeding to summary")
-
+                revision_message = self._merge_updated_steps(plan, updated_plan)
+                if revision_message:
+                    yield MessageEvent(message=revision_message)
                 yield PlanEvent(plan=plan, status=PlanEventStatus.UPDATED)
             else:
                 yield event

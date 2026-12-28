@@ -9,7 +9,8 @@ orchestration/
 ├── __init__.py  # 包入口
 ├── base_flow.py  # Flow 基类与状态定义。
 ├── plan_update_policy.py  # 条件化计划更新策略(Batch 30 / )
-├── planner_agent.py  # 规划 Agent。
+├── planner_agent.py  # 规划 Agent 门面（创建/更新计划入口、步骤合并辅助与工具摘要）。
+├── planner_update_mixin.py  # 计划更新 Mixin（更新 query 构建、JSON 解析、步骤合并与修订说明）。
 ├── planner_react_flow.py  # Planner→ReAct→Summarize 流程门面（构造、invoke 顺序编排、预算与状态文案）。
 ├── planner_react_flow_constants.py  # 流程共享常量与默认实例（原模块同名再导出）。
 ├── planner_react_flow_context.py  # 运行期上下文与提示词注入（历史补种、关键事实、话题切换、交付物/能力摘要）。
@@ -31,7 +32,8 @@ orchestration/
 | --- | --- |
 | `base_flow.py` | Flow 基类与状态定义。 |
 | `plan_update_policy.py` | 条件化计划更新策略(Batch 30 / ) |
-| `planner_agent.py` | 规划 Agent。 |
+| `planner_agent.py` | 规划 Agent 门面。 |
+| `planner_update_mixin.py` | 计划更新解析/合并 Mixin。 |
 | `planner_react_flow.py` | Planner→ReAct→Summarize 流程门面。 |
 | `planner_react_flow_constants.py` | 流程共享常量与默认实例。 |
 | `planner_react_flow_context.py` | 运行期上下文与提示词注入 Mixin。 |
