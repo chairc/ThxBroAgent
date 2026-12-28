@@ -24,6 +24,7 @@
 | `test_planner_round_scope_redis.py` / `test_query_intent_classifier.py` | 规划轮次范围与查询意图分类 |
 | `test_session_history_hydration.py` / `test_domain_errors.py` | 会话历史补全与领域异常 |
 | `test_react_agent_step_events.py` | ReActAgent 步骤执行异步路径：开始事件、反问转 WaitEvent 与事件顺序 |
+| `test_replay_view_builder.py` | 轨迹回放聚合视图：完整率恒等、轮次/步骤/工具分组、摘要截断与轮次耗时 |
 
 ## 验证
 
