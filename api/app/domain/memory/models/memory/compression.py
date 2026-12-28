@@ -17,7 +17,7 @@
 """记忆压缩：工具内容压缩、连续消息合并与分层压缩入口。"""
 import json
 from app.domain.agents.tools.tool_search import extract_search_candidates
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from app.domain.memory.models.memory.core import (
     CompressionLevel,
     _BROWSER_ACTION_TOOLS,
@@ -140,30 +140,7 @@ class MemoryCompressionMixin:
 
         # browser_view: 提取页面状态摘要(url/title/元素数/截图标记)
         if fn in _BROWSER_VIEW_TOOLS:
-            if len(content) <= _BROWSER_CONTENT_THRESHOLD:
-                return content
-            try:
-                data = json.loads(content)
-                if isinstance(data, dict):
-                    parts = []
-                    if "page_state" in data:
-                        state = data["page_state"]
-                        parts.append(f"[page: {state.get('url', '?')}, title: {state.get('title', '?')}]")
-                        if state.get("hasBlockingElement"):
-                            parts.append("[has blocking element]")
-                    if "interactive_elements" in data:
-                        elements = data["interactive_elements"]
-                        if isinstance(elements, list):
-                            parts.append(f"[{len(elements)} interactive elements]")
-                    if data.get("screenshot"):
-                        # 截图base64不入压缩文本：已通过多模态image_url块传递，此处仅留标记
-                        parts.append("[screenshot: attached]")
-                    if parts:
-                        return "(compressed) " + " ".join(parts)
-            except (json.JSONDecodeError, TypeError):
-                pass
-            return "(browser content removed for context compression)"
-
+            return MemoryCompressionMixin._compress_browser_view_content(content)
         # browser_console_exec: 保留JS返回值(result字段),仅截断过长结果
         # 与click等动作工具不同,console_exec返回LLM需要读取的数据,
         # 压缩为"executed"会丢失返回值(会话e3f0762b根因)
@@ -171,80 +148,119 @@ class MemoryCompressionMixin:
             if len(content) <= _TOOL_RESULT_MAX_LENGTH:
                 return content
             return content[:_TOOL_RESULT_MAX_LENGTH] + "\n...(console_exec result truncated)"
-
         # browser_action: 仅保留操作标记
         if fn in _BROWSER_ACTION_TOOLS:
             return f"({fn} executed)"
-
         # shell: JSON感知去重(仅保留最后一条console) + 截断
         # 截断标记注明原始长度并引导LLM改用文件方式,避免反复读取(会话ac5503b3根因)
         if fn in _SHELL_TOOLS:
-            try:
-                data = json.loads(content)
-                if isinstance(data, dict) and "console" in data:
-                    console = data["console"]
-                    if isinstance(console, list) and console:
-                        last_entry = console[-1]
-                        if isinstance(last_entry, dict):
-                            output = last_entry.get("output", "")
-                            command = last_entry.get("command", "")
-                            if len(output) > _SHELL_OUTPUT_KEEP:
-                                output = (
-                                    output[:_SHELL_OUTPUT_KEEP]
-                                    + f"\n...(shell output truncated, original {len(output)} chars, "
-                                    "this is context compression not tool error, "
-                                    "write result to file then read_file short summary for full content)"
-                                )
-                            return json.dumps(
-                                {"console": [{"command": command, "output": output}]},
-                                ensure_ascii=False,
-                            )
-            except (json.JSONDecodeError, TypeError):
-                pass
-            if len(content) <= _SHELL_OUTPUT_KEEP:
-                return content
-            return (
-                content[:_SHELL_OUTPUT_KEEP]
-                + f"\n...(shell output truncated, original {len(content)} chars, "
-                "this is context compression not tool error, "
-                "write result to file then read_file short summary for full content)"
-            )
-
+            return MemoryCompressionMixin._compress_shell_content(content)
         # file: 提取文件路径 + 截断
         # 截断标记注明原始长度并引导LLM改用脚本方式,避免反复读取(会话5acf5aa2根因:
         # file_content_keep=400截断后标记不明确,LLM误判为工具错误反复拆分文件读取)
         if fn in _FILE_TOOLS:
-            if len(content) <= _FILE_CONTENT_KEEP:
-                return content
-            try:
-                data = json.loads(content)
-                if isinstance(data, dict):
-                    filepath = data.get("filepath", data.get("path", ""))
-                    if filepath:
-                        return (
-                            f"(file: {filepath}, content truncated, original {len(content)} chars, "
-                            "this is context compression not tool error, "
-                            "use shell_execute+python to read full file and generate deliverable)"
-                        )
-            except (json.JSONDecodeError, TypeError):
-                pass
-            return (
-                content[:_FILE_CONTENT_KEEP]
-                + f"\n...(file content truncated, original {len(content)} chars, "
-                "this is context compression not tool error, "
-                "use shell_execute+python to read full file and generate deliverable)"
-            )
-
+            return MemoryCompressionMixin._compress_file_content(content)
         # search: 截断
         if fn in _SEARCH_TOOLS:
             if len(content) <= _SEARCH_RESULT_THRESHOLD:
                 return content
             return content[:_SEARCH_RESULT_KEEP] + "\n...(search results truncated)"
-
         # 其他工具: 通用截断
         if len(content) <= _TOOL_RESULT_MAX_LENGTH:
             return content
         return content[:_TOOL_RESULT_MAX_LENGTH] + "\n...(truncated)"
+
+    @staticmethod
+    def _compress_browser_view_content(content: str) -> str:
+        """压缩 browser_view 类页面内容：阈值内原样保留，否则提取页面摘要或移除"""
+        if len(content) <= _BROWSER_CONTENT_THRESHOLD:
+            return content
+        try:
+            data = json.loads(content)
+            if isinstance(data, dict):
+                parts = []
+                if "page_state" in data:
+                    state = data["page_state"]
+                    parts.append(f"[page: {state.get('url', '?')}, title: {state.get('title', '?')}]")
+                    if state.get("hasBlockingElement"):
+                        parts.append("[has blocking element]")
+                if "interactive_elements" in data:
+                    elements = data["interactive_elements"]
+                    if isinstance(elements, list):
+                        parts.append(f"[{len(elements)} interactive elements]")
+                if data.get("screenshot"):
+                    # 截图base64不入压缩文本：已通过多模态image_url块传递，此处仅留标记
+                    parts.append("[screenshot: attached]")
+                if parts:
+                    return "(compressed) " + " ".join(parts)
+        except (json.JSONDecodeError, TypeError):
+            pass
+        return "(browser content removed for context compression)"
+
+    @staticmethod
+    def _compress_shell_content(content: str) -> str:
+        """压缩 shell 类内容：保留最后一条 console 的命令/输出并在超长时截断"""
+        try:
+            data = json.loads(content)
+            if isinstance(data, dict) and "console" in data:
+                console = data["console"]
+                if isinstance(console, list) and console:
+                    summarized = MemoryCompressionMixin._summarize_last_console(console[-1])
+                    if summarized is not None:
+                        return json.dumps(
+                            {"console": [summarized]},
+                            ensure_ascii=False,
+                        )
+        except (json.JSONDecodeError, TypeError):
+            pass
+        if len(content) <= _SHELL_OUTPUT_KEEP:
+            return content
+        return (
+            content[:_SHELL_OUTPUT_KEEP]
+            + f"\n...(shell output truncated, original {len(content)} chars, "
+            "this is context compression not tool error, "
+            "write result to file then read_file short summary for full content)"
+        )
+
+    @staticmethod
+    def _summarize_last_console(entry: Any) -> Optional[dict]:
+        """提取最后一条 console 的命令与截断后输出（非法条目返回 None）"""
+        if not isinstance(entry, dict):
+            return None
+        output = entry.get("output", "")
+        command = entry.get("command", "")
+        if len(output) > _SHELL_OUTPUT_KEEP:
+            output = (
+                output[:_SHELL_OUTPUT_KEEP]
+                + f"\n...(shell output truncated, original {len(output)} chars, "
+                "this is context compression not tool error, "
+                "write result to file then read_file short summary for full content)"
+            )
+        return {"command": command, "output": output}
+
+    @staticmethod
+    def _compress_file_content(content: str) -> str:
+        """压缩文件类内容：保留文件路径摘要或在超长时截断并提示改用脚本读取"""
+        if len(content) <= _FILE_CONTENT_KEEP:
+            return content
+        try:
+            data = json.loads(content)
+            if isinstance(data, dict):
+                filepath = data.get("filepath", data.get("path", ""))
+                if filepath:
+                    return (
+                        f"(file: {filepath}, content truncated, original {len(content)} chars, "
+                        "this is context compression not tool error, "
+                        "use shell_execute+python to read full file and generate deliverable)"
+                    )
+        except (json.JSONDecodeError, TypeError):
+            pass
+        return (
+            content[:_FILE_CONTENT_KEEP]
+            + f"\n...(file content truncated, original {len(content)} chars, "
+            "this is context compression not tool error, "
+            "use shell_execute+python to read full file and generate deliverable)"
+        )
 
     def _merge_consecutive_tool_messages(self) -> None:
         """合并连续的tool消息,减少消息数量(仅合并非并行的连续tool消息)

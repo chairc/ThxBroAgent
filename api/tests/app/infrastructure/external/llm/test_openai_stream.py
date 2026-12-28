@@ -27,7 +27,7 @@ from openai import APIStatusError, RateLimitError
 
 from app.domain.app_config.models.app_config import LLMConfig, LLMProvider
 from app.domain.ports.llm.usage import LLMUsageStats, llm_usage_scope
-from app.infrastructure.external.llm.exceptions import RetryableLLMError
+from app.infrastructure.external.llm.exceptions import NonRetryableLLMError, RetryableLLMError
 from app.infrastructure.external.llm.openai import OpenAILLM
 
 
@@ -95,9 +95,9 @@ class _FakeCompletions:
         return response
 
 
-async def _make_llm(completions: _FakeCompletions) -> OpenAILLM:
+async def _make_llm(completions: _FakeCompletions, **overrides: Any) -> OpenAILLM:
     """构造适配器并替换底层 SDK 客户端"""
-    llm = OpenAILLM(_config())
+    llm = OpenAILLM(_config(**overrides))
     await llm._client.close()
     llm._client = SimpleNamespace(chat=SimpleNamespace(completions=completions))
     return llm
@@ -212,3 +212,54 @@ async def test_astream_maps_rate_limit_error_to_retryable():
             pass
 
     assert exc_info.value.status_code == 429
+
+
+@pytest.mark.asyncio
+async def test_astream_400_fallback_precedes_parameter_healing():
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": "read",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }]
+    completions = _FakeCompletions([
+        _status_error(400, "tool_choice is not supported for this model"),
+        _status_error(400, "tool_choice is not supported for this model"),
+    ])
+    llm = await _make_llm(completions)
+
+    with pytest.raises(NonRetryableLLMError):
+        async for _ in llm.astream(
+            [{"role": "user", "content": "hi"}],
+            tools=tools,
+            tool_choice="required",
+        ):
+            pass
+
+    assert len(completions.calls) == 2
+    assert "stream_options" in completions.calls[0]
+    assert "stream_options" not in completions.calls[1]
+    assert completions.calls[1]["tool_choice"] == "required"
+    assert llm._tool_choice_rejected is False
+
+
+@pytest.mark.asyncio
+async def test_astream_releases_slot_when_generator_closed_early():
+    completions = _FakeCompletions([
+        _FakeStream([_chunk(content="first"), _chunk(content="second")]),
+    ])
+    llm = await _make_llm(completions, max_concurrency=1)
+    # 绕过分布式信号量，验证进程内信号量在生成器提前关闭时的 finally 释放
+    llm._dist_semaphore = None
+    assert llm._semaphore is not None
+
+    agen = llm.astream([{"role": "user", "content": "hi"}])
+    first = await agen.__anext__()
+    assert first.delta_content == "first"
+    assert llm._semaphore.locked() is True
+
+    await agen.aclose()
+
+    assert llm._semaphore.locked() is False

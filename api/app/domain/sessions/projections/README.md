@@ -15,7 +15,7 @@ projections/
 
 | 文件 | 职责 |
 | --- | --- |
-| `replay_view_builder.py` | S2 轨迹回放聚合视图构建器(replay_view, 纯函数) |
+| `replay_view_builder.py` | S2 轨迹回放聚合视图构建器(replay_view, 纯函数；轮次/消息归类、事件归档与耗时收尾辅助) |
 | `session_origin.py` | 会话来源派生(只读投影, 无迁移) |
 
 ## 依赖与边界

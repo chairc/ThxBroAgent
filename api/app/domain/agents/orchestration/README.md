@@ -9,9 +9,21 @@ orchestration/
 ├── __init__.py  # 包入口
 ├── base_flow.py  # Flow 基类与状态定义。
 ├── plan_update_policy.py  # 条件化计划更新策略(Batch 30 / )
-├── planner_agent.py  # 规划 Agent。
-├── planner_react_flow.py  # Planner→ReAct→Summarize 流程。
-└── react_agent.py  # ReAct 执行 Agent。
+├── planner_agent.py  # 规划 Agent 门面（创建/更新计划入口、步骤合并辅助与工具摘要）。
+├── planner_update_mixin.py  # 计划更新 Mixin（更新 query 构建、JSON 解析、步骤合并与修订说明）。
+├── planner_react_flow.py  # Planner→ReAct→Summarize 流程门面（构造、invoke 顺序编排、预算与状态文案）。
+├── planner_react_flow_constants.py  # 流程共享常量与默认实例（原模块同名再导出）。
+├── planner_react_flow_context.py  # 运行期上下文与提示词注入（历史补种、关键事实、话题切换、交付物/能力摘要）。
+├── planner_react_flow_skills.py  # 本轮选择/附件技能提示与脚本路径提示注入。
+├── planner_react_flow_state.py  # 任务工作笔记、阶段切换状态块、轮次交付物扫描与兜底摘要。
+├── planner_react_flow_phases.py  # 轮次准备与 planning/executing/updating 阶段编排。
+├── planner_react_flow_summary.py  # summarizing 阶段：扫描合并、交付门禁、判据核验与交付兜底。
+├── react_agent.py  # ReAct 执行 Agent 门面（系统提示、execute_step 包装与步骤执行主流程）。
+├── react_agent_constants.py  # ReAct 共享常量（重试/超时/强制轮/研究关键词等）。
+├── react_agent_events.py  # 提问/跟进询问识别与 message_ask_user 事件构建辅助（原模块再导出）。
+├── react_agent_query.py  # 执行 query 构建 Mixin（前序摘要、能力/合并/重试/多模态引导）。
+├── react_agent_summary.py  # summarize、最终语言纠偏与末步晋升 Mixin。
+└── react_agent_step.py  # 单步骤事件分发、结果解析、重试与收口 Mixin。
 ```
 
 ## 模块与入口
@@ -20,9 +32,21 @@ orchestration/
 | --- | --- |
 | `base_flow.py` | Flow 基类与状态定义。 |
 | `plan_update_policy.py` | 条件化计划更新策略(Batch 30 / ) |
-| `planner_agent.py` | 规划 Agent。 |
-| `planner_react_flow.py` | Planner→ReAct→Summarize 流程。 |
-| `react_agent.py` | ReAct 执行 Agent。 |
+| `planner_agent.py` | 规划 Agent 门面。 |
+| `planner_update_mixin.py` | 计划更新解析/合并 Mixin。 |
+| `planner_react_flow.py` | Planner→ReAct→Summarize 流程门面。 |
+| `planner_react_flow_constants.py` | 流程共享常量与默认实例。 |
+| `planner_react_flow_context.py` | 运行期上下文与提示词注入 Mixin。 |
+| `planner_react_flow_skills.py` | 技能提示注入 Mixin。 |
+| `planner_react_flow_state.py` | 任务状态与轮次交付物 Mixin。 |
+| `planner_react_flow_phases.py` | 轮次准备与规划/执行/更新阶段 Mixin。 |
+| `planner_react_flow_summary.py` | 总结阶段与交付门禁 Mixin。 |
+| `react_agent.py` | ReAct 执行 Agent 门面。 |
+| `react_agent_constants.py` | ReAct 共享常量。 |
+| `react_agent_events.py` | 提问/跟进询问识别与反问事件辅助。 |
+| `react_agent_query.py` | 执行 query 构建 Mixin。 |
+| `react_agent_summary.py` | 汇总与最终交付 Mixin。 |
+| `react_agent_step.py` | 单步骤事件处理与收口 Mixin。 |
 
 ## 回复语言与提示词包
 

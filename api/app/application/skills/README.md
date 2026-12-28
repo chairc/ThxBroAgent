@@ -9,13 +9,21 @@
 ```text
 __init__.py
 service.py
+skill_catalog_creation.py
+skill_catalog_draft.py
+skill_catalog_errors.py
+skill_catalog_limits.py
 ```
 
 ## 模块与入口
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
-| `service.py` | `SkillAccessError`、`SkillForbiddenError`、`SkillCatalogService` | 技能中心应用服务 - 列表/详情/版本/安装/收藏/创建/编辑/归档/上传/对话提炼 |
+| `service.py` | `SkillAccessError`、`SkillForbiddenError`、`SkillCatalogService` | 技能中心应用服务门面 - 列表/详情/版本/安装/收藏/归档/审核/索引与指南 |
+| `skill_catalog_creation.py` | `SkillCreationMixin` | 技能写路径：创建（校验/归一化/归档恢复/配额新建）、编辑、包上传与对话保存 |
+| `skill_catalog_draft.py` | `SkillDraftMixin`、`_DraftInsufficientError` | 对话提炼：会话归属、回答定位、LLM 蒸馏、草稿归一化与降级模板 |
+| `skill_catalog_errors.py` | `SkillAccessError`、`SkillForbiddenError` | 技能访问异常叶子模块（服务门面再导出） |
+| `skill_catalog_limits.py` | 长度/超时/控制字符常量 | 创建与提炼共享限制常量 |
 
 > 语言：`REPLY_LANGUAGE_MODE` 开启时，对话提炼技能的提示词按问答语言选择 `SKILL_EXTRACTION_PROMPT_ZH` / `_EN` 并追加 `<working_language>` 块，技能名称/描述跟随用户语言；关闭时固定中文模板、原样不变。
 
@@ -32,7 +40,7 @@ service.py
 
 ## 扩展指引
 
-- 新增用例方法加到 `service.py` 的对应类；请求/响应模型放 `models.py`；文件超过 600 行时按读写与外部调用拆分内部文件，不新建平行服务。
+- 新增用例方法加到 `service.py` 的对应类；创建/编辑/上传/保存写路径放 `skill_catalog_creation.py`，对话提炼放 `skill_catalog_draft.py`，共享限制放 `skill_catalog_limits.py`；请求/响应模型放 `models.py`；不新建平行服务。
 - 创建个人技能（手动创建、技能包保存、草稿保存）按 `owner_user_id + name` 判重；命中同名归档记录时恢复该记录并追加版本，不新建行——归档仍占用数据库唯一约束，不能当作"名称已释放"。
 
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md) 为准。

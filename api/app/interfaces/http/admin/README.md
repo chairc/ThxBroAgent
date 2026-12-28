@@ -8,10 +8,16 @@
 admin/
 ├── __init__.py  # 包入口
 ├── access_routes.py  # 角色与权限路由：权限目录/角色 CRUD/用户角色授予/有效访问预览
+├── admin_a2a_routes.py  # 管理端 A2A 服务配置：列表/增改删/启停（按分类派生鉴权）
+├── admin_asset_routes.py  # 管理端用户服务用量/启停、所有权转移、资产总览与孤儿资产
 ├── admin_content_routes.py  # 管理端内容治理路由(M3): 用户记忆/技能跨用户总览与处置
 ├── admin_deletion_routes.py  # 待注销账户列表与恢复期撤销(超管)
-├── admin_routes.py  # 系统管理路由 - 用户管理（含超管手动创建）/MCP&A2A配置管理/权限分配
+├── admin_mcp_routes.py  # 管理端 MCP 服务配置：列表/健康快照/工具探测/增改删/启停
+├── admin_permission_routes.py  # 管理端用户 MCP/A2A 权限分配（平台管理员仅密钥模式）
+├── admin_routes.py  # 系统管理路由聚合门面（兼容再导出端点函数与 router）
 ├── admin_skill_routes.py  # 管理端系统技能路由(C4技能自服务): 列表/启停/在线编辑/效果回流统计
+├── admin_tooling_routes.py  # 管理端工具包描述符与工具加载状态只读路由
+├── admin_user_routes.py  # 管理端用户管理：CRUD/状态/资料/密码/资产影响/删除/会话列表
 ├── app_config_routes.py  # 应用配置管理路由（含登录注册策略、MCP/A2A 与模型目录）
 ├── authz_audit_routes.py  # 平台授权审计查询（admin.audit.read）
 ├── drive_admin_routes.py  # 系统管理-资料库配额：默认配额/用户用量配额/重算
@@ -29,7 +35,13 @@ admin/
 | `access_routes.py` | 平台角色/权限目录与组织作用域角色配置：目录读取按 `admin.roles.read` / `admin.permissions.read`，组织角色权限目录 `GET /admin/permissions/organization` 按 `admin.permissions.org.read`，角色 CRUD 按 `admin.roles.write`（非超管写入受自身权限子集限制，`super_admin` 角色只读）；平台角色授予仍超管专属；组织 owner/admin 通过 `/organizations/{org_id}/roles|permissions` 自助管理（内置角色名称只读、权限可配置） |
 | `admin_content_routes.py` | 管理端内容治理路由(M3)：用户记忆/个人技能跨用户总览与处置，支持可选 `page`/`page_size`/`active_only` 后台分页与响应 `pagination`（不传分页参数保持原有返回）；读取按 `admin.content.governance.read`、归档按 `admin.content.governance.write` |
 | `admin_deletion_routes.py` | 待注销账户脱敏列表与恢复期撤销；审计不记录目标联系方式。 |
-| `admin_routes.py` | 系统管理路由：用户管理按 `admin.users.read/write`；MCP/A2A 服务管理按 `admin.mcp.*` / `admin.a2a.*`，列表支持可选 `page`/`page_size`/`search` 后台分页与响应 `pagination`（不传分页参数保持原有返回）；工具包按 `admin.tools.read`；服务使用情况按 `admin.server.overview.read`（启停按服务类型走 `admin.mcp.write` / `admin.a2a.write`）；资产总览按 `admin.asset.overview.read`、孤儿资产按 `admin.asset.orphans.read/write`；Bot 转移按 `admin.bot.write`（超管专属）；超管账户受保护（不可改角色/状态/密码/删除），用户会话列表对非超管屏蔽超管目标（403） |
+| `admin_routes.py` | 系统管理路由聚合门面：按原顺序组合用户/MCP/A2A/权限/工具包/资产子路由，并兼容再导出全部端点函数与 `router` |
+| `admin_user_routes.py` | 用户管理（`admin.users.read/write`）：CRUD/状态/资料/密码/资产影响/删除（含阻断影响面统一响应）/会话列表（超管目标对非超管屏蔽 403）；超管账户受保护 |
+| `admin_mcp_routes.py` | MCP 服务配置（`admin.mcp.*`）：列表支持可选分页与搜索、健康快照（本副本口径）、工具懒加载探测（带管理员个人密钥）、增改删与启停；鉴权策略按分类派生（platform→user_api_key，system→none） |
+| `admin_a2a_routes.py` | A2A 服务配置（`admin.a2a.*`）：列表支持可选分页与搜索、增改删与启停；更新仅提交部分鉴权字段时保留库中原凭证（`auth_provided`），非法策略返回 400 |
+| `admin_permission_routes.py` | 用户 MCP/A2A 权限查看与全量覆盖设置；非超管仅可维护个人密钥（`keys_only`） |
+| `admin_tooling_routes.py` | 工具包描述符与工具加载状态只读查询（`admin.tools.read`），优先运行时快照、无则按配置推导 |
+| `admin_asset_routes.py` | 用户服务使用情况（`admin.server.overview.read`）与启停（按服务类型走 MCP/A2A 写码）、Bot/MCP/A2A 所有权转移、资产总览与孤儿资产治理（超管专属） |
 | `admin_skill_routes.py` | 管理端系统技能路由(C4技能自服务)：列表 / 版本 / 正文 / 启停 / 发布按 `admin.skill.read` / `admin.skill.write`；公开技能审核队列按 `admin.content.review.read` / `admin.content.review.write` |
 | `app_config_routes.py` | 应用配置管理路由，校验注册渠道通知能力已就绪后才允许启用；`/models*` 为模型目录 CRUD/用量/审计，按 `admin.model.read/write` 判定，模型列表与用量聚合支持可选 `page`/`page_size` 后台分页（模型列表附带全量口径 `unhealthy_count`），`/models/classification` 读写问题分类模型（fast 角色），`POST /models/{id}/probe` 立即巡检并回写健康状态；MCP / A2A 服务配置按 `admin.mcp.*` / `admin.a2a.*` |
 | `authz_audit_routes.py` | 平台授权审计查询：`GET /admin/authz-audit` 只读分页、动作 / 操作者 / 目标用户 / 时间筛选；按平台码 `admin.audit.read` 判定（超管直通），当前无独立前端页面模块。 |

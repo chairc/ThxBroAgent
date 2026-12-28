@@ -9,16 +9,26 @@
 ```text
 drive/
 ├── __init__.py
-└── service.py
+├── service.py                 # 服务门面（组合各职责 Mixin，兼容再导出辅助函数）
+├── drive_helpers.py           # 共享常量与纯函数（名称/正文类型/UTC 归一）
+├── drive_access_mixin.py      # 节点加载、权限解析、父目录/所有者校验、配额校验与快照辅助
+├── drive_entries_mixin.py     # 节点列表/检索/上传/新建/重命名移动/删除/收藏
+├── drive_content_mixin.py     # 文本正文读写、附件快照、下载与直链
+├── drive_sharing_mixin.py     # Agent 写授权、站内共享、外链与公开下载限流
+└── drive_quota_mixin.py       # 用量/配额查询、跨域写入口、重算与管理端分页
 ```
 
 ## 模块与入口
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
-| `service.py` | `DriveService` | 文件库树节点生命周期、上传下载、文本编辑与用量查询 |
-| `service.py` | `normalize_entry_name` | 名称校验与规范化（去空白、拒绝路径分隔符） |
-| `service.py` | `resolve_content_kind` / `normalize_utc` | 正文类型判断与乐观锁时间归一 |
+| `service.py` | `DriveService` | 文件库服务门面，保留原导入路径与签名 |
+| `drive_entries_mixin.py` | `DriveEntriesMixin` | 文件库树节点生命周期、上传下载与搜索收藏 |
+| `drive_content_mixin.py` | `DriveContentMixin` | 文本编辑、快照与下载 |
+| `drive_sharing_mixin.py` | `DriveSharingMixin` | 共享、外链与 Agent 写授权 |
+| `drive_quota_mixin.py` | `DriveQuotaMixin` | 云空间用量与配额管理 |
+| `drive_access_mixin.py` | `DriveAccessMixin` | 内部权限与配额辅助（不直接对外） |
+| `drive_helpers.py` | `normalize_entry_name` / `resolve_content_kind` / `normalize_utc` | 名称校验、正文类型判断与乐观锁时间归一（经 `service.py` 再导出） |
 
 ## 上传与下载
 
@@ -61,7 +71,7 @@ drive/
 
 ## 扩展指引
 
-- 新增用例方法加到 `service.py` 的 `DriveService`；上传/编辑/共享按规格拆到后续单元，不新建平行服务。
+- 新增用例方法加到对应职责 Mixin，由 `service.py` 的 `DriveService` 组合；共享常量与纯函数放 `drive_helpers.py`，不新建平行服务或第二套权限逻辑。
 - 所有写操作必须经 `uow_factory` 创建独立工作单元，归属与权限校验留在本层。
 
 ## 验证

@@ -6,6 +6,7 @@
 
 | 路径 | 覆盖内容 |
 | --- | --- |
+| `a2a/` | A2A 入站服务：Agent Card、凭证管理、来源认证、幂等提交、执行状态迁移与失败回执、限流降级 |
 | `admin/` | 管理端用户/组织/角色/权限/系统设置测试；`settings/` 覆盖 SMTP 配置保护 |
 | `agents/` | Agent 会话准入、错误续跑锚点、模型视觉降级、轮次模型注入与审计、个性化接线 |
 | `app_config/` | 模型目录、Base URL 守卫、模型巡检、配额与用量聚合 |
@@ -19,6 +20,8 @@
 | `test_knowledge_index.py` | 向量输入、分块编辑与重排开关行为 |
 | `test_project_assignment.py` | 移动、重命名和删除只开启一个工作单元 |
 | `test_schedule_reconcile.py` | 双副本、重启、跨日、旧回调、漏跑、手动触发与清空回读、无效输入保护旧值、Cron 启用 |
+| `test_scheduled_task_updates.py` | 定时任务字段更新合并：直接字段、静默时段/CIDR/MCP 配置规范化、事件类型收敛、webhook 密钥补齐与 direct session 规则 |
+| `test_skill_catalog_draft.py` | 对话提炼拆分：回答不足拒绝、LLM 不可用降级模板、同名冲突告警、LLM 不可提炼报错与草稿归一化 |
 | `test_execution_result.py` | 等待、最终消息、失败、取消和租约释放 |
 
 ## 验证方式

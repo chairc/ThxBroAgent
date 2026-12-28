@@ -19,7 +19,7 @@ llm/
 │   ├── llm.py  # OpenAI 兼容适配器组合入口与配置属性
 │   ├── invocation.py  # 单次/重试调用与响应解析
 │   ├── request.py  # 请求参数、思考/图片兼容和请求体构建
-│   ├── stream.py  # 流式响应处理
+│   ├── stream.py  # 流式调用：参数组装、400 自愈重发、增量解析与异常映射
 │   └── support.py  # 参数拒绝特征标记
 ├── embeddings.py  # 嵌入服务: 将文本转为向量(支持Ollama + 扩展接口)
 ├── exceptions.py  # LLM 调用异常类型
@@ -38,7 +38,7 @@ llm/
 | `openai/llm.py` | 实现 `LLM` 端口并组合 OpenAI 适配器职责 |
 | `openai/request.py` | 构建请求参数，处理思考参数、图片压缩/降级及网关参数兼容 |
 | `openai/invocation.py` | 单次调用与响应解析（重试执行复用 `http_retry.invoke_with_retry`） |
-| `openai/stream.py` | 流式响应与增量内容转换 |
+| `openai/stream.py` | 流式调用：参数组装、400 自愈重发（stream_options 优先）、增量解析、TTFT/usage 采集与异常映射 |
 | `openai/support.py` | 网关参数拒绝特征标记（reasoning_effort / tool_choice） |
 | `embeddings.py` | 嵌入服务: 将文本转为向量(支持Ollama + 扩展接口) |
 | `exceptions.py` | LLM 调用异常类型 |
