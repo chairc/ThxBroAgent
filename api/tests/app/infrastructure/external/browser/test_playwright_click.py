@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.infrastructure.external.browser import playwright_browser_interaction as interaction
 from app.infrastructure.external.browser.playwright_browser_interaction import (
     PlaywrightBrowserInteractionMixin,
 )
@@ -45,7 +46,11 @@ class _Harness(PlaywrightBrowserInteractionMixin):
         self._snapshot_version = 7
         self._ref_map: dict = {}
         self.resolved: List[Optional[Any]] = []
+        self.text_results: List[Optional[Any]] = []
+        self.interactable_responses: List[dict] = []
+        self.dismiss_result = False
         self.clicks: List[tuple] = []
+        self.climbs: List[Any] = []
         self.extract_calls = 0
         self.next_url: Optional[str] = None
 
@@ -59,12 +64,18 @@ class _Harness(PlaywrightBrowserInteractionMixin):
         self.extract_calls += 1
 
     async def _locate_element_by_text(self, _text: str) -> Optional[Any]:
-        return None
+        return self.text_results.pop(0) if self.text_results else None
 
     async def _check_element_interactable(self, _element: Any) -> dict:
+        if self.interactable_responses:
+            return self.interactable_responses.pop(0)
         return {"interactable": True}
 
+    async def _auto_dismiss_blocking_elements(self) -> bool:
+        return self.dismiss_result
+
     async def _climb_to_clickable_ancestor(self, element: Any) -> Any:
+        self.climbs.append(element)
         return element
 
     async def _click_with_retry(
@@ -115,3 +126,64 @@ async def test_click_impl_stale_ref_falls_back_and_reports_failure():
     assert "ref[@e1]对应的元素不存在或已失效" in result.message
     assert "文本[Left]也未找到" in result.message
     assert harness.clicks == []
+
+
+@pytest.mark.asyncio
+async def test_click_impl_ref_disabled_reports_failure():
+    page = _FakePage("https://example.com/")
+    harness = _Harness(page)
+    element = object()
+    harness.resolved = [element]
+    harness.interactable_responses = [{"interactable": False, "reason": "disabled"}]
+
+    result = await harness._click_impl(ref="@e1")
+
+    assert result.success is False
+    assert result.message == "ref[@e1]的元素已被禁用(disabled)"
+    assert harness.clicks == []
+
+
+@pytest.mark.asyncio
+async def test_click_impl_occluded_dismissed_retries_ref_click(monkeypatch):
+    page = _FakePage("https://example.com/")
+    harness = _Harness(page)
+    stale, fresh = object(), object()
+    harness.resolved = [stale, fresh]
+    harness.interactable_responses = [{"interactable": False, "reason": "occluded"}]
+    harness.dismiss_result = True
+
+    async def _no_sleep(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(interaction.asyncio, "sleep", _no_sleep)
+
+    result = await harness._click_impl(ref="@e1")
+
+    assert result.success is True
+    assert harness.clicks == [(fresh, "@e1")]
+    assert harness.climbs == [fresh]
+
+
+@pytest.mark.asyncio
+async def test_click_impl_text_success_without_ancestor_climb():
+    page = _FakePage("https://example.com/")
+    harness = _Harness(page)
+    element = object()
+    harness.text_results = [element]
+
+    result = await harness._click_impl(text="提交")
+
+    assert result.success is True
+    assert harness.clicks == [(element, "提交")]
+    assert harness.climbs == []
+
+
+@pytest.mark.asyncio
+async def test_click_impl_coordinate_clicks_mouse():
+    page = _FakePage("https://example.com/")
+    harness = _Harness(page)
+
+    result = await harness._click_impl(coordinate_x=12.5, coordinate_y=34.5)
+
+    assert result.success is True
+    page.mouse.click.assert_awaited_once_with(12.5, 34.5)
