@@ -8,14 +8,27 @@ A2A 入站请求编排：接收外部 Agent 调用，完成鉴权、幂等与会
 
 ```text
 __init__.py
-service.py
+service.py                         # 服务门面（组合各职责 Mixin）
+a2a_shared.py                      # 共享常量、协议错误、身份模型与后台任务辅助
+a2a_card_mixin.py                  # Agent Card 发现入口
+a2a_credentials_mixin.py           # 凭证签发/列表/吊销与管理权限
+a2a_auth_mixin.py                  # 来源认证、HMAC 校验与可运行版本复核
+a2a_rate_limit_mixin.py            # 客户端限流与进程内令牌桶兜底
+a2a_protocol_mixin.py              # 任务提交/状态查询、启动恢复与清理
+a2a_execution_mixin.py             # 租约执行、心跳续租与终态落库
 ```
 
 ## 模块与入口
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
-| `service.py` | `A2AInboundError`、`InboundIdentity`、`A2AInboundService` | A2A 入站服务（U5） |
+| `service.py` | `A2AInboundError`、`InboundIdentity`、`A2AInboundService` | A2A 入站服务门面（U5），保留原导入路径与签名 |
+| `a2a_card_mixin.py` | `A2ACardMixin.get_agent_card` | 能力声明与执行配置同源生成 |
+| `a2a_credentials_mixin.py` | `A2ACredentialMixin` | 凭证签发（仅落哈希）、列表、吊销与权限校验 |
+| `a2a_auth_mixin.py` | `A2AAuthMixin` | Bearer/API Key/HMAC 来源认证与目标 Bot 归属校验 |
+| `a2a_rate_limit_mixin.py` | `A2ARateLimitMixin` | Redis 固定窗口优先，超预算/故障降级本地令牌桶 |
+| `a2a_protocol_mixin.py` | `A2AProtocolMixin` | 提交幂等、并发上限、查询隔离、启动恢复与清理 |
+| `a2a_execution_mixin.py` | `A2AExecutionMixin` | 租约领取/接管、心跳续租、消费 chat 与条件落终态 |
 
 ## 依赖
 
@@ -30,6 +43,6 @@ service.py
 
 ## 扩展指引
 
-- 新增用例方法加到 `service.py` 的对应类；请求/响应模型放 `models.py`；文件超过 600 行时按读写与外部调用拆分内部文件，不新建平行服务。
-
+- 新增用例方法加到对应职责 Mixin；请求/响应模型放 `models.py`；不新建平行服务或第二套执行逻辑。
+- 各 Mixin 通过 `A2AInboundService` 组合访问实例状态；跨 Mixin 只依赖 `a2a_shared.py` 的常量与错误类型，避免循环导入。
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md) 为准。
