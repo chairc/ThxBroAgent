@@ -14,13 +14,13 @@
 # limitations under the License.
 
 """浏览器点击异步路径行为特征测试（不依赖真实 Playwright 页面）。"""
+import asyncio
 from types import SimpleNamespace
 from typing import Any, List, Optional
 from unittest.mock import AsyncMock
 
 import pytest
 
-from app.infrastructure.external.browser import playwright_browser_interaction as interaction
 from app.infrastructure.external.browser.playwright_browser_interaction import (
     PlaywrightBrowserInteractionMixin,
 )
@@ -155,7 +155,7 @@ async def test_click_impl_occluded_dismissed_retries_ref_click(monkeypatch):
     async def _no_sleep(_seconds: float) -> None:
         return None
 
-    monkeypatch.setattr(interaction.asyncio, "sleep", _no_sleep)
+    monkeypatch.setattr(asyncio, "sleep", _no_sleep)
 
     result = await harness._click_impl(ref="@e1")
 
