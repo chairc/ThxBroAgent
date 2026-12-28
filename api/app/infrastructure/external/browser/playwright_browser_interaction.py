@@ -19,7 +19,7 @@ import asyncio
 import logging
 import re
 import time
-from typing import Optional, Any, Dict
+from typing import Awaitable, Callable, Dict, Optional, Tuple, Any
 
 
 from app.domain.agents.models.tool_result import ToolResult
@@ -360,6 +360,222 @@ class PlaywrightBrowserInteractionMixin:
             pass
         return element
 
+    async def _refresh_element(
+            self,
+            locate: Callable[[], Awaitable[Optional[Any]]],
+            log_label: str,
+            fallback: Optional[Callable[[], Awaitable[Optional[Any]]]] = None,
+    ) -> Optional[Any]:
+        """刷新交互元素缓存并重试定位
+
+        Args:
+            locate: 刷新后执行的定位协程工厂
+            log_label: 快照刷新日志中的目标标签
+            fallback: 刷新仍失败时的最终定位回退
+
+        Returns:
+            定位到的元素；未找到时返回 None
+        """
+        version_before = self._snapshot_version
+        await self._extract_interactive_elements()
+        element = await locate()
+        if not element and fallback is not None:
+            element = await fallback()
+        if element and self._snapshot_version != version_before and self._snapshot_version > 0:
+            logger.info(
+                f"click {log_label} triggered snapshot refresh "
+                f"(v{version_before}->v{self._snapshot_version})"
+            )
+        return element
+
+    async def _prepare_clickable_target(
+            self,
+            element: Any,
+            *,
+            label: str,
+            refresh: Callable[[], Awaitable[Optional[Any]]],
+    ) -> Tuple[Optional[Any], Optional[ToolResult]]:
+        """检查元素可交互性并处理遮挡、滚动与禁用状态
+
+        Args:
+            element: 已定位元素
+            label: 错误消息中的目标标签（如 `ref[@e1]`、`文本[提交]`、`索引0`）
+            refresh: 消除阻塞元素后重新定位同一目标的协程工厂
+
+        Returns:
+            (处理后的元素, 失败 ToolResult)；成功时第二项为 None
+        """
+        interactable = await self._check_element_interactable(element)
+        if interactable.get("interactable", True):
+            return element, None
+
+        reason = interactable.get("reason", "unknown")
+        if reason == "occluded":
+            dismissed = await self._auto_dismiss_blocking_elements()
+            if dismissed:
+                await asyncio.sleep(0.5)
+                refreshed = await refresh()
+                if not refreshed:
+                    return None, ToolResult(
+                        success=False,
+                        message=f"消除阻塞元素后{label}的元素不存在",
+                    )
+                return refreshed, None
+        elif reason in ("hidden", "zero_size"):
+            await self._scroll_into_view(element)
+            await asyncio.sleep(0.3)
+        elif reason == "disabled":
+            return None, ToolResult(
+                success=False,
+                message=f"{label}的元素已被禁用(disabled)",
+            )
+        elif reason == "pointer_events_none":
+            pass
+        return element, None
+
+    async def _click_by_ref(self, ref_str: str) -> Optional[ToolResult]:
+        """按语义引用定位并点击元素
+
+        Args:
+            ref_str: 去除首尾空白后的 ref 标识
+
+        Returns:
+            失败结果；点击成功返回 None（由主流程统一收尾）
+        """
+        element = await self._resolve_ref_validated(ref_str)
+        if not element:
+            ref_text = (self._ref_map.get(ref_str, {}) or {}).get("text", "")
+
+            async def _text_fallback() -> Optional[Any]:
+                if not ref_text:
+                    return None
+                logger.info(f"ref[{ref_str}] stale, falling back to text locator [{ref_text}]")
+                found = await self._locate_element_by_text(ref_text)
+                if found:
+                    logger.info(f"ref[{ref_str}] located successfully via text fallback")
+                return found
+
+            element = await self._refresh_element(
+                lambda: self._resolve_ref_validated(ref_str),
+                f"ref[{ref_str}]",
+                fallback=_text_fallback,
+            )
+            if not element:
+                return ToolResult(
+                    success=False,
+                    message=f"ref[{ref_str}]对应的元素不存在或已失效"
+                            + (f",文本[{ref_text}]也未找到" if ref_text else ""),
+                )
+
+        element, failure = await self._prepare_clickable_target(
+            element,
+            label=f"ref[{ref_str}]",
+            refresh=lambda: self._resolve_ref_validated(ref_str),
+        )
+        if failure is not None:
+            return failure
+
+        # 非语义交互元素(span/div)攀升到可点击祖先(确保触发框架事件)
+        element = await self._climb_to_clickable_ancestor(element)
+        if not await self._click_with_retry(element, target_description=ref_str):
+            return ToolResult(success=False, message=f"点击ref[{ref_str}]的元素失败(已尝试6种策略)")
+        return None
+
+    async def _click_by_text(self, text: str) -> Optional[ToolResult]:
+        """按可见文本语义定位并点击元素
+
+        Args:
+            text: 文本定位目标（保持原始入参，不额外裁剪）
+
+        Returns:
+            失败结果；点击成功返回 None
+        """
+        element = await self._locate_element_by_text(text)
+        if not element:
+            element = await self._refresh_element(
+                lambda: self._locate_element_by_text(text),
+                f"text [{text}]",
+            )
+            if not element:
+                return ToolResult(success=False, message=f"未找到文本为[{text}]的元素")
+
+        element, failure = await self._prepare_clickable_target(
+            element,
+            label=f"文本[{text}]",
+            refresh=lambda: self._locate_element_by_text(text),
+        )
+        if failure is not None:
+            return failure
+
+        if not await self._click_with_retry(element, target_description=text):
+            return ToolResult(success=False, message=f"点击文本[{text}]的元素失败(已尝试6种策略)")
+        return None
+
+    async def _click_by_index(self, index: int) -> Optional[ToolResult]:
+        """按交互元素索引定位并点击元素
+
+        Args:
+            index: 交互元素索引
+
+        Returns:
+            失败结果；点击成功返回 None
+        """
+        element = await self._get_element_by_id(index)
+        if not element:
+            element = await self._refresh_element(
+                lambda: self._get_element_by_id(index),
+                f"index {index}",
+            )
+            if not element:
+                return ToolResult(success=False, message=f"索引{index}对应的元素不存在")
+
+        element, failure = await self._prepare_clickable_target(
+            element,
+            label=f"索引{index}",
+            refresh=lambda: self._get_element_by_id(index),
+        )
+        if failure is not None:
+            return failure
+
+        if not await self._click_with_retry(element):
+            return ToolResult(
+                success=False,
+                message=f"点击索引{index}的元素失败(已尝试5种策略,索引无语义描述未启用视觉兜底)",
+            )
+        return None
+
+    async def _build_click_result(self, url_before_click: Optional[str]) -> ToolResult:
+        """构建点击成功结果并检测点击后导航
+
+        导航检测：点击后URL变化说明触发了页面跳转(SPA路由切换或全页导航)。
+        提供导航通知+新页面状态(URL/标题/滚动信息)，让LLM直接感知当前位置，
+        无需额外browser_view确认，消除导航循环。
+
+        Args:
+            url_before_click: 点击前页面 URL
+
+        Returns:
+            点击成功 ToolResult（data 含 snapshot_version，导航时追加 navigation_info/page_state）
+        """
+        result_data: Dict[str, Any] = {"snapshot_version": self._snapshot_version}
+        url_after_click = self.page.url if self.page else None
+        if url_before_click is not None and url_after_click != url_before_click:
+            try:
+                state = await self.page.evaluate(GET_PAGE_STATE_FUNC)
+            except Exception:
+                state = {"url": url_after_click, "title": ""}
+            result_data["navigation_info"] = {
+                "from_url": url_before_click,
+                "to_url": url_after_click,
+                "title": state.get("title", ""),
+            }
+            result_data["page_state"] = state
+            logger.info(
+                f"click triggered navigation: {url_before_click} -> {url_after_click} "
+                f"(title={state.get('title', '')})"
+            )
+        return ToolResult(success=True, data=result_data)
+
     async def _click_impl(
             self,
             ref: Optional[str] = None,
@@ -369,155 +585,42 @@ class PlaywrightBrowserInteractionMixin:
             coordinate_y: Optional[float] = None,
     ) -> ToolResult:
         """点击实现(无锁)，五级容错策略+快照版本校验+导航检测
+
         参数优先级: ref > text > coordinate > index。
-        ref为accessibility tree语义引用(最稳定),text语义定位次之(LLM推理步骤少、不依赖易过期索引)。"""
+        ref为accessibility tree语义引用(最稳定)，text语义定位次之(LLM推理步骤少、不依赖易过期索引)。
+
+        Args:
+            ref: 语义引用
+            text: 文本定位目标
+            index: 交互元素索引
+            coordinate_x: 坐标 x
+            coordinate_y: 坐标 y
+
+        Returns:
+            点击结果 ToolResult
+        """
         await self._ensure_page()
         url_before_click = self.page.url if self.page else None  # 记录点击前URL，用于检测意外导航
         try:
+            failure: Optional[ToolResult] = None
             if ref is not None and ref.strip():
                 # ref分支: 增强解析(data-manus-id+tag校验+语义回退,防SPA重渲染错位)
-                ref_str = ref.strip()
-                element = await self._resolve_ref_validated(ref_str)
-                if not element:
-                    # ref可能因页面未加载完成或缓存过期,刷新后重试一次(最后手段)
-                    version_before = self._snapshot_version
-                    await self._extract_interactive_elements()
-                    element = await self._resolve_ref_validated(ref_str)
-                    if not element:
-                        # 最终回退: 用ref_map中缓存的文本语义定位(会话d1eb3b5c根因:
-                        # SPA重渲染后ref号漂移,@e372在新快照中指向不同元素。但ref_map
-                        # 缓存了原始文本如"Left",可用文本定位保持LLM操作意图)。
-                        ref_text = (self._ref_map.get(ref_str, {}) or {}).get("text", "")
-                        if ref_text:
-                            logger.info(f"ref[{ref_str}] stale, falling back to text locator [{ref_text}]")
-                            element = await self._locate_element_by_text(ref_text)
-                        if not element:
-                            return ToolResult(
-                                success=False,
-                                message=f"ref[{ref_str}]对应的元素不存在或已失效"
-                                        + (f",文本[{ref_text}]也未找到" if ref_text else ""),
-                            )
-                        logger.info(f"ref[{ref_str}] located successfully via text fallback")
-                    if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"click ref[{ref_str}] triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
-
-                interactable = await self._check_element_interactable(element)
-                if not interactable.get("interactable", True):
-                    reason = interactable.get("reason", "unknown")
-                    if reason == "occluded":
-                        dismissed = await self._auto_dismiss_blocking_elements()
-                        if dismissed:
-                            await asyncio.sleep(0.5)
-                            element = await self._resolve_ref_validated(ref_str)
-                            if not element:
-                                return ToolResult(success=False, message=f"消除阻塞元素后ref[{ref_str}]的元素不存在")
-                    elif reason in ("hidden", "zero_size"):
-                        await self._scroll_into_view(element)
-                        await asyncio.sleep(0.3)
-                    elif reason == "disabled":
-                        return ToolResult(success=False, message=f"ref[{ref_str}]的元素已被禁用(disabled)")
-                    elif reason == "pointer_events_none":
-                        pass
-
-                # 非语义交互元素(span/div)攀升到可点击祖先(确保触发框架事件)
-                element = await self._climb_to_clickable_ancestor(element)
-                if not await self._click_with_retry(element, target_description=ref_str):
-                    return ToolResult(success=False, message=f"点击ref[{ref_str}]的元素失败(已尝试6种策略)")
+                failure = await self._click_by_ref(ref.strip())
             elif text is not None and text.strip():
                 # text分支: 通过文本语义定位元素(Playwright locator API + JS回退)
-                element = await self._locate_element_by_text(text)
-                if not element:
-                    # 文本定位可能因页面未加载完成,刷新缓存重试一次
-                    version_before = self._snapshot_version
-                    await self._extract_interactive_elements()
-                    element = await self._locate_element_by_text(text)
-                    if not element:
-                        return ToolResult(success=False, message=f"未找到文本为[{text}]的元素")
-                    if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"click text [{text}] triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
-
-                interactable = await self._check_element_interactable(element)
-                if not interactable.get("interactable", True):
-                    reason = interactable.get("reason", "unknown")
-                    if reason == "occluded":
-                        dismissed = await self._auto_dismiss_blocking_elements()
-                        if dismissed:
-                            await asyncio.sleep(0.5)
-                            element = await self._locate_element_by_text(text)
-                            if not element:
-                                return ToolResult(success=False, message=f"消除阻塞元素后文本[{text}]的元素不存在")
-                    elif reason in ("hidden", "zero_size"):
-                        await self._scroll_into_view(element)
-                        await asyncio.sleep(0.3)
-                    elif reason == "disabled":
-                        return ToolResult(success=False, message=f"文本[{text}]的元素已被禁用(disabled)")
-                    elif reason == "pointer_events_none":
-                        pass
-
-                if not await self._click_with_retry(element, target_description=text):
-                    return ToolResult(success=False, message=f"点击文本[{text}]的元素失败(已尝试6种策略)")
+                failure = await self._click_by_text(text)
             elif coordinate_x is not None and coordinate_y is not None:
                 await self.page.mouse.click(coordinate_x, coordinate_y)
             elif index is not None:
-                element = await self._get_element_by_id(index)
-                if not element:
-                    # 索引可能过期，刷新后重试一次
-                    version_before = self._snapshot_version
-                    await self._extract_interactive_elements()
-                    element = await self._get_element_by_id(index)
-                    if not element:
-                        return ToolResult(success=False, message=f"索引{index}对应的元素不存在")
-                    # 刷新后版本变了，提示LLM页面已变化需重新确认索引
-                    if self._snapshot_version != version_before and self._snapshot_version > 0:
-                        logger.info(f"click index {index} triggered snapshot refresh (v{version_before}->v{self._snapshot_version})")
-
-                interactable = await self._check_element_interactable(element)
-                if not interactable.get("interactable", True):
-                    reason = interactable.get("reason", "unknown")
-                    if reason == "occluded":
-                        dismissed = await self._auto_dismiss_blocking_elements()
-                        if dismissed:
-                            await asyncio.sleep(0.5)
-                            element = await self._get_element_by_id(index)
-                            if not element:
-                                return ToolResult(success=False, message=f"消除阻塞元素后索引{index}的元素不存在")
-                    elif reason in ("hidden", "zero_size"):
-                        await self._scroll_into_view(element)
-                        await asyncio.sleep(0.3)
-                    elif reason == "disabled":
-                        return ToolResult(success=False, message=f"索引{index}的元素已被禁用(disabled)")
-                    elif reason == "pointer_events_none":
-                        pass
-
-                if not await self._click_with_retry(element):
-                    return ToolResult(success=False, message=f"点击索引{index}的元素失败(已尝试5种策略,索引无语义描述未启用视觉兜底)")
+                failure = await self._click_by_index(index)
             else:
                 return ToolResult(success=False, message="请提供text、index或coordinate_x/coordinate_y参数")
 
+            if failure is not None:
+                return failure
+
             await self._post_action_sync()
-            # 导航检测：点击后URL变化说明触发了页面跳转(SPA路由切换或全页导航)。
-            # 旧版将所有URL变化视为"可能误触"并建议返回原页面,导致LLM点击侧边栏菜单链接后
-            # 误以为操作出错而反复navigate回去再重试(会话0a288ffe根因: 33次操作中6次navigate)。
-            # 新策略: 提供导航通知+新页面状态(URL/标题/滚动信息),让LLM直接感知当前位置,
-            # 无需额外browser_view确认,消除导航循环。
-            result_data: Dict[str, Any] = {"snapshot_version": self._snapshot_version}
-            url_after_click = self.page.url if self.page else None
-            if url_before_click is not None and url_after_click != url_before_click:
-                try:
-                    state = await self.page.evaluate(GET_PAGE_STATE_FUNC)
-                except Exception:
-                    state = {"url": url_after_click, "title": ""}
-                result_data["navigation_info"] = {
-                    "from_url": url_before_click,
-                    "to_url": url_after_click,
-                    "title": state.get("title", ""),
-                }
-                result_data["page_state"] = state
-                logger.info(
-                    f"click triggered navigation: {url_before_click} -> {url_after_click} "
-                    f"(title={state.get('title', '')})"
-                )
-            return ToolResult(success=True, data=result_data)
+            return await self._build_click_result(url_before_click)
         except Exception as e:
             return ToolResult(success=False, message=f"点击操作失败: {str(e)}")
 

@@ -29,7 +29,7 @@ browser/
 | `playwright_browser.py` | 实现 Browser 端口、持有共享页面状态并组合内部职责模块 |
 | `playwright_browser_lifecycle.py` | 浏览器连接、页面生命周期、导航、加载和SPA就绪等待 |
 | `playwright_browser_snapshot.py` | 页面内容、无障碍树、交互元素缓存和快照渲染 |
-| `playwright_browser_interaction.py` | 元素定位、点击容错、输入、选择、滚动与控制台脚本 |
+| `playwright_browser_interaction.py` | 元素定位、点击容错（ref/text/index/坐标目标定位、可交互准备与导航结果）、输入、选择、滚动与控制台脚本 |
 | `playwright_browser_network.py` | XHR/fetch 请求监听与请求记录查询 |
 | `playwright_browser_dialog.py` | 原生对话框状态读取与响应 |
 | `playwright_browser_support.py` | URL识别和适配器级共享配置 |
