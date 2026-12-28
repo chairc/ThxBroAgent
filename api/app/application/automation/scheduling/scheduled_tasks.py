@@ -30,6 +30,17 @@ _NULLABLE_TASK_FIELDS = {
     "quiet_hours_start", "quiet_hours_end", "routine_id", "mcp_server_name", "mcp_event_keyword",
 }
 
+# 更新提交中可直接一对一赋值的字段（特殊规范化字段在 _apply_task_updates 中单独处理）
+_DIRECT_TASK_UPDATE_FIELDS = (
+    "schedule_type", "time_of_day", "day_of_month", "run_at", "cron_expression",
+    "timezone", "execution_env", "name", "message", "enabled", "routine_id",
+)
+
+
+def _strip_or_none(value: Optional[str]) -> Optional[str]:
+    """去首尾空白，空值归一化为 None"""
+    return (value or "").strip() or None
+
 
 def _validate_event_fields(
         schedule_type: ScheduleType, mcp_server_name: Optional[str],
@@ -234,48 +245,31 @@ class ScheduledTaskMixin:
     @staticmethod
     def _apply_task_updates(task: ScheduledTask, updates: dict) -> None:
         """合并提交字段后校验完整排程"""
-        if "schedule_type" in updates:
-            task.schedule_type = updates["schedule_type"]
-        if "time_of_day" in updates:
-            task.time_of_day = updates["time_of_day"]
+        for field in _DIRECT_TASK_UPDATE_FIELDS:
+            if field in updates:
+                setattr(task, field, updates[field])
         if "weekdays" in updates:
             task.weekdays = updates["weekdays"] or []
-        if "day_of_month" in updates:
-            task.day_of_month = updates["day_of_month"]
-        if "run_at" in updates:
-            task.run_at = updates["run_at"]
-        if "cron_expression" in updates:
-            task.cron_expression = updates["cron_expression"]
-        if "timezone" in updates:
-            task.timezone = updates["timezone"]
-        if "execution_env" in updates:
-            task.execution_env = updates["execution_env"]
-        if "name" in updates:
-            task.name = updates["name"]
-        if "message" in updates:
-            task.message = updates["message"]
         if "attachments" in updates:
             task.attachments = updates["attachments"] or []
-        if "enabled" in updates:
-            task.enabled = updates["enabled"]
         # Q4事件过滤: 静默时段与来源白名单对所有任务类型可配置(仅事件触发路径生效)
         if "quiet_hours_start" in updates:
-            task.quiet_hours_start = (updates["quiet_hours_start"] or "").strip() or None
+            task.quiet_hours_start = _strip_or_none(updates["quiet_hours_start"])
         if "quiet_hours_end" in updates:
-            task.quiet_hours_end = (updates["quiet_hours_end"] or "").strip() or None
+            task.quiet_hours_end = _strip_or_none(updates["quiet_hours_end"])
         if "webhook_allowed_cidrs" in updates:
             task.webhook_allowed_cidrs = _validate_cidrs(
                 updates["webhook_allowed_cidrs"] or [],
             )
         # Q4 MCP事件订阅配置: 非mcp_event类型统一清空(防类型切换后残留配置)
         if "mcp_server_name" in updates:
-            task.mcp_server_name = (updates["mcp_server_name"] or "").strip() or None
+            task.mcp_server_name = _strip_or_none(updates["mcp_server_name"])
         if "mcp_event_methods" in updates:
             task.mcp_event_methods = _normalize_event_methods(
                 updates["mcp_event_methods"] or [],
             )
         if "mcp_event_keyword" in updates:
-            task.mcp_event_keyword = (updates["mcp_event_keyword"] or "").strip() or None
+            task.mcp_event_keyword = _strip_or_none(updates["mcp_event_keyword"])
         # Q4-B3事件直通: 仅事件类型(webhook/mcp_event)生效,其余类型清空防配置漂移
         if "webhook_direct_session_id" in updates:
             raw_direct = updates["webhook_direct_session_id"]
@@ -284,12 +278,17 @@ class ScheduledTaskMixin:
                 if task.schedule_type in _EVENT_SCHEDULE_TYPES and raw_direct
                 else None
             )
-        if "routine_id" in updates:
-            task.routine_id = updates["routine_id"]
+
+        # 先收敛派生状态与事件类型配置，再统一校验并重建时间触发器
         if not task.enabled or task.schedule_type in _EVENT_SCHEDULE_TYPES:
             task.next_run_at = None
         task.updated_at = datetime.now()
+        ScheduledTaskMixin._converge_task_schedule(task)
+        build_time_trigger(task)
 
+    @staticmethod
+    def _converge_task_schedule(task: ScheduledTask) -> None:
+        """按调度类型收敛事件专属配置、补齐密钥并校验必填字段"""
         # Q4事件类型收敛: 非mcp_event清空订阅配置(防类型切换残留);webhook密钥缺失时补齐
         if task.schedule_type != ScheduleType.MCP_EVENT:
             task.mcp_server_name = None
@@ -304,8 +303,6 @@ class ScheduledTaskMixin:
             task.quiet_hours_start, task.quiet_hours_end,
         )
         _validate_event_fields(task.schedule_type, task.mcp_server_name)
-
-        build_time_trigger(task)
 
     async def delete_scheduled_task(self, user_id: str, task_id: str) -> None:
         """删除定时任务(级联删历史, 移除job)

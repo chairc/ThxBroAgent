@@ -19,6 +19,7 @@
 | `test_knowledge_index.py` | 向量输入、分块编辑与重排开关行为 |
 | `test_project_assignment.py` | 移动、重命名和删除只开启一个工作单元 |
 | `test_schedule_reconcile.py` | 双副本、重启、跨日、旧回调、漏跑、手动触发与清空回读、无效输入保护旧值、Cron 启用 |
+| `test_scheduled_task_updates.py` | 定时任务字段更新合并：直接字段、静默时段/CIDR/MCP 配置规范化、事件类型收敛、webhook 密钥补齐与 direct session 规则 |
 | `test_execution_result.py` | 等待、最终消息、失败、取消和租约释放 |
 
 ## 验证方式
