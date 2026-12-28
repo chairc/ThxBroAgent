@@ -15,7 +15,7 @@ service.py
 
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
-| `service.py` | `TaskLedgerService`；函数：`build_worker_view`、`build_ledger` | 任务账本应用服务(对标 TRAE 宝的"进度与成果统一汇总") |
+| `service.py` | `TaskLedgerService`；函数：`build_worker_view`、`build_ledger` | 任务账本应用服务(对标 TRAE 宝的"进度与成果统一汇总")；`build_ledger` 内部按条目投影/进行中排序/最近窗口/产物聚合/计数拆分为 `_ledger_item`、`_collect_running_items`、`_collect_recent_items`、`_build_artifact`、`_collect_artifacts`、`_build_counts` 纯函数 |
 
 ## 依赖
 

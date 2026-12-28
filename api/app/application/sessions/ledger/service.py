@@ -155,6 +155,128 @@ def _to_item(
     return item
 
 
+def _ledger_item(
+        row: Dict[str, Any],
+        project_names: Dict[str, str],
+        grouped: Optional[Dict[str, List[Dict[str, Any]]]],
+        include_signals: bool,
+        include_origin: bool,
+        worker_item_limit: int,
+) -> Dict[str, Any]:
+    """单条会话投影为账本条目并按需附带子任务视图"""
+    item = _to_item(row, project_names, include_signals, include_origin)
+    children = grouped.get(item["session_id"]) if grouped is not None else None
+    if children:
+        item["workers"] = build_worker_view(children, worker_item_limit)
+    return item
+
+
+def _collect_running_items(
+        rows: List[Dict[str, Any]],
+        project_names: Dict[str, str],
+        grouped: Optional[Dict[str, List[Dict[str, Any]]]],
+        include_signals: bool,
+        include_origin: bool,
+        worker_item_limit: int,
+) -> List[Dict[str, Any]]:
+    """筛选进行中条目并按状态权重与最近消息时间排序"""
+    running = [
+        _ledger_item(
+            row, project_names, grouped,
+            include_signals, include_origin, worker_item_limit,
+        )
+        for row in rows
+        if (row.get("status") or "") in RUNNING_STATUSES
+    ]
+    running.sort(
+        key=lambda item: (
+            _RUNNING_ORDER.get(item["status"], 9),
+            -(item["latest_message_at"].timestamp() if item["latest_message_at"] else 0),
+        )
+    )
+    return running
+
+
+def _collect_recent_items(
+        rows: List[Dict[str, Any]],
+        project_names: Dict[str, str],
+        grouped: Optional[Dict[str, List[Dict[str, Any]]]],
+        include_signals: bool,
+        include_origin: bool,
+        worker_item_limit: int,
+        recent_limit: int,
+) -> List[Dict[str, Any]]:
+    """筛选非进行中条目并截取最近完成窗口"""
+    return [
+        _ledger_item(
+            row, project_names, grouped,
+            include_signals, include_origin, worker_item_limit,
+        )
+        for row in rows
+        if (row.get("status") or "") not in RUNNING_STATUSES
+    ][:max(0, recent_limit)]
+
+
+def _build_artifact(raw: Dict[str, Any], item: Dict[str, Any]) -> Dict[str, Any]:
+    """文件字典 → 产物条目"""
+    return {
+        "file_id": raw.get("id") or "",
+        "filename": raw.get("filename") or "",
+        "extension": raw.get("extension") or "",
+        "mime_type": raw.get("mime_type") or "",
+        "size": int(raw.get("size") or 0),
+        "sync_status": raw.get("sync_status") or "SYNCED",
+        "session_id": item["session_id"],
+        "session_title": item["title"],
+        "session_time": item["latest_message_at"],
+    }
+
+
+def _collect_artifacts(
+        items: List[Dict[str, Any]],
+        files: Dict[str, List[Dict[str, Any]]],
+        artifact_limit: int,
+) -> List[Dict[str, Any]]:
+    """从进行中 + 最近完成会话聚合产物并截断上限"""
+    # 产物只从"进行中 + 最近完成"的会话里聚合, 避免扫描全量历史
+    artifact_items: List[Dict[str, Any]] = []
+    limit = max(0, artifact_limit)
+    for item in items:
+        for raw in files.get(item["session_id"], []):
+            if not isinstance(raw, dict):
+                continue
+            if raw.get("is_final") is False:
+                continue
+            if (raw.get("sync_status") or "SYNCED") in _ARTIFACT_EXCLUDED_SYNC:
+                continue
+            artifact_items.append(_build_artifact(raw, item))
+            if len(artifact_items) >= limit:
+                break
+        if len(artifact_items) >= limit:
+            break
+    return artifact_items
+
+
+def _build_counts(
+        running: List[Dict[str, Any]],
+        recent: List[Dict[str, Any]],
+        artifact_items: List[Dict[str, Any]],
+        rows: List[Dict[str, Any]],
+) -> Dict[str, int]:
+    """构建账本互斥计数与扫描规模统计"""
+    return {
+        # 互斥计数: running/waiting/pending 相加等于 active, 避免"1 个任务显示成 2 个"
+        "active": len(running),
+        "running": sum(1 for item in running if item["status"] == SessionStatus.RUNNING.value),
+        "waiting": sum(1 for item in running if item["status"] == SessionStatus.WAITING.value),
+        "pending": sum(1 for item in running if item["status"] == SessionStatus.PENDING.value),
+        "recent": len(recent),
+        "artifacts": len(artifact_items),
+        # 实际参与投影的会话行数(含超出 recent_limit 的历史行), 用于观测扫描规模
+        "sessions_scanned": len(rows),
+    }
+
+
 def build_ledger(
         rows: List[Dict[str, Any]],
         project_names: Optional[Dict[str, str]] = None,
@@ -183,73 +305,20 @@ def build_ledger(
     names = project_names or {}
     files = files_map or {}
     grouped = _group_worker_rows(worker_rows) if worker_rows is not None else None
-
-    def _item(row: Dict[str, Any]) -> Dict[str, Any]:
-        item = _to_item(row, names, include_signals, include_origin)
-        children = grouped.get(item["session_id"]) if grouped is not None else None
-        if children:
-            item["workers"] = build_worker_view(children, worker_item_limit)
-        return item
-
-    running = [
-        _item(row)
-        for row in rows
-        if (row.get("status") or "") in RUNNING_STATUSES
-    ]
-    running.sort(
-        key=lambda item: (
-            _RUNNING_ORDER.get(item["status"], 9),
-            -(item["latest_message_at"].timestamp() if item["latest_message_at"] else 0),
-        )
+    running = _collect_running_items(
+        rows, names, grouped,
+        include_signals, include_origin, worker_item_limit,
     )
-
-    recent = [
-        _item(row)
-        for row in rows
-        if (row.get("status") or "") not in RUNNING_STATUSES
-    ][:max(0, recent_limit)]
-
-    # 产物只从"进行中 + 最近完成"的会话里聚合, 避免扫描全量历史
-    artifact_items: List[Dict[str, Any]] = []
-    for item in running + recent:
-        for raw in files.get(item["session_id"], []):
-            if not isinstance(raw, dict):
-                continue
-            if raw.get("is_final") is False:
-                continue
-            if (raw.get("sync_status") or "SYNCED") in _ARTIFACT_EXCLUDED_SYNC:
-                continue
-            artifact_items.append({
-                "file_id": raw.get("id") or "",
-                "filename": raw.get("filename") or "",
-                "extension": raw.get("extension") or "",
-                "mime_type": raw.get("mime_type") or "",
-                "size": int(raw.get("size") or 0),
-                "sync_status": raw.get("sync_status") or "SYNCED",
-                "session_id": item["session_id"],
-                "session_title": item["title"],
-                "session_time": item["latest_message_at"],
-            })
-            if len(artifact_items) >= max(0, artifact_limit):
-                break
-        if len(artifact_items) >= max(0, artifact_limit):
-            break
-
+    recent = _collect_recent_items(
+        rows, names, grouped,
+        include_signals, include_origin, worker_item_limit, recent_limit,
+    )
+    artifact_items = _collect_artifacts(running + recent, files, artifact_limit)
     return {
         "running": running,
         "recent": recent,
         "artifacts": artifact_items,
-        "counts": {
-            # 互斥计数: running/waiting/pending 相加等于 active, 避免"1 个任务显示成 2 个"
-            "active": len(running),
-            "running": sum(1 for item in running if item["status"] == SessionStatus.RUNNING.value),
-            "waiting": sum(1 for item in running if item["status"] == SessionStatus.WAITING.value),
-            "pending": sum(1 for item in running if item["status"] == SessionStatus.PENDING.value),
-            "recent": len(recent),
-            "artifacts": len(artifact_items),
-            # 实际参与投影的会话行数(含超出 recent_limit 的历史行), 用于观测扫描规模
-            "sessions_scanned": len(rows),
-        },
+        "counts": _build_counts(running, recent, artifact_items, rows),
     }
 
 
