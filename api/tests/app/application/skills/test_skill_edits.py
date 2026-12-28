@@ -39,6 +39,10 @@ async def test_rollback_restores_search_fields_including_empty_lists() -> None:
     )
     await service.rollback("u", "s", "v1")
     repo.update_skill_fields.assert_awaited_once_with("s", **meta)
+    version = repo.create_version.await_args.args[1]
+    assert repo.create_version.await_args.args[0] == "s"
+    assert version.change_note == "回滚到版本 v1"
+    assert version.body == "a"
 
 
 @pytest.mark.asyncio

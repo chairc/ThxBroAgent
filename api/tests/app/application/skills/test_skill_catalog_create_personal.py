@@ -112,3 +112,62 @@ async def test_new_name_creates_skill():
     catalog.create_skill.assert_awaited_once()
     assert catalog.get_by_name.await_args.kwargs["include_archived"] is True
     catalog.create_version.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_create_personal_validates_content_and_spec():
+    """空正文与不合规技能名在进入仓储前被拒绝"""
+    service, catalog = _build_service(None)
+
+    with pytest.raises(ValueError, match="技能正文不能为空"):
+        await service.create_personal("u1", name="demo", description="desc", content="   ")
+
+    with pytest.raises(ValueError, match="技能规范不合规"):
+        await service.create_personal("u1", name="", description="desc", content="body")
+
+    catalog.get_by_name.assert_not_awaited()
+    catalog.create_skill.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_create_personal_quota_reached_rejects_before_write(monkeypatch):
+    """个人技能数量达上限时拒绝新建且不写技能/版本"""
+    service, catalog = _build_service(None)
+    catalog.count_personal_by_owner.return_value = 2
+    monkeypatch.setattr(
+        "app.application.skills.service.get_settings",
+        lambda: SimpleNamespace(user_max_personal_skills=2),
+    )
+
+    with pytest.raises(ValueError, match="个人技能数量已达上限"):
+        await service.create_personal("u1", name="demo", description="desc", content="body")
+
+    catalog.count_personal_by_owner.assert_awaited_once_with("u1", include_archived=False)
+    catalog.create_skill.assert_not_awaited()
+    catalog.create_version.assert_not_awaited()
+    catalog.set_state.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_update_personal_writes_new_version_snapshot():
+    """编辑技能正文追加新版本快照并更新描述字段"""
+    existing = SkillRecord(
+        id="s1", name="demo", owner_user_id="u1",
+        description="old desc", content="old body", metadata={},
+    )
+    catalog = AsyncMock()
+    catalog.create_version.return_value = SimpleNamespace(id="v2")
+    catalog.update_skill_fields.return_value = existing
+    service = SkillCatalogService(lambda: _FakeUow(catalog))
+    service._get_visible = AsyncMock(return_value=existing)
+
+    updated = await service.update_personal(
+        "u1", "s1", description="new desc", content="new body", change_note="迭代",
+    )
+
+    version = catalog.create_version.await_args.args[1]
+    assert catalog.create_version.await_args.args[0] == "s1"
+    assert version.body == "new body"
+    assert version.change_note == "迭代"
+    assert catalog.update_skill_fields.await_args.kwargs["description"] == "new desc"
+    assert updated is existing
