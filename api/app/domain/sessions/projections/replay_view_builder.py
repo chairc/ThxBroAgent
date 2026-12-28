@@ -101,6 +101,174 @@ class ReplayView(BaseModel):
     preamble_event_count: int = 0
 
 
+def _make_tool_call(event: ToolEvent) -> ReplayToolCall:
+    """构造复盘工具调用条目
+
+    Args:
+        event: 工具事件
+
+    Returns:
+        复盘工具调用条目
+    """
+    return ReplayToolCall(
+        tool_name=event.function_name or event.tool_name or "",
+        status=event.status or "",
+        parallel_batch=event.parallel_batch,
+        success=_tool_result_success(event.function_result),
+    )
+
+
+def _touch_step_group(
+        round_: ReplayRound,
+        active_steps: Dict[str, ReplayStepGroup],
+        step_id: str,
+        description: str = "",
+) -> ReplayStepGroup:
+    """按 id 取活动步骤组，不存在则新建并挂到当前轮次
+
+    Args:
+        round_: 当前轮次
+        active_steps: 轮次内活动步骤组索引
+        step_id: 步骤 id
+        description: 步骤描述
+
+    Returns:
+        对应步骤组
+    """
+    if step_id not in active_steps:
+        group = ReplayStepGroup(step_id=step_id, description=description)
+        active_steps[step_id] = group
+        round_.steps.append(group)
+    return active_steps[step_id]
+
+
+def _find_active_step_group(round_: ReplayRound) -> Optional[ReplayStepGroup]:
+    """倒序查找最近一个未结束的步骤组
+
+    Args:
+        round_: 当前轮次
+
+    Returns:
+        最近的未完成步骤组；没有时返回 None
+    """
+    for group in reversed(round_.steps):
+        if group.ended_at is None:
+            return group
+    return None
+
+
+def _record_auxiliary_event(round_: ReplayRound, event: BaseEvent) -> None:
+    """归档 plan/wait/error 摘要事件，其余按类型计数
+
+    Args:
+        round_: 当前轮次
+        event: 非消息、非步骤、非工具事件
+    """
+    type_name = getattr(event, "type", "") or ""
+    if type_name == "plan" and getattr(event, "plan", None) is not None:
+        round_.plan_title = (event.plan.title or "")[:100]
+        round_.plan_steps_count = len(event.plan.steps or [])
+    elif type_name == "wait":
+        round_.wait_handles += len(getattr(event, "async_handles", None) or [])
+    elif type_name == "error":
+        round_.error_summary = (getattr(event, "error", "") or "")[:200]
+    else:
+        round_.other_event_counts[type_name] = (
+            round_.other_event_counts.get(type_name, 0) + 1
+        )
+
+
+def _apply_non_message_event(
+        round_: ReplayRound,
+        event: BaseEvent,
+        active_steps: Dict[str, ReplayStepGroup],
+) -> None:
+    """把步骤、工具与摘要事件归档到当前轮次
+
+    Args:
+        round_: 当前轮次
+        event: 非消息事件
+        active_steps: 轮次内活动步骤组索引
+    """
+    if isinstance(event, StepEvent):
+        group = _touch_step_group(
+            round_, active_steps, event.step.id, event.step.description or "",
+        )
+        group.status = event.status or group.status
+        group.started_at = group.started_at or event.created_at
+        if event.status in ("completed", "failed", "async_waiting"):
+            group.ended_at = event.created_at
+    elif isinstance(event, ToolEvent):
+        call = _make_tool_call(event)
+        # 归属最近未完成步骤(倒序找无ended_at的组),否则轮次级
+        target = _find_active_step_group(round_)
+        if target is not None:
+            target.tools.append(call)
+            target.tool_call_count += 1
+        else:
+            round_.ungrouped_tools.append(call)
+    else:
+        _record_auxiliary_event(round_, event)
+
+
+def _consume_assistant_message(round_: ReplayRound, event: MessageEvent) -> None:
+    """归类 assistant 消息：心跳/思考计数或提问/最终回复结论
+
+    Args:
+        round_: 当前轮次
+        event: assistant 消息事件
+    """
+    if getattr(event, "is_heartbeat", False):
+        round_.heartbeat_event_count += 1
+    elif getattr(event, "is_thinking", False) or not getattr(event, "is_final", False):
+        round_.thinking_event_count += 1
+    elif getattr(event, "is_ask", False):
+        round_.ask_message = (event.message or "")[:200]
+    else:
+        round_.final_reply = (event.message or "")[:200]
+
+
+def _start_round(rounds: List[ReplayRound], event: MessageEvent) -> ReplayRound:
+    """开启新一轮并追加到轮次列表
+
+    Args:
+        rounds: 已构建的轮次列表
+        event: role=user 的消息事件
+
+    Returns:
+        新建的当前轮次
+    """
+    round_ = ReplayRound(
+        round_index=len(rounds) + 1,
+        user_message=(event.message or "")[:200],
+        started_at=event.created_at,
+    )
+    round_.event_count += 1
+    rounds.append(round_)
+    return round_
+
+
+def _finalize_rounds(rounds: List[ReplayRound], events: List[BaseEvent]) -> None:
+    """补齐轮次结束时间并计算耗时
+
+    结束边界取下一轮开始时间，防止跨轮回扫。
+
+    Args:
+        rounds: 轮次列表
+        events: 原始事件流
+    """
+    for i, round_ in enumerate(rounds):
+        if round_.started_at is None:
+            continue
+        next_started = rounds[i + 1].started_at if i + 1 < len(rounds) else None
+        round_.ended_at = round_.ended_at or _last_event_time(
+            events, round_.started_at, next_started,
+        )
+        if round_.ended_at is not None:
+            delta = (round_.ended_at - round_.started_at).total_seconds()
+            round_.duration_seconds = max(delta, 0.0)
+
+
 def build_replay_view(events: List[BaseEvent]) -> ReplayView:
     """构建复盘聚合视图(纯函数)
 
@@ -115,44 +283,16 @@ def build_replay_view(events: List[BaseEvent]) -> ReplayView:
     current: Optional[ReplayRound] = None
     active_steps: Dict[str, ReplayStepGroup] = {}
 
-    def _current_round() -> ReplayRound:
-        nonlocal current
-        if current is None:
-            # 首轮用户消息之前的零散事件(title等)归会话前置计数
-            current = ReplayRound(round_index=0)
-        return current
-
-    def _touch_step_group(step_id: str, description: str = "") -> Optional[ReplayStepGroup]:
-        """按id取活动步骤组,不存在则新建(挂在当前轮次)"""
-        if step_id not in active_steps:
-            group = ReplayStepGroup(step_id=step_id, description=description)
-            active_steps[step_id] = group
-            _current_round().steps.append(group)
-        return active_steps.get(step_id)
-
     for event in events:
         if isinstance(event, MessageEvent):
             if event.role == "user":
                 # 新轮开始: 挂起上一轮的活动步骤归属
                 active_steps = {}
-                current = ReplayRound(
-                    round_index=len(rounds) + 1,
-                    user_message=(event.message or "")[:200],
-                    started_at=event.created_at,
-                )
-                rounds.append(current)
-                current.event_count += 1
+                current = _start_round(rounds, event)
                 continue
             # assistant消息: 心跳/思考计数,最终回复/提问为轮次结论
             current.event_count += 1
-            if getattr(event, "is_heartbeat", False):
-                _current_round().heartbeat_event_count += 1
-            elif getattr(event, "is_thinking", False) or not getattr(event, "is_final", False):
-                _current_round().thinking_event_count += 1
-            elif getattr(event, "is_ask", False):
-                _current_round().ask_message = (event.message or "")[:200]
-            else:
-                _current_round().final_reply = (event.message or "")[:200]
+            _consume_assistant_message(current, event)
             continue
 
         if current is None:
@@ -161,57 +301,9 @@ def build_replay_view(events: List[BaseEvent]) -> ReplayView:
             continue
 
         current.event_count += 1
-        if isinstance(event, StepEvent):
-            group = _touch_step_group(event.step.id, event.step.description or "")
-            group.status = event.status or group.status
-            group.started_at = group.started_at or event.created_at
-            if event.status in ("completed", "failed", "async_waiting"):
-                group.ended_at = event.created_at
-        elif isinstance(event, ToolEvent):
-            call = ReplayToolCall(
-                tool_name=event.function_name or event.tool_name or "",
-                status=event.status or "",
-                parallel_batch=event.parallel_batch,
-                success=_tool_result_success(event.function_result),
-            )
-            # 归属最近未完成步骤(倒序找无ended_at的组),否则轮次级
-            target = None
-            for group in reversed(current.steps):
-                if group.ended_at is None:
-                    target = group
-                    break
-            if target is not None:
-                target.tools.append(call)
-                target.tool_call_count += 1
-            else:
-                current.ungrouped_tools.append(call)
-        else:
-            # plan/wait/done/error/file/skill等: 摘要字段或类型计数
-            type_name = getattr(event, "type", "") or ""
-            if type_name == "plan" and getattr(event, "plan", None) is not None:
-                current.plan_title = (event.plan.title or "")[:100]
-                current.plan_steps_count = len(event.plan.steps or [])
-            elif type_name == "wait":
-                current.wait_handles += len(getattr(event, "async_handles", None) or [])
-            elif type_name == "error":
-                current.error_summary = (getattr(event, "error", "") or "")[:200]
-            else:
-                current.other_event_counts[type_name] = (
-                        current.other_event_counts.get(type_name, 0) + 1
-                )
+        _apply_non_message_event(current, event, active_steps)
 
-    # 轮次耗时(起止事件时间差;结束边界=下一轮开始,防跨轮扫描)
-    for i, round_ in enumerate(rounds):
-        if round_.started_at is None:
-            continue
-        next_started = rounds[i + 1].started_at if i + 1 < len(rounds) else None
-        round_.ended_at = round_.ended_at or _last_event_time(
-            events, round_.started_at, next_started,
-        )
-        if round_.ended_at is not None:
-            delta = (round_.ended_at - round_.started_at).total_seconds()
-            round_.duration_seconds = max(delta, 0.0)
-
+    _finalize_rounds(rounds, events)
     view.rounds = rounds
     view.grouped_events = view.preamble_event_count + sum(r.event_count for r in rounds)
     return view
