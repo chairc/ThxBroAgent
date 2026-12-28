@@ -36,6 +36,7 @@ from app.domain.identity.models.organization import (
 from app.domain.identity.models.user import User, UserRole
 from app.domain.subscription.models.credit import (
     CreditDirection,
+    CreditGrant,
     CreditGrantStatus,
     CreditSourceType,
     TurnUsageRecord,
@@ -849,3 +850,157 @@ async def test_regular_user_is_still_subject_to_plan_quota(monkeypatch):
     assert summary["plan_exempt"] is False
     assert summary["can_chat"] is False
     assert summary["block_reason"] == "no_credit"
+
+
+@pytest.mark.asyncio
+async def test_resolve_chain_missing_user_returns_empty_context(monkeypatch):
+    """用户不存在时链解析返回空链上下文，不触达额度仓储"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    uow = FakeUow(None)
+    service = CreditService(uow_factory=lambda: uow)
+
+    context = await service._resolve_chain(uow, "ghost")
+
+    assert context.segments == []
+    assert context.subscription_active is False
+    assert context.effective_until is None
+    assert context.org_id is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_chain_lazily_expires_due_grants_with_ledger(monkeypatch):
+    """到期授予在链解析时惰性置过期并写 expire 流水，不再计入可用链"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    uow = FakeUow(User(id="u1", username="u1"))
+    uow.credit.grants["g-exp"] = CreditGrant(
+        id="g-exp",
+        owner_type="user",
+        owner_id="u1",
+        source=CreditSourceType.PLAN_CYCLE,
+        plan_key="p-old",
+        amount=10,
+        consumed=2,
+        period_start=_now() - timedelta(days=30),
+        period_end=_now() - timedelta(days=1),
+    )
+    service = CreditService(uow_factory=lambda: uow)
+
+    context = await service._resolve_chain(uow, "u1")
+
+    grant = uow.credit.grants["g-exp"]
+    assert grant.status == CreditGrantStatus.EXPIRED
+    assert context.segments == []
+    expire_ledgers = [e for e in uow.credit.ledger if e.direction == CreditDirection.EXPIRE]
+    assert len(expire_ledgers) == 1
+    assert expire_ledgers[0].amount == -8
+
+
+@pytest.mark.asyncio
+async def test_consume_grant_write_failure_skips_detail_and_ledger(monkeypatch):
+    """grant 扣减返回失败时跳过明细与消费流水（保留已消耗 token 计数语义）"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    uow = FakeUow(User(id="u1", username="u1"))
+    _setup_personal(uow, monthly=100)
+    service = CreditService(uow_factory=lambda: uow)
+
+    async def _deny_consume(grant_id, amount):
+        return False
+
+    uow.credit.consume_grant = _deny_consume
+
+    consumed = await service.consume(
+        "u1", prompt_tokens=200, completion_tokens=0, session_id="s1",
+    )
+
+    assert consumed == 0
+    assert not any(e.direction == CreditDirection.CONSUME for e in uow.credit.ledger)
+    assert len(uow.credit.turn_usage) == 1
+    assert uow.credit.turn_usage[0].billing_detail == []
+
+
+@pytest.mark.asyncio
+async def test_consume_invalid_explicit_multiplier_falls_back_to_config(monkeypatch):
+    """显式传入非法倍率（负数）时回落到模型配置倍率，计费结果不变"""
+    from app.domain.app_config.models.llm_model import LLMModel
+
+    class FakeLLMModelRepo:
+        async def get(self, model_id):
+            if model_id != "m1":
+                return None
+            return LLMModel(
+                id="m1", display_name="Model 1", base_url="https://api.example.com/v1",
+                model_name="m1", params={"credit_multiplier": 2},
+            )
+
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    uow = FakeUow(User(id="u1", username="u1"))
+    _setup_personal(uow, monthly=100)
+    uow.llm_model = FakeLLMModelRepo()
+    service = CreditService(uow_factory=lambda: uow)
+
+    consumed = await service.consume(
+        "u1", prompt_tokens=250, completion_tokens=0, model_id="m1",
+        model_multiplier=-1.0, session_id="s1",
+    )
+
+    assert consumed == 50  # 回落到配置倍率 2 → 250 * 2 / 10
+
+
+@pytest.mark.asyncio
+async def test_consume_records_every_settlement_without_implicit_dedup(monkeypatch):
+    """重复结算每次均按链扣减并写独立明细与流水（无隐式去重）"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+    uow = FakeUow(User(id="u1", username="u1"))
+    _setup_personal(uow, monthly=100)
+    service = CreditService(uow_factory=lambda: uow)
+
+    first = await service.consume(
+        "u1", prompt_tokens=100, completion_tokens=0, session_id="s1",
+    )
+    second = await service.consume(
+        "u1", prompt_tokens=100, completion_tokens=0, session_id="s1",
+    )
+
+    assert first == 10 and second == 10
+    grant = (await uow.credit.list_grants("user", "u1"))[0]
+    assert grant.consumed == 20
+    consume_ledgers = [e for e in uow.credit.ledger if e.direction == CreditDirection.CONSUME]
+    assert len(consume_ledgers) == 2
+    assert len(uow.credit.turn_usage) == 2
+
+
+@pytest.mark.asyncio
+async def test_consume_ledger_failure_propagates_and_preserves_uow_boundary(monkeypatch):
+    """落账异常向上抛出，由 UoW 上下文以异常退出并触发回滚（不吞错）"""
+    monkeypatch.setenv("CREDITS_ENABLED", "on")
+
+    class TrackingUow(FakeUow):
+        def __init__(self, user=None):
+            super().__init__(user)
+            self.exit_exc_types = []
+            self.rollbacks = 0
+
+        async def __aexit__(self, exc_type, exc, tb):
+            self.exit_exc_types.append(exc_type)
+            await self.rollback()
+            return False
+
+        async def rollback(self):
+            self.rollbacks += 1
+
+    uow = TrackingUow(User(id="u1", username="u1"))
+    _setup_personal(uow, monthly=100)
+    service = CreditService(uow_factory=lambda: uow)
+
+    async def _boom(entry):
+        raise RuntimeError("ledger write failed")
+
+    uow.credit.append_ledger = _boom
+
+    with pytest.raises(RuntimeError, match="ledger write failed"):
+        await service.consume(
+            "u1", prompt_tokens=100, completion_tokens=0, session_id="s1",
+        )
+
+    assert uow.exit_exc_types == [RuntimeError]
+    assert uow.rollbacks == 1

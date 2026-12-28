@@ -12,6 +12,7 @@ access_admin_role_mixin.py
 access_admin_effective_mixin.py
 asset_admin_service.py
 credit_service.py
+credit_billing_mixin.py
 identity_provider_admin_service.py
 mcp_admin_service.py
 organization_admin_service.py
@@ -31,7 +32,8 @@ user_admin_service.py
 | `a2a_admin_service.py` | `A2AAdminService` | A2A 管理子服务：列表与卡片元数据、卡片失效、增删改与启停 |
 | `access_admin_service.py` | `AccessAdminService` | 平台/组织角色 CRUD、权限目录（含平台作用域组织角色权限目录 `list_organization_role_permissions`）、角色授予、有效访问预览与防提权校验；角色可配置码按作用域限制（平台：`admin.*` / `page.admin.*` / `asset.*` / `billing.plan.manage`；组织：`org.*` / `page.organization.*` / `asset.*`），组织端 `asset.*` 目录与授权受平台内置 `user` 角色已勾选码限制（未勾选不展示、不可授予，角色响应过滤历史失效 asset 码），非超管平台角色写入受自身平台权限子集限制，平台授予仍超管专属；有效访问权益返回 `plan_name` 与 `exempt`（超管/平台管理员套餐豁免）；`update_role`/`get_effective_access` 入口保留，复杂校验与解析由下述两个 Mixin 承载 |
 | `asset_admin_service.py` | `AssetAdminService` | 资产处置子服务：影响面预检、处置计划、资产总览、转移与孤儿资产归档 |
-| `credit_service.py` | `CreditService` | 积分额度编排：链解析/预检（免费模型与超管/平台管理员豁免）/结算（按链序逐段扣减并写每轮 token 明细、溢出记录；豁免角色不扣减）/发放/调整/汇总（返回 `plan_exempt`）/流水/定价；用户维度 token 用量查询；用户自助充值入账与套餐升级 |
+| `credit_service.py` | `CreditService` | 积分额度编排：链解析/预检（免费模型与超管/平台管理员豁免）/结算（按链序逐段扣减并写每轮 token 明细、溢出记录；豁免角色不扣减）/发放/调整/汇总（返回 `plan_exempt`）/流水/定价；用户维度 token 用量查询；用户自助充值入账与套餐升级；`consume` 与链解析入口保留，内部计费与分段扣减由 `credit_billing_mixin.py` 承载 |
+| `credit_billing_mixin.py` | `CreditBillingMixin` | 积分链解析与计费子步骤：定价/模型倍率读取、活跃组织解析、个人/组织/积分段构建与惰性过期、`consume` 的分段扣减与流水落账 |
 | `identity_provider_admin_service.py` | `IdentityProviderAdminService` | 第三方登录平台配置 CRUD 与连通性测试 |
 | `mcp_admin_service.py` | `MCPAdminService` | MCP 管理子服务：列表、工具探测、凭证校验、增删改与启停 |
 | `organization_admin_service.py` | `OrganizationAdminService` | 组织目录与组织自助：组织 CRUD（更新支持标识/名称/描述与属主转移；删除仅超管并显式清理订阅）、成员/用户 CRUD、组织角色归属校验、普通用户候选（支持 `search` 关键词模糊与 `exact` 用户名/手机号精确匹配）、组织订阅（响应附带计划名称 `plan_name`） |

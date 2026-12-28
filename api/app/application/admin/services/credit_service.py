@@ -18,11 +18,16 @@
 import logging
 import math
 import uuid
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any, Callable, Dict, List, Optional
 
 from app.application.admin.base import iso_utc
+from app.application.admin.services.credit_billing_mixin import (
+    CreditBillingMixin,
+    _CREDIT_PRICING_KEY,
+    _utc_now_naive,
+)
 from app.application.admin.services.subscription_grant_service import (
     SubscriptionGrantService,
 )
@@ -34,10 +39,6 @@ from app.application.errors.exceptions import (
 )
 from app.core.features import is_credits_enabled, is_turn_usage_enabled
 from app.core.i18n import localized
-from app.domain.identity.models.organization import (
-    OrganizationMemberStatus,
-    OrganizationStatus,
-)
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.domain.subscription.models.credit import (
     CreditDirection,
@@ -45,30 +46,20 @@ from app.domain.subscription.models.credit import (
     CreditGrantStatus,
     CreditLedgerEntry,
     CreditSourceType,
-    TurnBillingDetail,
     TurnUsageRecord,
-    ceil_credit,
     normalize_credit,
 )
 from app.domain.subscription.models.plan import (
-    Plan,
     Subscription,
     SubscriptionStatus,
     SubscriptionSubjectType,
 )
 from app.domain.subscription.services.credit_chain import (
-    DEFAULT_TOKEN_RATE,
     INTEGRAL_SOURCES,
-    SEGMENT_CREDITS,
-    SEGMENT_ORG,
-    SEGMENT_PERSONAL,
     is_grant_active,
-    is_grant_expired,
-    resolve_credit_chain,
     sort_grants_for_consumption,
 )
 from app.domain.subscription.services.credit_pricing import (
-    normalize_pricing,
     resolve_cached_token_weight,
     validate_pricing,
 )
@@ -76,59 +67,17 @@ from app.domain.subscription.services.plan_exemption import is_plan_exempt_user
 
 logger = logging.getLogger(__name__)
 
-_CREDIT_PRICING_KEY = "credit_pricing"
 
 
-def _utc_now_naive() -> datetime:
-    """返回无时区 UTC 当前时间"""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 @dataclass
-class _Segment:
-    """链段位（组织段/个人段/积分段）"""
-
-    source: str
-    plan_key: Optional[str] = None
-    plan_name: str = ""
-    token_rate: Optional[int] = None
-    grants: List[CreditGrant] = field(default_factory=list)
-    period_start: Optional[datetime] = None
-    period_end: Optional[datetime] = None
-
-    @property
-    def granted(self) -> float:
-        """链段累计授予额度(各 grant 授予额度之和)"""
-        return normalize_credit(sum(normalize_credit(grant.amount) for grant in self.grants))
-
-    @property
-    def consumed(self) -> float:
-        """链段累计已消费额度(各 grant 已消费额度之和)"""
-        return normalize_credit(sum(normalize_credit(grant.consumed) for grant in self.grants))
-
-    @property
-    def remaining(self) -> float:
-        """链段剩余可用额度(各 grant 剩余额度之和)"""
-        return normalize_credit(sum(normalize_credit(grant.remaining) for grant in self.grants))
-
-    @property
-    def status(self) -> str:
-        """链段状态: 剩余额度大于 0 为 active，否则为 exhausted"""
-        return "active" if self.remaining > 0 else "exhausted"
 
 
 @dataclass
-class _ChainContext:
-    """用户额度链解析结果"""
-
-    segments: List[_Segment]
-    subscription_active: bool
-    effective_until: Optional[datetime]
-    period_start: Optional[datetime]
-    org_id: Optional[str] = None
 
 
-class CreditService:
+class CreditService(CreditBillingMixin):
     """积分额度应用服务"""
 
     def __init__(
@@ -166,251 +115,13 @@ class CreditService:
             )
         return pricing
 
-    @staticmethod
-    async def _resolve_active_org(uow: IUnitOfWork, user: Any) -> Optional[Any]:
-        """解析用户当前活跃且有效的组织（组织 active 且本人为 active 成员）
 
-        Args:
-            uow: 工作单元
-            user: 用户领域模型
-        """
-        if not getattr(user, "active_org_id", None):
-            return None
-        org = await uow.organization.get_by_id(user.active_org_id)
-        if org is None or org.status != OrganizationStatus.ACTIVE:
-            return None
-        member = await uow.organization.get_member(user.active_org_id, user.id)
-        if member is None or member.status != OrganizationMemberStatus.ACTIVE:
-            return None
-        return org
 
-    @staticmethod
-    async def _resolve_model_charge(
-            uow: IUnitOfWork, model_id: str, pricing: Dict[str, Any],
-    ) -> Tuple[float, str, Optional[float]]:
-        """解析模型积分消耗倍率、展示名称与模型级缓存权重（模型配置优先，其次全局定价配置）
-
-        Args:
-            uow: 工作单元
-            model_id: 模型 ID
-            pricing: 已规范化的全局定价配置
-
-        Returns:
-            (积分消耗倍率, 模型展示名称, 模型级缓存权重)；倍率 0 表示免费模型，
-            缓存权重为 None 表示模型未配置
-        """
-        model_name = ""
-        model_cached_weight: Optional[float] = None
-        if model_id:
-            llm_models = getattr(uow, "llm_model", None)
-            if llm_models is not None:
-                model = await llm_models.get(model_id)
-                if model is not None:
-                    model_name = (
-                        getattr(model, "display_name", "")
-                        or getattr(model, "model_name", "")
-                        or ""
-                    )
-                    model_cached_weight = getattr(model, "cached_token_weight", None)
-                    raw = (getattr(model, "params", None) or {}).get("credit_multiplier")
-                    if (
-                        isinstance(raw, (int, float))
-                        and not isinstance(raw, bool)
-                        and math.isfinite(raw)
-                        and raw >= 0
-                    ):
-                        return float(raw), model_name, model_cached_weight
-        multipliers = pricing.get("model_multipliers") or {}
-        fallback = float(multipliers.get(model_id, multipliers.get("*", 1.0)))
-        return fallback, model_name, model_cached_weight
-
-    @staticmethod
-    async def _load_pricing(uow: IUnitOfWork) -> Dict[str, Any]:
-        """从系统设置读取定价配置并规范化
-
-        Args:
-            uow: 工作单元
-        """
-        try:
-            settings = await uow.system_setting.get_all()
-        except Exception as exc:
-            logger.warning("load credit pricing failed, fallback to default: %s", exc)
-            settings = {}
-        return normalize_pricing(settings.get(_CREDIT_PRICING_KEY))
 
     # ==================== 链解析 ====================
 
-    async def _expire_due_grants(
-            self, uow: IUnitOfWork,
-            owner_type: str, owner_id: str,
-            grants: List[CreditGrant],
-    ) -> None:
-        """惰性过期：把到期的 active 授予置为 expired 并写 expire 流水
 
-        Args:
-            uow: 工作单元
-            owner_type: 归属主体类型
-            owner_id: 归属主体 ID
-            grants: 授予记录列表
-        """
-        now = _utc_now_naive()
-        for grant in grants:
-            if not is_grant_expired(grant, now):
-                continue
-            remaining = grant.remaining
-            grant.status = CreditGrantStatus.EXPIRED
-            grant.updated_at = now
-            await uow.credit.save_grant(grant)
-            if remaining > 0:
-                await uow.credit.append_ledger(CreditLedgerEntry(
-                    owner_type=owner_type,
-                    owner_id=owner_id,
-                    grant_id=grant.id,
-                    plan_key=grant.plan_key,
-                    direction=CreditDirection.EXPIRE,
-                    amount=-remaining,
-                    reason="period_expire",
-                    balance_after=0,
-                    created_at=now,
-                ))
 
-    async def _resolve_chain(
-            self, uow: IUnitOfWork, user_id: str,
-            now: Optional[datetime] = None,
-    ) -> _ChainContext:
-        """解析用户当前额度链（含自愈补发与惰性过期）
-
-        Args:
-            uow: 工作单元
-            user_id: 用户 ID
-            now: 当前时间
-        """
-        current = now or _utc_now_naive()
-        user = await uow.user.get_by_id(user_id)
-        if user is None:
-            return _ChainContext([], False, None, None, None)
-
-        user_grants = await uow.credit.list_grants("user", user_id)
-        await self._expire_due_grants(uow, "user", user_id, user_grants)
-
-        personal_segment: Optional[_Segment] = None
-        personal_sub = await uow.subscription.get_active_subscription("user", user_id)
-        if personal_sub is not None:
-            personal_plan = await uow.subscription.get_plan(personal_sub.plan_key)
-            if self._plan_available(personal_sub, personal_plan, current):
-                await self._grant_service.ensure_cycle_grant(
-                    uow, "user", user_id, personal_sub, personal_plan, now=current,
-                )
-                cycle_grants = [
-                    grant for grant in await uow.credit.list_grants("user", user_id)
-                    if grant.source == CreditSourceType.PLAN_CYCLE
-                    and grant.plan_key == personal_plan.key
-                    and is_grant_active(grant, current)
-                ]
-                personal_segment = _Segment(
-                    source=SEGMENT_PERSONAL,
-                    plan_key=personal_plan.key,
-                    plan_name=personal_plan.name,
-                    token_rate=int((personal_plan.entitlements or {}).get("credits.token_rate") or 0) or None,
-                    grants=cycle_grants,
-                    period_start=personal_sub.started_at,
-                    period_end=personal_sub.current_period_end,
-                )
-
-        org_segment: Optional[_Segment] = None
-        org_attribution_id: Optional[str] = None
-        has_org = False
-        org = await self._resolve_active_org(uow, user)
-        if org is not None:
-            has_org = True
-            org_attribution_id = org.id
-            org_grants = await uow.credit.list_grants("org", org.id)
-            await self._expire_due_grants(uow, "org", org.id, org_grants)
-            org_sub = await uow.subscription.get_active_subscription("org", org.id)
-            if org_sub is not None:
-                org_plan = await uow.subscription.get_plan(org_sub.plan_key)
-                if self._plan_available(org_sub, org_plan, current):
-                    await self._grant_service.ensure_cycle_grant(
-                        uow, "org", org.id, org_sub, org_plan, now=current,
-                    )
-                    cycle_grants = [
-                        grant for grant in await uow.credit.list_grants("org", org.id)
-                        if grant.source == CreditSourceType.PLAN_CYCLE
-                        and grant.plan_key == org_plan.key
-                        and is_grant_active(grant, current)
-                    ]
-                    org_segment = _Segment(
-                        source=SEGMENT_ORG,
-                        plan_key=org_plan.key,
-                        plan_name=org_plan.name,
-                        token_rate=int((org_plan.entitlements or {}).get("credits.token_rate") or 0) or None,
-                        grants=cycle_grants,
-                        period_start=org_sub.started_at,
-                        period_end=org_sub.current_period_end,
-                    )
-
-        integral_grants = [
-            grant for grant in user_grants
-            if grant.source in INTEGRAL_SOURCES and is_grant_active(grant, current)
-        ]
-        credits_segment: Optional[_Segment] = None
-        if integral_grants:
-            credits_segment = _Segment(
-                source=SEGMENT_CREDITS,
-                plan_key=None,
-                plan_name="",
-                token_rate=None,
-                grants=integral_grants,
-            )
-
-        order = resolve_credit_chain(
-            has_personal_plan=personal_segment is not None,
-            has_credits=credits_segment is not None,
-            has_org=has_org,
-            has_org_plan=org_segment is not None,
-        )
-        by_name = {
-            SEGMENT_ORG: org_segment,
-            SEGMENT_PERSONAL: personal_segment,
-            SEGMENT_CREDITS: credits_segment,
-        }
-        segments = [by_name[name] for name in order if by_name.get(name) is not None]
-        plan_segments = [seg for seg in segments if seg.source != SEGMENT_CREDITS]
-        effective_until = None
-        period_start = None
-        ends = [seg.period_end for seg in plan_segments if seg.period_end is not None]
-        if ends:
-            effective_until = min(ends)
-        starts = [seg.period_start for seg in plan_segments if seg.period_start is not None]
-        if starts:
-            period_start = min(starts)
-        return _ChainContext(
-            segments=segments,
-            subscription_active=bool(plan_segments),
-            effective_until=effective_until,
-            period_start=period_start,
-            org_id=org_attribution_id,
-        )
-
-    @staticmethod
-    def _plan_available(
-            subscription: Subscription, plan: Optional[Plan], now: datetime,
-    ) -> bool:
-        """判断订阅与计划是否构成有效额度来源
-
-        Args:
-            subscription: 订阅
-            plan: 计划
-            now: 当前时间
-        """
-        if plan is None:
-            return False
-        monthly = normalize_credit((plan.entitlements or {}).get("credits.monthly") or 0)
-        if monthly <= 0:
-            return False
-        if subscription.current_period_end is not None and now >= subscription.current_period_end:
-            return False
-        return True
 
     # ==================== 预检与扣减 ====================
 
@@ -501,14 +212,7 @@ class CreditService:
             config_mult, model_name, config_cached_weight = await self._resolve_model_charge(
                 uow, model_id, pricing,
             )
-            if (
-                model_multiplier is not None
-                and math.isfinite(float(model_multiplier))
-                and float(model_multiplier) >= 0
-            ):
-                model_mult = float(model_multiplier)
-            else:
-                model_mult = config_mult
+            model_mult = self._pick_model_multiplier(model_multiplier, config_mult)
             feature_mult = float(pricing["feature_multipliers"].get(feature, 1.0))
             cache_ratio = cached / prompt if prompt > 0 else 0.0
             weight = resolve_cached_token_weight(
@@ -519,20 +223,9 @@ class CreditService:
             now = _utc_now_naive()
             user = await uow.user.get_by_id(user_id)
             exempt = is_plan_exempt_user(user)
-            context: Optional[_ChainContext] = None
-            org_id: Optional[str] = None
-            if exempt:
-                org = await self._resolve_active_org(uow, user)
-                org_id = org.id if org is not None else None
-            elif credits_on:
-                context = await self._resolve_chain(uow, user_id)
-                org_id = context.org_id
-            else:
-                org = (
-                    await self._resolve_active_org(uow, user)
-                    if user is not None else None
-                )
-                org_id = org.id if org is not None else None
+            context, org_id = await self._resolve_consume_scope(
+                uow, user, user_id, credits_on, exempt,
+            )
             record = TurnUsageRecord(
                 user_id=user_id,
                 org_id=org_id,
@@ -548,107 +241,18 @@ class CreditService:
                 credit_multiplier=round(model_mult, 4),
                 created_at=now,
             )
-            if exempt:
+            if exempt or not credits_on or billable <= 0 or model_mult <= 0:
                 if usage_on:
                     await uow.credit.save_turn_usage(record)
                 return 0.0
-            if not credits_on:
-                if usage_on:
-                    await uow.credit.save_turn_usage(record)
-                return 0.0
-            if billable <= 0 or model_mult <= 0:
-                if usage_on:
-                    await uow.credit.save_turn_usage(record)
-                return 0.0
-            tokens_left = billable * model_mult * feature_mult
-            total_consumed = 0.0
-            details: List[TurnBillingDetail] = []
-            for segment in context.segments:
-                rate = int(segment.token_rate or DEFAULT_TOKEN_RATE)
-                if rate <= 0:
-                    rate = DEFAULT_TOKEN_RATE
-                for grant in sort_grants_for_consumption(segment.grants):
-                    if tokens_left <= 1e-9:
-                        break
-                    remaining = normalize_credit(grant.remaining)
-                    if remaining <= 0:
-                        continue
-                    covered = remaining * rate
-                    if tokens_left <= covered:
-                        due = max(0.01, ceil_credit(tokens_left / rate))
-                        used_tokens = tokens_left
-                        tokens_left = 0.0
-                    else:
-                        due = remaining
-                        used_tokens = covered
-                        tokens_left -= covered
-                    if due <= 0:
-                        continue
-                    ok = await uow.credit.consume_grant(grant.id, due)
-                    if not ok:
-                        continue
-                    total_consumed = normalize_credit(total_consumed + due)
-                    details.append(TurnBillingDetail(
-                        segment=segment.source,
-                        owner_type=grant.owner_type,
-                        owner_id=grant.owner_id,
-                        grant_id=grant.id,
-                        plan_key=grant.plan_key,
-                        token_rate=rate,
-                        tokens=round(used_tokens, 4),
-                        credits=due,
-                    ))
-                    await uow.credit.append_ledger(CreditLedgerEntry(
-                        owner_type=grant.owner_type,
-                        owner_id=grant.owner_id,
-                        grant_id=grant.id,
-                        plan_key=grant.plan_key,
-                        direction=CreditDirection.CONSUME,
-                        amount=-due,
-                        reason="chat_consume",
-                        ref_type="session",
-                        ref_id=session_id,
-                        balance_after=None,
-                        created_at=now,
-                    ))
-                    if grant.owner_type != "user":
-                        # 组织共享池消耗同时记一笔成员视角流水，保证成员可见本人消耗明细
-                        await uow.credit.append_ledger(CreditLedgerEntry(
-                            owner_type="user",
-                            owner_id=user_id,
-                            grant_id=grant.id,
-                            plan_key=grant.plan_key,
-                            direction=CreditDirection.CONSUME,
-                            amount=-due,
-                            reason="chat_consume",
-                            ref_type="session",
-                            ref_id=session_id,
-                            balance_after=None,
-                            created_at=now,
-                        ))
-                if tokens_left <= 1e-9:
-                    break
+            total_consumed, details, tokens_left = await self._consume_chain_segments(
+                uow, context, user_id, session_id, billable, model_mult, feature_mult, now,
+            )
             record.billing_detail = details
             record.credits_consumed = total_consumed
             if tokens_left > 1e-9:
                 record.overflow_tokens = round(tokens_left, 4)
-                logger.warning(
-                    "credit overflow: user=%s session=%s uncovered_tokens=%.2f",
-                    user_id, session_id, tokens_left,
-                )
-                await uow.credit.append_ledger(CreditLedgerEntry(
-                    owner_type="user",
-                    owner_id=user_id,
-                    grant_id=None,
-                    plan_key=None,
-                    direction=CreditDirection.CONSUME,
-                    amount=0.0,
-                    reason="overflow",
-                    ref_type="session",
-                    ref_id=session_id,
-                    balance_after=0.0,
-                    created_at=now,
-                ))
+                await self._record_credit_overflow(uow, user_id, session_id, tokens_left, now)
             if usage_on:
                 await uow.credit.save_turn_usage(record)
             return normalize_credit(total_consumed)
