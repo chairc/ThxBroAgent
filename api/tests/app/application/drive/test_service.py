@@ -15,15 +15,21 @@
 # limitations under the License.
 
 """文件库应用服务单元测试。"""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from types import SimpleNamespace
 from typing import Dict, List, Optional
 
 import pytest
 
-from app.application.drive import service as drive_service_module
-from app.application.drive.service import DriveService, normalize_entry_name
+from app.application.drive import drive_access_mixin as drive_access_module
+from app.application.drive import drive_entries_mixin as drive_entries_module
+from app.application.drive import drive_sharing_mixin as drive_sharing_module
+from app.application.drive.service import (
+    DriveService,
+    normalize_entry_name,
+    normalize_utc,
+)
 from app.application.errors.exceptions import (
     BadRequestError,
     ConflictError,
@@ -31,6 +37,8 @@ from app.application.errors.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
     QuotaExceededError,
+    ServiceUnavailableError,
+    TooManyRequestsError,
 )
 from app.domain.drive.models.drive import (
     DriveContent,
@@ -64,6 +72,7 @@ class _FakeFileStorage:
     def __init__(self) -> None:
         self.uploaded = []
         self.deleted = []
+        self.fail_delete = False
         self.file = File(
             id="f1",
             filename="uploaded",
@@ -83,6 +92,8 @@ class _FakeFileStorage:
         return "https://example.com/presigned"
 
     async def delete_object(self, key: str) -> None:
+        if self.fail_delete:
+            raise RuntimeError("storage unavailable")
         self.deleted.append(key)
 
     async def health_check(self) -> str:
@@ -305,6 +316,21 @@ class _FakeUow:
         return False
 
 
+class _FakeRedisClient:
+    """外链限流 Redis 客户端替身"""
+
+    def __init__(self, count: int = 1) -> None:
+        self.count = count
+        self.expire_calls: List[tuple] = []
+
+    async def incr(self, key: str) -> int:
+        return self.count
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        self.expire_calls.append((key, seconds))
+        return True
+
+
 def _service(
         repo: _FakeDriveRepository,
         storage: Optional[_FakeFileStorage] = None,
@@ -473,7 +499,7 @@ async def test_upload_rejects_over_limit(monkeypatch):
     repo = _FakeDriveRepository()
     upload = _FakeUploadFile("big.bin", b"0123456789")
     monkeypatch.setattr(
-        drive_service_module,
+        drive_entries_module,
         "get_settings",
         lambda: SimpleNamespace(library_max_file_bytes=5),
     )
@@ -818,7 +844,7 @@ async def test_get_usage_uses_global_default_quota(monkeypatch):
     repo = _FakeDriveRepository()
     repo.quota = None
     monkeypatch.setattr(
-        drive_service_module,
+        drive_access_module,
         "get_override",
         lambda key, default=0: 500 if key == "library_config.default_quota_bytes" else default,
     )
@@ -854,3 +880,186 @@ async def test_set_user_quota_and_list_user_quotas():
     assert quota.quota_bytes == 2048
     assert rows[0]["user_id"] == "u1"
     assert rows[0]["quota_bytes"] == 2048
+
+
+def test_normalize_utc_converts_aware_datetime_to_naive_utc():
+    aware = datetime(2026, 1, 1, 8, 0, 0, tzinfo=timezone(timedelta(hours=8)))
+
+    converted = normalize_utc(aware)
+
+    assert converted.tzinfo is None
+    assert converted == datetime(2026, 1, 1, 0, 0, 0)
+
+
+@pytest.mark.asyncio
+async def test_update_entry_rejects_move_into_itself():
+    repo = _FakeDriveRepository()
+    folder = DriveEntry(owner_id="u1", name="folder", entry_type="folder")
+    repo.entries[folder.id] = folder
+
+    with pytest.raises(BadRequestError):
+        await _service(repo).update_entry(
+            "u1", folder.id, parent_id=folder.id, move_parent=True,
+        )
+
+
+@pytest.mark.asyncio
+async def test_viewer_cannot_save_text_content():
+    repo = _FakeDriveRepository()
+    entry = DriveEntry(
+        owner_id="other",
+        name="a.md",
+        entry_type="file",
+        content_kind="markdown",
+        updated_at=datetime(2026, 1, 1, 0, 0, 0),
+    )
+    repo.entries[entry.id] = entry
+    repo.inherited[(entry.id, "u1")] = "viewer"
+
+    with pytest.raises(NotFoundError):
+        await _service(repo).save_text_content(
+            "u1", entry.id, "# new", datetime(2026, 1, 1, 0, 0, 0),
+        )
+    assert entry.id not in repo.contents
+
+
+@pytest.mark.asyncio
+async def test_delete_entry_continues_when_object_delete_fails():
+    repo = _FakeDriveRepository()
+    entry = DriveEntry(owner_id="u1", name="a.bin", entry_type="file", file_id="f1")
+    repo.entries[entry.id] = entry
+    repo.file_ids = ["f1"]
+    repo.subtree_bytes = 10
+    files = _FakeFileRepository()
+    files.files["f1"] = File(id="f1", filename="a.bin", key="files/a.bin")
+    storage = _FakeFileStorage()
+    storage.fail_delete = True
+
+    await _service(repo, storage, files).delete_entry("u1", entry.id)
+
+    assert storage.deleted == []
+    assert files.deleted == ["f1"]
+    assert repo.deleted == [entry.id]
+    assert ("u1", -10) in repo.usage_deltas
+
+
+@pytest.mark.asyncio
+async def test_grant_agent_write_requires_editor_and_reports_unavailable(monkeypatch):
+    repo = _FakeDriveRepository()
+    entry = DriveEntry(owner_id="other", name="a.md", entry_type="file")
+    repo.entries[entry.id] = entry
+    repo.shares[(entry.id, "u1")] = DriveShare(
+        entry_id=entry.id, grantee_user_id="u1", permission="viewer", created_by="other",
+    )
+
+    with pytest.raises(NotFoundError):
+        await _service(repo).grant_agent_write("u1", entry.id, "sess-1")
+
+    owner_entry = DriveEntry(owner_id="u1", name="b.md", entry_type="file")
+    repo.entries[owner_entry.id] = owner_entry
+
+    async def _grant_false(session_id, entry_id):
+        return False
+
+    monkeypatch.setattr(
+        drive_sharing_module, "write_agent_grant", _grant_false,
+    )
+    with pytest.raises(ServiceUnavailableError):
+        await _service(repo).grant_agent_write("u1", owner_entry.id, "sess-1")
+
+    granted = []
+
+    async def _grant_true(session_id, entry_id):
+        granted.append((session_id, entry_id))
+        return True
+
+    monkeypatch.setattr(
+        drive_sharing_module, "write_agent_grant", _grant_true,
+    )
+    await _service(repo).grant_agent_write("u1", owner_entry.id, "sess-1")
+    assert granted == [("sess-1", owner_entry.id)]
+
+
+@pytest.mark.asyncio
+async def test_revoke_share_link_requires_existing_link_and_owner():
+    repo = _FakeDriveRepository()
+    service = _service(repo)
+
+    with pytest.raises(NotFoundError):
+        await service.revoke_share_link("u1", "missing-link")
+
+    entry = DriveEntry(owner_id="other", name="a.md", entry_type="file")
+    repo.entries[entry.id] = entry
+    repo.links["tok"] = DriveShareLink(
+        entry_id=entry.id, token="tok", created_by="other",
+    )
+    with pytest.raises(ForbiddenError):
+        await service.revoke_share_link("u1", repo.links["tok"].id)
+
+
+@pytest.mark.asyncio
+async def test_resolve_public_link_rejects_revoked_and_rate_limited(monkeypatch):
+    repo = _FakeDriveRepository()
+    entry = DriveEntry(owner_id="u1", name="a.md", entry_type="file")
+    repo.entries[entry.id] = entry
+    service = _service(repo)
+    link = await service.create_share_link("u1", entry.id)
+    link.revoked_at = datetime.now()
+
+    with pytest.raises(NotFoundError):
+        await service.resolve_public_link(link.token)
+
+    monkeypatch.setattr(
+        drive_sharing_module,
+        "get_redis",
+        lambda: SimpleNamespace(client=_FakeRedisClient(count=61)),
+    )
+    with pytest.raises(TooManyRequestsError):
+        await service.resolve_public_link("any-token", client_ip="1.2.3.4")
+
+    def _broken_redis():
+        raise RuntimeError("redis unavailable")
+
+    monkeypatch.setattr(drive_sharing_module, "get_redis", _broken_redis)
+    with pytest.raises(NotFoundError):
+        await service.resolve_public_link("missing-token", client_ip="1.2.3.4")
+
+
+@pytest.mark.asyncio
+async def test_public_download_binary_entry_returns_file():
+    repo = _FakeDriveRepository()
+    entry = DriveEntry(owner_id="u1", name="a.bin", entry_type="file", file_id="f1")
+    repo.entries[entry.id] = entry
+    storage = _FakeFileStorage()
+    service = _service(repo, storage)
+    link = await service.create_share_link("u1", entry.id)
+    data, file_info = await service.download_public(link.token)
+
+    assert data.read() == b"payload"
+    assert file_info.id == "f1"
+    assert storage.uploaded == []
+
+
+@pytest.mark.asyncio
+async def test_list_user_quotas_page_filters_and_slices():
+    repo = _FakeDriveRepository()
+    users = _FakeUserRepository()
+    users.users["u1"] = SimpleNamespace(
+        id="u1", username="alice", phone="13800000000", email="a@example.com",
+    )
+    users.users["u2"] = SimpleNamespace(
+        id="u2", username="bob", phone="13900000000", email="b@example.com",
+    )
+    service = _service(repo, users=users)
+
+    rows, total = await service.list_user_quotas_page("ALI", page=1, page_size=1)
+    assert total == 1
+    assert [row["user_id"] for row in rows] == ["u1"]
+
+    rows, total = await service.list_user_quotas_page("", page=2, page_size=1)
+    assert total == 2
+    assert len(rows) == 1
+
+    rows, total = await service.list_user_quotas_page("", page=0, page_size=0)
+    assert total == 2
+    assert rows == []
