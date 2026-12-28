@@ -10,7 +10,13 @@ orchestration/
 ├── base_flow.py  # Flow 基类与状态定义。
 ├── plan_update_policy.py  # 条件化计划更新策略(Batch 30 / )
 ├── planner_agent.py  # 规划 Agent。
-├── planner_react_flow.py  # Planner→ReAct→Summarize 流程。
+├── planner_react_flow.py  # Planner→ReAct→Summarize 流程门面（构造、invoke 顺序编排、预算与状态文案）。
+├── planner_react_flow_constants.py  # 流程共享常量与默认实例（原模块同名再导出）。
+├── planner_react_flow_context.py  # 运行期上下文与提示词注入（历史补种、关键事实、话题切换、交付物/能力摘要）。
+├── planner_react_flow_skills.py  # 本轮选择/附件技能提示与脚本路径提示注入。
+├── planner_react_flow_state.py  # 任务工作笔记、阶段切换状态块、轮次交付物扫描与兜底摘要。
+├── planner_react_flow_phases.py  # 轮次准备与 planning/executing/updating 阶段编排。
+├── planner_react_flow_summary.py  # summarizing 阶段：扫描合并、交付门禁、判据核验与交付兜底。
 └── react_agent.py  # ReAct 执行 Agent。
 ```
 
@@ -21,7 +27,13 @@ orchestration/
 | `base_flow.py` | Flow 基类与状态定义。 |
 | `plan_update_policy.py` | 条件化计划更新策略(Batch 30 / ) |
 | `planner_agent.py` | 规划 Agent。 |
-| `planner_react_flow.py` | Planner→ReAct→Summarize 流程。 |
+| `planner_react_flow.py` | Planner→ReAct→Summarize 流程门面。 |
+| `planner_react_flow_constants.py` | 流程共享常量与默认实例。 |
+| `planner_react_flow_context.py` | 运行期上下文与提示词注入 Mixin。 |
+| `planner_react_flow_skills.py` | 技能提示注入 Mixin。 |
+| `planner_react_flow_state.py` | 任务状态与轮次交付物 Mixin。 |
+| `planner_react_flow_phases.py` | 轮次准备与规划/执行/更新阶段 Mixin。 |
+| `planner_react_flow_summary.py` | 总结阶段与交付门禁 Mixin。 |
 | `react_agent.py` | ReAct 执行 Agent。 |
 
 ## 回复语言与提示词包
