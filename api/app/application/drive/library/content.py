@@ -24,7 +24,7 @@ import hashlib
 from datetime import datetime
 from typing import BinaryIO, Optional, Tuple
 
-from app.application.drive.drive_helpers import (
+from app.application.drive.library.normalization import (
     MAX_CONTENT_CHARS,
     MAX_INDEX_CHARS,
     normalize_utc,

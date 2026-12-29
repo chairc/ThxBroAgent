@@ -29,7 +29,7 @@ from typing import List, Optional
 
 from fastapi import UploadFile
 
-from app.application.drive.drive_helpers import (
+from app.application.drive.library.normalization import (
     MAX_CONTENT_CHARS,
     MAX_INDEX_CHARS,
     MAX_SEARCH_LIMIT,

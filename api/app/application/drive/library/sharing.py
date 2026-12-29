@@ -26,7 +26,7 @@ import secrets
 from datetime import datetime
 from typing import BinaryIO, List, Optional, Tuple
 
-from app.application.drive.drive_helpers import (
+from app.application.drive.library.normalization import (
     PUBLIC_LINK_RATE_LIMIT_PER_MINUTE,
     normalize_utc,
 )
