@@ -50,12 +50,12 @@ from app.domain.skills.models.skill_catalog import (
 )
 from app.domain.ports.storage.uow import IUnitOfWork
 from app.core.config import get_settings
-from app.application.skills.skill_catalog_errors import (  # noqa: F401 兼容再导出
+from app.application.skills.catalog.creation import SkillCreationMixin
+from app.application.skills.catalog.draft import SkillDraftMixin
+from app.application.skills.catalog.errors import (  # noqa: F401 兼容再导出
     SkillAccessError,
     SkillForbiddenError,
 )
-from app.application.skills.skill_catalog_creation import SkillCreationMixin
-from app.application.skills.skill_catalog_draft import SkillDraftMixin
 
 logger = logging.getLogger(__name__)
 

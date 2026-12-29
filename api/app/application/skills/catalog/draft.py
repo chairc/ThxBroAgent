@@ -26,8 +26,8 @@ import logging
 import re
 from typing import List, Optional, Tuple
 
-from app.application.skills.skill_catalog_errors import SkillAccessError
-from app.application.skills.skill_catalog_limits import (
+from app.application.skills.catalog.errors import SkillAccessError
+from app.application.skills.catalog.limits import (
     _CONTROL_CHARS,
     _EXTRACTION_TIMEOUT_SECONDS,
     _MAX_ANSWER_CHARS,

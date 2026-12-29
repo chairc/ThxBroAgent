@@ -24,8 +24,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
-from app.application.skills.skill_catalog_errors import SkillForbiddenError
-from app.application.skills.skill_catalog_limits import _MAX_BODY_CHARS
+from app.application.skills.catalog.errors import SkillForbiddenError
+from app.application.skills.catalog.limits import _MAX_BODY_CHARS
 from app.domain.skills.authoring.package_parser import (
     build_parse_result,
     compose_skill_markdown,
