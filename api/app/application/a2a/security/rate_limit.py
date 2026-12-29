@@ -25,7 +25,7 @@ import asyncio
 import logging
 import time
 
-from app.application.a2a.a2a_shared import (
+from app.application.a2a.base import (
     A2AInboundError,
     _LOCAL_BUCKET_IDLE_SECONDS,
     _LOCAL_BUCKET_PRUNE_THRESHOLD,

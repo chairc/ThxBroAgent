@@ -23,7 +23,7 @@ from __future__ import annotations
 import secrets
 from typing import List, Tuple
 
-from app.application.a2a.a2a_shared import (
+from app.application.a2a.base import (
     _TOKEN_SEPARATOR,
     _role_value,
     _sha256_hex,

@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict
 
-from app.application.a2a.a2a_shared import (
+from app.application.a2a.base import (
     A2AInboundError,
     _HMAC_SIGNATURE_LABEL,
 )

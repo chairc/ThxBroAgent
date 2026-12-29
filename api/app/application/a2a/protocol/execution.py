@@ -27,7 +27,7 @@ from contextlib import suppress
 from datetime import timedelta
 from typing import Optional, Tuple
 
-from app.application.a2a.a2a_shared import (
+from app.application.a2a.base import (
     _PINNABLE_VERSION_STATUS,
     audit_logger,
 )

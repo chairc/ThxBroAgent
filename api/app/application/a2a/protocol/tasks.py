@@ -28,7 +28,7 @@ import time
 from datetime import timedelta
 from typing import Dict, Tuple
 
-from app.application.a2a.a2a_shared import (
+from app.application.a2a.base import (
     A2AInboundError,
     _BACKGROUND_TASKS,
     _spawn_background,
