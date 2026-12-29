@@ -27,13 +27,13 @@ from app.core.config import get_settings
 from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
 from app.domain.agents.tools.base import BaseTool
-from app.domain.agents.tools.mcp_client_manager import MCPClientManager
-from app.domain.agents.tools.mcp_helpers import (
+from app.domain.agents.tools.mcp_runtime.client_manager import MCPClientManager
+from app.domain.agents.tools.mcp_runtime.helpers import (
     _MCP_SYNC_TIMEOUT_AUTO_ASYNC,
     _server_tool_prefix,
     build_openai_tool_schemas,
 )
-from app.domain.agents.tools.mcp_tool_async import MCPToolAsyncMixin
+from app.domain.agents.tools.mcp_runtime.tool_async import MCPToolAsyncMixin
 from app.domain.app_config.models.app_config import MCPConfig, MCPServerConfig, MCPTransport
 from app.domain.ports.task.callback import TaskCallbackManager
 from app.domain.observability.profiling.poll_stats import PollStatsCollector
@@ -188,7 +188,7 @@ class MCPTool(MCPToolAsyncMixin, BaseTool):
             )
             if use_pool:
                 # 局部导入防环(mcp_registry单向依赖本模块)
-                from app.domain.agents.tools.mcp_registry import get_mcp_connection_registry
+                from app.domain.agents.tools.mcp_runtime.registry import get_mcp_connection_registry
 
                 self._pool = get_mcp_connection_registry()
                 self._pool_servers = dict(enabled_servers)

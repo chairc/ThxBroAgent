@@ -26,8 +26,8 @@ from typing import Any, Callable, Dict, List, Optional
 from mcp import ClientSession, Tool
 
 from app.domain.app_config.models.app_config import MCPConfig, MCPServerConfig
-from app.domain.agents.tools.mcp_client_connect import MCPClientConnectMixin
-from app.domain.agents.tools.mcp_client_invoke import MCPClientInvokeMixin
+from app.domain.agents.tools.mcp_runtime.client_connect import MCPClientConnectMixin
+from app.domain.agents.tools.mcp_runtime.client_invoke import MCPClientInvokeMixin
 
 logger = logging.getLogger(__name__)
 

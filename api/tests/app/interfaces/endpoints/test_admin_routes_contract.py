@@ -292,7 +292,7 @@ async def test_tool_loading_status_prefers_runtime_and_falls_back_to_config(monk
 
 @pytest.mark.asyncio
 async def test_mcp_health_snapshot_maps_items_and_replica(monkeypatch):
-    from app.domain.agents.tools import mcp_registry
+    from app.domain.agents.tools.mcp_runtime import registry as mcp_registry
 
     seen_names = []
 

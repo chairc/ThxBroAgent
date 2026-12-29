@@ -29,8 +29,8 @@ import httpx
 
 from app.core.metrics import observe_mcp_server_health
 from app.domain.agents.core.mcp_event_bus import get_mcp_event_bus
-from app.domain.agents.tools.mcp_auth import build_auth_headers, needs_auth_headers
-from app.domain.agents.tools.mcp_helpers import (
+from app.domain.agents.tools.mcp_runtime.auth import build_auth_headers, needs_auth_headers
+from app.domain.agents.tools.mcp_runtime.helpers import (
     _MCP_CONNECT_TIMEOUT,
     _MCP_HEALTH_CHECK_TIMEOUT,
     _MCP_INIT_TIMEOUT,

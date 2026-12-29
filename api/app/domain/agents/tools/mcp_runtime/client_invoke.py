@@ -36,7 +36,7 @@ import anyio
 from app.domain.agents.errors import ToolNotFoundError
 from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
-from app.domain.agents.tools.mcp_helpers import (
+from app.domain.agents.tools.mcp_runtime.helpers import (
     _MCP_INVOKE_TIMEOUT,
     _RECONNECT_COOLDOWN_SECONDS,
     _is_auth_expired_response,

@@ -27,8 +27,8 @@ from app.domain.agents.tools.mcp import (
     MCPTool,
     _server_tool_prefix,
 )
-from app.domain.agents.tools.mcp_connection_owner import _token_fingerprint
-from app.domain.agents.tools.mcp_registry import MCPConnectionRegistry
+from app.domain.agents.tools.mcp_runtime.connection_owner import _token_fingerprint
+from app.domain.agents.tools.mcp_runtime.registry import MCPConnectionRegistry
 
 
 class _FakeExitStack:
@@ -248,7 +248,7 @@ async def test_mcp_tool_invoke_timeout_without_callback_degrades_to_original_res
 @pytest.mark.asyncio
 async def test_circuit_breaker_opens_then_recovers():
     """熔断器连续失败达阈值即打开快速失败，恢复窗口后半开放行，成功即闭合"""
-    from app.domain.agents.tools.mcp_resilience import CircuitBreaker, CircuitState
+    from app.domain.agents.tools.mcp_runtime.resilience import CircuitBreaker, CircuitState
 
     now = {"value": 100.0}
     breaker = CircuitBreaker(

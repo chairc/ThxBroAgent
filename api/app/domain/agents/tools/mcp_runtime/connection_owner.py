@@ -38,7 +38,7 @@ import anyio
 
 from app.core.config import get_settings
 from app.domain.app_config.models.app_config import MCPServerAuthScheme, MCPServerConfig
-from app.domain.agents.tools.mcp_auth import build_auth_headers
+from app.domain.agents.tools.mcp_runtime.auth import build_auth_headers
 
 from mcp.client.streamable_http import streamablehttp_client
 

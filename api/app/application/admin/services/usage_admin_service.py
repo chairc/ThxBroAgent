@@ -62,7 +62,7 @@ class UsageAdminService(AdminSubService):
                 entries, total = await uow.mcp_server.get_owned_paginated(
                     offset, page_size, search, owner_user_id,
                 )
-                from app.domain.agents.tools.mcp_registry import get_mcp_connection_registry
+                from app.domain.agents.tools.mcp_runtime.registry import get_mcp_connection_registry
 
                 names = [entry.server_name for entry in entries]
                 snapshots = {

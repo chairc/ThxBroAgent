@@ -16,7 +16,7 @@
 
 """记忆压缩：工具内容压缩、连续消息合并与分层压缩入口。"""
 import json
-from app.domain.agents.tools.tool_search import extract_search_candidates
+from app.domain.agents.tools.mcp_runtime.search import extract_search_candidates
 from typing import Any, Dict, List, Optional
 from app.domain.memory.models.memory.core import (
     CompressionLevel,

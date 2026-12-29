@@ -36,7 +36,7 @@ import httpx
 
 from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
-from app.domain.agents.tools.mcp_helpers import (
+from app.domain.agents.tools.mcp_runtime.helpers import (
     _MCP_POLL_BACKOFF_SECONDS,
     _MCP_POLL_MAX_ATTEMPTS,
     _PARAM_BACKOFF_THRESHOLD,

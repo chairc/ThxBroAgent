@@ -48,13 +48,13 @@ from app.core.config import get_settings
 from app.domain.app_config.models.app_config import MCPServerAuthScheme, MCPServerConfig
 from app.domain.agents.language import active_language, pick_localized
 from app.domain.agents.models.tool_result import ToolResult
-from app.domain.agents.tools.mcp import (
-    MCPClientManager,
+from app.domain.agents.tools.mcp_runtime.client_manager import MCPClientManager
+from app.domain.agents.tools.mcp_runtime.helpers import (
     _is_auth_expired_response,
     _truncate_tool_response,
 )
-from app.domain.agents.tools.mcp_health import MCPServerHealthTracker
-from app.domain.agents.tools.mcp_resilience import (
+from app.domain.agents.tools.mcp_runtime.health import MCPServerHealthTracker
+from app.domain.agents.tools.mcp_runtime.resilience import (
     CIRCUIT_STATE_GAUGE_VALUE,
     CircuitBreaker,
 )
@@ -77,7 +77,7 @@ _STATUS_BUSY = "busy"
 _STATUS_ERROR = "error"
 
 
-from app.domain.agents.tools.mcp_connection_owner import (
+from app.domain.agents.tools.mcp_runtime.connection_owner import (
     _ConnectionOwner,
     _real_session_factory,
     _token_fingerprint,

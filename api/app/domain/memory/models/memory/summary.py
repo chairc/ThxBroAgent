@@ -16,7 +16,7 @@
 
 """记忆摘要与关键事实：摘要构建、关键事实提取与注入、任务上下文重置。"""
 import json
-from app.domain.agents.tools.tool_search import extract_search_candidates
+from app.domain.agents.tools.mcp_runtime.search import extract_search_candidates
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 from app.domain.memory.models.memory.core import (
