@@ -24,7 +24,6 @@ import logging
 from typing import Optional
 
 from app.application.agents.service import AgentService
-from app.application.errors.exceptions import ModelNotConfiguredError
 from app.application.identity.token.service import get_mcp_service_token_service
 from app.bootstrap.wiring.config import (
     _build_search_stack,
@@ -38,7 +37,6 @@ from app.bootstrap.wiring.subscription import get_credit_service
 from app.bootstrap.wiring.skills import get_skill_service
 from app.core.config import get_settings
 from app.core.features import is_session_lock_hardened
-from app.core.i18n import localized
 from app.domain.app_config.models.app_config import A2AConfig, MCPConfig
 from app.infrastructure.external.file_storage.factory import get_file_storage
 from app.infrastructure.external.json_parser.repair_json_parser import RepairJSONParser
@@ -122,6 +120,7 @@ async def _load_idempotent_mcp_tools_from_db() -> list:
 _AGENT_SERVICE_UNINITIALIZED = object()
 _agent_service_singleton: Optional[AgentService] = _AGENT_SERVICE_UNINITIALIZED  # type: ignore[assignment]
 _agent_service_config_signature: Optional[str] = None  # 单例构建时的配置文件签名
+_agent_service_degraded: bool = False  # 单例是否在无官方部署模型下降级构建
 _agent_service_rebuild_lock = asyncio.Lock()  # 防止并发请求触发重复重建
 
 
@@ -156,24 +155,35 @@ async def _build_agent_service() -> AgentService:
     mcp_config = await _load_mcp_config_from_db()
     a2a_config = await _load_a2a_config_from_db()
 
-    # 2.部署级模型从模型目录解析(主/规划/轻快/视觉兜底);无可用模型时明确报错
+    # 2.部署级模型从模型目录解析(主/规划/轻快/视觉兜底);无官方模型时仍构建服务,
+    # 主对话按每轮模型解析使用用户个人模型, 规划/轻量档位与搜索栈按既有降级语义处理。
     deployment = await resolve_deployment_models()
     if deployment is None:
-        raise ModelNotConfiguredError(localized(
-            "No model is configured. Ask an administrator to add one in Settings - Model Providers."
-        ))
-    llm = deployment.main_llm
-    planner_llm = deployment.planner_llm  # PlanAgent轻量化: 未单独配置时降级主模型
-    multimodal_llm = deployment.multimodal_llm  # 浏览器visual_click视觉兜底,None时降级不可用
-    fast_llm = deployment.fast_llm  # E1快慢分级: 未配置独立档时由主模型派生(关闭思考/低强度)
-    if planner_llm is not None:
-        logger.info("PlannerAgent uses a dedicated deployment model")
-    if multimodal_llm is not None:
-        logger.info("Browser vision fallback model resolved from the model catalog")
-    if fast_llm is not None:
-        logger.info("Light tasks use the fast tier (dedicated or derived from main model)")
-    token_counter = deployment.token_counter
-    context_window = deployment.context_window
+        llm = None
+        planner_llm = None
+        multimodal_llm = None
+        fast_llm = None
+        token_counter = None
+        context_window = 64000
+        main_config = None
+        logger.info(
+            "No official model configured; AgentService starts without deployment LLM "
+            "(chat uses per-turn personal model resolution)"
+        )
+    else:
+        llm = deployment.main_llm
+        planner_llm = deployment.planner_llm  # PlanAgent轻量化: 未单独配置时降级主模型
+        multimodal_llm = deployment.multimodal_llm  # 浏览器visual_click视觉兜底,None时降级不可用
+        fast_llm = deployment.fast_llm  # E1快慢分级: 未配置独立档时由主模型派生(关闭思考/低强度)
+        if planner_llm is not None:
+            logger.info("PlannerAgent uses a dedicated deployment model")
+        if multimodal_llm is not None:
+            logger.info("Browser vision fallback model resolved from the model catalog")
+        if fast_llm is not None:
+            logger.info("Light tasks use the fast tier (dedicated or derived from main model)")
+        token_counter = deployment.token_counter
+        context_window = deployment.context_window
+        main_config = deployment.main_config
     # 消息级模型解析器与用量服务: 模型目录为唯一事实源, 常驻注入
     from app.application.app_config.catalog.model_resolver import TurnModelResolver
 
@@ -181,7 +191,7 @@ async def _build_agent_service() -> AgentService:
     model_usage_service = get_model_usage_service()
     file_storage = get_file_storage()
     search_config = app_config.search_config
-    search_engine, content_fetcher = _build_search_stack(app_config, deployment.main_config)
+    search_engine, content_fetcher = _build_search_stack(app_config, main_config)
     search_cache = SearchCache(
         redis_client=get_redis(),
         ttl=search_config.cache_ttl_seconds,
@@ -287,7 +297,7 @@ async def _build_agent_service() -> AgentService:
         service_token_provider=get_mcp_service_token_service().get_valid_token,  # 服务级令牌: service_account策略MCP凭证(按凭证缓存/临期刷新)
         file_sync_worker=get_file_sync_worker(),  # P1文件异步同步: 后台Worker单例
         knowledge_service=get_knowledge_service(),  # 知识库服务(用户无启用库时会话零注入)
-        llm_config=deployment.main_config,  # U2: Bot 版本模型覆盖的派生基底
+        llm_config=main_config,  # U2: Bot 版本模型覆盖的派生基底
         worker_session_service_provider=get_worker_session_service,
         session_wake_service_provider=get_session_wake_service,
         turn_model_resolver=turn_model_resolver,  # 消息级模型选择(开关关闭时为None)
@@ -295,6 +305,27 @@ async def _build_agent_service() -> AgentService:
         credit_service=get_credit_service(),  # 积分额度(预检/结算,默认关闭)
     )
     return agent_service
+
+
+async def _can_reuse_agent_service(signature: str) -> bool:
+    """单例可复用判定: 配置签名一致且未处于降级态
+
+    降级单例(构建时无官方部署模型)在官方模型就绪后强制重建,
+    以恢复部署级规划/轻量/视觉档位、Bot 模型覆盖基底与搜索栈密钥。
+
+    Args:
+        signature: 当前配置签名
+
+    Returns:
+        True 表示可直接复用现有单例
+    """
+    if _agent_service_singleton is _AGENT_SERVICE_UNINITIALIZED:
+        return False
+    if signature != _agent_service_config_signature:
+        return False
+    if _agent_service_degraded and await resolve_deployment_models() is not None:
+        return False
+    return True
 
 
 async def get_agent_service() -> AgentService:
@@ -308,22 +339,16 @@ async def get_agent_service() -> AgentService:
     重建安全性: 进行中的会话持有旧实例引用继续运行不受影响;
     长生命周期的TaskExecutor通过set_agent_service同步刷新引用。
     """
-    global _agent_service_singleton, _agent_service_config_signature
+    global _agent_service_singleton, _agent_service_config_signature, _agent_service_degraded
     signature = await _current_config_signature()
 
     # 快路径: 单例已存在且配置签名未变化,直接返回(每次仅一次轻量哈希计算)
-    if (
-        _agent_service_singleton is not _AGENT_SERVICE_UNINITIALIZED
-        and signature == _agent_service_config_signature
-    ):
+    if await _can_reuse_agent_service(signature):
         return _agent_service_singleton  # type: ignore[return-value]
 
     async with _agent_service_rebuild_lock:
         # 双重检查: 等锁期间可能已被并发请求完成重建
-        if (
-            _agent_service_singleton is not _AGENT_SERVICE_UNINITIALIZED
-            and signature == _agent_service_config_signature
-        ):
+        if await _can_reuse_agent_service(signature):
             return _agent_service_singleton  # type: ignore[return-value]
 
         previous = _agent_service_singleton
@@ -331,6 +356,7 @@ async def get_agent_service() -> AgentService:
         service = await _build_agent_service()
         _agent_service_singleton = service
         _agent_service_config_signature = signature
+        _agent_service_degraded = getattr(service, "_llm", None) is None
 
         # P1-3: 开关开启时把排队执行服务注入(关闭时返回 None, 全链路保持现状)
         # 排队装配与 Agent 装配互为依赖, 这里用函数内导入打断循环导入

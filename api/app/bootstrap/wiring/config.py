@@ -58,7 +58,7 @@ def _build_search_stack(app_config, main_llm_config) -> tuple:
 
     Args:
         app_config: 应用配置
-        main_llm_config: 模型目录解析出的主模型运行时配置
+        main_llm_config: 模型目录解析出的主模型运行时配置;无官方模型时为 None
 
     Returns:
         (search_engine, content_fetcher) 二元组
@@ -75,9 +75,10 @@ def _build_search_stack(app_config, main_llm_config) -> tuple:
     )
     searxng = SearXNGSearchEngine()
     # base_url 可能是 pydantic HttpUrl 类型(非str),统一 str() 后再小写比较
-    llm_base_url = str(main_llm_config.base_url or "").lower()
+    llm_base_url = str(main_llm_config.base_url or "").lower() if main_llm_config else ""
     deepseek_ready = (
-        app_config.search_config.deepseek_search_enabled
+        main_llm_config is not None
+        and app_config.search_config.deepseek_search_enabled
         and main_llm_config.api_key
         and "deepseek.com" in llm_base_url
     )

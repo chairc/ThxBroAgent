@@ -29,7 +29,7 @@ from app.domain.identity.models.user import UserRole
 from app.domain.sessions.models.session import Session
 from app.domain.ports.runtime.providers import get_online_node
 from app.domain.ports.runtime.cache_keys import USER_TOOL_CONFIG_KEY_PREFIX as _USER_TOOL_CONFIG_KEY_PREFIX, USER_TOOL_CONFIG_TTL as _USER_TOOL_CONFIG_TTL
-from typing import List, Optional
+from typing import Any, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -252,20 +252,27 @@ class AgentToolAssemblyMixin:
             logger.warning(f"build user[{user_id}] drive tools failed (degraded to no injection): {e}")
             return None
 
-    def _build_retrieval_semantics(self) -> tuple:
+    def _build_retrieval_semantics(self, fallback_llm: Optional[Any] = None) -> tuple:
         """构建C3检索语义化组件(LLM重排器+扩展词组, 三线检索工具共用)
 
-        rerank关闭(retrieval_rerank_enabled=False)时reranker=None,
-        检索行为对齐既有+仅L1扩展词; LLM重排失败在reranker内部降级原序。
+        rerank关闭(retrieval_rerank_enabled=False)或默认档位与回落档位均无可用LLM时
+        reranker=None, 检索行为对齐既有+仅L1扩展词; LLM重排失败在reranker内部降级原序。
+
+        Args:
+            fallback_llm: 平台轻量档均缺失时的回落LLM(如本轮个人模型)
         """
         from app.domain.agents.retrieval import LLMReranker
 
         reranker = None
         if self._agent_config.retrieval_rerank_enabled:
-            reranker = LLMReranker(
-                llm=resolve_fast_llm(self._fast_llm, self._planner_llm, self._llm),  # E1: fast→planner→main 轻量档
-                json_parser=self._json_parser,
-            )
+            rerank_llm = resolve_fast_llm(
+                self._fast_llm, self._planner_llm, self._llm,  # E1: fast→planner→main 轻量档
+            ) or fallback_llm
+            if rerank_llm is not None:
+                reranker = LLMReranker(
+                    llm=rerank_llm,
+                    json_parser=self._json_parser,
+                )
         expansion_groups = self._agent_config.query_expansion_groups or None
         return reranker, expansion_groups
 
