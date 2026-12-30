@@ -113,6 +113,16 @@ def _status_error(status_code: int, message: str) -> APIStatusError:
     )
 
 
+def _chat_response(content: str) -> Any:
+    """构造兼容 OpenAI SDK 的非流式响应对象"""
+    message = SimpleNamespace(model_dump=lambda: {"role": "assistant", "content": content})
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=message)],
+        usage=None,
+        model_dump=lambda: {"choices": [{"message": message.model_dump()}]},
+    )
+
+
 @pytest.mark.asyncio
 async def test_astream_emits_content_reasoning_tool_deltas_and_usage():
     usage = SimpleNamespace(
@@ -263,3 +273,30 @@ async def test_astream_releases_slot_when_generator_closed_early():
     await agen.aclose()
 
     assert llm._semaphore.locked() is False
+
+
+@pytest.mark.asyncio
+async def test_invoke_omits_response_format_when_absent():
+    # 严格网关(MiniMax等)见到 response_format 键即绑定对象字段,
+    # null 会 400 "expr_path=response_format.type missing required parameter",
+    # 故无格式约束时请求体不得出现该键
+    completions = _FakeCompletions([_chat_response("ok")])
+    llm = await _make_llm(completions)
+
+    result = await llm.invoke([{"role": "user", "content": "ping"}])
+
+    assert result["content"] == "ok"
+    assert "response_format" not in completions.calls[0]
+
+
+@pytest.mark.asyncio
+async def test_invoke_keeps_response_format_when_given():
+    completions = _FakeCompletions([_chat_response("{}")])
+    llm = await _make_llm(completions)
+
+    await llm.invoke(
+        [{"role": "user", "content": "ping"}],
+        response_format={"type": "json_object"},
+    )
+
+    assert completions.calls[0]["response_format"] == {"type": "json_object"}
