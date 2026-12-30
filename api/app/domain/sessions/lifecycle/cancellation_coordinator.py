@@ -34,6 +34,7 @@ from app.domain.sessions.models.event import DoneEvent, ErrorEvent
 from app.domain.sessions.models.session import SessionStatus
 from app.domain.ports.task.task import Task
 from app.domain.agents.delivery.failure_guidance import apply_guidance
+from app.domain.agents.language import active_language, pick_localized
 
 if TYPE_CHECKING:
     from app.domain.agents.runtime.agent_task_runner import AgentTaskRunner
@@ -173,12 +174,23 @@ class CancellationCoordinator:
             logger.warning(f"Session[{self._r._session_id}] cancellation cleanup error (non-blocking for termination event write): {e}")
         # 真实取消→DoneEvent(用户主动停止,前端静默收尾);
         # 内部泄漏→ErrorEvent(执行失败,前端可见可重试, C1结构化错误恢复)
+        language = active_language()
         end_event = DoneEvent() if genuine_cancel else apply_guidance(ErrorEvent(
-            error="任务执行被异常中断,请重试",
+            error=pick_localized(
+                "任务执行被异常中断,请重试",
+                "The task was interrupted unexpectedly; please retry",
+                language,
+            ),
             error_code="INTERNAL", retryable=True,
-            user_message="任务执行被异常中断，此前已完成的工作不受影响。"
-                         "可点击\"重试本轮\"重新执行；若反复中断，请检查网络后稍后再试。",
-        ))
+            user_message=pick_localized(
+                "任务执行被异常中断，此前已完成的工作不受影响。"
+                "可点击\"重试本轮\"重新执行；若反复中断，请检查网络后稍后再试。",
+                "The task was interrupted unexpectedly; previously completed work is preserved. "
+                "Click \"Retry this round\" to run it again; if it keeps being interrupted, "
+                "check your network and retry later.",
+                language,
+            ),
+        ), language=language)
         try:
             await self._r._put_and_add_event(task, end_event)
         except Exception as e:

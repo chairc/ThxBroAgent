@@ -37,6 +37,7 @@ from app.application.skills.service import (
     SkillCatalogService,
     SkillForbiddenError,
 )
+from app.core.i18n import localized
 from app.domain.skills.models.skill_catalog import SkillRecord, SkillStats, SkillUserState
 from app.domain.identity.models.user import User, UserRole
 from app.interfaces.schemas import Response, as_utc
@@ -304,7 +305,7 @@ async def create_skill(
             file_extensions=request.file_extensions,
         )
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e)
     return Response.success(data=_to_item(skill, with_content=True), msg="技能已创建")
 
 
@@ -328,7 +329,7 @@ async def extract_draft(
     except SkillAccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e)
     return Response.success(data=ExtractDraftResponse(**draft))
 
 
@@ -361,7 +362,7 @@ async def save_draft(
     except SkillAccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e)
     return Response.success(data=_to_item(skill, with_content=True), msg="技能已保存")
 
 
@@ -400,7 +401,7 @@ def _read_zip_package(data: bytes) -> Tuple[str, List[Tuple[str, bytes]]]:
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
-        raise ValueError("不是有效的 zip 技能包")
+        raise ValueError(localized("Not a valid zip skill package"))
     names = [normalize_relative_path(i.filename) for i in archive.infolist() if not i.is_dir()]
     root = _package_root(names)
     entries: List[Tuple[str, bytes]] = []
@@ -414,12 +415,12 @@ def _read_zip_package(data: bytes) -> Tuple[str, List[Tuple[str, bytes]]]:
             if not name:
                 continue
             if info.file_size > _MAX_PACKAGE_BYTES:
-                raise ValueError(f"压缩包内文件过大: {name}")
+                raise ValueError(localized("File inside the archive is too large: {name}", name=name))
             total += info.file_size
             if total > _MAX_PACKAGE_BYTES:
-                raise ValueError("技能包解压后超过20MB上限")
+                raise ValueError(localized("The unpacked skill package exceeds the 20MB limit"))
             if len(entries) > 200:
-                raise ValueError("技能包文件数超过200上限")
+                raise ValueError(localized("The skill package exceeds the 200 file limit"))
             content = archive.read(info)
             if name.rsplit("/", 1)[-1].lower() == "skill.md":
                 skill_md = content.decode("utf-8", errors="replace")
@@ -440,7 +441,7 @@ async def _read_package_upload(
     if len(files) == 1 and (files[0].filename or "").lower().endswith(".zip"):
         data = await files[0].read()
         if len(data) > _MAX_PACKAGE_BYTES:
-            raise ValueError("技能包超过20MB上限")
+            raise ValueError(localized("The skill package exceeds the 20MB limit"))
         return _read_zip_package(data)
 
     raw_entries: List[Tuple[str, bytes]] = []
@@ -450,7 +451,7 @@ async def _read_package_upload(
         data = await upload.read()
         total += len(data)
         if total > _MAX_PACKAGE_BYTES:
-            raise ValueError("技能包超过20MB上限")
+            raise ValueError(localized("The skill package exceeds the 20MB limit"))
         raw_entries.append((normalize_relative_path(rel), data))
 
     root = _package_root([p for p, _ in raw_entries])
@@ -471,7 +472,7 @@ async def _parse_upload(files: List[UploadFile], paths: Optional[str], service: 
     try:
         markdown, entries = await _read_package_upload(files, paths)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e)
     if not markdown:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The skill package is missing SKILL.md")
     return service.parse_package(markdown, entries), entries
@@ -521,12 +522,15 @@ async def save_package(
     if not result.valid:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="技能包校验未通过: " + "; ".join(result.errors[:5]),
+            detail=localized(
+                "Skill package validation failed: {errors}",
+                errors="; ".join(result.errors[:5]),
+            ),
         )
     try:
         skill = await service.save_package(user.id, result, entries)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e)
     return Response.success(data=_to_item(skill, with_content=True), msg="技能包已保存(未执行其中脚本)")
 
 
@@ -655,7 +659,7 @@ async def update_skill(
     except SkillAccessError as e:
         raise _access_error(e)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e)
     return Response.success(data=_to_item(skill, with_content=True), msg="已生成新版本")
 
 
@@ -745,7 +749,7 @@ async def submit_skill_for_review(
     except SkillAccessError as e:
         raise _access_error(e)
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e)
     return Response.success(data=_to_item(skill, with_content=True), msg="已提交审核，通过后其他人可见")
 
 
@@ -767,7 +771,7 @@ async def install_skill(
     except SkillAccessError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e)
     return Response.success(data=InstallSkillResponse(
         skill_id=skill_id, installed=state.installed, enabled=state.enabled,
     ), msg="技能已安装")

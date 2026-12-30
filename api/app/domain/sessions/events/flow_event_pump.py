@@ -42,6 +42,7 @@ from app.domain.sessions.models.event import (
     ToolEventStatus,
 )
 from app.domain.files.delivery.delivery_coordinator import extract_deliverable_paths
+from app.domain.agents.language import active_language, pick_localized
 
 if TYPE_CHECKING:
     from app.domain.agents.runtime.agent_task_runner import AgentTaskRunner
@@ -72,7 +73,9 @@ class FlowEventPump:
         # 1.判断传递的消息是否为空
         if not message.message:
             logger.warning("AgentTaskRunner received an empty message")
-            yield ErrorEvent(error="空消息错误")
+            yield ErrorEvent(error=pick_localized(
+                "空消息错误", "Empty message", active_language(),
+            ))
             return
 
         # 2.队列合并: 生产者消费 flow 事件,主循环从队列消费并并发处理 shell 轮询

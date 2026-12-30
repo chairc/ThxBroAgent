@@ -34,6 +34,7 @@ from app.application.a2a.base import (
     _constant_time_equal,
     _sha256_hex,
 )
+from app.core.i18n import localized
 from app.core.config import get_settings
 from app.core.timeutil import utc_now
 from app.domain.a2a.models.a2a_inbound import (
@@ -64,31 +65,31 @@ class A2AAuthMixin:
         key_id, secret, signature, timestamp = self._extract_credentials(lowered)
         if not key_id:
             raise A2AInboundError(
-                401, "A2A_AUTH_MISSING", "缺少鉴权凭证",
+                401, "A2A_AUTH_MISSING", localized("Authentication credentials are missing"),
             )
 
         async with self._uow_factory() as uow:
             client = await uow.a2a_inbound.get_client_by_key_id(key_id)
             if client is None:
                 # 与“凭证错误”同响应，避免枚举 key_id
-                raise A2AInboundError(401, "A2A_AUTH_INVALID", "鉴权失败")
+                raise A2AInboundError(401, "A2A_AUTH_INVALID", localized("Authentication failed"))
             if client.status is A2AInboundClientStatus.REVOKED:
                 raise A2AInboundError(
-                    403, "A2A_CREDENTIAL_REVOKED", "凭证已吊销",
+                    403, "A2A_CREDENTIAL_REVOKED", localized("Credential has been revoked"),
                 )
             secret_hash = await uow.a2a_inbound.get_secret_hash(client.id)
             if not self._verify_credential(
                     client, secret_hash, secret, signature, timestamp,
                     method, path, raw_body,
             ):
-                raise A2AInboundError(401, "A2A_AUTH_INVALID", "鉴权失败")
+                raise A2AInboundError(401, "A2A_AUTH_INVALID", localized("Authentication failed"))
 
             bot = await uow.bot.get_by_slug((slug or "").strip())
             if bot is None or bot.id != client.bot_id:
                 # 鉴权通过但目标不属于该凭证：统一 403，不泄露 Bot 是否存在
-                raise A2AInboundError(403, "A2A_FORBIDDEN", "无权访问该 Bot")
+                raise A2AInboundError(403, "A2A_FORBIDDEN", localized("You are not allowed to access this Bot"))
             if bot.transport is not BotTransport.LOCAL:
-                raise A2AInboundError(403, "A2A_FORBIDDEN", "无权访问该 Bot")
+                raise A2AInboundError(403, "A2A_FORBIDDEN", localized("You are not allowed to access this Bot"))
             version = await self._load_runnable_version(uow, bot)
             await uow.a2a_inbound.touch_client(client.id, utc_now())
 
@@ -142,7 +143,7 @@ class A2AAuthMixin:
         if abs(now_ts - request_ts) > window:
             raise A2AInboundError(
                 401, "A2A_AUTH_EXPIRED",
-                "签名时间戳超出允许窗口，请校准时钟后重试",
+                localized("Signature timestamp is outside the allowed window; sync your clock and retry"),
             )
         body_hash = hashlib.sha256(raw_body or b"").hexdigest()
         signing_string = (
@@ -158,7 +159,7 @@ class A2AAuthMixin:
 
     @staticmethod
     def _bot_not_found() -> A2AInboundError:
-        return A2AInboundError(404, "A2A_BOT_NOT_FOUND", "Bot 不存在或不可用")
+        return A2AInboundError(404, "A2A_BOT_NOT_FOUND", localized("Bot does not exist or is unavailable"))
 
     @staticmethod
     async def _load_runnable_version(
@@ -167,7 +168,7 @@ class A2AAuthMixin:
     ) -> BotVersionSnapshot:
         if not bot.active_version_id:
             raise A2AInboundError(
-                403, "A2A_BOT_UNAVAILABLE", "Bot 暂无可用版本",
+                403, "A2A_BOT_UNAVAILABLE", localized("Bot has no available version"),
             )
         version = await uow.bot.get_version(bot.active_version_id)
         if (
@@ -176,6 +177,6 @@ class A2AAuthMixin:
                 or version.status != _PINNABLE_VERSION_STATUS
         ):
             raise A2AInboundError(
-                403, "A2A_BOT_UNAVAILABLE", "Bot 暂无可用版本",
+                403, "A2A_BOT_UNAVAILABLE", localized("Bot has no available version"),
             )
         return version

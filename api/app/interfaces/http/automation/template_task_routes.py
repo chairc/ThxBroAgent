@@ -25,6 +25,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.application.automation.service import AutomationService
 from app.core.security import get_current_user_id
+from app.interfaces.http.dependencies import get_request_locale
 from app.domain.automation.models.automation import TaskType
 from app.interfaces.schemas import Response, as_utc
 from app.interfaces.schemas.automation.automation import (
@@ -221,6 +222,7 @@ async def list_template_task_executions(
         limit: int = Query(default=50, ge=1, le=500),
         current_user_id: str = Depends(get_current_user_id),
         service: AutomationService = Depends(get_automation_service),
+        locale: str = Depends(get_request_locale),
 ) -> Response[ListTaskExecutionResponse]:
     """列出模板任务执行记录
 
@@ -229,12 +231,13 @@ async def list_template_task_executions(
         limit: 数量上限
         current_user_id: 当前用户 ID
         service: 服务对象
+        locale: 请求语言（失败原因按此渲染）
     """
     executions = await service.list_task_executions(
         current_user_id, task_id, TaskType.TEMPLATE, limit,
     )
     return Response.success(
         data=ListTaskExecutionResponse(
-            executions=[to_execution_item(e) for e in executions]
+            executions=[to_execution_item(e, locale) for e in executions]
         )
     )

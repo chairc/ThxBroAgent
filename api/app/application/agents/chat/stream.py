@@ -185,6 +185,7 @@ class ChatEventStreamMixin:
                             f"to run it again.",
                             timeout_language,
                         ),
+                        language=timeout_language,
                     )
                     await self._add_stop_request(session_id)
                     # 先取消卡死的任务(释放资源),再yield事件

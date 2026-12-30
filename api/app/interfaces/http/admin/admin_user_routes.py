@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from app.application.admin.service import AdminService
 from app.application.errors.exceptions import AssetDeletionBlockedError
 from app.domain.identity.models.user import User
-from app.interfaces.http.dependencies import get_current_user
+from app.interfaces.http.dependencies import get_current_user, get_request_locale
 from app.interfaces.schemas.admin.admin import (
     AdminAssetImpactResponse,
     AdminUserItem,
@@ -198,13 +198,16 @@ async def set_user_password(
 async def get_user_asset_impact(
         user_id: str,
         admin_service: AdminService = Depends(get_admin_service),
+        locale: str = Depends(get_request_locale),
 ) -> Response[AdminAssetImpactResponse]:
     """查询删除用户前的资产影响面
 
     Args:
         user_id: 用户 ID
+        admin_service: 管理服务
+        locale: 请求语言（资产处置文案按此渲染）
     """
-    impact = await admin_service.get_user_asset_impact(user_id)
+    impact = await admin_service.get_user_asset_impact(user_id, locale=locale)
     return Response.success(msg="获取用户资产影响面成功", data=impact)
 
 
@@ -233,6 +236,7 @@ async def delete_user(
         ),
         admin_service: AdminService = Depends(get_admin_service),
         current_user: User = Depends(get_current_user),
+        locale: str = Depends(get_request_locale),
 ) -> Response[Optional[Dict]]:
     """删除用户并处置其资产
 
@@ -242,6 +246,9 @@ async def delete_user(
         archive_assets: 是否归档并转交用户资产
         revoke_inbound: 是否确认吊销 Bot 入站凭证
         force_public: 是否确认强制处理公开 Bot
+        admin_service: 管理服务
+        current_user: 当前用户
+        locale: 请求语言（资产影响面文案按此渲染）
     """
     try:
         disposed = await admin_service.delete_user(
@@ -251,6 +258,7 @@ async def delete_user(
             revoke_inbound=revoke_inbound,
             force_public=force_public,
             operator_id=current_user.id,
+            locale=locale,
         )
     except AssetDeletionBlockedError as exc:
         # 全局异常处理器不转发data, 这里显式返回统一Response以便前端展示影响面

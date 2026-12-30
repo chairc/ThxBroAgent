@@ -35,7 +35,9 @@ from app.application.errors.exceptions import (
 )
 from app.domain.app_config.models.llm_model import ModelCallAudit, ModelCallStatus
 from app.domain.sessions.models.event import MessageEvent
+from app.domain.agents.language import pick_localized, resolve_session_working_language
 from app.domain.sessions.models.session import Session, SessionStatus
+from app.core.i18n import localize_message
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +77,18 @@ class TaskLaunchMixin:
                 self._bind_startup_trace(task, t0)
                 if not task:
                     logger.error(f"session[{session_id}] background task creation failed")
-                    await self._persist_round_error(session_id, _ROUND_START_ERROR_TEXT)
+                    language = await resolve_session_working_language(
+                        self._uow_factory, session_id,
+                    )
+                    await self._persist_round_error(
+                        session_id,
+                        pick_localized(
+                            _ROUND_START_ERROR_TEXT,
+                            "The task failed to start; please retry",
+                            language,
+                        ),
+                        language=language,
+                    )
                     asyncio.create_task(self._safe_complete_session(session_id))
                     return
 
@@ -113,16 +126,22 @@ class TaskLaunchMixin:
             # 无可用模型(46001)/指定模型不可用(46003): 明确提示, 不做隐式换模型
             logger.warning(f"session[{session_id}] turn model rejected({e.code}): {e.msg}")
             await self._remove_stop_request(session_id)
+            language = await resolve_session_working_language(self._uow_factory, session_id)
+            message = localize_message(e.msg, language)
             await self._persist_round_error(
-                session_id, e.msg, error_code=str(e.code), retryable=False, user_message=e.msg,
+                session_id, message, error_code=str(e.code), retryable=False,
+                user_message=message, language=language,
             )
             asyncio.create_task(self._safe_complete_session(session_id))
         except ModelQuotaExceededError as e:
             # 官方模型每日配额耗尽: 显式拒绝(429/46002), 不做隐式换模型
             logger.warning(f"session[{session_id}] model quota exceeded: {e.msg}")
             await self._remove_stop_request(session_id)
+            language = await resolve_session_working_language(self._uow_factory, session_id)
+            message = localize_message(e.msg, language)
             await self._persist_round_error(
-                session_id, e.msg, error_code=str(e.code), retryable=False, user_message=e.msg,
+                session_id, message, error_code=str(e.code), retryable=False,
+                user_message=message, language=language,
             )
             await self._record_quota_rejected(session_id, session.user_id, e)
             asyncio.create_task(self._safe_complete_session(session_id))
@@ -130,8 +149,11 @@ class TaskLaunchMixin:
             # 积分额度阻断: 显式拒绝(49002/49003), 不静默放行
             logger.warning(f"session[{session_id}] credit quota rejected({e.code}): {e.msg}")
             await self._remove_stop_request(session_id)
+            language = await resolve_session_working_language(self._uow_factory, session_id)
+            message = localize_message(e.msg, language)
             await self._persist_round_error(
-                session_id, e.msg, error_code=str(e.code), retryable=False, user_message=e.msg,
+                session_id, message, error_code=str(e.code), retryable=False,
+                user_message=message, language=language,
             )
             asyncio.create_task(self._safe_complete_session(session_id))
         except BotUnavailableError as e:
@@ -140,12 +162,14 @@ class TaskLaunchMixin:
             await self._remove_stop_request(session_id)
             reason = getattr(e, "reason", "")
             # U1: 授权被撤回单独成码（可区分"用户无权用该 Bot"与"Bot 本身失效"）
+            language = await resolve_session_working_language(self._uow_factory, session_id)
+            message = localize_message(e.msg, language)
             await self._persist_round_error(
-                session_id, e.msg,
+                session_id, message,
                 error_code=("BOT_PERMISSION_REVOKED" if reason == "permission_revoked"
                             else "BOT_UNAVAILABLE"),
                 retryable=False,
-                user_message=e.msg, bot_reason=reason,
+                user_message=message, bot_reason=reason, language=language,
             )
             asyncio.create_task(self._safe_complete_session(session_id))
         except Exception as e:
@@ -153,7 +177,14 @@ class TaskLaunchMixin:
             # 清理停止标记(进程内+Redis),避免僵尸标记影响后续_create_task
             await self._remove_stop_request(session_id)
             # 持久化失败事件(先于状态收敛,保证chat等待循环退出时补发可见)
-            await self._persist_round_error(session_id, _ROUND_START_ERROR_TEXT)
+            language = await resolve_session_working_language(self._uow_factory, session_id)
+            await self._persist_round_error(
+                session_id,
+                pick_localized(
+                    _ROUND_START_ERROR_TEXT, "The task failed to start; please retry", language,
+                ),
+                language=language,
+            )
             asyncio.create_task(self._safe_complete_session(session_id))
         except BaseException as e:
             # 修复: 捕获GeneratorExit等非Exception的BaseException,防止后台任务静默死亡。
@@ -164,7 +195,16 @@ class TaskLaunchMixin:
                 f"session[{session_id}] background task interrupted by {type(e).__name__}: {e}",
                 exc_info=True,
             )
-            await self._persist_round_error(session_id, _ROUND_INTERRUPTED_ERROR_TEXT)
+            language = await resolve_session_working_language(self._uow_factory, session_id)
+            await self._persist_round_error(
+                session_id,
+                pick_localized(
+                    _ROUND_INTERRUPTED_ERROR_TEXT,
+                    "The task was interrupted; please retry",
+                    language,
+                ),
+                language=language,
+            )
             asyncio.create_task(self._safe_complete_session(session_id))
             raise
         finally:

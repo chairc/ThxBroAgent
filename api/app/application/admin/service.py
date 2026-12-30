@@ -120,9 +120,10 @@ class AdminService:
             revoke_inbound: bool = False,
             force_public: bool = False,
             operator_id: Optional[str] = None,
+            locale: Optional[str] = None,
     ) -> Dict[str, int]:
         """委托至 UserAdminService。"""
-        return await self._users.delete_user(user_id=user_id, confirm_user_id=confirm_user_id, archive_assets=archive_assets, revoke_inbound=revoke_inbound, force_public=force_public, operator_id=operator_id)
+        return await self._users.delete_user(user_id=user_id, confirm_user_id=confirm_user_id, archive_assets=archive_assets, revoke_inbound=revoke_inbound, force_public=force_public, operator_id=operator_id, locale=locale)
 
     async def list_user_sessions(
         self, user_id: str, operator: User,
@@ -130,9 +131,11 @@ class AdminService:
         """委托至 UserAdminService。"""
         return await self._users.list_user_sessions(user_id=user_id, operator=operator)
 
-    async def get_user_asset_impact(self, user_id: str) -> AdminAssetImpactResponse:
+    async def get_user_asset_impact(
+            self, user_id: str, locale: Optional[str] = None,
+    ) -> AdminAssetImpactResponse:
         """委托至 AssetAdminService。"""
-        return await self._assets.get_user_asset_impact(user_id=user_id)
+        return await self._assets.get_user_asset_impact(user_id=user_id, locale=locale)
 
     async def get_asset_overview(
             self, page: int = 1, page_size: int = 20,

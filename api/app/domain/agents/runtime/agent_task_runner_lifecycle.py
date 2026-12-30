@@ -30,6 +30,7 @@ from app.domain.ports.sandbox.contract import SANDBOX_UPLOAD_DIR
 from app.domain.ports.task.task import Task
 from app.domain.ports.llm.usage import llm_usage_scope
 from app.domain.sessions.models.event import ErrorEvent, MessageEvent
+from app.domain.agents.language import active_language, pick_localized
 from app.domain.sessions.models.message import Message
 from app.domain.sessions.models.session import SessionStatus
 
@@ -193,7 +194,11 @@ class AgentTaskRunnerLifecycleMixin:
         except Exception as e:
             logger.exception(f"AgentTaskRunner run failed: {str(e)}")
             await self._emit_degraded_summary(task, str(e))
-            await self._put_and_add_event(task, ErrorEvent(error=f"AgentTaskRunner出错: {str(e)}"))
+            await self._put_and_add_event(task, ErrorEvent(error=pick_localized(
+                f"AgentTaskRunner出错: {str(e)}",
+                f"AgentTaskRunner error: {str(e)}",
+                active_language(),
+            )))
             async with self._uow_factory() as uow:
                 await uow.session.update_status(self._session_id, SessionStatus.COMPLETED)
             return type(e).__name__[:64]
@@ -208,7 +213,11 @@ class AgentTaskRunnerLifecycleMixin:
             )
             await self._emit_degraded_summary(task, f"任务被{type(e).__name__}中断")
             await self._put_and_add_event(
-                task, ErrorEvent(error=f"任务执行被中断({type(e).__name__}),请重试")
+                task, ErrorEvent(error=pick_localized(
+                    f"任务执行被中断({type(e).__name__}),请重试",
+                    f"Task execution was interrupted ({type(e).__name__}); please retry",
+                    active_language(),
+                )),
             )
             # WAITING状态(已被WaitEvent设置)保持不变,等待用户回复;其余状态更新为COMPLETED
             try:

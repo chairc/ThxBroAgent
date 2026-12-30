@@ -32,6 +32,7 @@ from app.application.a2a.base import (
     audit_logger,
 )
 from app.core.config import get_settings
+from app.core.i18n import localized
 from app.core.metrics import observe_a2a_lease_event
 from app.core.timeutil import utc_now
 from app.domain.a2a.models.a2a_inbound import (
@@ -95,7 +96,7 @@ class A2AExecutionMixin:
             await self._finish(
                 task_id, A2AInboundTaskStatus.TIMED_OUT,
                 error_code="A2A_TASK_TIMED_OUT",
-                error_message="任务已超过执行期限，未执行",
+                error_message=localized("The task exceeded its execution deadline and was not started"),
                 claimed_by=self._worker_id,
             )
             observe_a2a_lease_event("timed_out")
@@ -106,7 +107,7 @@ class A2AExecutionMixin:
             await self._finish(
                 task_id, A2AInboundTaskStatus.FAILED,
                 error_code="A2A_BOT_UNAVAILABLE",
-                error_message="Bot 已停用或版本已撤回，任务未执行",
+                error_message=localized("The Bot is disabled or its version was revoked; the task was not started"),
                 claimed_by=self._worker_id,
             )
             return
@@ -154,7 +155,7 @@ class A2AExecutionMixin:
                 await self._finish(
                     task_id, A2AInboundTaskStatus.TIMED_OUT,
                     error_code="A2A_TASK_TIMED_OUT",
-                    error_message="任务执行超时，已停止",
+                    error_message=localized("Task execution timed out and was stopped"),
                     claimed_by=self._worker_id,
                 )
                 observe_a2a_lease_event("timed_out")
@@ -187,7 +188,7 @@ class A2AExecutionMixin:
             await self._finish(
                 task_id, A2AInboundTaskStatus.FAILED,
                 error_code="A2A_TASK_FAILED",
-                error_message=f"任务执行失败: {exc}",
+                error_message=localized("Task execution failed: {error}", error=exc),
                 claimed_by=self._worker_id,
             )
             return
@@ -254,9 +255,9 @@ class A2AExecutionMixin:
             if isinstance(event, MessageEvent) and getattr(event, "is_final", False):
                 final_message = event.message or ""
             elif isinstance(event, ErrorEvent):
-                return final_message, event.error or "Agent 执行失败"
+                return final_message, event.error or localized("Agent execution failed")
         if not final_message:
-            return "", "Bot 未产出最终消息"
+            return "", localized("The Bot produced no final message")
         return final_message, ""
 
     async def _stop_session(self, session_id: str) -> None:

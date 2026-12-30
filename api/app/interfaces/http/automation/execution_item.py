@@ -17,11 +17,14 @@
 """自动化任务执行记录领域模型到接口 Schema 的统一转换。"""
 from typing import Any
 
+from app.core.i18n import localize_message
 from app.interfaces.schemas import as_utc
 from app.interfaces.schemas.automation.automation import TaskExecutionItem
 
 
-def to_execution_item(execution: Any) -> TaskExecutionItem:
+def to_execution_item(
+        execution: Any, locale: str | None = None,
+) -> TaskExecutionItem:
     """将执行记录领域模型转换为接口 Schema
 
     时间字段统一经 as_utc 补 UTC 标识: 模型存 naive UTC 时间, 不补时区直接序列化会被
@@ -29,6 +32,7 @@ def to_execution_item(execution: Any) -> TaskExecutionItem:
 
     Args:
         execution: 任务执行记录领域模型
+        locale: 请求语言（失败原因按此渲染）
 
     Returns:
         接口层任务执行项 Schema
@@ -43,7 +47,7 @@ def to_execution_item(execution: Any) -> TaskExecutionItem:
         status=execution.status,
         message_snapshot=execution.message_snapshot,
         attachments_snapshot=execution.attachments_snapshot,
-        error=execution.error,
+        error=localize_message(execution.error, locale) if execution.error else execution.error,
         started_at=as_utc(execution.started_at),
         finished_at=as_utc(execution.finished_at),
         created_at=as_utc(execution.created_at),

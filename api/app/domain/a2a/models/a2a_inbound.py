@@ -134,6 +134,6 @@ class A2AInboundTask(BaseModel):
         ):
             payload["error"] = {
                 "code": self.error_code or "A2A_TASK_FAILED",
-                "message": self.error_message or "任务执行失败",
+                "message": self.error_message or "Task execution failed",
             }
         return payload

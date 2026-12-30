@@ -26,7 +26,7 @@ delivery/
 | `deliverable_validator.py` | 最终交付验收器——交付防线单一入口(从补丁式到设计式) |
 | `deliverable_verifier.py` | 交付验证环核验器(Q2): 计划验收判据的机器核验(吸收Super-Agent投机执行精神) |
 | `delivery_json_sanitizer.py` | 最终答复交付JSON泄漏清洗与载荷恢复 |
-| `failure_guidance.py` | U1 统一失败卡片的文案与动作映射（纯函数，无 IO）；`build_guidance`/`apply_guidance` 按 `language` 中英输出，缺省取当前执行上下文语言 |
+| `failure_guidance.py` | U1 统一失败卡片的文案与动作映射（纯函数，无 IO）；`build_guidance`/`apply_guidance` 按 `language` 中英输出，缺省取当前执行上下文语言；`inbound_suggestion(..., language)` 按调用方请求语言返回 A2A 入站中英提示，未传时保持中文 |
 
 ## 依赖与边界
 

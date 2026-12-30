@@ -19,6 +19,7 @@ import logging
 from app.domain.agents.tools.budget_tracker import resolve_default_budgets
 from app.domain.app_config.models.app_config import AgentConfig
 from app.domain.sessions.models.event import BaseEvent, ErrorEvent, QueuedEvent
+from app.domain.agents.language import pick_localized, resolve_session_working_language
 from app.domain.sessions.models.session import Session, SessionStatus
 from app.domain.sessions.models.session_queue import QueueLimitExceeded, QueuedMessage, QueuedMessagePayload, build_preview
 from typing import AsyncGenerator, Dict, List, Optional
@@ -240,11 +241,22 @@ class SessionCoordinationMixin:
         try:
             result = await self._queued_execution.enqueue(session_id, session.user_id, payload)
         except QueueLimitExceeded as exc:
-            text = {
-                "session": "该会话排队已满，请等待或取消",
-                "user": "排队任务过多，请稍后",
-                "global": "系统排队已满，请稍后再试",
-            }.get(exc.dimension, "排队已满，请稍后")
+            language = await resolve_session_working_language(
+                self._uow_factory, session_id,
+            )
+            text = pick_localized(
+                {
+                    "session": "该会话排队已满，请等待或取消",
+                    "user": "排队任务过多，请稍后",
+                    "global": "系统排队已满，请稍后再试",
+                }.get(exc.dimension, "排队已满，请稍后"),
+                {
+                    "session": "This session's queue is full; please wait or cancel",
+                    "user": "Too many queued tasks; please retry later",
+                    "global": "The system queue is full; please retry later",
+                }.get(exc.dimension, "The queue is full; please retry later"),
+                language,
+            )
             logger.info(f"session[{session_id}] queue limit exceeded[{exc.dimension}]")
             return ErrorEvent(error=text, error_code="QUEUE_FULL", retryable=False, user_message=text)
         except Exception as exc:

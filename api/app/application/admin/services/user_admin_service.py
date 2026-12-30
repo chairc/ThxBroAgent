@@ -36,6 +36,7 @@ from sqlalchemy.exc import IntegrityError
 from typing import Callable, Dict, List, Optional, Tuple
 from app.application.admin.base import AdminSubService, logger
 from app.application.admin.services.asset_admin_service import AssetAdminService
+from app.core.i18n import localized
 from app.core.features import is_subscription_plan_enabled
 from app.core.i18n import localized
 from app.domain.subscription.models.plan import SubscriptionSubjectType
@@ -306,6 +307,7 @@ class UserAdminService(AdminSubService):
             revoke_inbound: bool = False,
             force_public: bool = False,
             operator_id: Optional[str] = None,
+            locale: Optional[str] = None,
     ) -> Dict[str, int]:
         """删除用户(资产影响预检 + 资源级处置)
 
@@ -329,6 +331,7 @@ class UserAdminService(AdminSubService):
             revoke_inbound: 吊销入站
             force_public: 是否强制公开
             operator_id: 操作者 ID
+            locale: 请求语言（资产影响面与阻断文案按此渲染）
         """
         async with self._uow_factory() as uow:
             # 行锁串行化并发删号: 后到的事务在锁释放后读到用户已不存在, 返回404
@@ -336,21 +339,26 @@ class UserAdminService(AdminSubService):
             if not user:
                 raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
             self._check_super_admin_protection(user)
-            impact = await self._assets.collect_asset_impact(uow, user_id)
+            impact = await self._assets.collect_asset_impact(uow, user_id, locale)
             if self._assets.has_assets(impact):
                 if confirm_user_id != user_id:
                     raise AssetDeletionBlockedError(
                         msg="The user has related assets, so the deletion was blocked; review the impact and explicitly pass confirm_user_id",
                         impact=impact,
-                        remediation=self._assets.delete_block_remediation(),
+                        remediation=self._assets.delete_block_remediation(locale),
                     )
                 if not archive_assets:
-                    blockers = self._assets.deletion_blockers(impact, force_public, revoke_inbound)
+                    blockers = self._assets.deletion_blockers(
+                        impact, force_public, revoke_inbound, locale,
+                    )
                     if blockers:
                         raise AssetDeletionBlockedError(
-                            msg="用户存在需处置的资产:" + ";".join(blockers),
+                            msg=localized(
+                                "The user has assets that must be handled: {blockers}",
+                                blockers=";".join(blockers),
+                            ),
                             impact=impact,
-                            remediation=self._assets.delete_block_remediation(),
+                            remediation=self._assets.delete_block_remediation(locale),
                         )
             disposed = {
                 "bots_archived_transferred": 0,

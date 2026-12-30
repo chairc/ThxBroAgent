@@ -27,7 +27,7 @@ protocol/                          # Agent Card、编排与执行
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `service.py` | `A2AInboundError`、`InboundIdentity`、`A2AInboundService` | A2A 入站服务门面（U5），保留原导入路径与签名 |
-| `base.py` | `A2AInboundError`、`InboundIdentity`、`_spawn_background` | 跨 Mixin 共享错误、身份模型与进程级辅助 |
+| `base.py` | `A2AInboundError`、`InboundIdentity`、`_spawn_background` | 跨 Mixin 共享错误、身份模型与进程级辅助；错误 `message` 用英文源，入站路由按请求语言渲染 |
 | `security/auth.py` | `A2AAuthMixin` | Bearer/API Key/HMAC 来源认证与目标 Bot 归属校验 |
 | `security/credentials.py` | `A2ACredentialMixin` | 凭证签发（仅落哈希）、列表、吊销与权限校验 |
 | `security/rate_limit.py` | `A2ARateLimitMixin` | Redis 固定窗口优先，超预算/故障降级本地令牌桶 |

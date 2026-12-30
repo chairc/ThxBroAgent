@@ -47,7 +47,7 @@ from app.bootstrap.wiring.resources import (
     get_session_pubsub_pool,
     is_multiplex_enabled,
 )
-from app.core.i18n import localize_message
+from app.core.i18n import localize_message, localized
 from app.core.metrics import sse_connected, sse_disconnected
 from app.interfaces.http.dependencies import get_request_locale
 from app.interfaces.schemas import Response, as_utc
@@ -619,11 +619,19 @@ async def request_local_node_dir(
     except Exception:
         node = None
     if not node:
-        return Response.success(data={"requested": False, "reason": "本地节点离线"})
+        return Response.success(data={
+            "requested": False,
+            "reason": localize_message(localized("The local node is offline"), locale),
+        })
     # 去抖: 同目录60秒内不重复弹确认卡(面板体验)
     dedup_key = f"app:dirreq:{current_user_id}:{dir_path.lower()}"
     if not await get_redis().client.set(dedup_key, "1", nx=True, ex=60):
-        return Response.success(data={"requested": False, "reason": "请求已发送, 请在面板确认"})
+        return Response.success(data={
+            "requested": False,
+            "reason": localize_message(
+                localized("Request sent; confirm it in the panel"), locale,
+            ),
+        })
     await bridge.publish_request_dirs(node["node_id"], dir_path, payload.session_id)
     return Response.success(data={"requested": True})
 
