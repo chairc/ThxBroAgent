@@ -66,3 +66,29 @@ async def test_execution_outcome(events: list, result: str) -> None:
     if result != "failed":
         agent.stop_session.assert_not_awaited()
         service.increment_unread.assert_awaited_once_with("s")
+
+
+@pytest.mark.asyncio
+async def test_executor_resolves_agent_service_lazily() -> None:
+    """未配置模型时执行器仍可构建, 仅执行对话时才解析AgentService并缓存"""
+    async def stream(**kwargs: object) -> AsyncIterator[BaseEvent]:
+        yield DoneEvent()
+
+    factory = MagicMock()
+    uow = factory.return_value.__aenter__.return_value
+    uow.task_execution = AsyncMock()
+    uow.scheduled_task = AsyncMock()
+    service = AsyncMock()
+    agent = AsyncMock()
+    agent.chat = stream
+    provider = AsyncMock(return_value=agent)
+    executor = TaskExecutor(
+        factory, service, None, AutomationConfig(),
+        agent_service_provider=provider,
+    )
+    run = TaskExecution(task_id="t", task_type=TaskType.SCHEDULED, user_id="u", session_id="s")
+    await executor._run_execution(run)
+    assert run.status.value == "success"
+    provider.assert_awaited_once()
+    assert await executor._resolve_agent_service() is agent
+    provider.assert_awaited_once()

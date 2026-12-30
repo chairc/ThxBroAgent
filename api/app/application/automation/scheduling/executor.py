@@ -47,7 +47,7 @@ import time
 import uuid
 from contextlib import suppress
 from datetime import datetime, timedelta
-from typing import Any, Callable, Optional, List
+from typing import Any, Awaitable, Callable, Optional, List
 
 from app.application.agents.service import AgentService
 from app.application.sessions.lifecycle.service import SessionService
@@ -82,7 +82,7 @@ class _ExecutionLeaseLostError(RuntimeError):
 
 
 class TaskExecutor:
-    """自动化任务执行器(进程级单例, 长期持有AgentService/SessionService)
+    """自动化任务执行器(进程级单例, 长期持有SessionService, AgentService惰性解析)
 
     多副本安全: 通过数据库原子认领(claim_running)保证同一任务仅一个执行者,
     并通过执行租约+心跳区分"崩溃孤儿"与"其他副本活跃任务"。
@@ -92,13 +92,15 @@ class TaskExecutor:
             self,
             uow_factory: Callable[[], IUnitOfWork],
             session_service: SessionService,
-            agent_service: AgentService,
+            agent_service: Optional[AgentService],
             config: AutomationConfig,
             routine_service_provider: Optional[Callable[[], Any]] = None,
+            agent_service_provider: Optional[Callable[[], Awaitable[AgentService]]] = None,
     ) -> None:
         self._uow_factory = uow_factory
         self._session_service = session_service
         self._agent_service = agent_service
+        self._agent_service_provider = agent_service_provider
         self._config = config
         # 组合根注入的惰性提供者(应用层不依赖 bootstrap,避免反向依赖)
         self._routine_service_provider = routine_service_provider
@@ -117,6 +119,22 @@ class TaskExecutor:
             agent_service: 智能体服务
         """
         self._agent_service = agent_service
+
+    async def _resolve_agent_service(self) -> AgentService:
+        """解析AgentService(惰性解析并缓存)
+
+        执行器在无可用模型时也可正常构建(任务列表/调度不受阻),
+        仅实际执行对话前才解析AgentService;此时无模型将抛出对应业务错误。
+
+        Returns:
+            AgentService: 智能体服务
+        """
+        if self._agent_service is not None:
+            return self._agent_service
+        if self._agent_service_provider is None:
+            raise RuntimeError("AgentService is not configured for TaskExecutor")
+        self._agent_service = await self._agent_service_provider()
+        return self._agent_service
 
     async def execute_scheduled(self, task: ScheduledTask) -> None:
         """执行调度器已认领的任务快照，避免再次读取到另一份排程"""
@@ -543,7 +561,8 @@ class TaskExecutor:
         """消费完整事件流，等待只结束本次自动轮次，续跑由原会话负责"""
         waiting = False
         completed = False
-        async for event in self._agent_service.chat(
+        agent_service = await self._resolve_agent_service()
+        async for event in agent_service.chat(
             session_id=session_id,
             message=message,
             attachments=attachments if attachments else None,
@@ -614,6 +633,7 @@ class TaskExecutor:
     async def _safe_stop_session(self, session_id: str) -> None:
         """安全停止会话(超时/异常时清理资源, 失败不阻断)"""
         try:
-            await self._agent_service.stop_session(session_id)
+            agent_service = await self._resolve_agent_service()
+            await agent_service.stop_session(session_id)
         except Exception as e:
             logger.warning(f"session[{session_id}] stop failed (non-blocking): {e}")

@@ -22,10 +22,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.application.errors.exceptions import BadRequestError, NotFoundError
+from app.application.errors.exceptions import BadRequestError, ModelNotConfiguredError, NotFoundError
 from app.domain.identity.models.user import UserRole
 from app.domain.sessions.models.session import Session
-from app.interfaces.http.sessions import _session_common, session_vnc_routes
+from app.interfaces.http.sessions import _session_common, session_routes, session_vnc_routes
 from app.interfaces.http.sessions._session_common import _validate_session_ownership
 
 
@@ -155,3 +155,14 @@ async def test_vnc_ownership_denied_closes_before_accept(monkeypatch):
 
     assert ws.accepted is False
     assert ws.closed == [(1008, "You cannot access this session")]
+
+
+@pytest.mark.asyncio
+async def test_optional_agent_service_degrades_when_no_model(monkeypatch):
+    """未配置可用模型时, 会话查看等非对话功能返回None而非抛错"""
+    async def _raise_no_model():
+        raise ModelNotConfiguredError("No model is configured")
+
+    monkeypatch.setattr(session_routes, "get_agent_service", _raise_no_model)
+
+    assert await session_routes._get_optional_agent_service() is None

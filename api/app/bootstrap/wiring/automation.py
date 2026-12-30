@@ -41,8 +41,9 @@ logger = logging.getLogger(__name__)
 
 
 # ==================== 自动化任务模块(单例管理) ====================
-# TaskExecutor/TaskScheduler为进程级单例, 长期持有AgentService/SessionService,
-# 避免每次执行重建LLM/搜索引擎等重资源。使用哨兵对象区分"未初始化"与"初始化为None"。
+# TaskExecutor/TaskScheduler为进程级单例, 长期持有SessionService,
+# AgentService通过提供者惰性解析(未配置模型时执行器仍可构建, 任务列表/调度不受阻,
+# 仅实际触发对话时解析并报未配置模型)。使用哨兵对象区分"未初始化"与"初始化为None"。
 _AUTOMATION_UNINITIALIZED = object()
 _task_executor_singleton: Optional[TaskExecutor] = _AUTOMATION_UNINITIALIZED  # type: ignore[assignment]
 _task_scheduler_singleton: Optional[TaskScheduler] = _AUTOMATION_UNINITIALIZED  # type: ignore[assignment]
@@ -58,7 +59,8 @@ def _load_automation_config() -> "AutomationConfig":
 async def get_task_executor() -> TaskExecutor:
     """获取任务执行器单例(进程级, 惰性初始化)
 
-    长期持有AgentService/SessionService实例, 避免每次执行重建重资源。
+    长期持有SessionService实例; AgentService经提供者惰性解析,
+    避免未配置模型时执行器/调度器构建失败导致自动化相关页面不可用。
     调度器与路由共用同一执行器实例。
     多副本互斥由DB原子认领(claim_running)+执行租约保证, 不再依赖调度器侧锁。
     """
@@ -70,9 +72,10 @@ async def get_task_executor() -> TaskExecutor:
     _task_executor_singleton = TaskExecutor(
         uow_factory=get_uow,
         session_service=get_session_service(),
-        agent_service=await get_agent_service(),
+        agent_service=None,
         config=config,
         routine_service_provider=get_routine_service,
+        agent_service_provider=get_agent_service,
     )
     logger.info("TaskExecutor singleton initialized (DB atomic claim + execution lease)")
     return _task_executor_singleton  # type: ignore[return-value]

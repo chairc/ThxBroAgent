@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends
 from sse_starlette import EventSourceResponse, ServerSentEvent
 
-from app.application.errors.exceptions import NotFoundError
+from app.application.errors.exceptions import ModelNotConfiguredError, NotFoundError
 from app.application.agents.service import AgentService
 from app.application.sessions.lifecycle.service import SessionService
 from app.domain.sessions.projections.replay_view_builder import ReplayView, build_replay_view
@@ -78,6 +78,20 @@ from app.interfaces.http.sessions._session_common import (
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/sessions", tags=["会话模块"])
+
+
+async def _get_optional_agent_service() -> Optional[AgentService]:
+    """获取AgentService, 未配置可用模型时返回None
+
+    查看/删除会话等非对话操作不依赖模型配置, 仅对话本身需要AgentService。
+
+    Returns:
+        AgentService实例, 未配置可用模型时为None
+    """
+    try:
+        return await get_agent_service()
+    except ModelNotConfiguredError:
+        return None
 
 
 def _build_session_signature(sessions: List[Session]) -> str:
@@ -466,7 +480,6 @@ async def delete_session(
         session_id: str,
         current_user_id: str = Depends(get_current_user_id),
         session_service: SessionService = Depends(get_session_service),
-        agent_service: AgentService = Depends(get_agent_service),
 ) -> Response[Optional[Dict]]:
     # 1.校验会话归属(失败则直接抛出403/404，无需清理)
     """删除会话
@@ -475,7 +488,6 @@ async def delete_session(
         session_id: 会话 ID
         current_user_id: 当前用户 ID
         session_service: 会话服务
-        agent_service: 智能体服务
     """
     await _validate_session_ownership(session_service, session_id, current_user_id)
 
@@ -486,8 +498,10 @@ async def delete_session(
         # 无论DB删除是否成功，都需取消沙箱TTL(避免对已删除会话执行延迟销毁)
         # 并移除会话锁(避免锁字典无限增长导致同会话无法再次发起)
         # 沙箱本身的销毁由SessionService.delete_session内级联触发(兜底)
-        await agent_service.cancel_sandbox_ttl(session_id)
-        await agent_service.remove_session_lock(session_id)
+        agent_service = await _get_optional_agent_service()
+        if agent_service is not None:
+            await agent_service.cancel_sandbox_ttl(session_id)
+            await agent_service.remove_session_lock(session_id)
 
     return Response.success(msg="删除任务会话成功")
 
@@ -502,7 +516,6 @@ async def batch_delete_sessions(
         request: BatchDeleteSessionsRequest,
         current_user_id: str = Depends(get_current_user_id),
         session_service: SessionService = Depends(get_session_service),
-        agent_service: AgentService = Depends(get_agent_service),
 ) -> Response[BatchDeleteSessionsResponse]:
     # 1.批量删除DB记录(服务层内含归属校验+级联销毁沙箱兜底)
     """批量删除会话
@@ -511,17 +524,18 @@ async def batch_delete_sessions(
         request: 请求对象
         current_user_id: 当前用户 ID
         session_service: 会话服务
-        agent_service: 智能体服务
     """
     session_ids, _ = await session_service.delete_sessions_by_automation_task_id(
         automation_task_id=request.automation_task_id,
         user_id=current_user_id,
     )
 
-    # 2.资源清理: 取消沙箱TTL + 移除会话锁(与单条删除一致)
-    for sid in session_ids:
-        await agent_service.cancel_sandbox_ttl(sid)
-        await agent_service.remove_session_lock(sid)
+    # 2.资源清理: 取消沙箱TTL + 移除会话锁(与单条删除一致; 未配置模型时跳过)
+    agent_service = await _get_optional_agent_service()
+    if agent_service is not None:
+        for sid in session_ids:
+            await agent_service.cancel_sandbox_ttl(sid)
+            await agent_service.remove_session_lock(sid)
 
     return Response.success(
         msg="批量删除任务会话成功",
@@ -624,7 +638,6 @@ async def get_session(
         session_id: str,
         current_user_id: str = Depends(get_current_user_id),
         session_service: SessionService = Depends(get_session_service),
-        agent_service: AgentService = Depends(get_agent_service),
 ) -> Response[GetSessionResponse]:
     # 超管与平台管理员跨用户只读放行(用户管理→查看会话详情场景)
     """获取会话
@@ -633,7 +646,6 @@ async def get_session(
         session_id: 会话 ID
         current_user_id: 当前用户 ID
         session_service: 会话服务
-        agent_service: 智能体服务
     """
     await _validate_session_ownership(
         session_service, session_id, current_user_id,
@@ -644,8 +656,10 @@ async def get_session(
         raise NotFoundError("The session does not exist, please verify and try again")
 
     # 会话级本地作用域(W2, Redis权威源): 前端回填会话UI, 消除localStorage
-    # 丢失后作用域静默扩大; 读取降级(load内建)不阻断详情主流程
-    local_prefs = await agent_service.load_local_prefs(session_id)
+    # 丢失后作用域静默扩大; 读取降级(load内建)不阻断详情主流程;
+    # 未配置可用模型时AgentService不可用, 视为无本地作用域, 仍允许查看会话详情
+    agent_service = await _get_optional_agent_service()
+    local_prefs = await agent_service.load_local_prefs(session_id) if agent_service is not None else None
 
     # 时区显式化(会话状态行时长计算修复): 容器时钟为UTC且Session模型存naive时间,
     # 直接序列化无时区后缀会被前端Date.parse按浏览器本地时区解析→执行时长恒差8小时
