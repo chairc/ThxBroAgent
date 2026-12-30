@@ -21,18 +21,8 @@ tools/
 ├── knowledge.py  # 知识库工具包: Agent会话内检索用户知识库(FTS关键词召回)
 ├── loading_mode.py  # U7 工具加载模式配置
 ├── local_shell.py  # 本地节点工具包: Agent会话内操作用户桌面(local_node执行面)
-├── mcp.py  # MCP 客户端管理与工具兼容门面（旧导入路径/符号再导出）。
-├── mcp_helpers.py  # MCP 共享常量与纯函数辅助（错误码/登录失效判定/截断/schema/退避提示）。
-├── mcp_client_manager.py  # MCPClientManager 门面（构造与状态）。
-├── mcp_client_connect.py  # MCP 连接建立/鉴权/预检/清理 Mixin。
-├── mcp_client_invoke.py  # MCP 任务级调用/重连/参数纠正/内容解析 Mixin。
-├── mcp_tool.py  # MCPTool 工具包门面（schema/摘要/按需补装/后端分发）。
-├── mcp_tool_async.py  # MCPTool 提示/异步回退/沙箱上传 Mixin。
-├── mcp_connection_owner.py  # MCP 连接 owner 会话束与后台循环。
-├── mcp_auth.py  # MCP服务鉴权策略 - 请求头构建的单一实现(B模式)
-├── mcp_health.py  # E5 MCP per-server 健康与延迟采集(进程内排障视图)
-├── mcp_registry.py  # MCP连接注册表(Owner-Task-per-connection,P2连接层核心)
-├── mcp_resilience.py  # MCP韧性组件——熔断器纯状态机(单一职责,无IO依赖,可独立单测)
+├── mcp.py  # MCP 客户端管理与工具兼容门面（旧导入路径/符号再导出；实现位于 mcp_runtime/）。
+├── mcp_runtime/  # MCP 客户端、连接注册表、韧性与工具实现子包（含 helpers/auth/registry/tool 等）。
 ├── message.py  # 消息与提问工具(反问支持候选答案 options)。
 ├── pack_registry.py  # S3插件描述符与工具包注册表(注册层元数据,工具协议与执行器零改动)
 ├── query_refiner.py  # 搜索查询精简器 - 确定性约束关键词数量，提升搜索引擎召回质量
@@ -47,7 +37,6 @@ tools/
 ├── tool_approval.py  # Q3工具治理: 工具审批门禁(ask_first)与审计留痕
 ├── tool_effect.py  # Q3工具治理: 工具调用效果分级(read/write/dangerous)
 ├── tool_result_archiver.py  # 超长工具结果外置归档器(truncate-and-store, 借鉴Hermes web_tools管道)
-├── tool_search.py  # MCP工具搜索结果解析工具模块
 ├── user_memory.py  # 用户长期记忆工具包(L2, 双形态升级方案轨道三M1)
 ├── worker_budget.py  # S1 Coordinator-Worker: 子预算切分策略。
 └── worker_delegate.py  # S1 Coordinator-Worker: 本地Worker委派工具(delegate_workers)
@@ -71,18 +60,8 @@ tools/
 | `knowledge.py` | 知识库工具包: Agent会话内检索用户知识库(FTS关键词召回) |
 | `loading_mode.py` | U7 工具加载模式配置：配置段与环境变量由组合根经运行期能力端口提供，领域侧负责解析与非法值降级 |
 | `local_shell.py` | 本地节点工具包: Agent会话内操作用户桌面(local_node执行面) |
-| `mcp.py` | MCP 客户端管理与工具兼容门面。 |
-| `mcp_helpers.py` | MCP 共享常量与纯函数辅助。 |
-| `mcp_client_manager.py` | MCPClientManager 门面。 |
-| `mcp_client_connect.py` | MCP 连接建立/鉴权/预检/清理 Mixin。 |
-| `mcp_client_invoke.py` | MCP 调用/重连/解析 Mixin。 |
-| `mcp_tool.py` | MCPTool 工具包门面。 |
-| `mcp_tool_async.py` | MCPTool 提示/异步回退/沙箱上传 Mixin。 |
-| `mcp_connection_owner.py` | MCP 连接 owner 与会话束。 |
-| `mcp_auth.py` | MCP服务鉴权策略 - 请求头构建的单一实现(B模式) |
-| `mcp_health.py` | E5 MCP per-server 健康与延迟采集(进程内排障视图) |
-| `mcp_registry.py` | MCP连接注册表(Owner-Task-per-connection,P2连接层核心) |
-| `mcp_resilience.py` | MCP韧性组件——熔断器纯状态机(单一职责,无IO依赖,可独立单测) |
+| `mcp.py` | MCP 客户端管理与工具兼容门面（公开符号再导出）。 |
+| `mcp_runtime/` | MCP 实现子包：`client_manager.py`（MCPClientManager）、`client_connect.py`/`client_invoke.py`（连接与调用 Mixin）、`tool.py`（MCPTool）、`tool_async.py`（提示/异步回退/沙箱上传）、`connection_owner.py`（连接 owner 会话束）、`auth.py`（鉴权策略）、`health.py`（健康与延迟采集）、`registry.py`（连接注册表）、`resilience.py`（熔断器）、`helpers.py`（共享常量与纯函数）、`search.py`（搜索结果解析）。 |
 | `message.py` | 消息与提问工具；`message_ask_user` 可携带候选答案 `options`（开关 `ASK_USER_OPTIONS_ENABLED` 关闭时 schema 不暴露该参数）。 |
 | `pack_registry.py` | S3插件描述符与工具包注册表(注册层元数据,工具协议与执行器零改动) |
 | `query_refiner.py` | 搜索查询精简器 - 确定性约束关键词数量，提升搜索引擎召回质量 |
@@ -97,7 +76,6 @@ tools/
 | `tool_approval.py` | Q3工具治理: 工具审批门禁(ask_first)与审计留痕 |
 | `tool_effect.py` | Q3工具治理: 工具调用效果分级(read/write/dangerous) |
 | `tool_result_archiver.py` | 超长工具结果外置归档器(truncate-and-store, 借鉴Hermes web_tools管道) |
-| `tool_search.py` | MCP工具搜索结果解析工具模块 |
 | `user_memory.py` | 用户长期记忆工具包(L2, 双形态升级方案轨道三M1) |
 | `worker_budget.py` | S1 Coordinator-Worker: 子预算切分策略。 |
 | `worker_delegate.py` | S1 Coordinator-Worker: 本地Worker委派工具(delegate_workers) |

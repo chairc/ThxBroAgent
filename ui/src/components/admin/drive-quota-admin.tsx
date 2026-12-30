@@ -78,7 +78,6 @@ export function DriveQuotaAdmin() {
       setLoading(false)
       return
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 进入视图时加载用户配额列表
     void load('', 1, pageSize)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canRead, load])

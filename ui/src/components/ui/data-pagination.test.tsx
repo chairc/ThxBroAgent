@@ -80,4 +80,30 @@ describe('DataPagination', () => {
     fireEvent.click(screen.getByText('50 条'))
     expect(onPageSizeChange).toHaveBeenCalledWith(50)
   })
+
+  it('输入未提交时页码变化会重置跳转输入框', () => {
+    const onPageChange = vi.fn()
+    const { rerender } = render(
+      <DataPagination page={1} pageSize={10} total={35} onPageChange={onPageChange} />,
+    )
+    const input = screen.getByLabelText('跳转页码')
+    fireEvent.change(input, { target: { value: '2' } })
+    expect(input).toHaveValue('2')
+    expect(onPageChange).not.toHaveBeenCalled()
+
+    rerender(<DataPagination page={3} pageSize={10} total={35} onPageChange={onPageChange} />)
+    expect(input).toHaveValue('3')
+  })
+
+  it('提交跳转后输入框保留夹取后的页码', () => {
+    const onPageChange = vi.fn()
+    render(
+      <DataPagination page={1} pageSize={10} total={35} onPageChange={onPageChange} />,
+    )
+    const input = screen.getByLabelText('跳转页码')
+    fireEvent.change(input, { target: { value: '99' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onPageChange).toHaveBeenCalledWith(4)
+    expect(input).toHaveValue('4')
+  })
 })

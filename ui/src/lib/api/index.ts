@@ -200,6 +200,7 @@ export { sessionApi } from "./session";
 export { projectApi } from "./project";
 export { knowledgeApi } from "./knowledge";
 export { driveApi } from "./drive";
+export type { DrivePublicShareMeta } from "./drive";
 export { authApi } from "./auth";
 export { scheduledTaskApi, templateTaskApi, taskExecutionApi, routineApi } from "./task";
 export { taskLedgerApi } from "./task-ledger";

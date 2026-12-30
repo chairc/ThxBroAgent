@@ -17,40 +17,43 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { SessionHeader } from '@/components/sessions/session-header'
-import { ChatInput, type ChatInputRef } from '@/components/chat/chat-input'
+import type { ChatInputRef } from '@/components/chat/chat-input'
 import { backfillScope, persistScopePrefs, type LocalScopePrefs } from '@/lib/local/local-scope'
-import { PlanPanel } from '@/components/chat/plan-panel'
-import { WorkerPanel } from '@/components/chat/worker-panel'
 import { ChatMessage } from '@/components/chat/chat-message'
-import { ModelPicker } from '@/components/chat/model-picker'
-import { ParallelDispatchBar } from '@/components/chat/parallel-dispatch-bar'
-import { QueueStatusBar } from '@/components/chat/queue-status-bar'
-import { QueuedSendList } from '@/components/chat/queued-send-list'
-import { ProcessGroup } from '@/components/chat/process-group'
-import { GroupCollaborationPanel } from '@/components/chat/group-collaboration-panel'
 import { buildGroupCollaboration } from '@/lib/chat/group-collaboration'
 import { botGroupApi, type BotGroupMember } from '@/lib/api/bots'
-import { CompletionCheckBar } from '@/components/chat/completion-check'
-import { DeliveryEvidenceCard } from '@/components/chat/delivery-evidence-card'
 import { deriveDeliveryEvidence, type DeliveryItemKind } from '@/lib/session/delivery-evidence'
 import { latestCompletionCheck } from '@/lib/session/completion-check'
 import { WaitStatusBar } from '@/components/chat/wait-status-bar'
 import { resolveWaitStatus } from '@/lib/session/wait-status'
 import { deriveDispatchVisibility, shouldInterruptBeforeSend } from '@/lib/session/session-dispatch-state'
-import { ExtractSkillDialog } from '@/components/chat/extract-skill-dialog'
-import { FilePreviewPanel } from '@/components/preview/file-preview-panel'
-import { ResizablePanel } from '@/components/preview/resizable-panel'
-import { ToolPreviewPanel } from '@/components/preview/tool-preview-panel'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { VNCOverlay } from '@/components/vnc/vnc-overlay'
 import { useSessionDetail } from '@/hooks/use-session-detail'
+import { SessionDetailFallback } from '@/components/chat/session-detail-fallback'
+import { SessionDetailOverlays, SessionPreviewPanels } from '@/components/chat/session-detail-overlays'
+import {
+  isSessionActiveStatus,
+  isSessionAdvancingStatus,
+  isSessionRunningStatus,
+  resolveActiveRoundIndex,
+  resolveSessionDisplayTitle,
+  shouldAutoFollowSession,
+} from '@/components/chat/session-detail-state'
 import { useUiFeatures } from '@/hooks/use-ui-features'
 import { useChatFlowPrefs } from '@/hooks/use-chat-flow-prefs'
 import { useChatModelSelection } from '@/hooks/use-chat-model-selection'
 import { useSessionSendQueue } from '@/hooks/use-session-send-queue'
 import { useSessions } from '@/hooks/use-sessions'
 import { getToolKind } from '@/components/chat/tool-use/utils'
+import {
+  SessionConversation,
+  ThinkingIndicator,
+  buildTimelineUnits,
+  findLatestTool,
+  resolveConversationKbIds,
+  resolveSessionProjectId,
+  type RoundHeaderInfo,
+} from '@/components/chat/session-conversation'
 import {
   eventsToTimeline,
   getLatestPlanFromEvents,
@@ -63,26 +66,10 @@ import type { ToolEvent, FileInfo, SessionStatus } from '@/lib/api/types'
 import { configApi, sessionApi } from '@/lib/api'
 import type { AttachmentFile, TimelineItem } from '@/lib/session/session-events'
 import { toast } from 'sonner'
-import {
-  ArrowDown,
-  CheckCircle2,
-  CircleAlert,
-  Clock,
-  Languages,
-  Loader2,
-  Lock,
-  LogIn,
-  MessageSquare,
-  RefreshCw,
-  type LucideIcon,
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/auth-provider'
 import { useAssetPermission } from '@/hooks/use-asset-permission'
-import { useAppSettings } from '@/providers/app-settings-provider'
 import { useMotion } from '@/providers/motion-provider'
 import { useI18n } from '@/i18n/provider'
-import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
 
 export type SessionDetailViewProps = Readonly<{
@@ -98,273 +85,12 @@ export type SessionDetailViewProps = Readonly<{
   readOnly?: boolean
 }>
 
-/** 会话创建/未命名时的占位标题: 详情仍为此值时允许用全局列表标题补位 */
-const PLACEHOLDER_SESSION_TITLES = new Set(['', '新对话', '未命名任务', '未命名会话'])
-
 /** 距底部小于该像素值视为"停留在底部": 流式回答自动跟随滚动 */
 const AUTO_FOLLOW_THRESHOLD_PX = 24
 /** 距底部大于该像素值时显示"一键到底"按钮 */
 const SCROLL_BUTTON_THRESHOLD_PX = 80
 /** 空群成员快照: 引用稳定, 供开关关闭时直接派生 */
 const EMPTY_GROUP_MEMBERS: BotGroupMember[] = []
-
-/** 轮次状态徽标样式: 图标 + 文案键 + 配色(执行中/等待输入/准备中/已完成) */
-const ROUND_STATUS_META: Record<
-  SessionStatus,
-  { labelKey: MessageKey; className: string; icon: LucideIcon; spinning?: boolean }
-> = {
-  pending: {
-    labelKey: 'chat.status.pending',
-    className: 'border-border bg-muted text-muted-foreground',
-    icon: Loader2,
-    spinning: true,
-  },
-  running: {
-    labelKey: 'chat.status.running',
-    className: 'border-primary/20 bg-primary/10 text-primary',
-    icon: Loader2,
-    spinning: true,
-  },
-  waiting: {
-    labelKey: 'chat.status.waiting',
-    className: 'border-warning-500/25 bg-warning-500/10 text-warning-600 dark:text-warning-400',
-    icon: Clock,
-  },
-  completed: {
-    labelKey: 'chat.status.completed',
-    className: 'border-success-500/25 bg-success-500/10 text-success-600 dark:text-success-400',
-    icon: CheckCircle2,
-  },
-}
-
-/**
- * 从 timeline 中找到最后一个非 message 类型的工具事件
- */
-function findLatestTool(timeline: TimelineItem[]): ToolEvent | null {
-  for (let i = timeline.length - 1; i >= 0; i--) {
-    const item = timeline[i]
-    if (item.kind === 'tool' && getToolKind(item.data) !== 'message') {
-      return item.data
-    }
-    if (item.kind === 'step' && item.tools.length > 0) {
-      for (let j = item.tools.length - 1; j >= 0; j--) {
-        if (getToolKind(item.tools[j]) !== 'message') {
-          return item.tools[j]
-        }
-      }
-    }
-  }
-  return null
-}
-
-/**
- * 思考指示器: 任务运行中的状态占位( spinner + 细粒度活动文案 )
- *
- * ThoughtBlock 内部展示思考过程文本(可折叠,永驻),
- * 底部指示器展示 spinner + 当前活动(如"正在准备运行环境"/"正在执行 xxx"),
- * 无活动信息时回退 fallbackText(默认"正在思考中..."),与 ThoughtBlock 互补。
- */
-function ThinkingIndicator({ activity, fallbackText }: { activity?: string | null; fallbackText?: string }) {
-  const { enabled: motionEnabled } = useMotion()
-  const { t } = useI18n()
-  return (
-    <div
-      className={cn(
-        'self-start inline-flex max-w-full items-center gap-2 rounded-full border border-border/70 bg-muted/50 px-3 py-1.5 text-sm text-muted-foreground',
-        motionEnabled && 'motion-breathe',
-      )}
-    >
-      <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
-      <span className="truncate">{activity || fallbackText || t('chat.detail.thinking')}</span>
-    </div>
-  )
-}
-
-/** 每轮回复顶部: 智能体昵称(运行时配置) + 状态徽标 + 该轮执行总时长 */
-function RoundHeader({ status, duration }: { status?: SessionStatus | null; duration?: string | null }) {
-  const { app_nickname: agentName, app_logo: appLogo, app_logo_dark: appLogoDark } = useAppSettings()
-  const { enabled: motionEnabled } = useMotion()
-  const { t } = useI18n()
-  const meta = status ? ROUND_STATUS_META[status] : null
-  const StatusIcon = meta?.icon
-  /** 未配置 LOGO 时的默认图标 */
-  const defaultAvatar = (
-    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-      <Languages size={14} />
-    </span>
-  )
-  /**
-   * 头像: 深色 LOGO 通过 dark: 变体自动切换(跟随 .dark 类),
-   * 未配置深色版本时沿用浅色 LOGO, 均未配置时回退默认图标。
-   */
-  const avatar = appLogoDark ? (
-    <>
-      {appLogo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={appLogo}
-          alt={agentName}
-          className="size-6 shrink-0 rounded-full object-cover dark:hidden"
-        />
-      ) : (
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary dark:hidden">
-          <Languages size={14} />
-        </span>
-      )}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={appLogoDark}
-        alt={agentName}
-        className="hidden size-6 shrink-0 rounded-full object-cover dark:block"
-      />
-    </>
-  ) : appLogo ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={appLogo}
-      alt={agentName}
-      className="size-6 shrink-0 rounded-full object-cover"
-    />
-  ) : (
-    defaultAvatar
-  )
-  return (
-    <div className="flex items-center gap-2 h-7 text-foreground">
-      {/* 后台已配置 LOGO 时展示 LOGO, 否则回退默认图标 */}
-      {avatar}
-      <span className="text-sm font-medium">{agentName}</span>
-      {meta && StatusIcon && (
-        <span
-          key={meta.labelKey}
-          className={cn(
-            'inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-xs leading-none',
-            meta.className,
-            motionEnabled && 'motion-icon-swap',
-          )}
-        >
-          <StatusIcon size={11} className={cn('shrink-0', meta.spinning && 'animate-spin')} />
-          {t(meta.labelKey)}
-        </span>
-      )}
-      {duration && (
-        <span className="text-xs tabular-nums text-muted-foreground">{duration}</span>
-      )}
-    </div>
-  )
-}
-
-/** 轮次标题数据: 该轮状态 + 执行时长 */
-type RoundHeaderInfo = { status: SessionStatus; duration: string }
-
-/** 时间线渲染单元: 单个时间线项, 轮次标题, 或多条回复时聚合出的"执行过程"总折叠条 */
-type TimelineUnit =
-  | { kind: 'single'; item: TimelineItem; index: number; executing?: boolean }
-  | { kind: 'round-header'; id: string; status: SessionStatus | null; duration: string | null }
-  /** 该轮被用户打断: 在轮次末尾标注「该对话已打断」 */
-  | { kind: 'interrupted'; id: string }
-  | {
-      kind: 'process-group'
-      id: string
-      items: Array<{ item: TimelineItem; index: number }>
-      /** 被折叠的中间回复条数(不含最终总结) */
-      replyCount: number
-      /** 被折叠的步骤数 */
-      stepCount: number
-      /** 该轮已结束(历史轮次/会话完成): 总折叠条默认收起 */
-      collapsed: boolean
-      /** 该轮是否正在执行: 折叠标题的亮光动效仅执行中显示 */
-      executing: boolean
-    }
-
-/** 轮次起点: 用户提问及其附件不参与过程折叠 */
-function isRoundStart(item: TimelineItem): boolean {
-  return item.kind === 'user' || (item.kind === 'attachments' && item.role === 'user')
-}
-
-/**
- * 按"轮次 + 回复条数"编排渲染单元
- *
- * - 每轮回复最上方插入标题行(昵称(运行时配置) + 该轮执行总时长)
- * - 同一轮提问内存在多条助手回复时, 只保留最后一条总结性回复,
- *   其余内容(中间回复、思考、步骤、工具)收进一个"执行过程"总折叠条
- * - 后续仍有提问(历史轮次)或会话已结束时该折叠条默认收起
- */
-function buildTimelineUnits(
-  timeline: TimelineItem[],
-  processCompleted: boolean,
-  roundHeaders: Array<RoundHeaderInfo | null>,
-  activeRoundIndex: number,
-  interruptedRounds: ReadonlySet<number>,
-): TimelineUnit[] {
-  const units: TimelineUnit[] = []
-  // 轮次下标与 roundHeaders 对齐(user 项切分轮次); 首个 user 之前的内容不携带状态/耗时
-  let roundIndex = -1
-  let i = 0
-  while (i < timeline.length) {
-    const item = timeline[i]
-    if (item.kind === 'user') {
-      roundIndex += 1
-      units.push({ kind: 'single', item, index: i })
-      i += 1
-      continue
-    }
-    if (isRoundStart(item)) {
-      units.push({ kind: 'single', item, index: i })
-      i += 1
-      continue
-    }
-    // 收集本轮内容(到下一个轮次起点之前)
-    const round: Array<{ item: TimelineItem; index: number }> = []
-    let j = i
-    while (j < timeline.length && !isRoundStart(timeline[j])) {
-      round.push({ item: timeline[j], index: j })
-      j += 1
-    }
-    // 该轮是否正在执行(仅最后一轮且会话推进中): 折叠标题亮光动效只在此时显示
-    // 被打断的轮次即使会话仍在推进, 也不再显示任何执行动效
-    const executing =
-      roundIndex >= 0 && roundIndex === activeRoundIndex && !interruptedRounds.has(roundIndex)
-    // 回复内容最上方: 智能体名称 + 该轮状态与执行总时长
-    const header = roundIndex >= 0 ? (roundHeaders[roundIndex] ?? null) : null
-    units.push({
-      kind: 'round-header',
-      id: `round-header-${round[0].item.id}`,
-      status: header?.status ?? null,
-      duration: header?.duration ?? null,
-    })
-    // 最后一条助手回复=该轮总结; 仅当存在多条回复时才折叠其余内容
-    let lastAssistant = -1
-    let assistantCount = 0
-    for (let k = 0; k < round.length; k++) {
-      if (round[k].item.kind === 'assistant') {
-        assistantCount += 1
-        lastAssistant = k
-      }
-    }
-    if (assistantCount >= 2 && lastAssistant > 0) {
-      const grouped = round.slice(0, lastAssistant)
-      const kept = round.slice(lastAssistant)
-      units.push({
-        kind: 'process-group',
-        id: `process-group-${grouped[0].item.id}`,
-        items: grouped,
-        replyCount: grouped.filter((g) => g.item.kind === 'assistant').length,
-        stepCount: grouped.filter((g) => g.item.kind === 'step').length,
-        collapsed: processCompleted || j < timeline.length,
-        executing,
-      })
-      units.push(...kept.map((r) => ({ kind: 'single' as const, item: r.item, index: r.index, executing })))
-    } else {
-      units.push(...round.map((r) => ({ kind: 'single' as const, item: r.item, index: r.index, executing })))
-    }
-    // 该轮被打断: 在轮次末尾(下一条提问之前)标注, 后续消息自然排在标记之后
-    if (roundIndex >= 0 && interruptedRounds.has(roundIndex)) {
-      units.push({ kind: 'interrupted', id: `interrupted-${round[0].item.id}` })
-    }
-    i = j
-  }
-  return units
-}
 
 export function SessionDetailView({ sessionId, initialMessage, initialAttachments, initialLocalPrefs, initialSkillIds, hasInitialMessage, readOnly }: SessionDetailViewProps) {
   const router = useRouter()
@@ -431,9 +157,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     }
   }, [groupCollabVisible, sessionId])
   // pending/running/waiting 都算"本轮还没结束", 只有 completed 才算收尾
-  const groupTurnActive =
-    typeof session?.status === 'string' &&
-    ['pending', 'running', 'waiting'].includes(session.status)
+  const groupTurnActive = isSessionAdvancingStatus(session?.status)
   const collaboration = useMemo(
     () =>
       uiFeatures.group_collab_visibility && groupMode === 'group' && groupMembers.length > 0
@@ -494,7 +218,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   // 会话活跃状态: running(执行中) 或 waiting(等待用户输入)
   // VNC按钮、内嵌VNC、工具预览面板的VNC入口均依赖此状态
   // waiting状态下用户可能需要手动操作浏览器(如选择登录方式),VNC必须可用
-  const isSessionActive = session?.status === 'running' || session?.status === 'waiting'
+  const isSessionActive = isSessionActiveStatus(session?.status)
   // 整轮执行已结束: 思考/执行过程统一折叠, 对话区只保留最终输出
   const processCompleted = session?.status === 'completed'
   // 沙箱是否仍存在(TTL内未销毁): 会话结束后沙箱仍保留,用户可通过VNC查看操作结果
@@ -503,10 +227,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   // 标题兜底(无需刷新页面): 详情标题仍是创建占位时,用全局会话列表(SSE实时推送)
   // 的标题补位。覆盖 title 事件丢失场景(消费端挂载前已产出、跨标签页、旧连接等),
   // 避免当前对话标题停留在"新对话"直到手动刷新。
-  const detailTitle = (session?.title || '').trim()
-  const displayTitle = PLACEHOLDER_SESSION_TITLES.has(detailTitle)
-    ? (globalSession?.title || session?.title || '')
-    : (session?.title || '')
+  const displayTitle = resolveSessionDisplayTitle(session?.title, globalSession?.title)
 
   // 会话作用域回填(W2一致性): localStorage丢失(换设备/清缓存/桌面重装)时,
   // 用后端Redis持久化的最近生效作用域回填会话键(仅本地缺失时写, 本地选择优先),
@@ -555,8 +276,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   }, [timeline, session?.status])
 
   // 会话是否仍在推进: 决定最后一轮的耗时长是否持续计时
-  const sessionActive =
-    session?.status === 'running' || session?.status === 'waiting' || session?.status === 'pending'
+  const sessionActive = isSessionAdvancingStatus(session?.status)
 
   // 计时节拍: 推进期间每秒刷新nowMs驱动进行中轮次的耗时标题走动
   // (useMemo内禁止调用Date.now等非纯函数,由外部时钟状态注入);
@@ -603,10 +323,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
    * 折叠标题亮光动效仅在执行中显示:
    * 仅会话推进中(running/pending)的最后一轮标记为执行中, 其余轮次/完成态不显示动效。
    */
-  const activeRoundIndex =
-    session?.status === 'running' || session?.status === 'pending'
-      ? roundDurations.length - 1
-      : -1
+  const activeRoundIndex = resolveActiveRoundIndex(session?.status, roundDurations.length)
 
   const sessionStatus = session?.status ?? null
   /**
@@ -724,8 +441,6 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   }, [])
 
   const hasPreview = previewFile !== null || previewTool !== null
-  // 对话列宽规则(单一来源): 预览面板展开时占满整列,否则居中768px
-  const contentColumnCls = `mx-auto w-full px-4 ${hasPreview ? '' : 'max-w-[768px]'}`
 
   // 初始消息发送待启动(派生只读值,替代渲染期读取ref——ref读取仅限effect内):
   // 建会话页在发送effect尚未执行的时间窗口展示思考指示器;
@@ -847,7 +562,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   // 这里统一处理跟随滚动与"一键到底"按钮显隐:
   // - 会话推进中且用户停留在底部: 自动滚到最下面, 持续跟随最新回答
   // - 用户正在查看历史(已上滑离开底部): 保持阅读位置, 不自动滚动
-  const autoFollow = streaming || session?.status === 'running' || session?.status === 'pending'
+  const autoFollow = shouldAutoFollowSession(streaming, session?.status)
   useEffect(() => {
     const container = scrollContainerRef.current
     if (!container) return
@@ -924,7 +639,7 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
   }, [initialMessage, initialAttachments, initialLocalPrefs, initialSkillIds, canUseSkills, session, loading, streaming, sendMessage, sessionId, router, t])
 
   /** 运行中发送的打断判据: 与停止按钮同口径(running/pending 均视为本轮未结束) */
-  const sessionBusy = session?.status === 'running' || session?.status === 'pending'
+  const sessionBusy = isSessionRunningStatus(session?.status)
   const interruptBeforeSend = shouldInterruptBeforeSend({
     status: session?.status,
     sendMode: chatFlowPrefs.sendMode,
@@ -1206,70 +921,17 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
     )
   }, [events, readOnly])
 
-  if (loading && !session) {
-    // P7.1: 带初始消息时,详情加载期间即时渲染用户消息气泡 + 思考指示器,
-    // 不再显示居中spinner(新会话首屏"只见思考中、不见我的消息"的观感问题)
-    if (hasInitialMessage) {
-      return (
-        <div className="relative flex flex-col h-full flex-1 min-w-0 px-4">
-          <div className="flex flex-col w-full gap-3 pt-3 mx-auto max-w-[768px]">
-            {initialTimeline.map((item) => (
-              <ChatMessage key={item.id} item={item} />
-            ))}
-            {renderThinking()}
-            <div className="h-[140px]" />
-          </div>
-        </div>
-      )
-    }
-    return (
-      <div className="relative flex flex-col h-full flex-1 min-w-0 px-4 items-center justify-center">
-        <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
-      </div>
-    )
-  }
-
-  if (error && !session) {
-    return (
-      <div className="relative flex flex-col h-full flex-1 min-w-0 px-4 items-center justify-center">
-        <div
-          role="alert"
-          className="flex w-full max-w-sm flex-col items-center gap-3 rounded-xl border border-border bg-card px-6 py-8 text-center shadow-sm"
-        >
-          <span className="flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-            <CircleAlert className="size-5" />
-          </span>
-          <div className="space-y-1">
-            <p className="text-sm font-medium text-foreground">{t('chat.detail.loadFailed')}</p>
-            <p className="text-xs leading-relaxed text-muted-foreground break-words">
-              {error.message || t('chat.detail.networkError')}
-            </p>
-          </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => refresh()} className="gap-1.5">
-              <RefreshCw className="size-3.5" />
-              {t('common.retry')}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void logout()}
-              className="gap-1.5"
-            >
-              <LogIn className="size-3.5" />
-              {t('chat.detail.relogin')}
-            </Button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
   if (!session) {
     return (
-      <div className="relative flex flex-col h-full flex-1 min-w-0 px-4 items-center justify-center">
-        <p className="text-sm text-muted-foreground">{t('chat.detail.sessionNotFound')}</p>
-      </div>
+      <SessionDetailFallback
+        loading={loading}
+        error={error}
+        hasInitialMessage={hasInitialMessage}
+        initialTimeline={initialTimeline}
+        onRetry={() => refresh()}
+        onRelogin={() => void logout()}
+        renderThinking={renderThinking}
+      />
     )
   }
 
@@ -1358,221 +1020,75 @@ export function SessionDetailView({ sessionId, initialMessage, initialAttachment
 
           {/* 滚动容器占满整列宽度, 滚动条贴到页面最右侧;
               内容仍保持居中 768px 列, 用内层 padding 维持原视觉 */}
-          <div className="flex flex-col flex-1 min-h-0 w-full min-w-0">
-            <div className="relative flex-1 min-h-0">
-            <div ref={scrollContainerRef} onScroll={handleChatScroll} className="h-full overflow-y-auto">
-              <div className={`flex flex-col w-full gap-3 pt-3 ${contentColumnCls}`}>
-                {/* U8 群 Bot 协作面板: 触发原因 / 仍在等待 / 失败原因 */}
-                {collaboration && <GroupCollaborationPanel collaboration={collaboration} />}
-                {timeline.length === 0 && !streaming && !hasInitialMessage && (
-                  <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-                    <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                      <MessageSquare size={18} />
-                    </span>
-                    <p className="text-sm text-foreground">{t('chat.detail.empty')}</p>
-                    <p className="text-xs text-muted-foreground">{t('chat.detail.emptyHint')}</p>
-                  </div>
-                )}
-                {timelineUnits.map((unit) => {
-                  if (unit.kind === 'round-header') {
-                    // 每轮回复最上方: 昵称(运行时配置) + 状态徽标 + 该轮执行总时长
-                    return <RoundHeader key={unit.id} status={unit.status} duration={unit.duration} />
-                  }
-                  if (unit.kind === 'interrupted') {
-                    // 该轮被用户打断: 在轮次末尾标注, 不参与任何执行动效
-                    return (
-                      <div key={unit.id} className="flex items-center justify-center gap-2 py-0.5">
-                        <span className="h-px w-6 bg-border" />
-                        <span className="text-xs text-muted-foreground">
-                          {t('chat.detail.interrupted')}
-                        </span>
-                        <span className="h-px w-6 bg-border" />
-                      </div>
-                    )
-                  }
-                  if (unit.kind === 'process-group') {
-                    // 多条回复的轮次: 只留最后一条总结, 其余内容收进总折叠条
-                    return (
-                      <ProcessGroup
-                        key={unit.id}
-                        replyCount={unit.replyCount}
-                        stepCount={unit.stepCount}
-                        defaultCollapsed={unit.collapsed}
-                        executing={unit.executing}
-                      >
-                        {unit.items.map(({ item, index }) => renderTimelineItem(item, index, unit.executing))}
-                      </ProcessGroup>
-                    )
-                  }
-                  return renderTimelineItem(unit.item, unit.index, unit.executing)
-                })}
-
-                {/* 助理层P0 交付摘要: 完成后的可核对事实, 默认折叠(开关关闭时恒不渲染) */}
-                {deliveryEvidence && (
-                  <div className={motionEnabled ? 'motion-fade-up' : undefined}>
-                    <DeliveryEvidenceCard
-                      evidence={deliveryEvidence}
-                      pointer={uiFeatures.delivery_evidence_pointer}
-                      onJumpItem={handleDeliveryJump}
-                    />
-                  </div>
-                )}
-
-                {/* U3 完成核对条: 最终回答下方, 只提示不阻断(开关关闭时恒不渲染) */}
-                {completionCheck && (
-                  <div className={motionEnabled ? 'motion-fade-up' : undefined}>
-                    <CompletionCheckBar
-                      blockers={completionCheck.blockers}
-                      onJump={readOnly ? undefined : handleCompletionJump}
-                    />
-                  </div>
-                )}
-
-                {/* pending(running): 会话运行中展示思考指示器。
-                    pending覆盖刷新场景: 沙箱创建期间GET返回pending,心跳不落库已丢失,
-                    无指示器会让界面空白(会话2f92922e反馈),pending期间回退"正在准备运行环境"。
-                    但刚创建、尚未发送任何消息的会话(如新建 Bot 群聊)也是 pending,
-                    此时没有执行可等待, 不应展示"准备运行环境"(timeline 为空即无消息) */}
-                {(session?.status === 'running'
-                  || (session?.status === 'pending' && timeline.length > 0)
-                  || streaming || initialSendPending
-                  // U2: 等待人类输入/后台任务时也展示原因(关闭开关时该条件恒 false=现状)
-                  || (!!waitStatus && session?.status === 'waiting'))
-                  // 被打断的轮次不再显示加载/思考动效(停止确认前的状态残留也不显示)
-                  && !interruptedRounds.has(activeRoundIndex) && (
-                  renderThinking(session?.status === 'pending' ? t('chat.detail.preparingEnv') : undefined)
-                )}
-
-                <div className="h-[140px]" />
-              </div>
-            </div>
-
-            {/* 一键到底: 用户上滑查看历史时出现在对话区右下角 */}
-            {showScrollToBottom && (
-              <button
-                type="button"
-                onClick={handleScrollToBottom}
-                aria-label={t('chat.detail.scrollToBottom')}
-                title={t('chat.detail.scrollToBottom')}
-                className="absolute bottom-4 right-4 z-20 inline-flex size-9 cursor-pointer items-center justify-center rounded-full border bg-background/95 text-foreground shadow-md backdrop-blur transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:right-6 motion-pop-in"
-              >
-                <ArrowDown className="size-4" />
-              </button>
-            )}
-            </div>
-
-            <div className={`flex-shrink-0 bg-background py-4 ${contentColumnCls}`}>
-              <PlanPanel className="mb-2" steps={planSteps} />
-              {/* S1: Worker并行子任务进度面板(无Worker会话时零渲染) */}
-              <WorkerPanel className="mb-2" sessionId={sessionId} />
-              {readOnly ? (
-                <div className="flex items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-muted/30 py-3 text-xs text-muted-foreground">
-                  <Lock size={13} className="shrink-0" />
-                  {t('chat.detail.readOnly')}
-                </div>
-              ) : (
-                <>
-                  {/* 助理层P0: 确有执行中的轮次才给出派活选择(空闲/新会话零渲染) */}
-                  {uiFeatures.parallel_dispatch && (
-                    <ParallelDispatchBar
-                      active={dispatchVisibility.visible}
-                      queueEnabled={uiFeatures.queued_execution}
-                      onQueueSend={handleQueueSend}
-                      projectId={typeof session?.project_id === 'string' ? session.project_id : null}
-                    />
-                  )}
-                  {/* P1-3: 同会话排队状态(开关关闭/无排队时零渲染) */}
-                  {uiFeatures.queued_execution && (
-                    <QueueStatusBar sessionId={sessionId} />
-                  )}
-                  {/* 本地待发送队列: 运行中排队的消息, 当前轮结束后按序发送 */}
-                  <QueuedSendList
-                    items={queuedSends}
-                    onRemove={removeQueuedSend}
-                    onEdit={handleEditQueuedSend}
-                    onMove={moveQueuedSend}
-                  />
-                  <ChatInput
-                    ref={chatInputRef}
-                    onSend={handleSend}
-                    // 模型选择器固定在发送按钮左侧(开关关闭时不渲染, 发送不带 model_id)
-                    modelPicker={
-                      uiFeatures.model_chat_selector ? (
-                        <ModelPicker
-                          value={modelId}
-                          onChange={setModelId}
-                          onConfigure={handleConfigureModels}
-                        />
-                      ) : undefined
-                    }
-                    sessionId={sessionId}
-                    // 本机作用域回填(会话已生效值/首条消息预选值)
-                    scopePrefs={scopePrefs}
-                    // 会话知识库挂载: 详情接口/全局SSE列表任一可用即回填(空=全部启用库)
-                    kbIds={session?.kb_ids ?? globalSession?.kb_ids ?? []}
-                    // running(执行中)与pending(准备中,沙箱初始化/任务创建阶段)均允许停止,
-                    // 任务创建期间(可能持续数十秒)停止按钮不可缺失(生产8ac99cab反馈)
-                    isRunning={session?.status === 'running' || session?.status === 'pending'}
-                    onStop={handleStop}
-                    // 队列关闭时回车必被 SESSION_BUSY 拒绝; 仅当存在派活入口时才拦下并指路
-                    busyHintEnabled={uiFeatures.session_input_trigger && uiFeatures.parallel_dispatch}
-                    onBusyHint={() => toast.info(t('chat.detail.busyHint'))}
-                    sendMode={chatFlowPrefs.sendMode}
-                  />
-                </>
-              )}
-            </div>
-          </div>
+          <SessionConversation
+            hasPreview={hasPreview}
+            scrollContainerRef={scrollContainerRef}
+            onChatScroll={handleChatScroll}
+            onScrollToBottom={handleScrollToBottom}
+            showScrollToBottom={showScrollToBottom}
+            collaboration={collaboration}
+            timeline={timeline}
+            timelineUnits={timelineUnits}
+            streaming={streaming}
+            hasInitialMessage={hasInitialMessage}
+            sessionStatus={session?.status}
+            initialSendPending={initialSendPending}
+            hasWaitStatus={!!waitStatus}
+            activeRoundIndex={activeRoundIndex}
+            interruptedRounds={interruptedRounds}
+            deliveryEvidence={deliveryEvidence}
+            deliveryEvidencePointer={uiFeatures.delivery_evidence_pointer}
+            onDeliveryJump={handleDeliveryJump}
+            completionCheck={completionCheck}
+            readOnly={readOnly}
+            onCompletionJump={handleCompletionJump}
+            renderItem={renderTimelineItem}
+            renderThinking={renderThinking}
+            sessionId={sessionId}
+            planSteps={planSteps}
+            uiFeatures={uiFeatures}
+            dispatchVisible={dispatchVisibility.visible}
+            onQueueSend={handleQueueSend}
+            projectId={resolveSessionProjectId(session?.project_id)}
+            queuedSends={queuedSends}
+            onRemoveQueuedSend={removeQueuedSend}
+            onEditQueuedSend={handleEditQueuedSend}
+            onMoveQueuedSend={moveQueuedSend}
+            chatInputRef={chatInputRef}
+            onSend={handleSend}
+            modelId={modelId}
+            onModelChange={setModelId}
+            onConfigureModels={handleConfigureModels}
+            scopePrefs={scopePrefs}
+            kbIds={resolveConversationKbIds(session?.kb_ids, globalSession?.kb_ids)}
+            isRunning={sessionBusy}
+            onStop={handleStop}
+            sendMode={chatFlowPrefs.sendMode}
+          />
         </div>
 
-        {/* 文件预览: 移动端全屏弹窗(可随时关闭回对话), 桌面端保留可拖拽侧栏 */}
-        {previewFile && (isMobile ? (
-          <Dialog open onOpenChange={(open) => { if (!open) handleClosePreview() }}>
-            <DialogContent
-              showCloseButton={false}
-              aria-describedby={undefined}
-              className="inset-0 top-0 left-0 w-full h-full max-w-none translate-x-0 translate-y-0 rounded-none border-0 p-0 gap-0 flex flex-col overflow-hidden"
-            >
-              <DialogTitle className="sr-only">{previewFile.filename}</DialogTitle>
-              <FilePreviewPanel file={previewFile} onClose={handleClosePreview} />
-            </DialogContent>
-          </Dialog>
-        ) : (
-          <ResizablePanel className="animate-in slide-in-from-right duration-300" storageKey="file-preview-panel-width">
-            <FilePreviewPanel file={previewFile} onClose={handleClosePreview} />
-          </ResizablePanel>
-        ))}
-
-        {/* 工具预览面板(可拖拽伸缩) */}
-        {resolvedPreviewTool && (
-          <ResizablePanel className="py-2 pr-2 animate-in slide-in-from-right duration-300" storageKey="tool-preview-panel-width">
-            <ToolPreviewPanel
-              tool={resolvedPreviewTool}
-              onClose={handleClosePreview}
-              // 「跳转实时」只在回看历史工具(user模式)时才有意义:
-              // auto模式下面板本来就跟随最新工具(浏览器工具即实时VNC),
-              // 再展示该按钮会变成点了没反应的死按钮
-              onJumpToLatest={previewSource === 'user' ? handleJumpToLatest : undefined}
-              onOpenVNC={(isSessionActive || hasSandbox) ? handleOpenVNC : undefined}
-              sessionId={sessionId}
-              isLive={isSessionActive && !vncOpen}
-              previewSource={previewSource}
-            />
-          </ResizablePanel>
-        )}
+        <SessionPreviewPanels
+          isMobile={isMobile}
+          previewFile={previewFile}
+          resolvedPreviewTool={resolvedPreviewTool}
+          previewSource={previewSource}
+          isSessionActive={isSessionActive}
+          hasSandbox={hasSandbox}
+          vncOpen={vncOpen}
+          sessionId={sessionId}
+          onClosePreview={handleClosePreview}
+          onJumpToLatest={handleJumpToLatest}
+          onOpenVNC={handleOpenVNC}
+        />
       </div>
 
-      {/* noVNC 全屏远程桌面覆盖层 */}
-      {vncOpen && (
-        <VNCOverlay sessionId={sessionId} onClose={handleCloseVNC} />
-      )}
-
-      {/* 从优秀回答提炼技能(草稿可编辑, 确认后才保存) */}
-      <ExtractSkillDialog
-        open={canUseSkills && extractMessageId !== null}
-        onOpenChange={(open) => { if (!open) setExtractMessageId(null) }}
+      <SessionDetailOverlays
         sessionId={sessionId}
-        messageId={extractMessageId || ''}
+        vncOpen={vncOpen}
+        onCloseVNC={handleCloseVNC}
+        canUseSkills={canUseSkills}
+        extractMessageId={extractMessageId}
+        onCloseExtractSkill={() => setExtractMessageId(null)}
       />
     </>
   )

@@ -6,11 +6,11 @@
 
 | 文件 | 职责 |
 |---|---|
-| `app-config.ts` | `APP_NAME` / `APP_NICKNAME` / `APP_ASSISTANT_NAME`：读取 `NEXT_PUBLIC_APP_NAME`、`NEXT_PUBLIC_APP_NICKNAME`，缺省回落内置品牌名 |
+| `app-config.ts` | `APP_NAME` / `APP_NICKNAME` / `APP_ASSISTANT_NAME`：读取 `NEXT_PUBLIC_APP_NAME`、`NEXT_PUBLIC_APP_NICKNAME`，缺省回落内置品牌名；`REPOSITORY_URL` 统一官方仓库地址 |
 
 ## 模块入口
 
-- `APP_NAME`、`APP_NICKNAME`、`APP_ASSISTANT_NAME`（常量，无副作用）。
+- `APP_NAME`、`APP_NICKNAME`、`APP_ASSISTANT_NAME`、`REPOSITORY_URL`（常量，无副作用）。
 
 ## 依赖边界
 

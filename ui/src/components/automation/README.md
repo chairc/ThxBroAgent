@@ -11,11 +11,13 @@
 | `template-task-list.tsx` | 任务模板列表：模板任务管理与触发；仅读码时隐藏写入口 |
 | `execution-history-list.tsx` | 执行历史列表：状态/触发方式筛选、分页与详情跳转；搜索、分页使用同一查询结果 |
 | `routine-list.tsx` | 例程列表：例程管理与触发；仅读码时隐藏写入口 |
-| `task-session-history.tsx` | 按任务查询的执行会话历史，使用服务端 `page_size` 限制 |
+| `task-session-history.tsx` | 按任务查询的执行会话历史，使用服务端 `page_size` 限制；删除确认复用 `ConfirmDialog` |
 | `history-options.ts` | 执行历史与任务视图共用的状态/触发筛选选项与展示配置（含等待中状态） |
 | `schedule-desc.ts` | 调度描述、日期时间与耗时格式化纯函数 |
 | `attachment-uploader.tsx` | 附件上传控件（单文件上限 500MB，与后端文件模块一致） |
-| `scheduled-task-form-dialog.tsx` | 定时任务创建/编辑弹窗 |
+| `scheduled-task-form-dialog.tsx` | 定时任务创建/编辑弹窗（单一表单状态、校验与提交参数构造委派给 `scheduled-task-form-model.ts`） |
+| `scheduled-task-form-model.ts` | 定时任务表单数据模型纯函数：初始值、编辑回填、按序校验与请求参数构造 |
+| `scheduled-task-form-model.test.ts` | 表单初始值、回填、校验顺序与参数构造断言 |
 | `template-task-form-dialog.tsx` | 模板任务创建/编辑弹窗 |
 | `template-trigger-dialog.tsx` | 模板任务触发参数弹窗 |
 | `routine-create-dialog.tsx` | 例程创建弹窗 |

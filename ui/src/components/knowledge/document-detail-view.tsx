@@ -187,7 +187,7 @@ export function DocumentDetailView({
     return () => {
       detailSeqRef.current += 1 // 卸载/切换文档时使未完成请求失效
     }
-  }, [kbId, document.doc_id, reloadKey])
+  }, [kbId, document.doc_id, reloadKey, t])
 
   // 当前页分块(翻页/改每页条数/刷新时加载)
   useEffect(() => {
@@ -220,7 +220,7 @@ export function DocumentDetailView({
     return () => {
       chunksSeqRef.current += 1 // 卸载/翻页时使未完成请求失效
     }
-  }, [kbId, document.doc_id, page, pageSize, reloadKey])
+  }, [kbId, document.doc_id, page, pageSize, reloadKey, t])
 
   /** 新增/编辑分块内容提交 */
   const handleChunkSubmit = async (content: string): Promise<boolean> => {

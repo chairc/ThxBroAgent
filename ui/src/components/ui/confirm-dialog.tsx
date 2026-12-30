@@ -48,6 +48,8 @@ type ConfirmDialogProps = Readonly<{
   destructive?: boolean
   /** 异步操作进行中(禁用按钮, 显示loading文案) */
   loading?: boolean
+  /** loading 状态下的确认按钮文案(缺省按字典) */
+  loadingText?: string
   /** 附加内容(如勾选项), 渲染在描述与按钮之间 */
   children?: React.ReactNode
   /** 确认回调 */
@@ -63,6 +65,7 @@ export function ConfirmDialog({
   cancelText,
   destructive = true,
   loading = false,
+  loadingText,
   children,
   onConfirm,
 }: ConfirmDialogProps) {
@@ -70,6 +73,7 @@ export function ConfirmDialog({
   const resolvedTitle = title ?? t('ui.confirm.title')
   const resolvedConfirmText = confirmText ?? t('common.confirmDelete')
   const resolvedCancelText = cancelText ?? t('common.cancel')
+  const resolvedLoadingText = loadingText ?? t('ui.confirm.processing')
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -96,7 +100,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={loading}
           >
-            {loading ? t('ui.confirm.processing') : resolvedConfirmText}
+            {loading ? resolvedLoadingText : resolvedConfirmText}
           </Button>
         </DialogFooter>
       </DialogContent>

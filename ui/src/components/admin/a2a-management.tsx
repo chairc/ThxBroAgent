@@ -35,6 +35,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
@@ -45,6 +46,13 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import type { A2AAuthScheme, AdminA2AServer } from '@/lib/api/types'
+import {
+  buildA2aAuthPayload,
+  buildA2aCreateParams,
+  buildA2aUpdateParams,
+  validateA2aBaseFields,
+  type A2aFormFields,
+} from './a2a-form-model'
 
 /**
  * A2A服务可读名称
@@ -381,35 +389,18 @@ export function A2aManagement({ servers, loading, onRefresh }: { servers: AdminA
       />
 
       {/* 删除确认弹窗 */}
-      <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-semibold">{t('common.confirmDelete')}</DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-              {t('admin.integrations.a2a.deleteConfirm', {
-                name: deleteTarget ? a2aDisplayName(deleteTarget) : '',
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              className="cursor-pointer"
-              onClick={() => setDeleteTarget(null)}
-              disabled={deleting}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              className="cursor-pointer"
-              onClick={confirmDelete}
-              disabled={deleting}
-            >
-              {deleting ? t('admin.integrations.common.deleting') : t('common.confirmDelete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={t('common.confirmDelete')}
+        description={t('admin.integrations.a2a.deleteConfirm', {
+          name: deleteTarget ? a2aDisplayName(deleteTarget) : '',
+        })}
+        destructive={false}
+        loading={deleting}
+        loadingText={t('admin.integrations.common.deleting')}
+        onConfirm={confirmDelete}
+      />
     </div>
   )
 }
@@ -475,80 +466,42 @@ function A2aEditDialog({ open, onOpenChange, editingServer, onSuccess }: A2aEdit
   }
 
   const handleSubmit = async () => {
-    if (!baseUrl.trim()) {
-      toast.error(t('admin.integrations.a2a.form.urlRequired'))
-      return
+    const fields: A2aFormFields = {
+      baseUrl,
+      category,
+      platformName,
+      enabled,
+      authScheme,
+      authTokenHeader,
+      authToken,
+      apiKey,
+      staticHeaders,
+      authDirty,
     }
-    if (category === 'platform' && !platformName.trim()) {
-      toast.error(t('admin.integrations.a2a.form.platformNameRequired'))
+    const baseError = validateA2aBaseFields(fields)
+    if (baseError) {
+      toast.error(t(baseError))
       return
     }
 
-    // 构建鉴权载荷: 策略与凭证分离,凭证按策略落到auth_config
     // 编辑且未改动鉴权时不校验/不提交,避免空输入覆盖已存凭证
     const shouldSendAuth = !editingServer || authDirty
-    const authConfig: Record<string, unknown> = {}
-    if (shouldSendAuth) {
-      if (authScheme === 'bearer_token') {
-        if (!authToken.trim()) {
-          toast.error(t('admin.integrations.a2a.form.bearerTokenRequired'))
-          return
-        }
-        authConfig.token = authToken.trim()
-      } else if (authScheme === 'api_key') {
-        if (!apiKey.trim()) {
-          toast.error(t('admin.integrations.a2a.form.apiKeyRequired'))
-          return
-        }
-        authConfig.api_key = apiKey.trim()
-      } else if (authScheme === 'static_headers') {
-        try {
-          const parsed = JSON.parse(staticHeaders || '{}')
-          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            throw new Error(t('admin.integrations.a2a.form.headersNotObject'))
-          }
-          if (Object.keys(parsed).length === 0) {
-            toast.error(t('admin.integrations.a2a.form.headersEmpty'))
-            return
-          }
-          authConfig.headers = parsed
-        } catch (err) {
-          toast.error(
-            err instanceof Error
-              ? t('admin.integrations.a2a.form.headersInvalidJson', { message: err.message })
-              : t('admin.integrations.a2a.form.headersInvalidJsonBare'),
-          )
-          return
-        }
-      }
-    }
-
-    const authPayload = {
-      auth_scheme: authScheme,
-      auth_token_header: authTokenHeader.trim() || undefined,
-      auth_config: authConfig,
+    const authResult = buildA2aAuthPayload(fields, shouldSendAuth, t)
+    if (!authResult.ok) {
+      toast.error(t(authResult.error.key, authResult.error.params))
+      return
     }
 
     setSubmitting(true)
     try {
       if (editingServer) {
-        await adminApi.updateA2AServer(editingServer.id, {
-          base_url: baseUrl,
-          category,
-          platform_name: category === 'platform' ? platformName : undefined,
-          enabled,
-          // 未改动鉴权则省略字段,后端保持原凭证
-          ...(shouldSendAuth ? authPayload : {}),
-        })
+        await adminApi.updateA2AServer(
+          editingServer.id,
+          buildA2aUpdateParams(fields, authResult.payload, shouldSendAuth),
+        )
         toast.success(t('admin.integrations.common.updateSuccess'))
       } else {
-        await adminApi.createA2AServer({
-          base_url: baseUrl,
-          category,
-          platform_name: category === 'platform' ? platformName : undefined,
-          enabled,
-          ...authPayload,
-        })
+        await adminApi.createA2AServer(buildA2aCreateParams(fields, authResult.payload))
         toast.success(t('admin.integrations.common.createSuccess'))
       }
       onSuccess()

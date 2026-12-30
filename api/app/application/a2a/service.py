@@ -34,17 +34,17 @@ from __future__ import annotations
 import asyncio
 from typing import Callable, Dict, List, Optional
 
-from app.application.a2a.a2a_auth_mixin import A2AAuthMixin
-from app.application.a2a.a2a_card_mixin import A2ACardMixin
-from app.application.a2a.a2a_credentials_mixin import A2ACredentialMixin
-from app.application.a2a.a2a_execution_mixin import A2AExecutionMixin
-from app.application.a2a.a2a_protocol_mixin import A2AProtocolMixin
-from app.application.a2a.a2a_rate_limit_mixin import A2ARateLimitMixin
-from app.application.a2a.a2a_shared import (  # noqa: F401 兼容再导出
+from app.application.a2a.base import (  # noqa: F401 兼容再导出
     A2AInboundError,
     InboundIdentity,
     _WORKER_ID,
 )
+from app.application.a2a.protocol.card import A2ACardMixin
+from app.application.a2a.protocol.execution import A2AExecutionMixin
+from app.application.a2a.protocol.tasks import A2AProtocolMixin
+from app.application.a2a.security.auth import A2AAuthMixin
+from app.application.a2a.security.credentials import A2ACredentialMixin
+from app.application.a2a.security.rate_limit import A2ARateLimitMixin
 from app.domain.ports.storage.uow import IUnitOfWork
 
 

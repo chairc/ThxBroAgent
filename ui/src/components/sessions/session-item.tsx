@@ -15,26 +15,13 @@
 'use client'
 
 import {useCallback} from 'react'
-import {Check, FolderInput, Loader2, MessageCircle, MoreHorizontal, Pencil, Trash} from 'lucide-react'
-import {Button} from '@/components/ui/button'
+import {Loader2, MessageCircle} from 'lucide-react'
 import {HoverScrollText} from '@/components/ui/hover-scroll-text'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import {Item, ItemActions, ItemContent, ItemMedia} from '@/components/ui/item'
+import {Item, ItemContent, ItemMedia} from '@/components/ui/item'
 import {Avatar, AvatarGroupCount} from '@/components/ui/avatar'
-import {usePanelMenu} from '@/hooks/use-panel-menu'
+import {SessionItemActions} from '@/components/sessions/session-item-actions'
 import {useUiFeatures} from '@/hooks/use-ui-features'
-import {useHydrated} from '@/hooks/use-hydrated'
 import {useI18n} from '@/i18n/provider'
-import {cn, formatRelativeDate} from '@/lib/utils'
 import {TASK_TYPE_CONFIG, taskTypeLabel} from '@/lib/labels/task-type'
 import {sessionRunLabel, deriveSessionRunState} from '@/lib/labels/session-status'
 import type {Project, Session} from '@/lib/api'
@@ -78,10 +65,6 @@ export function SessionItem({
   onMoveToProject,
   onRename,
 }: SessionItemProps) {
-  // 水合标记: 由 useSyncExternalStore 驱动, 替代 useEffect + setMounted
-  const mounted = useHydrated()
-  // 省略号菜单(点击展开): 菜单打开期间锁定左侧悬停浮层, 避免面板收起
-  const {open: menuOpen, setMenuOpen} = usePanelMenu()
   const uiFeatures = useUiFeatures()
   const {t} = useI18n()
 
@@ -89,19 +72,6 @@ export function SessionItem({
     onClick(session.session_id)
   }, [onClick, session.session_id])
 
-  const handleDelete = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation()
-    onDelete(session)
-  }, [onDelete, session])
-
-  // 移入项目: 菜单项在Portal中渲染, React合成事件仍会冒泡到条目onClick(跳转),
-  // 故需显式阻止冒泡
-  const handleMove = useCallback((e: React.MouseEvent, projectId: string | null) => {
-    e.stopPropagation()
-    onMoveToProject?.(session.session_id, projectId)
-  }, [onMoveToProject, session.session_id])
-
-  const dateLabel = formatRelativeDate(session.latest_message_at)
   // 三态口径: pending/running=执行中, waiting=等待你, completed=已完成
   const runState = deriveSessionRunState(session.status)
   const isRunning = runState === 'running'
@@ -173,95 +143,13 @@ export function SessionItem({
         </div>
       </ItemContent>
       {/* 右侧: 日期常显; 悬停(或菜单展开)时日期淡出并显示三点操作按钮 */}
-      <ItemActions className="relative flex shrink-0 items-center gap-1 self-center">
-        <span
-          className={cn(
-            'text-xs whitespace-nowrap text-muted-foreground transition-opacity',
-            menuOpen ? 'opacity-0' : 'group-hover/item:opacity-0',
-          )}
-        >
-          {dateLabel}
-        </span>
-        {mounted && (
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 cursor-pointer opacity-0 transition-opacity focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/item:pointer-events-auto group-hover/item:opacity-100 data-[state=open]:pointer-events-auto data-[state=open]:opacity-100 [@media(pointer:coarse)]:pointer-events-auto [@media(pointer:coarse)]:static [@media(pointer:coarse)]:translate-y-0 [@media(pointer:coarse)]:opacity-100"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <MoreHorizontal/>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="center"
-              side="right"
-            >
-              {onMoveToProject && (
-                <>
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger className="cursor-pointer">
-                      <FolderInput/>
-                      {t('sessions.item.moveToProject')}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                      {(projects || []).length === 0 && (
-                        <DropdownMenuItem disabled>{t('projects.empty')}</DropdownMenuItem>
-                      )}
-                      {(projects || []).map((project) => (
-                        <DropdownMenuItem
-                          key={project.project_id}
-                          className="cursor-pointer"
-                          disabled={session.project_id === project.project_id}
-                          onClick={(e) => handleMove(e, project.project_id)}
-                        >
-                          {session.project_id === project.project_id ? <Check/> : <FolderInput/>}
-                          <span className="truncate">{project.name}</span>
-                        </DropdownMenuItem>
-                      ))}
-                      {session.project_id && (
-                        <>
-                          <DropdownMenuSeparator/>
-                          <DropdownMenuItem
-                            className="cursor-pointer"
-                            onClick={(e) => handleMove(e, null)}
-                          >
-                            <Trash/>
-                            {t('sessions.item.moveOut')}
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                  <DropdownMenuSeparator/>
-                </>
-              )}
-              {onRename && (
-                <DropdownMenuItem
-                  className="cursor-pointer"
-                  onClick={(e) => {
-                    // 菜单项在Portal中渲染, 合成事件仍会冒泡到条目onClick(跳转), 需显式阻止
-                    e.stopPropagation()
-                    onRename(session)
-                  }}
-                >
-                  <Pencil/>
-                  {t('common.rename')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                variant="destructive"
-                className="cursor-pointer"
-                onClick={handleDelete}
-              >
-                <Trash/>
-                {t('common.delete')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </ItemActions>
+      <SessionItemActions
+        session={session}
+        onDelete={onDelete}
+        projects={projects}
+        onMoveToProject={onMoveToProject}
+        onRename={onRename}
+      />
     </Item>
   )
 }

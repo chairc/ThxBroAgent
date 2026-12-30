@@ -14,7 +14,7 @@
 
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -69,11 +69,12 @@ export function DataPagination({
   const safePageSize = Math.max(1, pageSize)
   const totalPages = Math.max(1, Math.ceil(total / safePageSize))
   const currentPage = Math.min(Math.max(1, page), totalPages)
-  const [jumpValue, setJumpValue] = useState(String(currentPage))
-
-  useEffect(() => {
-    setJumpValue(String(currentPage))
-  }, [currentPage])
+  /** 跳转输入草稿(绑定页码; 页码变化后旧草稿自动失效, 输入框回落到当前页码) */
+  const [jumpDraft, setJumpDraft] = useState<{ page: number; value: string } | null>(null)
+  const jumpValue = jumpDraft && jumpDraft.page === currentPage
+    ? jumpDraft.value
+    : String(currentPage)
+  const updateJumpValue = (value: string) => setJumpDraft({ page: currentPage, value })
 
   if (total <= 0) return null
 
@@ -85,11 +86,11 @@ export function DataPagination({
     if (loading) return
     const parsed = Number.parseInt(jumpValue.trim(), 10)
     if (Number.isNaN(parsed)) {
-      setJumpValue(String(currentPage))
+      updateJumpValue(String(currentPage))
       return
     }
     const nextPage = Math.min(Math.max(1, parsed), totalPages)
-    setJumpValue(String(nextPage))
+    updateJumpValue(String(nextPage))
     if (nextPage !== currentPage) onPageChange(nextPage)
   }
 
@@ -156,7 +157,7 @@ export function DataPagination({
             aria-label={t('common.pagination.jumpLabel')}
             value={jumpValue}
             disabled={loading || totalPages <= 1}
-            onChange={(event) => setJumpValue(event.target.value.replace(/[^\d]/g, ''))}
+            onChange={(event) => updateJumpValue(event.target.value.replace(/[^\d]/g, ''))}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 event.preventDefault()

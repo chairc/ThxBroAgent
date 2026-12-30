@@ -25,9 +25,7 @@ import { Button } from '@/components/ui/button'
 import { SettingsPanelShell } from '@/components/settings/panel-shell'
 import { useI18n } from '@/i18n/provider'
 import { useAppSettings } from '@/providers/app-settings-provider'
-
-/** 官方仓库地址 */
-const REPOSITORY_URL = 'https://github.com/chairc/ThxBro'
+import { REPOSITORY_URL } from '@/lib/config/app-config'
 
 export function PanelAbout() {
   const { t } = useI18n()

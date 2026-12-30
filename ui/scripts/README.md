@@ -6,6 +6,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
+| `check-complexity.mjs` | 新改代码复杂度门禁：TypeScript AST 近似统计函数复杂度（≤20）与控制流嵌套（≤4），默认检查 git 新增的 `src` 非测试源码，也可显式传文件/目录；对应 `pnpm lint:complexity`；存量热点按 spec 逐项评估 |
 | `check-i18n.mjs` | i18n 中文残留扫描：检查组件与业务模块中硬编码中文，白名单须写明理由；对应 `pnpm lint:i18n` |
 | `theme-css.mjs` | 主题门禁共用模块：解析 `globals.css` 顶层变量块、读取主题注册表与首屏脚本、OKLCH → sRGB 与 WCAG 对比度计算 |
 | `check-theme-tokens.mjs` | 主题 token 完整性：各主题块键集合与 `:root` 一致、值可解析、主题块位于 `.dark` 之后、默认主题色卡块与基线逐值一致、首屏脚本白名单与注册表一致、桥接层（若存在）只覆盖 `--color-*` |
@@ -17,6 +18,7 @@
 ```bash
 cd ui
 pnpm lint:i18n
+pnpm lint:complexity  # 新增源码复杂度门禁（可显式传文件/目录）
 pnpm lint:theme       # token 完整性 + 对比度门禁
 ```
 

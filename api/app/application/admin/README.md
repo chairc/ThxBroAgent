@@ -11,6 +11,15 @@ __init__.py
 base.py
 models.py
 service.py
+dto/
+    __init__.py
+    access.py
+    assets.py
+    integrations.py
+    organizations.py
+    pagination.py
+    subscriptions.py
+    users.py
 services/
     __init__.py
     a2a_admin_service.py
@@ -36,7 +45,8 @@ settings/
 | 文件 | 主要类 / 函数 | 说明 |
 | --- | --- | --- |
 | `base.py` | `AdminSubService`、`parse_iso_datetime`、`iso_utc`、组织/平台权限子集校验 | 管理端子服务基类：共享 UoW 工厂、提示词缓存、logger、时间序列化与防提权校验工具 |
-| `models.py` | `AdminUserItem`、`AdminOrganizationItem`、`AdminRoleItem`、`AdminPermissionListResponse`、`AdminEffectiveAccessResponse`（`entitlements.exempt`）、`AdminPlanItem`、`AdminSubscriptionItem`、`AdminCancelSubscriptionResult`、`PaginationMeta` 等 | 管理端请求/响应 DTO；MCP/A2A 列表响应携带可选 `pagination` |
+| `models.py` | `AdminUserItem`、`AdminOrganizationItem`、`AdminRoleItem`、`AdminPermissionListResponse`、`AdminEffectiveAccessResponse`（`entitlements.exempt`）、`AdminPlanItem`、`AdminSubscriptionItem`、`AdminCancelSubscriptionResult`、`PaginationMeta` 等 | 旧 DTO 导入路径的显式兼容导出；定义位于 `dto/` 子包 |
+| `dto/` | `users.py`、`assets.py`、`integrations.py`、`organizations.py`、`access.py`、`subscriptions.py`、`pagination.py` | 按资源拆分的请求/响应 DTO；MCP/A2A 列表响应携带可选 `pagination` |
 | `service.py` | `AdminService` | 系统管理门面 - 按资源组合用户/组织/RBAC/计划/资产/MCP/A2A/权限/用量子服务 |
 
 - `services/`：按资源拆分的管理端子服务：九个由 `AdminService` 门面装配，第三方登录平台配置（`IdentityProviderAdminService`）由独立依赖工厂装配
@@ -61,5 +71,6 @@ settings/
 ## 扩展指引
 
 - 新增资源 → 在 `services/` 新建 `<resource>_admin_service.py` 并在 `service.py` 增加委托方法；共享依赖放 `base.py`，不要在子服务重复声明。
+- 新增 DTO → 按资源放入 `dto/` 对应模块，并在 `models.py` 补充显式兼容导出；`dto/__init__.py` 不做聚合导出。
 
 - 目录归属与命名以 [APPLICATION_LAYOUT.md](../../../../.specs/APPLICATION_LAYOUT.md) 为准。

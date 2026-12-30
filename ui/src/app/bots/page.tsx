@@ -14,16 +14,14 @@
 
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Bot, Check, Users, X } from 'lucide-react'
+import { Users } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
-import { BotInboundPanel } from '@/components/bots/bot-inbound-panel'
 import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
 import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { useUiFeatures } from '@/hooks/use-ui-features'
@@ -34,14 +32,10 @@ import { botApi, botGroupApi, type AdminBot } from '@/lib/api/bots'
 import { ApiError } from '@/lib/api/fetch'
 import { useMotion } from '@/providers/motion-provider'
 import { useI18n } from '@/i18n/provider'
+import { BotGroupTabContent, BotInboundTabContent } from './bot-tab-content'
 
 /** U6 首次使用引导关闭状态（localStorage 记忆，避免每次进入都出现） */
 const GUIDE_DISMISSED_KEY = 'bots-discovery-guide-dismissed'
-
-/** 可用 Bot：启用且存在已发布版本（与后端群聊创建校验一致） */
-function isUsable(bot: AdminBot): boolean {
-  return bot.status === 'active' && bot.version_status === 'published'
-}
 
 /**
  * Bot 群聊创建入口（U5）
@@ -99,7 +93,7 @@ export default function BotGroupPage() {
     return () => {
       loadSeqRef.current += 1
     }
-  }, [loadBots])
+  }, [loadBots, canRead])
 
   const { refreshing, refresh } = useRefresh(loadBots)
 
@@ -164,8 +158,6 @@ export default function BotGroupPage() {
   if (!canRead) {
     return <AssetNoPermission />
   }
-
-  const usableCount = bots.filter(isUsable).length
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -233,135 +225,25 @@ export default function BotGroupPage() {
         contentClassName="h-full overflow-y-auto p-4"
       >
         {showDiscovery && tab === 'inbound' ? (
-          <>
-            {disabled && (
-              <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-                {t('bots.page.disabled')}
-              </div>
-            )}
-            {!disabled && loading && bots.length === 0 && (
-              <p className="text-sm text-muted-foreground">{t('bots.page.loading')}</p>
-            )}
-            {!disabled && !loading && bots.length === 0 && (
-              <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-                {t('bots.page.empty')}
-              </div>
-            )}
-            {!disabled && bots.length > 0 && <BotInboundPanel bots={bots} canWrite={canWrite} />}
-          </>
+          <BotInboundTabContent
+            bots={bots}
+            loading={loading}
+            disabled={disabled}
+            canWrite={canWrite}
+          />
         ) : (
-          <>
-        {guideVisible && (
-          <div className="mb-4 flex items-start gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
-            <div className="min-w-0 flex-1">
-              <div className="font-medium">{t('bots.page.tour.title')}</div>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {t('bots.page.tour.body')}
-              </p>
-            </div>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="shrink-0 cursor-pointer"
-              title={t('bots.page.tour.dismiss')}
-              onClick={dismissGuide}
-            >
-              <X />
-            </Button>
-          </div>
-        )}
-
-        <p className="mb-4 text-sm text-muted-foreground">
-          {t('bots.page.intro')}
-        </p>
-
-        {disabled && (
-          <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-            {t('bots.page.groupDisabled')}
-          </div>
-        )}
-
-        {!disabled && loading && bots.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t('bots.page.loading')}</p>
-        )}
-
-        {!disabled && !loading && bots.length === 0 && (
-          <div className={`rounded-lg border border-dashed p-6 text-sm text-muted-foreground${motionEnabled ? ' motion-fade-up' : ''}`}>
-            {t('bots.page.empty')}
-          </div>
-        )}
-
-        {!disabled && bots.length > 0 && (
-          <>
-            <div className="mb-2 text-xs text-muted-foreground">
-              {t('bots.page.availableCount', { usable: usableCount, total: bots.length })}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {bots.map((bot, index) => {
-                const usable = isUsable(bot)
-                const checked = selected.includes(bot.id)
-                const isCoordinator = coordinator === bot.id && checked
-                return (
-                  <button
-                    key={bot.id}
-                    type="button"
-                    disabled={!usable || !canWrite}
-                    onClick={() => toggle(bot.id)}
-                    className={`${[
-                      'flex flex-col gap-2 rounded-lg border p-3 text-left transition-colors',
-                      usable
-                        ? 'cursor-pointer hover:bg-accent/50'
-                        : 'cursor-not-allowed opacity-60',
-                      checked ? 'border-primary bg-accent/40' : 'bg-card',
-                    ].join(' ')}${motionEnabled ? ' motion-list-item' : ''}`}
-                    style={
-                      motionEnabled
-                        ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
-                        : undefined
-                    }
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">
-                          <Bot className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">{bot.name}</div>
-                          <div className="truncate text-xs text-muted-foreground">
-                            {bot.slug}
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={[
-                          'flex h-5 w-5 shrink-0 items-center justify-center rounded border',
-                          checked
-                            ? 'border-primary bg-primary text-primary-foreground'
-                            : 'border-muted-foreground/30',
-                        ].join(' ')}
-                        aria-hidden
-                      >
-                        {checked && <Check className="h-3.5 w-3.5" />}
-                      </span>
-                    </div>
-                    <p className="line-clamp-2 min-h-8 text-xs text-muted-foreground">
-                      {bot.description || t('bots.page.noDescription')}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      {usable ? (
-                        <Badge variant="secondary">{t('bots.page.badge.available')}</Badge>
-                      ) : (
-                        <Badge variant="outline">{t('bots.page.badge.unavailable')}</Badge>
-                      )}
-                      {isCoordinator && <Badge>{t('bots.page.badge.coordinator')}</Badge>}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </>
-        )}
-          </>
+          <BotGroupTabContent
+            bots={bots}
+            loading={loading}
+            disabled={disabled}
+            canWrite={canWrite}
+            selected={selected}
+            coordinator={coordinator}
+            motionEnabled={motionEnabled}
+            guideVisible={guideVisible}
+            onDismissGuide={dismissGuide}
+            onToggle={toggle}
+          />
         )}
       </RefreshableContent>
     </div>

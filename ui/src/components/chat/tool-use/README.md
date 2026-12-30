@@ -17,7 +17,8 @@
 | `mcp-tool.tsx` | MCP 外部工具调用卡片 |
 | `a2a-tool.tsx` | A2A 远端 Agent 调用卡片 |
 | `message-tool.tsx` | 向用户提问/通知工具卡片 |
-| `tool-badge.tsx` / `utils.ts` | 工具状态徽标与工具名/状态展示辅助 |
+| `tool-badge.tsx` / `utils.ts` | 工具状态徽标与工具名/状态展示辅助（工具类型与友好标签由带类型映射表/分派表驱动，未知工具统一降级） |
+| `utils.test.ts` | 工具类型判定、友好标签映射、别名与未知工具降级断言 |
 
 ## 依赖边界
 

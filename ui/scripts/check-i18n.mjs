@@ -51,7 +51,7 @@ const WHITELIST = [
     reason: '与后端 REASONING_BACKFILL_PLACEHOLDER 对齐的占位符, 用于过滤历史脏数据',
   },
   {
-    file: 'components/chat/session-detail-view.tsx',
+    file: 'components/chat/session-detail-state.ts',
     match: /新对话|未命名任务|未命名会话/,
     reason: '后端生成的占位标题集合, 用于标题补位判定(数据语义, 不做展示翻译)',
   },

@@ -15,8 +15,9 @@
 'use client'
 
 import { useCallback, useEffect, useState, type CSSProperties } from 'react'
-import { Download, KeyRound, Loader2, Search } from 'lucide-react'
+import { KeyRound, Loader2, Search } from 'lucide-react'
 import { toast } from 'sonner'
+import { AdminExportRefreshActions } from '@/components/admin/admin-export-refresh-actions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,7 +31,6 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
-import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
   Select,
   SelectContent,
@@ -245,19 +245,12 @@ export function UserPermissionPanel({ orgId }: { orgId?: string | null }) {
             ))}
           </SelectContent>
         </Select>
-        <Button variant="outline" size="sm" onClick={exportPermissions}>
-          <Download className="mr-1 h-4 w-4" />
-          {t('admin.identity.export')}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void refresh()}
-          disabled={refreshing}
-        >
-          <RefreshIcon spinning={refreshing} className="mr-1 h-4 w-4" />
-          {t('admin.identity.refresh')}
-        </Button>
+        <AdminExportRefreshActions
+          onExport={exportPermissions}
+          onRefresh={() => void refresh()}
+          refreshing={refreshing}
+          exportCurrentPageHint={false}
+        />
         <Button
           variant="outline"
           size="sm"

@@ -15,14 +15,14 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Archive, ArchiveRestore, Download, Loader2, Pencil, Search, Trash2, Upload, UserPlus } from 'lucide-react'
+import { Archive, ArchiveRestore, Loader2, Pencil, Search, Trash2, Upload, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
+import { AdminExportRefreshActions } from '@/components/admin/admin-export-refresh-actions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DataPagination } from '@/components/ui/data-pagination'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
-import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
   Dialog,
   DialogContent,
@@ -309,25 +309,11 @@ function PlatformOrganizationPanel({ readOnly }: { readOnly: boolean }) {
             {t('admin.identity.import')}
           </Button>
         )}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={exportCurrentPage}
-          title={t('admin.identity.export.currentPage')}
-          aria-label={t('admin.identity.export.currentPage')}
-        >
-          <Download className="mr-1 h-4 w-4" />
-          {t('admin.identity.export')}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => void refresh()}
-          disabled={refreshing}
-        >
-          <RefreshIcon spinning={refreshing} className="mr-1 h-4 w-4" />
-          {t('admin.identity.refresh')}
-        </Button>
+        <AdminExportRefreshActions
+          onExport={exportCurrentPage}
+          onRefresh={() => void refresh()}
+          refreshing={refreshing}
+        />
       </div>
 
       {readOnly ? null : (

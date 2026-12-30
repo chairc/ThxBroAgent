@@ -288,4 +288,29 @@ describe('UserManagement 会话查看入口', () => {
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).queryByRole('button', { name: '取消套餐' })).toBeNull()
   })
+
+  it('缺少 admin.roles.read 时不请求角色表并回退内置角色名', async () => {
+    auth.can.mockImplementation((code: string) => code !== 'admin.roles.read')
+    state.users = [
+      { user_id: 'u2', username: 'alice', phone: '', role: 'user', is_active: true },
+    ]
+    renderManagement()
+
+    await waitFor(() => expect(screen.getByText('alice')).toBeTruthy())
+    expect(api.listRoles).not.toHaveBeenCalled()
+    expect(screen.getAllByText('普通用户').length).toBeGreaterThan(0)
+  })
+
+  it('有 admin.roles.read 时以角色表名称替换内置角色名', async () => {
+    api.listRoles.mockResolvedValue({
+      roles: [{ key: 'user', name: 'Member Custom' }],
+    })
+    state.users = [
+      { user_id: 'u2', username: 'alice', phone: '', role: 'user', is_active: true },
+    ]
+    renderManagement()
+
+    expect(await screen.findByText('Member Custom')).toBeTruthy()
+    expect(screen.queryByText('普通用户')).toBeNull()
+  })
 })

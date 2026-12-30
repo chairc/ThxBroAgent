@@ -16,7 +16,6 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  ArrowLeft,
   Download,
   FilePlus2,
   FileText,
@@ -37,7 +36,6 @@ import {
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { ResizablePanel } from '@/components/preview/resizable-panel'
 import {
   Dialog,
   DialogContent,
@@ -68,11 +66,9 @@ import type {
   Session,
 } from '@/lib/api/types'
 import { cn, formatFileSize } from '@/lib/utils'
-import { useIsWideScreen } from '@/hooks/use-mobile'
 import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
-import { DriveEditor } from './drive-editor'
-import { DrivePreview } from './drive-preview'
+import { DriveDetailPanel } from './drive-detail-panel'
 import { DriveQuotaBar } from './drive-quota-bar'
 import { DriveShareDialog } from './drive-share-dialog'
 import { DriveTree } from './drive-tree'
@@ -94,8 +90,6 @@ export function DriveManager({
 }: Readonly<{ shareLinkEnabled: boolean }>) {
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
-  /** 宽屏: 详情以可拖拽分栏呈现; 窄屏: 全屏覆盖层, 避免重复挂载编辑器 */
-  const wideScreen = useIsWideScreen()
   const { canRead, canWrite } = useAssetPermission(
     'asset.library.drive.read',
     'asset.library.drive.write',
@@ -424,42 +418,20 @@ export function DriveManager({
     return <AssetNoPermission />
   }
 
-  // 详情内容只定义一次, 宽屏分栏与窄屏覆盖层二选一渲染, 不重复挂载编辑器/预览
-  const detailContent = selected ? (
-    canWrite && editing && selected.content_kind !== 'binary' ? (
-      <DriveEditor
-        entry={selected}
-        initialContent={content?.text_content ?? ''}
-        initialUpdatedAt={content?.updated_at ?? selected.updated_at}
-        onSaved={(updated) => {
-          setSelected(updated)
-          setContent((current) =>
-            current ? { ...current, updated_at: updated.updated_at } : current
-          )
-          refresh()
-        }}
-        onClose={() => {
-          // 窄屏关闭编辑器直接回到列表, 宽屏回到同栏预览
-          setEditing(false)
-          if (!wideScreen) setSelected(null)
-        }}
-      />
-    ) : (
-      <DrivePreview
-        entry={selected}
-        content={content}
-        loading={contentLoading}
-        favorite={favoriteIds.has(selected.entry_id)}
-        onEdit={() => setEditing(true)}
-        onDownload={() => void download(selected)}
-        onAddToChat={() => void addToChat(selected)}
-        onShare={() => setShareOpen(true)}
-        onAgent={() => void openAgentDialog()}
-        onToggleFavorite={() => void toggleFavorite(selected)}
-        canWrite={canWrite}
-      />
+  /** 编辑器保存后同步选中条目与正文版本并刷新列表 */
+  const handleSaved = (updated: DriveEntry) => {
+    setSelected(updated)
+    setContent((current) =>
+      current ? { ...current, updated_at: updated.updated_at } : current
     )
-  ) : null
+    refresh()
+  }
+
+  /** 清空详情选中并退出编辑态(窄屏返回列表) */
+  const closeDetail = () => {
+    setSelected(null)
+    setEditing(false)
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -715,46 +687,22 @@ export function DriveManager({
           </div>
         </section>
 
-        {(selected || editing) && selected && (
-          wideScreen ? (
-            <ResizablePanel
-              key={selected.entry_id}
-              storageKey="drive-detail-panel-width"
-              defaultWidth={520}
-              className={cn(
-                'flex flex-col border-l',
-                motionEnabled && 'motion-fade-up'
-              )}
-            >
-              {/* 面板内层是块级容器(非 flex), 这里用 h-full 而非 flex-1 才能拿到确定高度 */}
-              <div className="flex h-full min-h-0 flex-col">{detailContent}</div>
-            </ResizablePanel>
-          ) : (
-            <aside
-              key={selected.entry_id}
-              className={cn(
-                'fixed inset-0 z-40 flex flex-col bg-background',
-                motionEnabled && 'motion-fade-up'
-              )}
-            >
-              <div className="flex shrink-0 items-center border-b px-2 py-1.5">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={t('library.common.back')}
-                  onClick={() => {
-                    setSelected(null)
-                    setEditing(false)
-                  }}
-                >
-                  <ArrowLeft className="size-4" />
-                  {t('library.common.back')}
-                </Button>
-              </div>
-              <div className="flex min-h-0 flex-1 flex-col">{detailContent}</div>
-            </aside>
-          )
-        )}
+        <DriveDetailPanel
+          selected={selected}
+          content={content}
+          contentLoading={contentLoading}
+          editing={editing}
+          favoriteIds={favoriteIds}
+          canWrite={canWrite}
+          onEditingChange={setEditing}
+          onCloseSelected={closeDetail}
+          onSaved={handleSaved}
+          onDownload={download}
+          onAddToChat={addToChat}
+          onShare={() => setShareOpen(true)}
+          onAgent={() => void openAgentDialog()}
+          onToggleFavorite={toggleFavorite}
+        />
       </div>
 
       <input
@@ -768,140 +716,145 @@ export function DriveManager({
         }}
       />
 
-      <Dialog open={canWrite && folderDialogOpen} onOpenChange={setFolderDialogOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('library.create.folderTitle')}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label htmlFor="drive-folder-name">{t('library.create.namePlaceholder')}</Label>
-            <Input
-              id="drive-folder-name"
-              value={folderName}
-              onChange={(event) => setFolderName(event.target.value)}
-              placeholder={t('library.create.namePlaceholder')}
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setFolderDialogOpen(false)}>
-              {t('library.common.cancel')}
-            </Button>
-            <Button onClick={() => void createFolder()} disabled={busy || !folderName.trim()}>
-              {t('library.common.create')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* 写操作弹窗仅在有写码时挂载, 无写码时既不渲染也不绑定回调 */}
+      {canWrite && (
+        <>
+          <Dialog open={folderDialogOpen} onOpenChange={setFolderDialogOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>{t('library.create.folderTitle')}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-1.5">
+                <Label htmlFor="drive-folder-name">{t('library.create.namePlaceholder')}</Label>
+                <Input
+                  id="drive-folder-name"
+                  value={folderName}
+                  onChange={(event) => setFolderName(event.target.value)}
+                  placeholder={t('library.create.namePlaceholder')}
+                />
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setFolderDialogOpen(false)}>
+                  {t('library.common.cancel')}
+                </Button>
+                <Button onClick={() => void createFolder()} disabled={busy || !folderName.trim()}>
+                  {t('library.common.create')}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
-      <Dialog open={canWrite && fileDialogOpen} onOpenChange={setFileDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t('library.create.fileTitle')}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="drive-file-name">{t('library.create.namePlaceholder')}</Label>
-              <Input
-                id="drive-file-name"
-                value={fileName}
-                onChange={(event) => setFileName(event.target.value)}
-                placeholder={t('library.create.namePlaceholder')}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t('library.create.format')}</Label>
-              <Select
-                value={fileFormat}
-                onValueChange={(value) => setFileFormat(value as typeof fileFormat)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={t(`library.create.format.${fileFormat}`)} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="markdown" onClick={() => setFileFormat('markdown')}>
-                    {t('library.create.format.markdown')}
-                  </SelectItem>
-                  <SelectItem value="html" onClick={() => setFileFormat('html')}>
-                    {t('library.create.format.html')}
-                  </SelectItem>
-                  <SelectItem value="text" onClick={() => setFileFormat('text')}>
-                    {t('library.create.format.text')}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="drive-file-content">{t('library.create.contentPlaceholder')}</Label>
-              <Textarea
-                id="drive-file-content"
-                value={fileContent}
-                onChange={(event) => setFileContent(event.target.value)}
-                placeholder={t('library.create.contentPlaceholder')}
-                className="min-h-32"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setFileDialogOpen(false)}>
-              {t('library.common.cancel')}
-            </Button>
-            <Button onClick={() => void createFile()} disabled={busy || !fileName.trim()}>
-              {t('library.common.create')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <ConfirmDialog
-        open={canWrite && deleteTarget !== null}
-        onOpenChange={(open) => (!open ? setDeleteTarget(null) : undefined)}
-        description={t('library.confirm.delete', { name: deleteTarget?.name ?? '' })}
-        loading={busy}
-        onConfirm={() => void removeEntry()}
-      />
-
-      <DriveShareDialog
-        entry={canWrite ? selected : null}
-        open={canWrite && shareOpen}
-        onClose={() => setShareOpen(false)}
-        shareLinkEnabled={shareLinkEnabled}
-      />
-
-      <Dialog open={canWrite && agentOpen} onOpenChange={setAgentOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('library.agent.title')}</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-1.5">
-            <Label>{t('library.agent.session')}</Label>
-            <Select value={sessionId} onValueChange={setSessionId}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder={t('library.agent.sessionPlaceholder')} />
-              </SelectTrigger>
-              <SelectContent>
-                {sessions.map((session) => (
-                  <SelectItem
-                    key={session.session_id}
-                    value={session.session_id}
-                    onClick={() => setSessionId(session.session_id)}
+          <Dialog open={fileDialogOpen} onOpenChange={setFileDialogOpen}>
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle>{t('library.create.fileTitle')}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="drive-file-name">{t('library.create.namePlaceholder')}</Label>
+                  <Input
+                    id="drive-file-name"
+                    value={fileName}
+                    onChange={(event) => setFileName(event.target.value)}
+                    placeholder={t('library.create.namePlaceholder')}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>{t('library.create.format')}</Label>
+                  <Select
+                    value={fileFormat}
+                    onValueChange={(value) => setFileFormat(value as typeof fileFormat)}
                   >
-                    {session.title || session.session_id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setAgentOpen(false)}>
-              {t('library.common.cancel')}
-            </Button>
-            <Button onClick={() => void grantAgent()} disabled={busy || !sessionId}>
-              <UserRoundCog className="size-4" />
-              {t('library.agent.grant')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder={t(`library.create.format.${fileFormat}`)} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="markdown" onClick={() => setFileFormat('markdown')}>
+                        {t('library.create.format.markdown')}
+                      </SelectItem>
+                      <SelectItem value="html" onClick={() => setFileFormat('html')}>
+                        {t('library.create.format.html')}
+                      </SelectItem>
+                      <SelectItem value="text" onClick={() => setFileFormat('text')}>
+                        {t('library.create.format.text')}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="drive-file-content">{t('library.create.contentPlaceholder')}</Label>
+                  <Textarea
+                    id="drive-file-content"
+                    value={fileContent}
+                    onChange={(event) => setFileContent(event.target.value)}
+                    placeholder={t('library.create.contentPlaceholder')}
+                    className="min-h-32"
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setFileDialogOpen(false)}>
+                  {t('library.common.cancel')}
+                </Button>
+                <Button onClick={() => void createFile()} disabled={busy || !fileName.trim()}>
+                  {t('library.common.create')}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+
+          <ConfirmDialog
+            open={deleteTarget !== null}
+            onOpenChange={(open) => (!open ? setDeleteTarget(null) : undefined)}
+            description={t('library.confirm.delete', { name: deleteTarget?.name ?? '' })}
+            loading={busy}
+            onConfirm={() => void removeEntry()}
+          />
+
+          <DriveShareDialog
+            entry={selected}
+            open={shareOpen}
+            onClose={() => setShareOpen(false)}
+            shareLinkEnabled={shareLinkEnabled}
+          />
+
+          <Dialog open={agentOpen} onOpenChange={setAgentOpen}>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>{t('library.agent.title')}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-1.5">
+                <Label>{t('library.agent.session')}</Label>
+                <Select value={sessionId} onValueChange={setSessionId}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder={t('library.agent.sessionPlaceholder')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {sessions.map((session) => (
+                      <SelectItem
+                        key={session.session_id}
+                        value={session.session_id}
+                        onClick={() => setSessionId(session.session_id)}
+                      >
+                        {session.title || session.session_id}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setAgentOpen(false)}>
+                  {t('library.common.cancel')}
+                </Button>
+                <Button onClick={() => void grantAgent()} disabled={busy || !sessionId}>
+                  <UserRoundCog className="size-4" />
+                  {t('library.agent.grant')}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </>
+      )}
     </div>
   )
 }

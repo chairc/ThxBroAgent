@@ -14,93 +14,26 @@
 
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cn } from '@/lib/utils'
-import { CheckIcon, ChevronDown, Copy, Languages, Loader2, Sparkles, XCircle } from 'lucide-react'
+import { CheckIcon, ChevronDown, Loader2, XCircle } from 'lucide-react'
 import { ToolUse } from '@/components/chat/tool-use'
 import { getFriendlyToolLabel } from '@/components/chat/tool-use/utils'
+import { AssistantMessage } from '@/components/chat/assistant-message'
 import { ErrorCard } from '@/components/chat/error-card'
-import { AskUserCard } from '@/components/chat/ask-user-card'
+import { ErrorMessage } from '@/components/chat/error-message'
+import { UserMessage } from '@/components/chat/user-message'
 import { AttachmentsMessage } from '@/components/chat/attachments-message'
 import { LocalFilesMessage } from '@/components/chat/local-files-message'
 import { UploadedFilesMessage } from '@/components/chat/uploaded-files-message'
-import { MarkdownContent } from '@/components/markdown/markdown-content'
 import { ThoughtBlock } from '@/components/chat/thought-block'
 import { CollapsibleBlock } from '@/components/chat/collapsible-block'
-import { toast } from 'sonner'
-import { copyTextToClipboard } from '@/lib/ui/clipboard'
+import { MessageFooter } from '@/components/chat/message-footer'
 import { useMotion } from '@/providers/motion-provider'
 import { useI18n } from '@/i18n/provider'
 import type { ToolEvent, SessionFile } from '@/lib/api/types'
-import { type TimelineItem, type AttachmentFile, eventTsToMs, getToolTimeLabel, resolveAttachmentStatus } from '@/lib/session/session-events'
+import { type TimelineItem, type AttachmentFile, getToolTimeLabel, resolveAttachmentStatus } from '@/lib/session/session-events'
 import { sanitizeSandboxPathDisplay } from '@/lib/local/sandbox-path'
-
-/** 时间戳(毫秒) → 本地时钟 HH:mm */
-function formatClockTime(ms: number): string {
-  const d = new Date(ms)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
-/**
- * 消息底部操作条: 时间 + 复制
- *
- * 可见性由调用方决定(提问侧悬停才显示, 回答侧常显), 因此这里始终占位
- * (h-6), 仅切换透明度, 避免 hover 时布局跳动。
- */
-function MessageFooter({
-  text,
-  timestamp,
-  badge,
-  className,
-}: {
-  /** 复制目标文本 */
-  text: string
-  /** 事件时间戳(秒级或毫秒级 Unix 时间戳, 缺失/null 则不显示时间) */
-  timestamp: unknown
-  /** 模型徽标(U11: 本轮实际使用的模型名; 缺失不渲染) */
-  badge?: string
-  className?: string
-}) {
-  const [copied, setCopied] = useState(false)
-  const { t } = useI18n()
-  // 连续点击时后一次需取消前一次的复位定时器
-  const resetTimerRef = useRef<number | null>(null)
-
-  const ts = eventTsToMs(timestamp)
-  const timeLabel = ts === null ? undefined : formatClockTime(ts)
-
-  const handleCopy = useCallback(async () => {
-    const ok = await copyTextToClipboard(text)
-    if (!ok) {
-      toast.error(t('chat.message.copyFailed'))
-      return
-    }
-    setCopied(true)
-    if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current)
-    resetTimerRef.current = window.setTimeout(() => setCopied(false), 1500)
-  }, [text, t])
-
-  return (
-    <div className={cn('flex h-6 items-center gap-1 text-xs text-muted-foreground', className)}>
-      {badge && (
-        <span className="max-w-40 truncate rounded bg-muted px-1.5 py-0.5 text-xs">
-          {badge}
-        </span>
-      )}
-      {timeLabel && <span className="tabular-nums">{timeLabel}</span>}
-      <button
-        type="button"
-        onClick={handleCopy}
-        aria-label={copied ? t('chat.message.copied') : t('chat.message.copyContent')}
-        title={copied ? t('chat.message.copied') : t('chat.message.copy')}
-        className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none transition-colors hover:bg-accent hover:text-foreground"
-      >
-        {copied ? <CheckIcon size={13} /> : <Copy size={13} />}
-      </button>
-    </div>
-  )
-}
-
 
 export type ChatMessageProps = Readonly<{
   className?: string
@@ -194,170 +127,24 @@ export function ChatMessage({
   onAskAnswer,
 }: ChatMessageProps) {
   const { enabled: motionEnabled } = useMotion()
-  const { t } = useI18n()
 
   if (item.kind === 'user') {
-    return (
-      <div
-        className={cn(
-          'flex w-full flex-col items-end justify-end gap-1 group mt-3',
-          motionEnabled && 'motion-message-user',
-          className
-        )}
-      >
-        <div className="flex max-w-[90%] relative flex-col gap-2 items-end group/msg">
-          <div className="text-foreground relative flex flex-col items-start rounded-lg overflow-hidden bg-card p-3 border">
-            <div className="whitespace-pre-wrap break-words">{item.data.message ?? ''}</div>
-            {/* 本轮提问实际使用的技能(后端skill回执/技能指南成功加载) */}
-            {item.usedSkills && item.usedSkills.length > 0 && (
-              <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-border/60 pt-2 text-xs text-muted-foreground">
-                <Sparkles size={12} className="shrink-0 text-primary" />
-                <span>{t('chat.message.usedSkills')}</span>
-                {item.usedSkills.map((name) => (
-                  <span
-                    key={name}
-                    className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
-                  >
-                    {name}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          {/* 提问侧: 时间与复制仅在鼠标移入问题气泡时才显示 */}
-          <MessageFooter
-            text={item.data.message ?? ''}
-            timestamp={item.data.created_at}
-            className="opacity-0 transition-opacity group-hover/msg:opacity-100"
-          />
-        </div>
-      </div>
-    )
+    return <UserMessage item={item} motionEnabled={motionEnabled} className={className} />
   }
 
   if (item.kind === 'assistant') {
-    // U4 群聊: 按事件携带的 Bot 身份渲染名称/头像;失败态用红色边框与徽标明确区分,
-    // 绝不渲染成空正文(失败原因缺失时给出兜底文案)
-    const botName = typeof item.data.bot_name === 'string' ? item.data.bot_name.trim() : ''
-    const botAvatar = typeof item.data.bot_avatar_url === 'string' ? item.data.bot_avatar_url.trim() : ''
-    const botFailed = item.data.bot_status === 'failed'
-    const botError = typeof item.data.bot_error === 'string' ? item.data.bot_error.trim() : ''
-    const messageText = item.data.message ?? ''
-    const displayText = botFailed ? (botError || messageText || t('chat.message.memberFailedNoReason')) : messageText
     return (
-      <div
-        className={cn(
-          'flex flex-col gap-2 w-full group mt-3',
-          motionEnabled && 'motion-message-assistant',
-          className
+      <AssistantMessage
+        item={item}
+        motionEnabled={motionEnabled}
+        className={className}
+        uiFeatures={uiFeatures}
+        onExtractSkill={onExtractSkill}
+        onAskAnswer={onAskAnswer}
+        renderFooter={(text, badge) => (
+          <MessageFooter text={text} timestamp={item.data.created_at} badge={badge} />
         )}
-      >
-        {/* U4 群聊: 仅当事件携带 Bot 身份时渲染成员名称/头像与失败态;
-            普通会话的智能体名称与该轮执行时长统一由轮次标题行展示 */}
-        {botName && (
-          <div className="flex items-center justify-between h-7 group">
-            <div
-              className={cn(
-                'flex items-center justify-center gap-1.5',
-                botFailed ? 'text-destructive' : 'text-foreground'
-              )}
-            >
-              {botAvatar ? (
-                // eslint-disable-next-line @next/next/no-img-element -- Bot 头像为运行时配置的远程地址, 无法走 next/image 静态优化
-                <img
-                  src={botAvatar}
-                  alt={botName}
-                  className="size-5 shrink-0 rounded-full object-cover"
-                />
-              ) : (
-                <Languages size={18} />
-              )}
-              <span>{botName}</span>
-              {botFailed && (
-                <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-medium text-destructive">
-                  {t('chat.message.executionFailed')}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-        {botFailed ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
-          >
-            <div className="mb-1 font-medium">
-              {botName ? t('chat.message.memberFailedNamed', { name: botName }) : t('chat.message.memberFailed')}
-            </div>
-            <div className="whitespace-pre-wrap break-words">{displayText}</div>
-          </div>
-        ) : item.data.is_ask === true && uiFeatures?.askUserOptions ? (
-          // 模型反问: 显式问答卡(问题 + 候选答案 + 自定义回答), 避免用户漏看提问
-          <AskUserCard
-            question={messageText}
-            options={item.data.ask_options}
-            onAnswer={onAskAnswer}
-          />
-        ) : (
-          <div className="max-w-none p-0 m-0 text-foreground">
-            <MarkdownContent content={messageText} />
-          </div>
-        )}
-        {/* 回答侧: 时间与复制常显; U11 附带本轮模型徽标(开关关闭/旧数据不渲染) */}
-        <MessageFooter
-          text={displayText}
-          timestamp={item.data.created_at}
-          badge={
-            uiFeatures?.modelChatSelector && typeof item.data.model_name === 'string'
-              ? item.data.model_name.trim() || undefined
-              : undefined
-          }
-        />
-        {/* 技能提炼问询: 仅在本轮最终答案且后端轻量LLM判定"值得沉淀"时展示
-            (问候/常识问答/一次性事实不提示; 判定见后端 skill_suggestion 事件) */}
-        {onExtractSkill && item.suggestExtract === true && item.data.is_final === true && (
-          <div className="mt-2 flex flex-wrap items-center gap-2.5 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <Sparkles size={15} />
-            </span>
-            <div className="min-w-0 flex-1 text-xs">
-              <p className="font-medium text-foreground">{t('chat.message.answerComplete')}</p>
-              <p className="mt-0.5 leading-relaxed text-muted-foreground">
-                {t('chat.message.extractSuggestion')}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onExtractSkill(item)}
-              aria-label={t('chat.message.extractSkillAria')}
-              title={t('chat.message.extractSkillTitle')}
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-primary/30 bg-background px-2.5 text-xs font-medium text-primary outline-none transition-colors hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Sparkles size={13} />
-              {t('chat.message.extractSkill')}
-            </button>
-          </div>
-        )}
-        {/* 手动兜底: 自动判定未触发的轮次, 最终回答仍保留轻量"存为技能"入口,
-            避免好流程因模型判定保守而无法沉淀 */}
-        {onExtractSkill &&
-          item.suggestExtract !== true &&
-          item.data.is_final === true &&
-          (item.data.message ?? '').trim().length >= 40 && (
-            <div className="mt-1 flex">
-              <button
-                type="button"
-                onClick={() => onExtractSkill(item)}
-                aria-label={t('chat.message.saveAsSkillAria')}
-                title={t('chat.message.saveAsSkillTitle')}
-                className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-border/70 px-2 text-xs text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Sparkles size={12} />
-                {t('chat.message.saveAsSkill')}
-              </button>
-            </div>
-          )}
-      </div>
+      />
     )
   }
 
@@ -426,56 +213,16 @@ export function ChatMessage({
   }
 
   if (item.kind === 'error') {
-    // U1: 后端下发 hint/actions 时渲染统一失败卡片(原因/为什么/可点动作/技术详情);
-    // 缺字段(旧事件或开关关闭)走下方原渲染, 保证与改动前逐行为一致。
-    if (item.hint || (item.actions && item.actions.length > 0)) {
-      return (
-        <ErrorCard
-          error={item.error}
-          userMessage={item.userMessage}
-          hint={item.hint}
-          actions={item.actions ?? []}
-          errorCode={item.errorCode}
-          eventId={item.id}
-          timestamp={item.timestamp}
-          lastUserMessage={lastUserMessage}
-          onRetry={onRetry}
-          onResume={onResume}
-          onChangeApproach={onChangeApproach}
-          approachPresets={approachPresets}
-          className={className}
-        />
-      )
-    }
-    // C1结构化错误: userMessage优先(面向用户中文文案), 技术原文折叠展示;
-    // retryable时渲染"重试本轮"按钮(重发末轮用户消息)
-    const displayText = item.userMessage || item.error
     return (
-      <div
-        className={cn('flex flex-col gap-2 w-full group mt-3', className)}
-      >
-        {/* 智能体名称由轮次标题行统一展示, 错误气泡内不再重复 */}
-        <div className="max-w-none p-0 m-0 text-destructive">
-          <MarkdownContent content={displayText} />
-          {item.userMessage && item.userMessage !== item.error && (
-            <details className="mt-2 text-xs text-destructive/70">
-              <summary className="cursor-pointer select-none">{t('chat.message.technicalDetails')}</summary>
-              <div className="mt-1 whitespace-pre-wrap break-words">{item.error}</div>
-            </details>
-          )}
-        </div>
-        {item.retryable && onRetry && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="self-start rounded-md border px-3 py-1.5 text-sm text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-          >
-            {t('chat.message.retryTurn')}
-          </button>
-        )}
-        {/* 错误回答同属回答侧: 时间与复制常显 */}
-        <MessageFooter text={displayText} timestamp={item.timestamp} />
-      </div>
+      <ErrorMessage
+        item={item}
+        className={className}
+        lastUserMessage={lastUserMessage}
+        onRetry={onRetry}
+        onResume={onResume}
+        onChangeApproach={onChangeApproach}
+        approachPresets={approachPresets}
+      />
     )
   }
 

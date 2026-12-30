@@ -425,7 +425,7 @@ def captured_spawn(monkeypatch):
         coros.append(coro)
 
     monkeypatch.setattr(
-        "app.application.a2a.a2a_protocol_mixin._spawn_background",
+        "app.application.a2a.protocol.tasks._spawn_background",
         _fake_spawn,
     )
     yield coros

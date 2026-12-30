@@ -6,7 +6,7 @@ Next.js App Router 路由入口，仅做页面装配，业务逻辑在 `@/compon
 
 | 文件 / 目录 | 职责 |
 | --- | --- |
-| `layout.tsx` | 根布局：服务端注入 API 地址、品牌与语言，挂载 `RootLayoutClient` |
+| `layout.tsx` | 根布局：消费 `lib/api/server-ui-config` 的服务端配置读取结果注入品牌与语言，挂载 `RootLayoutClient` |
 | `layout-client.tsx` | Provider 装配、`AuthGuard` 身份路由守卫与布局层 `FrontendRouteGuard` |
 | `template.tsx` | 路由切换入场动效容器（`motion-route`） |
 | `globals.css` | 全局样式、Tailwind 4 主题变量与动效 token / `motion-*` 工具类 |

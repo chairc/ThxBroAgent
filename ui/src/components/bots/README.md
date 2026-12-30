@@ -6,7 +6,9 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `bot-inbound-panel.tsx` | 入站端点与凭证列表；`canWrite` 为 false 时隐藏凭证签发表单与撤销入口，仅保留只读查看与复制 |
+| `bot-inbound-panel.tsx` | 入站端点与凭证列表的状态编排与请求；`canWrite` 为 false 时隐藏凭证签发表单与撤销入口，仅保留只读查看与复制 |
+| `bot-inbound-sections.tsx` | 入站展示分区：对外地址、一次性明文提示、凭证列表状态分派与调用示例，及地址派生/时间格式化纯函数 |
+| `bot-inbound-sections.test.tsx` | 地址派生、时间格式化、复制与吊销门控、凭证列表四态断言 |
 
 ## 依赖边界
 

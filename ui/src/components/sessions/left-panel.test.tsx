@@ -13,7 +13,7 @@
 // limitations under the License.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nProvider } from '@/i18n/provider'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { LeftPanel } from './left-panel'
@@ -32,6 +32,11 @@ const mocks = vi.hoisted(() => ({
   discoveryGuide: false,
   /** 快捷键绑定（默认无绑定，测试按需注入） */
   bindings: {} as Record<string, string>,
+  /** 运行中一键新建开关 */
+  parallelDispatch: false,
+  /** 新建会话接口与本地插入 */
+  createSession: vi.fn(),
+  prependSession: vi.fn(),
 }))
 
 vi.mock('@/providers/motion-provider', () => ({
@@ -70,7 +75,7 @@ vi.mock('@/providers/projects-provider', () => ({
 }))
 
 vi.mock('@/hooks/use-sessions', () => ({
-  useSessions: () => ({ sessions: [], prependSession: vi.fn() }),
+  useSessions: () => ({ sessions: [], prependSession: mocks.prependSession }),
 }))
 
 vi.mock('@/hooks/use-ui-features', () => ({
@@ -78,7 +83,7 @@ vi.mock('@/hooks/use-ui-features', () => ({
     library: false,
     discovery_guide: mocks.discoveryGuide,
     task_ledger: mocks.taskLedger,
-    parallel_dispatch: false,
+    parallel_dispatch: mocks.parallelDispatch,
   }),
 }))
 
@@ -116,7 +121,7 @@ vi.mock('@/components/toggles/motion-toggle', () => ({
 }))
 
 vi.mock('@/lib/api', () => ({
-  sessionApi: { createSession: vi.fn() },
+  sessionApi: { createSession: mocks.createSession },
 }))
 
 vi.mock('sonner', () => ({
@@ -180,6 +185,9 @@ describe('LeftPanel 管理态', () => {
     mocks.taskLedger = false
     mocks.discoveryGuide = false
     mocks.bindings = {}
+    mocks.parallelDispatch = false
+    mocks.createSession.mockReset()
+    mocks.prependSession.mockReset()
     stubMatchMedia()
   })
 
@@ -310,5 +318,18 @@ describe('LeftPanel 管理态', () => {
 
     expect(screen.getByText('admin-nav-tree-mock')).toBeInTheDocument()
     expect(animate).not.toHaveBeenCalled()
+  })
+
+  it('运行中一键新建会话创建空会话并跳转到新会话', async () => {
+    mocks.pathname = '/'
+    mocks.allowedCodes = ['asset.task.read', 'asset.task.write']
+    mocks.parallelDispatch = true
+    mocks.createSession.mockResolvedValue({ session_id: 's-new' })
+    renderPanel()
+
+    fireEvent.click(screen.getByTestId('new-session-quick'))
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/sessions/s-new'))
+    expect(mocks.prependSession).toHaveBeenCalledWith({ session_id: 's-new' })
   })
 })

@@ -35,6 +35,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { adminApi } from '@/lib/api'
@@ -46,6 +47,15 @@ import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { AdminMCPServer, McpToolInfo, MCPTransport } from '@/lib/api/types'
+import {
+  buildMcpCreateParams,
+  buildMcpUpdateParams,
+  createMcpFormFields,
+  validateMcpBaseFields,
+  validateMcpStabilityFields,
+} from './mcp-form-model'
+
+export { filterWhitelistByTools } from './mcp-form-model'
 
 /**
  * MCP服务管理视图
@@ -523,53 +533,23 @@ export function McpManagement({ servers, loading, onRefresh }: { servers: AdminM
       />
 
       {/* 删除确认弹窗 */}
-      <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-semibold">{t('common.confirmDelete')}</DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-              {t('admin.integrations.mcp.deleteConfirm', {
-                name: deleteTarget?.server_name ?? '',
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              className="cursor-pointer"
-              onClick={() => setDeleteTarget(null)}
-              disabled={deleting}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              className="cursor-pointer"
-              onClick={confirmDelete}
-              disabled={deleting}
-            >
-              {deleting ? t('admin.integrations.common.deleting') : t('common.confirmDelete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={t('common.confirmDelete')}
+        description={t('admin.integrations.mcp.deleteConfirm', {
+          name: deleteTarget?.server_name ?? '',
+        })}
+        destructive={false}
+        loading={deleting}
+        loadingText={t('admin.integrations.common.deleting')}
+        onConfirm={confirmDelete}
+      />
     </div>
   )
 }
 
 // ==================== MCP 新增/编辑对话框 ====================
-
-/**
- * 按工具列表过滤白名单(仅保留MCP服务实际提供的工具)
- *
- * 多选模式选项与提交值均以此为约束: 不在服务工具列表中的配置值被移除。
- * tools为null(服务不可达,仅展示已配置项)时原样返回,避免探测失败清空已有配置。
- * 导出供单元测试使用。
- */
-export function filterWhitelistByTools(whitelist: string[], tools: McpToolInfo[] | null): string[] {
-  if (tools === null) return whitelist
-  const toolSet = new Set(tools.map((t) => t.name))
-  return whitelist.filter((name) => toolSet.has(name))
-}
 
 /**
  * 白名单推荐类别
@@ -820,6 +800,23 @@ function ToolWhitelistField({
   )
 }
 
+/** 弹窗标题文案 key(编辑/新增) */
+function mcpDialogTitleKey(server: AdminMCPServer | null): MessageKey {
+  return server ? 'admin.integrations.mcp.editTitle' : 'admin.integrations.mcp.createTitle'
+}
+
+/** 传输协议提示文案 key(按 URL 是否含 /sse 推断) */
+function mcpTransportHintKey(url: string): MessageKey {
+  return url.includes('/sse')
+    ? 'admin.integrations.mcp.form.transportSseHint'
+    : 'admin.integrations.mcp.form.transportHttpHint'
+}
+
+/** 选项按钮选中态样式 */
+function optionButtonVariant(active: boolean): 'default' | 'outline' {
+  return active ? 'default' : 'outline'
+}
+
 /**
  * MCP新增/编辑对话框
  *
@@ -828,95 +825,61 @@ function ToolWhitelistField({
  */
 function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverTools, toolsLoading, toolsNotice }: McpEditDialogProps) {
   const { t } = useI18n()
-  const [serverName, setServerName] = useState(editingServer?.server_name || '')
-  const [url, setUrl] = useState(editingServer?.url || '')
+  const [initialFields] = useState(() => createMcpFormFields(editingServer))
+  const [serverName, setServerName] = useState(initialFields.serverName)
+  const [url, setUrl] = useState(initialFields.url)
   /** 传输协议: streamable_http(默认,如/mcp端点) | sse(/sse端点,如腾讯地图) */
-  const [transport, setTransport] = useState<MCPTransport>(
-    editingServer?.transport === 'sse' ? 'sse' : 'streamable_http'
-  )
-  const [description, setDescription] = useState(editingServer?.description || '')
-  const [category, setCategory] = useState<'system' | 'platform'>(editingServer?.category || 'system')
-  const [platformName, setPlatformName] = useState(editingServer?.platform_name || '')
-  const [enabled, setEnabled] = useState(editingServer?.enabled ?? true)
+  const [transport, setTransport] = useState<MCPTransport>(initialFields.transport)
+  const [description, setDescription] = useState(initialFields.description)
+  const [category, setCategory] = useState<'system' | 'platform'>(initialFields.category)
+  const [platformName, setPlatformName] = useState(initialFields.platformName)
+  const [enabled, setEnabled] = useState(initialFields.enabled)
   /** 可缓存工具白名单(bare tool name数组) */
-  const [cacheableTools, setCacheableTools] = useState<string[]>(editingServer?.cacheable_tools || [])
+  const [cacheableTools, setCacheableTools] = useState<string[]>(initialFields.cacheableTools)
   /** 幂等去重工具白名单(bare tool name数组) */
-  const [idempotentTools, setIdempotentTools] = useState<string[]>(editingServer?.idempotent_tools || [])
+  const [idempotentTools, setIdempotentTools] = useState<string[]>(initialFields.idempotentTools)
   /** 调用稳定性: 超时(秒,空串=平台默认) */
-  const [invokeTimeout, setInvokeTimeout] = useState<string>(
-    editingServer?.invoke_timeout != null ? String(editingServer.invoke_timeout) : ''
-  )
+  const [invokeTimeout, setInvokeTimeout] = useState<string>(initialFields.invokeTimeout)
   /** 调用稳定性: 并发上限(空串=平台默认) */
-  const [maxConcurrency, setMaxConcurrency] = useState<string>(
-    editingServer?.max_concurrency != null ? String(editingServer.max_concurrency) : ''
-  )
+  const [maxConcurrency, setMaxConcurrency] = useState<string>(initialFields.maxConcurrency)
   const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = async () => {
-    if (!serverName.trim()) {
-      toast.error(t('admin.integrations.mcp.form.nameRequired'))
+    const fields = {
+      serverName,
+      url,
+      transport,
+      description,
+      category,
+      platformName,
+      enabled,
+      cacheableTools,
+      idempotentTools,
+      invokeTimeout,
+      maxConcurrency,
+    }
+    const baseError = validateMcpBaseFields(fields)
+    if (baseError) {
+      toast.error(t(baseError))
       return
     }
-    // 服务名拼入LLM工具名(mcp_{name}_{tool}),仅允许ASCII标识字符,
-    // 中文等非法字符会被LLM API拒绝(Invalid function name)导致会话异常
-    if (!/^[a-zA-Z0-9_-]+$/.test(serverName.trim())) {
-      toast.error(t('admin.integrations.mcp.form.nameInvalid'))
-      return
-    }
-    if (!url.trim()) {
-      toast.error(t('admin.integrations.mcp.form.urlRequired'))
-      return
-    }
-    if (category === 'platform' && !platformName.trim()) {
-      toast.error(t('admin.integrations.mcp.form.platformNameRequired'))
+    const stability = validateMcpStabilityFields(fields.invokeTimeout, fields.maxConcurrency)
+    if (!stability.ok) {
+      toast.error(t(stability.error))
       return
     }
 
     setSubmitting(true)
     try {
-      // 多选模式(工具列表可用)下仅提交服务实际提供的工具,列表外的存量配置值被移除
-      const finalCacheable = filterWhitelistByTools(cacheableTools, serverTools)
-      const finalIdempotent = filterWhitelistByTools(idempotentTools, serverTools)
-      // 调用稳定性: 空串→null(平台默认),非法/越界输入直接拒绝
-      const parsedTimeout = invokeTimeout.trim() === '' ? null : Number(invokeTimeout)
-      const parsedConcurrency = maxConcurrency.trim() === '' ? null : Number(maxConcurrency)
-      if (parsedTimeout !== null && (!Number.isInteger(parsedTimeout) || parsedTimeout < 1 || parsedTimeout > 3600)) {
-        toast.error(t('admin.integrations.mcp.form.timeoutInvalid'))
-        return
-      }
-      if (parsedConcurrency !== null && (!Number.isInteger(parsedConcurrency) || parsedConcurrency < 1 || parsedConcurrency > 64)) {
-        toast.error(t('admin.integrations.mcp.form.concurrencyInvalid'))
-        return
-      }
       // B模式标准: 鉴权字段不在表单暴露,后端按分类派生(platform→user_api_key,system→none)
       if (editingServer) {
-        await adminApi.updateMCPServer(editingServer.server_name, {
-          url,
-          transport,
-          description,
-          category,
-          platform_name: category === 'platform' ? platformName : undefined,
-          enabled,
-          cacheable_tools: finalCacheable,
-          idempotent_tools: finalIdempotent,
-          invoke_timeout: parsedTimeout,
-          max_concurrency: parsedConcurrency,
-        })
+        await adminApi.updateMCPServer(
+          editingServer.server_name,
+          buildMcpUpdateParams(fields, stability, serverTools),
+        )
         toast.success(t('admin.integrations.common.updateSuccess'))
       } else {
-        await adminApi.createMCPServer({
-          server_name: serverName,
-          transport,
-          url,
-          description,
-          category,
-          platform_name: category === 'platform' ? platformName : undefined,
-          enabled,
-          cacheable_tools: finalCacheable,
-          idempotent_tools: finalIdempotent,
-          invoke_timeout: parsedTimeout,
-          max_concurrency: parsedConcurrency,
-        })
+        await adminApi.createMCPServer(buildMcpCreateParams(fields, stability, serverTools))
         toast.success(t('admin.integrations.common.createSuccess'))
       }
       onSuccess(serverName.trim())
@@ -932,11 +895,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>
-            {editingServer
-              ? t('admin.integrations.mcp.editTitle')
-              : t('admin.integrations.mcp.createTitle')}
-          </DialogTitle>
+          <DialogTitle>{t(mcpDialogTitleKey(editingServer))}</DialogTitle>
           <DialogDescription>
             {t('admin.integrations.mcp.dialogDescription')}
           </DialogDescription>
@@ -972,7 +931,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
             <Label>{t('admin.integrations.mcp.form.transportLabel')}</Label>
             <div className="flex gap-2">
               <Button
-                variant={transport === 'streamable_http' ? 'default' : 'outline'}
+                variant={optionButtonVariant(transport === 'streamable_http')}
                 size="sm"
                 onClick={() => setTransport('streamable_http')}
                 className="cursor-pointer"
@@ -980,7 +939,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
                 Streamable HTTP
               </Button>
               <Button
-                variant={transport === 'sse' ? 'default' : 'outline'}
+                variant={optionButtonVariant(transport === 'sse')}
                 size="sm"
                 onClick={() => setTransport('sse')}
                 className="cursor-pointer"
@@ -989,9 +948,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              {url.includes('/sse')
-                ? t('admin.integrations.mcp.form.transportSseHint')
-                : t('admin.integrations.mcp.form.transportHttpHint')}
+              {t(mcpTransportHintKey(url))}
             </p>
           </div>
           <div className="space-y-1.5">
@@ -1006,7 +963,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
             <Label>{t('admin.integrations.common.categoryLabel')}</Label>
             <div className="flex gap-2">
               <Button
-                variant={category === 'system' ? 'default' : 'outline'}
+                variant={optionButtonVariant(category === 'system')}
                 size="sm"
                 onClick={() => setCategory('system')}
                 className="cursor-pointer"
@@ -1014,7 +971,7 @@ function McpEditDialog({ open, onOpenChange, editingServer, onSuccess, serverToo
                 {t('admin.integrations.common.categorySystemOption')}
               </Button>
               <Button
-                variant={category === 'platform' ? 'default' : 'outline'}
+                variant={optionButtonVariant(category === 'platform')}
                 size="sm"
                 onClick={() => setCategory('platform')}
                 className="cursor-pointer"

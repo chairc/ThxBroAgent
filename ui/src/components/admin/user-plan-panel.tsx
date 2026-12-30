@@ -466,32 +466,29 @@ function AssignSubscriptionDialog({
   const [orgId, setOrgId] = useState('')
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null)
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<AdminUser[]>([])
-  const [searching, setSearching] = useState(false)
+  /** 最近一次完成的搜索结果(绑定关键词, 供渲染期派生 loading 与空结果) */
+  const [searchState, setSearchState] = useState<{ keyword: string; users: AdminUser[] } | null>(null)
   const [planUuid, setPlanUuid] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const selectable = plansForSubject(plans, subjectType)
+  /** 当前生效的搜索关键词(非用户主体或空输入时不搜索) */
+  const activeKeyword = subjectType === 'user' ? query.trim() : ''
+  const results = activeKeyword && searchState?.keyword === activeKeyword ? searchState.users : []
+  const searching = activeKeyword !== '' && searchState?.keyword !== activeKeyword
 
   useEffect(() => {
     if (!open || subjectType !== 'user') return
     const keyword = query.trim()
-    if (!keyword) {
-      setResults([])
-      return
-    }
+    if (!keyword) return
     let alive = true
-    setSearching(true)
     const timer = setTimeout(() => {
       adminApi
         .listUsers({ search: keyword, page: 1, page_size: 10 })
         .then((data) => {
-          if (alive) setResults(data.users.slice(0, 10))
+          if (alive) setSearchState({ keyword, users: data.users.slice(0, 10) })
         })
         .catch(() => {
-          if (alive) setResults([])
-        })
-        .finally(() => {
-          if (alive) setSearching(false)
+          if (alive) setSearchState({ keyword, users: [] })
         })
     }, 300)
     return () => {
@@ -515,7 +512,7 @@ function AssignSubscriptionDialog({
       setOrgId('')
       setSelectedUser(null)
       setQuery('')
-      setResults([])
+      setSearchState(null)
       setPlanUuid('')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t('admin.identity.plans.assignFailed'))
@@ -542,7 +539,7 @@ function AssignSubscriptionDialog({
                 setSelectedUser(null)
                 setOrgId('')
                 setQuery('')
-                setResults([])
+                setSearchState(null)
               }}
             >
               <SelectTrigger ariaLabel={t('admin.identity.plans.assignTitle')}>
@@ -571,7 +568,7 @@ function AssignSubscriptionDialog({
               {searching && (
                 <p className="text-xs text-muted-foreground">{t('admin.identity.loading')}</p>
               )}
-              {!searching && query.trim() && results.length === 0 && !selectedUser && (
+              {!searching && activeKeyword !== '' && results.length === 0 && !selectedUser && (
                 <p className="text-xs text-muted-foreground">
                   {t('admin.identity.plans.searchNoResults')}
                 </p>
@@ -586,7 +583,7 @@ function AssignSubscriptionDialog({
                         onClick={() => {
                           setSelectedUser(user)
                           setQuery('')
-                          setResults([])
+                          setSearchState(null)
                         }}
                       >
                         <span className="truncate font-medium">{user.username}</span>
@@ -730,24 +727,48 @@ function PlanFormDialog({
   onSaved: () => void
 }) {
   const { t } = useI18n()
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            {t(plan ? 'admin.identity.plans.editTitle' : 'admin.identity.plans.createTitle')}
+          </DialogTitle>
+          <DialogDescription>{t('admin.identity.plans.entitlementHint')}</DialogDescription>
+        </DialogHeader>
+        {open && (
+          <PlanFormFields
+            key={plan?.key ?? 'create'}
+            plan={plan}
+            onOpenChange={onOpenChange}
+            onSaved={onSaved}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** 计划表单主体：随弹窗挂载按计划初始化状态，避免在 effect 中同步回填 */
+function PlanFormFields({
+  plan,
+  onOpenChange,
+  onSaved,
+}: {
+  plan: AdminPlan | null
+  onOpenChange: (open: boolean) => void
+  onSaved: () => void
+}) {
+  const { t } = useI18n()
   const isEdit = plan !== null
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [rank, setRank] = useState('0')
-  const [scope, setScope] = useState<PlanScope>('personal')
+  const [name, setName] = useState(plan?.name ?? '')
+  const [description, setDescription] = useState(plan?.description ?? '')
+  const [rank, setRank] = useState(String(plan?.rank ?? 0))
+  const [scope, setScope] = useState<PlanScope>(plan?.scope ?? 'personal')
   const [entitlementEntries, setEntitlementEntries] = useState<EntitlementEntry[]>(
-    () => createEntitlementEntries(null),
+    () => createEntitlementEntries(plan),
   )
   const [submitting, setSubmitting] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    setName(plan?.name ?? '')
-    setDescription(plan?.description ?? '')
-    setRank(String(plan?.rank ?? 0))
-    setScope(plan?.scope ?? 'personal')
-    setEntitlementEntries(createEntitlementEntries(plan))
-  }, [open, plan])
 
   const isPreset = (PLAN_NAME_PRESETS as readonly string[]).includes(name)
   const presetValue = isPreset ? name : 'custom'
@@ -824,163 +845,155 @@ function PlanFormDialog({
   const fieldIdPrefix = isEdit ? 'plan-edit' : 'plan-create'
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {t(isEdit ? 'admin.identity.plans.editTitle' : 'admin.identity.plans.createTitle')}
-          </DialogTitle>
-          <DialogDescription>{t('admin.identity.plans.entitlementHint')}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${fieldIdPrefix}-name`}>
-              {t(isEdit ? 'admin.identity.plans.planName' : 'admin.identity.plans.createName')}
-            </Label>
-            <div className="flex items-center gap-1.5">
-              <Select
-                value={presetValue}
-                onValueChange={(next) => setName(next === 'custom' ? '' : next)}
-              >
-                <SelectTrigger className="h-9 w-28 text-sm" ariaLabel={t('admin.identity.plans.namePreset')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PLAN_NAME_PRESETS.map((preset) => (
-                    <SelectItem key={preset} value={preset}>{preset}</SelectItem>
-                  ))}
-                  <SelectItem value="custom">
-                    {t('admin.identity.plans.namePresetCustom')}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              <Input
-                id={`${fieldIdPrefix}-name`}
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`${fieldIdPrefix}-description`}>
-              {t(isEdit ? 'admin.identity.plans.planDescription' : 'admin.identity.plans.createDescription')}
-            </Label>
-            <Input
-              id={`${fieldIdPrefix}-description`}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor={`${fieldIdPrefix}-rank`}>{t('admin.identity.plans.createRank')}</Label>
-              <Input
-                id={`${fieldIdPrefix}-rank`}
-                type="number"
-                value={rank}
-                onChange={(event) => setRank(event.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t('admin.identity.plans.createScope')}</Label>
-              <Select
-                value={scope}
-                onValueChange={(value) => setScope(value as PlanScope)}
-              >
-                <SelectTrigger ariaLabel={t('admin.identity.plans.createScope')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="personal">{t('admin.identity.plans.scopePersonal')}</SelectItem>
-                  <SelectItem value="organization">{t('admin.identity.plans.scopeOrganization')}</SelectItem>
-                  {isEdit && (
-                    <SelectItem value="both">{t('admin.identity.plans.scopeBoth')}</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
-            <p className="text-sm font-medium">{t('admin.identity.plans.entitlements')}</p>
-            <div className="space-y-2.5">
-              {entitlementEntries.length === 0 && (
-                <p className="text-xs text-muted-foreground">{t('admin.identity.plans.noEntitlements')}</p>
-              )}
-              {entitlementEntries.map((entry) => {
-                const def = PLAN_ENTITLEMENT_FIELD_DEFS.find((field) => field.key === entry.key)
-                return (
-                  <div key={entry.id} className="flex items-center gap-1.5">
-                    {def ? (
-                      <div className="min-w-0 flex-1">
-                        <PlanEntitlementField
-                          entitlementKey={entry.key}
-                          value={entry.value}
-                          originalValue={plan?.entitlements[entry.key] ?? (def.kind === 'int' ? 0 : '')}
-                          onChange={(next) => updateEntitlement(entry.id, { value: next })}
-                        />
-                      </div>
-                    ) : (
-                      <>
-                        <Input
-                          className="h-8 min-w-0 flex-1 text-xs"
-                          value={entry.key}
-                          placeholder={t('admin.identity.plans.entitlementKey')}
-                          aria-label={t('admin.identity.plans.entitlementKey')}
-                          onChange={(event) => updateEntitlement(entry.id, { key: event.target.value })}
-                        />
-                        <Input
-                          className="h-8 w-24 text-xs"
-                          value={entry.value}
-                          placeholder={t('admin.identity.plans.entitlementValue')}
-                          aria-label={t('admin.identity.plans.entitlementValue')}
-                          onChange={(event) => updateEntitlement(entry.id, { value: event.target.value })}
-                        />
-                      </>
-                    )}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                      aria-label={t('admin.identity.plans.removeEntitlement')}
-                      onClick={() => removeEntitlement(entry.id)}
-                    >
-                      <Trash2 className="size-3.5" aria-hidden />
-                    </Button>
-                  </div>
-                )
-              })}
-            </div>
-            <Select value="" onValueChange={addEntitlement}>
-              <SelectTrigger className="h-8 w-full text-xs" ariaLabel={t('admin.identity.plans.addEntitlement')}>
-                <SelectValue placeholder={t('admin.identity.plans.addEntitlement')} />
+    <>
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor={`${fieldIdPrefix}-name`}>
+            {t(isEdit ? 'admin.identity.plans.planName' : 'admin.identity.plans.createName')}
+          </Label>
+          <div className="flex items-center gap-1.5">
+            <Select
+              value={presetValue}
+              onValueChange={(next) => setName(next === 'custom' ? '' : next)}
+            >
+              <SelectTrigger className="h-9 w-28 text-sm" ariaLabel={t('admin.identity.plans.namePreset')}>
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {availableEntitlementDefs.map((field) => (
-                  <SelectItem key={field.key} value={field.key}>
-                    {displayEntitlementLabel(field.key, t)}
-                  </SelectItem>
+                {PLAN_NAME_PRESETS.map((preset) => (
+                  <SelectItem key={preset} value={preset}>{preset}</SelectItem>
                 ))}
-                <SelectItem value="__custom__">{t('admin.identity.plans.customEntitlement')}</SelectItem>
+                <SelectItem value="custom">
+                  {t('admin.identity.plans.namePresetCustom')}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <Input
+              id={`${fieldIdPrefix}-name`}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`${fieldIdPrefix}-description`}>
+            {t(isEdit ? 'admin.identity.plans.planDescription' : 'admin.identity.plans.createDescription')}
+          </Label>
+          <Input
+            id={`${fieldIdPrefix}-description`}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor={`${fieldIdPrefix}-rank`}>{t('admin.identity.plans.createRank')}</Label>
+            <Input
+              id={`${fieldIdPrefix}-rank`}
+              type="number"
+              value={rank}
+              onChange={(event) => setRank(event.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label>{t('admin.identity.plans.createScope')}</Label>
+            <Select
+              value={scope}
+              onValueChange={(value) => setScope(value as PlanScope)}
+            >
+              <SelectTrigger ariaLabel={t('admin.identity.plans.createScope')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="personal">{t('admin.identity.plans.scopePersonal')}</SelectItem>
+                <SelectItem value="organization">{t('admin.identity.plans.scopeOrganization')}</SelectItem>
+                {isEdit && (
+                  <SelectItem value="both">{t('admin.identity.plans.scopeBoth')}</SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t('admin.identity.cancel')}
-          </Button>
-          <Button
-            disabled={submitting || !name.trim()}
-            onClick={() => void submit()}
-          >
-            {submitting
-              ? t('admin.identity.saving')
-              : t(isEdit ? 'admin.identity.save' : 'admin.identity.plans.createSubmit')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+          <p className="text-sm font-medium">{t('admin.identity.plans.entitlements')}</p>
+          <div className="space-y-2.5">
+            {entitlementEntries.length === 0 && (
+              <p className="text-xs text-muted-foreground">{t('admin.identity.plans.noEntitlements')}</p>
+            )}
+            {entitlementEntries.map((entry) => {
+              const def = PLAN_ENTITLEMENT_FIELD_DEFS.find((field) => field.key === entry.key)
+              return (
+                <div key={entry.id} className="flex items-center gap-1.5">
+                  {def ? (
+                    <div className="min-w-0 flex-1">
+                      <PlanEntitlementField
+                        entitlementKey={entry.key}
+                        value={entry.value}
+                        originalValue={plan?.entitlements[entry.key] ?? (def.kind === 'int' ? 0 : '')}
+                        onChange={(next) => updateEntitlement(entry.id, { value: next })}
+                      />
+                    </div>
+                  ) : (
+                    <>
+                      <Input
+                        className="h-8 min-w-0 flex-1 text-xs"
+                        value={entry.key}
+                        placeholder={t('admin.identity.plans.entitlementKey')}
+                        aria-label={t('admin.identity.plans.entitlementKey')}
+                        onChange={(event) => updateEntitlement(entry.id, { key: event.target.value })}
+                      />
+                      <Input
+                        className="h-8 w-24 text-xs"
+                        value={entry.value}
+                        placeholder={t('admin.identity.plans.entitlementValue')}
+                        aria-label={t('admin.identity.plans.entitlementValue')}
+                        onChange={(event) => updateEntitlement(entry.id, { value: event.target.value })}
+                      />
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    aria-label={t('admin.identity.plans.removeEntitlement')}
+                    onClick={() => removeEntitlement(entry.id)}
+                  >
+                    <Trash2 className="size-3.5" aria-hidden />
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+          <Select value="" onValueChange={addEntitlement}>
+            <SelectTrigger className="h-8 w-full text-xs" ariaLabel={t('admin.identity.plans.addEntitlement')}>
+              <SelectValue placeholder={t('admin.identity.plans.addEntitlement')} />
+            </SelectTrigger>
+            <SelectContent>
+              {availableEntitlementDefs.map((field) => (
+                <SelectItem key={field.key} value={field.key}>
+                  {displayEntitlementLabel(field.key, t)}
+                </SelectItem>
+              ))}
+              <SelectItem value="__custom__">{t('admin.identity.plans.customEntitlement')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => onOpenChange(false)}>
+          {t('admin.identity.cancel')}
+        </Button>
+        <Button
+          disabled={submitting || !name.trim()}
+          onClick={() => void submit()}
+        >
+          {submitting
+            ? t('admin.identity.saving')
+            : t(isEdit ? 'admin.identity.save' : 'admin.identity.plans.createSubmit')}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }
 

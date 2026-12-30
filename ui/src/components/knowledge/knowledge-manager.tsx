@@ -14,31 +14,18 @@
 
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import {
-  ArrowLeft,
-  BookOpen,
-  FileText,
-  Files,
-  LayoutGrid,
-  Plus,
-  Power,
-  Pencil,
-  Settings2,
-  Trash,
-} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { BookOpen, LayoutGrid, Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
-import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
+import { AssetNoPermission } from '@/components/asset-permission-gate'
 import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { useRefresh } from '@/hooks/use-refresh'
-import { resolveClientLocale } from '@/i18n/client'
 import { useI18n } from '@/i18n/provider'
-import { translate } from '@/i18n/translate'
 import { knowledgeApi } from '@/lib/api/knowledge'
 import type {
   KnowledgeBase,
@@ -46,61 +33,8 @@ import type {
   ListKnowledgeBaseData,
 } from '@/lib/api/types'
 import { useMotion } from '@/providers/motion-provider'
-import { KnowledgeSettingsForm } from './knowledge-form-dialog'
-import { KnowledgeCreateWizard } from './knowledge-create-wizard'
-import { DocumentImportPanel } from './document-import-dialog'
-import { DocumentDetailView } from './document-detail-view'
+import { KnowledgeRightPane, type KnowledgeUpdateFormData } from './knowledge-manager-views'
 import { toast } from 'sonner'
-
-/** 格式化时间戳(本地时区短格式) */
-function formatTime(value?: string | null): string {
-  if (!value) return '-'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? '-'
-    : date.toLocaleString('zh-CN', { hour12: false })
-}
-
-/** 检索方式展示文案 */
-function retrievalModeLabel(mode: string): string {
-  const locale = resolveClientLocale()
-  switch (mode) {
-    case 'vector':
-      return translate(locale, 'knowledge.common.retrieval.vector')
-    case 'fulltext':
-      return translate(locale, 'knowledge.common.retrieval.fulltext')
-    case 'keyword':
-      return translate(locale, 'knowledge.common.retrieval.keyword')
-    default:
-      return translate(locale, 'knowledge.common.retrieval.hybrid')
-  }
-}
-
-/** 分段模式展示文案 */
-function chunkModeLabel(kb: KnowledgeBase): string {
-  const locale = resolveClientLocale()
-  if (kb.chunk_mode === 'parent_child') {
-    return translate(
-      locale,
-      kb.parent_child_mode === 'fulltext'
-        ? 'knowledge.common.chunkMode.parentChildFulltext'
-        : 'knowledge.common.chunkMode.parentChildParagraph',
-    )
-  }
-  return translate(locale, 'knowledge.common.chunkMode.general')
-}
-
-/** 配置概览条目 */
-function InfoItem({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 truncate text-sm" title={value}>
-        {value}
-      </dd>
-    </div>
-  )
-}
 
 /**
  * 知识库管理面板
@@ -110,7 +44,7 @@ function InfoItem({ label, value }: { label: string; value: string }) {
  *  - 右侧: 统一承载新建向导、知识库详情管理、设置编辑与文档详情, 全部内嵌展示
  *
  * 数据加载约定: effect体内零同步setState(React推荐模式),
- * 所有setState均位于promise回调或事件处理器中, 请求以序号ref做过期结果守卫。
+ * 所有setState均位于promise回调或事件处理器中, 请求以序号ref做过期结果守卫
  */
 export function KnowledgeManager() {
   const { t } = useI18n()
@@ -220,7 +154,7 @@ export function KnowledgeManager() {
     return () => {
       docsLoadSeqRef.current += 1 // 卸载/切换库时使未完成请求失效
     }
-  }, [canRead, activeKbId])
+  }, [canRead, activeKbId, t])
 
   // 初始加载(kb列表; 文档列表由activeKbId effect驱动)
   useEffect(() => {
@@ -245,7 +179,7 @@ export function KnowledgeManager() {
     return () => {
       cancelled = true
     }
-  }, [canRead, applyKnowledgeBaseList])
+  }, [canRead, applyKnowledgeBaseList, t])
 
   /** 刷新选中库的文档列表(导入/删除后复用, 事件路径setState合法) */
   const refreshDocuments = useCallback(async (kbId: string) => {
@@ -266,6 +200,14 @@ export function KnowledgeManager() {
     }
   }, [t])
 
+  /** 新建向导完成: 退出向导并刷新列表与文档 */
+  const handleKbCreated = async (kbId: string) => {
+    setCreating(false)
+    setActiveKbId(kbId)
+    await loadKnowledgeBases()
+    await refreshDocuments(kbId)
+  }
+
   /** 切换到某个知识库(退出新建/编辑/导入/详情子视图) */
   const selectKnowledgeBase = (kbId: string) => {
     setCreating(false)
@@ -276,18 +218,7 @@ export function KnowledgeManager() {
   }
 
   /** 编辑知识库提交(含检索配置和分块参数) */
-  const handleFormSubmit = async (data: {
-    name: string;
-    description: string;
-    icon: string;
-    retrieval_mode: string;
-    embedding_base_url: string;
-    embedding_model: string;
-    embedding_dim: number;
-    similarity_threshold: number;
-    chunk_size: number;
-    chunk_overlap: number;
-  }): Promise<boolean> => {
+  const handleFormSubmit = async (data: KnowledgeUpdateFormData): Promise<boolean> => {
     if (!canWrite || !editing) return false
     try {
       await knowledgeApi.updateKnowledgeBase(editing.kb_id, data)
@@ -500,362 +431,38 @@ export function KnowledgeManager() {
 
       {/* 右侧: 统一承载新建/管理/设置/文档详情 */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {!canWrite && <AssetReadonlyHint className="mx-4 mt-3" />}
-        {canWrite && creating ? (
-          <KnowledgeCreateWizard
-            onCancel={() => setCreating(false)}
-            onCreated={async (kbId) => {
-              setCreating(false)
-              setActiveKbId(kbId)
-              await loadKnowledgeBases()
-              await refreshDocuments(kbId)
-            }}
-          />
-        ) : canWrite && editing ? (
-          <KnowledgeSettingsForm
-            key={editing.kb_id}
-            editing={editing}
-            onSubmit={handleFormSubmit}
-            onCancel={() => setEditing(null)}
-          />
-        ) : detailDoc && activeKb ? (
-          <DocumentDetailView
-            kbId={activeKb.kb_id}
-            document={detailDoc}
-            readOnly={!canWrite}
-            onBack={() => setDetailDoc(null)}
-            onChanged={() => void refreshDocuments(activeKb.kb_id)}
-          />
-        ) : !activeKb ? (
-          kbs.length === 0 ? (
-            <div className={`flex h-full flex-col items-center justify-center gap-3 px-6 text-center${motionEnabled ? ' motion-fade-up' : ''}`}>
-              <BookOpen className="h-10 w-10 text-muted-foreground/40" />
-              <div>
-                <p className="text-sm font-medium">{t('knowledge.list.emptyTitle')}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t('knowledge.list.emptyDescription')}
-                </p>
-              </div>
-              {canWrite && (
-                <Button className="cursor-pointer" onClick={() => setCreating(true)}>
-                  <Plus />
-                  {t('knowledge.common.newKnowledgeBase')}
-                </Button>
-              )}
-            </div>
-          ) : (
-            <div className="flex h-full min-h-0 flex-col">
-              {/* 总览头部 */}
-              <div className="shrink-0 border-b px-4 py-4 md:px-6">
-                <div className="mx-auto w-full max-w-5xl">
-                  <h1 className="text-lg font-semibold">{t('knowledge.common.allKnowledgeBases')}</h1>
-                  <p className="mt-0.5 text-sm text-muted-foreground">
-                    {t('knowledge.list.overviewSubtitle', { count: kbs.length })}
-                  </p>
-                </div>
-              </div>
-              {/* 知识库卡片: 仅展示图标/名称/配置, 点击进入详情 */}
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
-                <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {kbs.map((kb, index) => (
-                    <button
-                      key={kb.kb_id}
-                      type="button"
-                      onClick={() => selectKnowledgeBase(kb.kb_id)}
-                      title={t('knowledge.list.cardTitle', { name: kb.name })}
-                      className={`flex cursor-pointer flex-col gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50${motionEnabled ? ' motion-list-item' : ''}`}
-                      style={
-                        motionEnabled
-                          ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
-                          : undefined
-                      }
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg text-primary">
-                          {kb.icon || <BookOpen className="h-5 w-5" />}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-sm font-medium">{kb.name}</span>
-                            {!kb.enabled && (
-                              <Badge variant="outline" className="shrink-0 text-xs">
-                                {t('knowledge.common.disabled')}
-                              </Badge>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        <Badge variant="outline" className="text-xs">
-                          {chunkModeLabel(kb)}
-                        </Badge>
-                        <Badge variant="outline" className="text-xs">
-                          {kb.index_method === 'economy'
-                            ? t('knowledge.common.index.economy')
-                            : t('knowledge.common.index.highQuality')}
-                        </Badge>
-                        <Badge variant="outline" className="text-xs">
-                          {retrievalModeLabel(kb.retrieval_mode)}
-                        </Badge>
-                        <Badge variant="outline" className="text-xs">
-                          {t('knowledge.common.chunkSizeBadge', { count: kb.chunk_size })}
-                        </Badge>
-                        <Badge variant="outline" className="text-xs">
-                          Top K {kb.top_k}
-                        </Badge>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )
-        ) : (
-          <>
-            {/* 知识库信息 + 管理操作(固定头部) */}
-            <div className="shrink-0 border-b px-4 py-4 md:px-6">
-              <div className="mx-auto flex w-full max-w-4xl flex-wrap items-start justify-between gap-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    className="mt-0.5 shrink-0 cursor-pointer"
-                    title={t('knowledge.list.backToAll')}
-                    onClick={() => setActiveKbId(null)}
-                  >
-                    <ArrowLeft />
-                  </Button>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg text-primary">
-                    {activeKb.icon || <BookOpen className="h-5 w-5" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h1 className="truncate text-lg font-semibold">{activeKb.name}</h1>
-                      <Badge variant={activeKb.enabled ? 'secondary' : 'outline'} className="text-xs">
-                        {activeKb.enabled
-                          ? t('knowledge.common.enabled')
-                          : t('knowledge.common.disabled')}
-                      </Badge>
-                    </div>
-                    {activeKb.description && (
-                      <p className="mt-0.5 text-sm text-muted-foreground">
-                        {activeKb.description}
-                      </p>
-                    )}
-                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                      <span>{chunkModeLabel(activeKb)}</span>
-                      <span aria-hidden>·</span>
-                      <span>
-                        {activeKb.index_method === 'economy'
-                          ? t('knowledge.common.index.economy')
-                          : t('knowledge.common.index.highQuality')}
-                      </span>
-                      <span aria-hidden>·</span>
-                      <span>{retrievalModeLabel(activeKb.retrieval_mode)}</span>
-                    </p>
-                  </div>
-                </div>
-                {canWrite && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="cursor-pointer"
-                    onClick={() => setEditing(activeKb)}
-                  >
-                    <Pencil />
-                    {t('knowledge.list.editSettings')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="cursor-pointer"
-                    disabled={togglingKbId === activeKb.kb_id}
-                    onClick={() => void handleToggleEnabled(activeKb)}
-                  >
-                    <Power />
-                    {togglingKbId === activeKb.kb_id
-                      ? t('knowledge.common.processing')
-                      : activeKb.enabled
-                        ? t('knowledge.list.disable')
-                        : t('knowledge.list.enable')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="cursor-pointer text-destructive hover:text-destructive"
-                    onClick={() => setKbDeleteTarget(activeKb)}
-                  >
-                    <Trash />
-                    {t('common.delete')}
-                  </Button>
-                </div>
-                )}
-              </div>
-            </div>
-
-            {/* 管理内容(内部滚动区) */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
-              <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-                {/* 配置概览 */}
-                <section className="overflow-hidden rounded-xl border bg-card">
-                  <div className="flex items-center gap-2 border-b px-4 py-2.5 text-sm font-medium">
-                    <Settings2 className="h-4 w-4 text-muted-foreground" />
-                    {t('knowledge.list.configOverview')}
-                  </div>
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
-                    <InfoItem
-                      label={t('knowledge.common.chunkModeLabel')}
-                      value={chunkModeLabel(activeKb)}
-                    />
-                    <InfoItem
-                      label={t('knowledge.list.label.chunkSize')}
-                      value={t('knowledge.common.charCount', { count: activeKb.chunk_size })}
-                    />
-                    <InfoItem
-                      label={t('knowledge.list.label.chunkOverlap')}
-                      value={t('knowledge.common.charCount', { count: activeKb.chunk_overlap })}
-                    />
-                    <InfoItem
-                      label={t('knowledge.common.indexMethod')}
-                      value={
-                        activeKb.index_method === 'economy'
-                          ? t('knowledge.common.index.economy')
-                          : t('knowledge.common.index.highQuality')
-                      }
-                    />
-                    <InfoItem
-                      label={t('knowledge.common.retrievalMode')}
-                      value={retrievalModeLabel(activeKb.retrieval_mode)}
-                    />
-                    <InfoItem label="Top K" value={String(activeKb.top_k)} />
-                    <InfoItem
-                      label={t('knowledge.list.label.similarityThreshold')}
-                      value={activeKb.similarity_threshold.toFixed(2)}
-                    />
-                    <InfoItem
-                      label={t('knowledge.common.rerankModel')}
-                      value={activeKb.rerank_model || t('knowledge.list.value.notEnabled')}
-                    />
-                    <InfoItem
-                      label={t('knowledge.common.embeddingModel')}
-                      value={activeKb.embedding_model || t('knowledge.list.value.globalDefault')}
-                    />
-                    <InfoItem
-                      label={t('knowledge.common.ollamaBaseUrl')}
-                      value={
-                        activeKb.embedding_base_url || t('knowledge.list.value.globalDefault')
-                      }
-                    />
-                    <InfoItem
-                      label={t('knowledge.list.label.createdAt')}
-                      value={formatTime(activeKb.created_at)}
-                    />
-                    <InfoItem
-                      label={t('knowledge.list.label.updatedAt')}
-                      value={formatTime(activeKb.updated_at)}
-                    />
-                  </dl>
-                </section>
-
-                {/* 文档管理 */}
-                <section className="overflow-hidden rounded-xl border bg-card">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
-                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                      <Files className="h-4 w-4 text-muted-foreground" />
-                      {t('knowledge.list.docs.title')}
-                      <Badge variant="secondary" className="text-xs">
-                        {visibleDocs.length}
-                      </Badge>
-                      <span className="text-xs font-normal text-muted-foreground">
-                        {t('knowledge.common.docStats', {
-                          chars: docCharCount.toLocaleString(),
-                          chunks: docChunkCount.toLocaleString(),
-                        })}
-                      </span>
-                    </div>
-                    {canWrite && (
-                      <Button
-                        size="sm"
-                        className="cursor-pointer"
-                        disabled={!activeKb.enabled}
-                        title={
-                          activeKb.enabled
-                            ? t('knowledge.common.importDocuments')
-                            : t('knowledge.list.docs.importDisabled')
-                        }
-                        onClick={() => setImportOpen((open) => !open)}
-                      >
-                        <Plus />
-                        {importOpen
-                          ? t('knowledge.list.docs.collapseImport')
-                          : t('knowledge.common.importDocuments')}
-                      </Button>
-                    )}
-                  </div>
-
-                  {/* 内嵌导入面板(非弹窗) */}
-                  {canWrite && importOpen && (
-                    <div className="border-b p-3">
-                      <DocumentImportPanel
-                        kbName={activeKb.name}
-                        onSubmit={handleImport}
-                        onClose={() => setImportOpen(false)}
-                      />
-                    </div>
-                  )}
-
-                  {docsLoading ? (
-                    <p className="px-4 py-6 text-sm text-muted-foreground">
-                      {t('common.loading')}
-                    </p>
-                  ) : visibleDocs.length === 0 ? (
-                    <p className="px-4 py-6 text-sm text-muted-foreground">
-                      {t('knowledge.list.docs.empty')}
-                    </p>
-                  ) : (
-                    visibleDocs.map((doc) => (
-                      <div
-                        key={doc.doc_id}
-                        className="flex items-center gap-3 border-b px-4 py-2.5 text-sm last:border-b-0"
-                      >
-                        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <button
-                          type="button"
-                          className="min-w-0 flex-1 cursor-pointer truncate text-left hover:text-primary hover:underline"
-                          title={t('knowledge.list.docs.viewDetail', { name: doc.filename })}
-                          onClick={() => setDetailDoc(doc)}
-                        >
-                          {doc.filename}
-                        </button>
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {t('knowledge.common.docStats', {
-                            chars: doc.char_count.toLocaleString(),
-                            chunks: doc.chunk_count,
-                          })}
-                        </span>
-                        <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">
-                          {formatTime(doc.created_at)}
-                        </span>
-                        {canWrite && (
-                          <Button
-                            size="icon-xs"
-                            variant="ghost"
-                            className="shrink-0 cursor-pointer text-muted-foreground hover:text-destructive"
-                            title={t('knowledge.list.docs.delete')}
-                            onClick={() => setDocDeleteTarget(doc)}
-                          >
-                            <Trash />
-                          </Button>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </section>
-              </div>
-            </div>
-          </>
-        )}
+        <KnowledgeRightPane
+          canWrite={canWrite}
+          motionEnabled={motionEnabled}
+          creating={creating}
+          editing={editing}
+          detailDoc={detailDoc}
+          activeKb={activeKb}
+          kbs={kbs}
+          visibleDocs={visibleDocs}
+          docsLoading={docsLoading}
+          docCharCount={docCharCount}
+          docChunkCount={docChunkCount}
+          importOpen={importOpen}
+          togglingKbId={togglingKbId}
+          onCancelCreate={() => setCreating(false)}
+          onCreated={handleKbCreated}
+          onFormSubmit={handleFormSubmit}
+          onCancelEdit={() => setEditing(null)}
+          onCloseDetail={() => setDetailDoc(null)}
+          onRefreshDocuments={refreshDocuments}
+          onSelectKb={selectKnowledgeBase}
+          onCreate={() => setCreating(true)}
+          onBackToAll={() => setActiveKbId(null)}
+          onEdit={(kb) => setEditing(kb)}
+          onToggleEnabled={handleToggleEnabled}
+          onRequestDelete={(kb) => setKbDeleteTarget(kb)}
+          onToggleImport={() => setImportOpen((open) => !open)}
+          onImportClose={() => setImportOpen(false)}
+          onImport={handleImport}
+          onSelectDoc={(doc) => setDetailDoc(doc)}
+          onRequestDeleteDoc={(doc) => setDocDeleteTarget(doc)}
+        />
       </div>
 
       {/* 知识库删除确认 */}

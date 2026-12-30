@@ -10,19 +10,23 @@
 | `settings-nav.ts` | 左栏分组/条目配置（`SETTINGS_NAV_GROUPS`）、`SettingsSectionId` 类型与搜索过滤 `filterSettingsNav` |
 | `panel-shell.tsx` | 各面板统一的标题/说明/内边距外壳 |
 | `panel-general.tsx` | 功能（常规偏好）：界面动效开关 + 界面语言（i18n 关闭时不渲染语言行） |
-| `panel-profile.tsx` | 个人主页：只读展示当前登录用户字段、第三方账号关联/解绑（受全局开关控制）、危险区「注销账号」（影响预览、再验证、确认弹窗与待注销面板），未登录给出登录入口 |
+| `panel-profile.tsx` | 个人主页：只读展示当前登录用户字段、第三方账号关联/解绑（受全局开关控制）、危险区「注销账号」入口（状态与请求在此，危险区视图委派给 `profile-account-deletion.tsx`），未登录给出登录入口 |
+| `profile-account-deletion.tsx` | 号码注销危险区展示层：标题说明、待注销恢复面板、处置清单与验证表单，按 loading/error/empty/pending/ready 分发 |
 | `panel-organizations.tsx` | 我的组织：列出已加入组织与组织角色，展示当前组织，支持切换；切换后权限上下文由 AuthProvider 刷新 |
 | `panel-appearance.tsx` | 外观：主题三态（跟随系统 / 浅色 / 深色）与主题风格色卡（radio 组，方向键可切换）；明暗切换走 `@/hooks/use-theme-transition`，风格切换走 `@/hooks/use-theme-style`，动效开启时均以交叉淡化完成换肤 |
 | `panel-shortcuts.tsx` | 快捷键：点击键位录制新组合（Esc 取消）、垃圾桶清除绑定、底部「恢复默认键位」；绑定来自 `@/lib/ui/shortcut-bindings` 并实时同步左侧面板 |
 | `panel-chat-flow.tsx` | 对话流：显示文件修改过程（右侧操作面板自动展开）、运行中发送方式（排队 / 立即发送）、执行过程展示（简洁 / 详细）；偏好来自 `@/hooks/use-chat-flow-prefs`，切换即生效 |
 | `panel-personalization.tsx` | 个性化：ThxBro 回复语气（默认/简洁/专业/温暖/幽默）+ 人设（不使用/通用助手/严谨工程师/耐心老师/灵感搭子/自定义 ≤500 字），显式保存与恢复默认；读写 `/user-settings/assistant-style`，取值归一化在 `@/lib/ui/assistant-style` |
 | `panel-memory.tsx` | 我的记忆：复用 `MemoryManager` 的增删与项目筛选逻辑，标题/说明由 `panel-shell.tsx` 统一渲染 |
-| `panel-custom-model.tsx` | 自定义模型：个人模型卡片列表（默认/停用/健康徽标、启停、编辑、星标收藏、设为默认、删除）+ 右侧编辑抽屉（基本信息、接入、能力、高级参数、测试连接）；顶部给官方模型数量提示，「查看官方模型」就地展开只读列表（动效开启时淡入上浮、条目交错入场） |
+| `panel-custom-model.tsx` | 自定义模型：个人模型卡片列表（默认/停用/健康徽标、启停、编辑、星标收藏、设为默认、删除）+ 官方模型数量提示与只读列表（动效开启时淡入上浮、条目交错入场）；供应商预设与默认 token 常量复用 `lib/api/models`；编辑抽屉委派给 `panel-custom-model-editor.tsx` |
+| `panel-custom-model-editor.tsx` | 自定义模型编辑抽屉：表单状态模型、`formFromModel` / `toPayload` / `validateForm` 纯逻辑与抽屉 UI（基本信息、接入、能力、高级参数、测试连接） |
+| `panel-plan-summary.tsx` | 套餐积分概览区：套餐状态与有效期卡片、总额度进度条与刷新、额度来源与积分流水列表，含时间/积分格式化与来源名称映射 |
 | `panel-plan.tsx` | 套餐积分：展示当前套餐状态、额度来源与剩余、有效期与积分流水，剩余额度卡片内提供手动刷新按钮（请求期间图标旋转并保留当前内容，最短 450ms 动效反馈后重新加载摘要与流水）；摘要 `plan_exempt=true`（超管/平台管理员）时展示套餐豁免徽标与说明且不显示阻断提示；升级套餐弹窗仅列更高档位公开计划并提交切换，充值积分弹窗输入数量即时入账，成功刷新数据并提示；入口默认展示，仅在 `CREDITS_USER_SUBSCRIPTION_ENABLED=off`（或 features 中显式关闭）时隐藏 |
-| `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接 |
+| `panel-about.tsx` | 关于和获取帮助：应用名、开发者与官方仓库链接（地址取 `lib/config` 的 `REPOSITORY_URL`） |
 | `settings-nav.test.ts` | 左栏分组、搜索过滤与条目映射断言 |
 | `settings-dialog.test.tsx` | 设置窗口交互、导航与动效开关断言 |
 | `panel-profile.test.tsx` | 个人主页与注销影响预览基线断言 |
+| `profile-account-deletion.test.tsx` | 注销危险区各状态展示与恢复入口断言 |
 | `panel-chat-flow.test.tsx` | 对话流偏好切换断言 |
 | `panel-personalization.test.tsx` | 个性化语气/人设保存与恢复默认断言 |
 | `panel-custom-model.test.tsx` | 自定义模型卡片与编辑抽屉断言 |

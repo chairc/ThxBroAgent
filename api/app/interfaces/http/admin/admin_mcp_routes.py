@@ -118,7 +118,7 @@ async def get_mcp_servers_health(
     Args:
         admin_service: 管理端应用服务（依赖注入）
     """
-    from app.domain.agents.tools.mcp_registry import get_mcp_connection_registry
+    from app.domain.agents.tools.mcp_runtime.registry import get_mcp_connection_registry
 
     servers = await admin_service.list_mcp_servers()
     snapshots = get_mcp_connection_registry().health_snapshot(

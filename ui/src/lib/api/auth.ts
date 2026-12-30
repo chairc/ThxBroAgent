@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { del, get, post, put, getCurrentCallbackUri } from "./fetch";
+import { del, get, getApiBaseUrl, post, put, getCurrentCallbackUri } from "./fetch";
 import type {
   User,
   UserAccess,
@@ -179,5 +179,29 @@ export const authApi = {
   /** 恢复期内取消注销并恢复账户(公开入口, 需再验证) */
   cancelAccountDeletion: (params: AccountDeletionCancelParams): Promise<{ cancelled: boolean }> => {
     return post<{ cancelled: boolean }>("/auth/account-deletion/cancel", params);
+  },
+
+  /**
+   * 尽力而为地通知后端注销令牌(本地登出已完成后调用)
+   *
+   * 显式传入本地清理前读取的访问令牌/刷新令牌; 使用原生 fetch 避免触发
+   * 401 自动刷新或跳转逻辑; 后端不可达时静默忽略, 不影响前端登出流程。
+   */
+  logout: async (params: {
+    accessToken: string;
+    refreshToken?: string | null;
+  }): Promise<void> => {
+    try {
+      await fetch(`${getApiBaseUrl()}/auth/logout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${params.accessToken}`,
+          "X-Refresh-Token": params.refreshToken || "",
+        },
+      });
+    } catch {
+      // 后端登出失败不影响前端登出流程
+    }
   },
 };

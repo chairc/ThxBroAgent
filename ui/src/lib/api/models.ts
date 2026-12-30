@@ -21,6 +21,7 @@ import type {
   ClassificationModelData,
   ModelAuditListData,
   ModelProbeResult,
+  ModelProviderKind,
   ModelScope,
   ModelTestPayload,
   ModelUsageData,
@@ -29,6 +30,20 @@ import type {
   PersonalLLMModelListData,
   PersonalLLMModelPayload,
 } from "./types";
+
+/** 各模型协议的默认接入地址(切换协议且地址为空/仍为预设时自动填充) */
+export const MODEL_PROVIDER_PRESETS: Record<ModelProviderKind, string> = {
+  openai: "https://api.openai.com/v1",
+  anthropic: "https://api.anthropic.com/v1",
+  gemini: "https://generativelanguage.googleapis.com/v1beta",
+};
+
+/** 支持的模型协议顺序 */
+export const MODEL_PROVIDERS: readonly ModelProviderKind[] = ["openai", "anthropic", "gemini"];
+
+/** 模型默认上下文窗口与最大输出 token 默认值 */
+export const DEFAULT_MODEL_CONTEXT_WINDOW = 64000;
+export const DEFAULT_MODEL_MAX_OUTPUT_TOKENS = 8192;
 
 /**
  * 模型目录 API(用户端)

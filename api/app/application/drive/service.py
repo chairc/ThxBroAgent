@@ -18,17 +18,17 @@
 
 编排文件库树节点的创建、查询、重命名、移动与删除；所有写操作通过
 uow_factory 创建独立工作单元，归属与权限校验在本服务内完成。
-本模块为门面：节点/内容/共享/配额职责拆分到同目录 Mixin，共享常量与
-纯函数位于 `drive_helpers.py`，对外保持原导入路径、类名与方法签名。
+本模块为门面：节点/内容/共享/配额职责拆分到 `library/` 子包 Mixin，共享常量与
+纯函数位于 `library/normalization.py`，对外保持原导入路径、类名与方法签名。
 """
 from __future__ import annotations
 
 from typing import Callable
 
-from app.application.drive.drive_access_mixin import DriveAccessMixin
-from app.application.drive.drive_content_mixin import DriveContentMixin
-from app.application.drive.drive_entries_mixin import DriveEntriesMixin
-from app.application.drive.drive_helpers import (  # noqa: F401 兼容再导出
+from app.application.drive.library.access import DriveAccessMixin
+from app.application.drive.library.content import DriveContentMixin
+from app.application.drive.library.entries import DriveEntriesMixin
+from app.application.drive.library.normalization import (  # noqa: F401 兼容再导出
     MAX_CONTENT_CHARS,
     MAX_ENTRY_NAME_LENGTH,
     MAX_INDEX_CHARS,
@@ -39,8 +39,8 @@ from app.application.drive.drive_helpers import (  # noqa: F401 兼容再导出
     normalize_utc,
     resolve_content_kind,
 )
-from app.application.drive.drive_quota_mixin import DriveQuotaMixin
-from app.application.drive.drive_sharing_mixin import DriveSharingMixin
+from app.application.drive.library.quota import DriveQuotaMixin
+from app.application.drive.library.sharing import DriveSharingMixin
 from app.domain.ports.storage.file_storage import FileStorage
 from app.domain.ports.storage.uow import IUnitOfWork
 

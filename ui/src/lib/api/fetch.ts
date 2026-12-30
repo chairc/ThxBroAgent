@@ -354,80 +354,73 @@ function fetchWithTimeout(
 }
 
 /**
- * 核心请求函数（含401自动刷新重试）
+ * 将请求链路异常归一化为 ApiError
  */
-export async function request<T = unknown>(
-  endpoint: string,
-  options: RequestOptions = {}
-): Promise<T> {
-  const url = endpoint.startsWith("http")
-    ? endpoint
-    : `${API_CONFIG.baseURL}${endpoint}`;
+function normalizeRequestError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
 
-  const {
-    timeout = API_CONFIG.timeout,
-    skipErrorHandler = false,
-    headers = {},
-    ...fetchOptions
-  } = options;
+  // 处理网络错误
+  if (error instanceof TypeError && error.message === "Failed to fetch") {
+    return new ApiError(500, localMessage("errors.network"));
+  }
 
-  const mergedHeaders: HeadersInit = {
+  return new ApiError(500, error instanceof Error ? error.message : localMessage("errors.unknown"));
+}
+
+/**
+ * 构造请求头：默认 JSON 内容类型 + 语言头 + 调用方头 + 认证头
+ *
+ * FormData 请求体移除 JSON 内容类型，交给浏览器生成 multipart 边界。
+ */
+function buildRequestHeaders(
+  headers: HeadersInit,
+  body: BodyInit | null | undefined
+): Record<string, string> {
+  const mergedHeaders: Record<string, string> = {
     "Content-Type": "application/json",
     ...localeHeaders(),
-    ...headers,
+    ...(headers as Record<string, string>),
   };
 
   const token = getToken();
   if (token) {
-    (mergedHeaders as Record<string, string>)["Authorization"] = `Bearer ${token}`;
+    mergedHeaders["Authorization"] = `Bearer ${token}`;
   }
 
-  if (fetchOptions.body instanceof FormData) {
-    delete (mergedHeaders as Record<string, string>)["Content-Type"];
+  if (body instanceof FormData) {
+    delete mergedHeaders["Content-Type"];
   }
 
+  return mergedHeaders;
+}
+
+/**
+ * 复制请求头并按需覆盖 Authorization
+ *
+ * 无新 token 时保留原有 Authorization 头，与重试前的头语义一致。
+ */
+function buildRetryHeaders(
+  baseHeaders: Record<string, string>,
+  token: string | null
+): Record<string, string> {
+  const retryHeaders = { ...baseHeaders };
+  if (token) {
+    retryHeaders["Authorization"] = `Bearer ${token}`;
+  }
+  return retryHeaders;
+}
+
+/**
+ * 解析响应并处理 HTTP/业务错误
+ *
+ * 保持既有降级语义：skipErrorHandler 为 true 时 HTTP 错误直接返回原始响应体，
+ * 业务错误返回 data；否则分别抛出 ApiError。
+ */
+async function consumeResponse<T>(
+  response: Response,
+  skipErrorHandler: boolean
+): Promise<T> {
   try {
-    const response = await fetchWithTimeout(
-      url,
-      {
-        ...fetchOptions,
-        headers: mergedHeaders,
-      },
-      timeout
-    );
-
-    // 401 认证失败：尝试刷新 token 后重试一次
-    if (response.status === 401) {
-      const refreshed = await handleAuthExpired();
-      if (!refreshed) {
-        throw new ApiError(401, localMessage("errors.sessionExpired"));
-      }
-      // 用新 token 重试原请求
-      const newToken = getToken();
-      const retryHeaders: HeadersInit = {
-        ...mergedHeaders,
-      };
-      if (newToken) {
-        (retryHeaders as Record<string, string>)["Authorization"] = `Bearer ${newToken}`;
-      }
-      const retryResponse = await fetchWithTimeout(url, { ...fetchOptions, headers: retryHeaders }, timeout);
-      // 重试后仍然401: 新token也被拒绝(如用户刚被禁用),强制登出跳转SSO登录页
-      if (retryResponse.status === 401) {
-        forceAuthExpired();
-        throw new ApiError(401, localMessage("errors.sessionExpired"));
-      }
-      if (!retryResponse.ok) {
-        if (skipErrorHandler) return parseResponse<T>(retryResponse) as Promise<T>;
-        await handleErrorResponse(retryResponse);
-      }
-      const retryResult = await parseResponse<T>(retryResponse);
-      if (retryResult.code !== 0 && retryResult.code !== 200) {
-        if (skipErrorHandler) return retryResult.data as T;
-        throw new ApiError(retryResult.code, retryResult.msg, retryResult.data);
-      }
-      return retryResult.data as T;
-    }
-
     // 处理 HTTP 错误状态码
     if (!response.ok) {
       if (skipErrorHandler) {
@@ -448,16 +441,93 @@ export async function request<T = unknown>(
 
     return result.data as T;
   } catch (error) {
-    if (error instanceof ApiError) {
-      throw error;
+    throw normalizeRequestError(error);
+  }
+}
+
+/**
+ * 401 后刷新 token 并重试原请求
+ *
+ * 刷新失败或重试仍 401 时强制认证过期并抛出会话过期错误；
+ * 重试响应交给 consumeResponse 统一解包与降级。
+ */
+async function retryAfterUnauthorized<T>(
+  url: string,
+  fetchOptions: Omit<RequestOptions, "timeout" | "skipErrorHandler" | "headers">,
+  baseHeaders: Record<string, string>,
+  timeout: number,
+  skipErrorHandler: boolean
+): Promise<T> {
+  try {
+    const refreshed = await handleAuthExpired();
+    if (!refreshed) {
+      throw new ApiError(401, localMessage("errors.sessionExpired"));
     }
 
-    // 处理网络错误
-    if (error instanceof TypeError && error.message === "Failed to fetch") {
-      throw new ApiError(500, localMessage("errors.network"));
+    // 用新 token 重试原请求
+    const retryHeaders = buildRetryHeaders(baseHeaders, getToken());
+    const retryResponse = await fetchWithTimeout(
+      url,
+      { ...fetchOptions, headers: retryHeaders },
+      timeout
+    );
+
+    // 重试后仍然401: 新token也被拒绝(如用户刚被禁用),强制登出跳转SSO登录页
+    if (retryResponse.status === 401) {
+      forceAuthExpired();
+      throw new ApiError(401, localMessage("errors.sessionExpired"));
     }
 
-    throw new ApiError(500, error instanceof Error ? error.message : localMessage("errors.unknown"));
+    return consumeResponse<T>(retryResponse, skipErrorHandler);
+  } catch (error) {
+    throw normalizeRequestError(error);
+  }
+}
+
+/**
+ * 核心请求函数（含401自动刷新重试）
+ */
+export async function request<T = unknown>(
+  endpoint: string,
+  options: RequestOptions = {}
+): Promise<T> {
+  const url = endpoint.startsWith("http")
+    ? endpoint
+    : `${API_CONFIG.baseURL}${endpoint}`;
+
+  const {
+    timeout = API_CONFIG.timeout,
+    skipErrorHandler = false,
+    headers = {},
+    ...fetchOptions
+  } = options;
+
+  const requestHeaders = buildRequestHeaders(headers, fetchOptions.body);
+
+  try {
+    const response = await fetchWithTimeout(
+      url,
+      {
+        ...fetchOptions,
+        headers: requestHeaders,
+      },
+      timeout
+    );
+
+    // 401 认证失败：尝试刷新 token 后重试一次
+    if (response.status === 401) {
+      return retryAfterUnauthorized<T>(
+        url,
+        fetchOptions,
+        requestHeaders,
+        timeout,
+        skipErrorHandler
+      );
+    }
+
+    return consumeResponse<T>(response, skipErrorHandler);
+  } catch (error) {
+    throw normalizeRequestError(error);
   }
 }
 

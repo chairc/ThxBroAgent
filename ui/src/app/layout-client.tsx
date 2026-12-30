@@ -31,6 +31,53 @@ import { LeftPanel } from '@/components/sessions/left-panel'
 import { FrontendRouteGuard } from '@/components/frontend-route-guard'
 import { Skeleton } from '@/components/ui/skeleton'
 
+interface AuthRedirectState {
+  isLoading: boolean
+  isAuthenticated: boolean
+  isPublicPath: boolean
+  isLoginPath: boolean
+  isAdminPath: boolean
+  isOrgConsolePath: boolean
+  isAdmin: boolean
+  isOrgManager: boolean
+}
+
+/**
+ * 计算未认证/越权访问时的重定向目标
+ *
+ * Args:
+ *   state: 认证状态与当前路径特征
+ *
+ * Returns:
+ *   需要跳转的目标路径；无需跳转时返回 null
+ */
+function resolveAuthRedirect(state: AuthRedirectState): string | null {
+  const {
+    isLoading,
+    isAuthenticated,
+    isPublicPath,
+    isLoginPath,
+    isAdminPath,
+    isOrgConsolePath,
+    isAdmin,
+    isOrgManager,
+  } = state
+
+  if (isLoading) return null
+  if (!isAuthenticated && !isPublicPath) return '/login'
+  if (isAuthenticated && isLoginPath) return '/'
+  if (isAuthenticated && isAdminPath && !isAdmin) {
+    // 组织管理员访问 /admin 时重定向到组织管理页(保留查询参数), 普通用户回首页
+    const search = typeof window === 'undefined' ? '' : window.location.search
+    return isOrgManager ? `/organization${search}` : '/'
+  }
+  if (isAuthenticated && isOrgConsolePath && !isOrgManager) {
+    // 组织控制台面向组织管理员; 平台管理员回 /admin(组织管理在那里只读查看)
+    return isAdmin ? '/admin' : '/'
+  }
+  return null
+}
+
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, isAdmin, isOrgManager } = useAuth()
   const pathname = usePathname()
@@ -46,19 +93,17 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const canEnterAdmin = isAdmin || isOrgManager
 
   React.useEffect(() => {
-    if (isLoading) return
-    if (!isAuthenticated && !isPublicPath) {
-      router.push('/login')
-    } else if (isAuthenticated && isLoginPath) {
-      router.push('/')
-    } else if (isAuthenticated && isAdminPath && !isAdmin) {
-      // 组织管理员访问 /admin 时重定向到组织管理页(保留查询参数), 普通用户回首页
-      const search = typeof window === 'undefined' ? '' : window.location.search
-      router.push(isOrgManager ? `/organization${search}` : '/')
-    } else if (isAuthenticated && isOrgConsolePath && !isOrgManager) {
-      // 组织控制台面向组织管理员; 平台管理员回 /admin(组织管理在那里只读查看)
-      router.push(isAdmin ? '/admin' : '/')
-    }
+    const target = resolveAuthRedirect({
+      isLoading,
+      isAuthenticated,
+      isPublicPath,
+      isLoginPath,
+      isAdminPath,
+      isOrgConsolePath,
+      isAdmin,
+      isOrgManager,
+    })
+    if (target) router.push(target)
   }, [isAuthenticated, isLoading, isPublicPath, isLoginPath, isAdminPath, isOrgConsolePath, isAdmin, isOrgManager, canEnterAdmin, router])
 
   if (isLoading) {

@@ -18,15 +18,7 @@ import {useState} from 'react'
 import {useRouter} from 'next/navigation'
 import {toast} from 'sonner'
 import {ArrowLeft, Trash2} from 'lucide-react'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {Button} from '@/components/ui/button'
+import {ConfirmDialog} from '@/components/ui/confirm-dialog'
 import {taskExecutionApi, ApiError} from '@/lib/api'
 import type {TaskExecution} from '@/lib/api/types'
 import {useExecutionHistory} from '@/hooks/use-execution-history'
@@ -198,33 +190,16 @@ export function TaskSessionHistory({taskId, taskName, onBack}: TaskSessionHistor
       </div>
 
       {/* 删除确认弹窗 */}
-      <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-semibold">{t('automation.sessionHistory.deleteTitle')}</DialogTitle>
-            <DialogDescription className="text-sm text-muted-foreground leading-relaxed">
-              {t('automation.sessionHistory.deleteConfirm')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              className="cursor-pointer"
-              onClick={() => setDeleteTarget(null)}
-              disabled={deleting}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              className="cursor-pointer"
-              onClick={confirmDelete}
-              disabled={deleting}
-            >
-              {deleting ? t('automation.common.deleting') : t('common.confirmDelete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title={t('automation.sessionHistory.deleteTitle')}
+        description={t('automation.sessionHistory.deleteConfirm')}
+        destructive={false}
+        loading={deleting}
+        loadingText={t('automation.common.deleting')}
+        onConfirm={confirmDelete}
+      />
     </div>
   )
 }

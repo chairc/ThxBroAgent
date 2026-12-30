@@ -13,9 +13,36 @@
 // limitations under the License.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
-import { I18nProvider } from '@/i18n/provider'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { I18nProvider, useI18n } from '@/i18n/provider'
+import type { KnowledgeBase } from '@/lib/api/types'
 import { KnowledgeManager } from './knowledge-manager'
+
+/** 测试用知识库 */
+const TEST_KB: KnowledgeBase = {
+  kb_id: 'kb-1',
+  name: '产品知识库',
+  description: '产品文档与常见问题',
+  icon: '',
+  scope: 'global',
+  enabled: true,
+  chunk_mode: 'general',
+  parent_child_mode: 'paragraph',
+  chunk_delimiter: '\\n',
+  preprocessing_rules: [],
+  index_method: 'high_quality',
+  retrieval_mode: 'hybrid',
+  embedding_base_url: '',
+  embedding_model: '',
+  embedding_dim: 768,
+  similarity_threshold: 0.5,
+  top_k: 3,
+  rerank_model: '',
+  chunk_size: 1024,
+  chunk_overlap: 50,
+  created_at: null,
+  updated_at: null,
+}
 
 const mocks = vi.hoisted(() => ({
   can: vi.fn<(code: string) => boolean>(() => true),
@@ -77,6 +104,14 @@ function renderManager() {
   )
 }
 
+/** 测试用语言切换按钮 */
+function LocaleSwitch() {
+  const { setLocale } = useI18n()
+  return (
+    <button type="button" onClick={() => setLocale('en-US')}>switch-locale</button>
+  )
+}
+
 describe('KnowledgeManager 权限门控', () => {
   beforeEach(() => {
     mocks.can.mockReset()
@@ -111,5 +146,57 @@ describe('KnowledgeManager 权限门控', () => {
     await waitFor(() => expect(mocks.listKnowledgeBases).toHaveBeenCalledTimes(1))
     expect(screen.getAllByTitle('新建知识库').length).toBeGreaterThan(0)
     expect(screen.getAllByRole('button', { name: '新建知识库' }).length).toBeGreaterThan(0)
+  })
+
+  it('切换语言后使用最新翻译函数重新加载知识库列表', async () => {
+    mocks.can.mockReturnValue(true)
+    render(
+      <I18nProvider initialLocale="zh-CN" i18nEnabled>
+        <LocaleSwitch />
+        <KnowledgeManager />
+      </I18nProvider>,
+    )
+
+    await waitFor(() => expect(mocks.listKnowledgeBases).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'switch-locale' }))
+    await waitFor(() => expect(mocks.listKnowledgeBases).toHaveBeenCalledTimes(2))
+  })
+
+  it('加载知识库后展示总览卡片并进入详情管理', async () => {
+    mocks.can.mockReturnValue(true)
+    mocks.listKnowledgeBases.mockResolvedValue({ knowledge_bases: [TEST_KB] })
+    renderManager()
+
+    const card = await screen.findByTitle('进入「产品知识库」管理')
+    expect(screen.getByText('共 1 个知识库, 点击卡片进入配置与管理')).toBeInTheDocument()
+    fireEvent.click(card)
+
+    expect(screen.getByText('配置概览')).toBeInTheDocument()
+    expect(screen.getByText('文档管理')).toBeInTheDocument()
+    expect(await screen.findByText('暂无文档, 点击「导入文档」添加')).toBeInTheDocument()
+    expect(mocks.listDocuments).toHaveBeenCalledWith('kb-1')
+  })
+
+  it('只读模式下详情页隐藏写操作入口', async () => {
+    mocks.can.mockImplementation((code: string) => code === 'asset.library.knowledge.read')
+    mocks.listKnowledgeBases.mockResolvedValue({ knowledge_bases: [TEST_KB] })
+    renderManager()
+
+    fireEvent.click(await screen.findByTitle('进入「产品知识库」管理'))
+    expect(await screen.findByText('暂无文档, 点击「导入文档」添加')).toBeInTheDocument()
+    expect(screen.getByText('配置概览')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '编辑设置' })).toBeNull()
+    expect(screen.queryByTitle('导入文档')).toBeNull()
+  })
+
+  it('详情页删除按钮打开知识库删除确认框', async () => {
+    mocks.can.mockReturnValue(true)
+    mocks.listKnowledgeBases.mockResolvedValue({ knowledge_bases: [TEST_KB] })
+    renderManager()
+
+    fireEvent.click(await screen.findByTitle('进入「产品知识库」管理'))
+    expect(await screen.findByText('暂无文档, 点击「导入文档」添加')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '删除' }))
+    expect(await screen.findByText('确认删除知识库')).toBeInTheDocument()
   })
 })

@@ -22,9 +22,9 @@ from typing import Dict, List, Optional
 
 import pytest
 
-from app.application.drive import drive_access_mixin as drive_access_module
-from app.application.drive import drive_entries_mixin as drive_entries_module
-from app.application.drive import drive_sharing_mixin as drive_sharing_module
+from app.application.drive.library import access as drive_access_module
+from app.application.drive.library import entries as drive_entries_module
+from app.application.drive.library import sharing as drive_sharing_module
 from app.application.drive.service import (
     DriveService,
     normalize_entry_name,

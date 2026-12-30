@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   updateCreditPricing: vi.fn(),
   assignUserSubscription: vi.fn(),
   assignOrganizationSubscription: vi.fn(),
+  listUsers: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -211,5 +212,56 @@ describe('UserPlanPanel', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '删除' }))
 
     await waitFor(() => expect(mocks.deletePlan).toHaveBeenCalledWith('pro'))
+  })
+
+  it('关闭编辑弹窗后再次打开按计划原始值重置表单', async () => {
+    renderPanel()
+    const dialog = await openEditDialog()
+    fireEvent.change(within(dialog).getByLabelText('计划名称'), { target: { value: 'Changed' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    const reopened = await openEditDialog()
+    expect(within(reopened).getByLabelText('计划名称')).toHaveValue('Pro')
+    expect(within(reopened).getByLabelText('计划描述')).toHaveValue('For professional users')
+  })
+
+  it('编辑后新建计划使用空表单初始值', async () => {
+    mocks.createPlan.mockResolvedValue({})
+    renderPanel()
+    const dialog = await openEditDialog()
+    fireEvent.change(within(dialog).getByLabelText('计划名称'), { target: { value: 'Changed' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: '新建计划' }))
+    const createDialog = await screen.findByRole('dialog')
+    expect(within(createDialog).getByLabelText('计划名称')).toHaveValue('')
+    expect(within(createDialog).getByLabelText('档位排序')).toHaveValue(0)
+  })
+
+  it('分配订阅空关键词不请求用户且清空后隐藏旧结果', async () => {
+    mocks.listUsers.mockResolvedValue({
+      users: [{ user_id: 'u1', username: 'alice', phone: '', role: 'user', is_active: true }],
+      pagination: { page: 1, page_size: 10, total: 1, total_pages: 1 },
+    })
+    renderPanel()
+    await screen.findByText('专业版')
+    fireEvent.click(screen.getByRole('button', { name: '分配订阅' }))
+    const dialog = await screen.findByRole('dialog')
+    const input = within(dialog).getByLabelText('分配目标')
+
+    // 空关键词不触发搜索, 也不渲染无结果提示
+    expect(mocks.listUsers).not.toHaveBeenCalled()
+    expect(within(dialog).queryByText('未找到匹配用户')).toBeNull()
+
+    fireEvent.change(input, { target: { value: 'ali' } })
+    expect(await within(dialog).findByText('alice')).toBeTruthy()
+    expect(mocks.listUsers).toHaveBeenCalledWith({ search: 'ali', page: 1, page_size: 10 })
+
+    fireEvent.change(input, { target: { value: '' } })
+    expect(within(dialog).queryByText('alice')).toBeNull()
+    expect(within(dialog).queryByText('未找到匹配用户')).toBeNull()
+    expect(mocks.listUsers).toHaveBeenCalledTimes(1)
   })
 })
