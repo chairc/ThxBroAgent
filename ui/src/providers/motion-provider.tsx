@@ -73,7 +73,6 @@ export function MotionProvider({ children }: { children: React.ReactNode }) {
     setPreferenceState(normalizeMotionPreference(stored))
 
     const mediaQuery = window.matchMedia?.(REDUCED_MOTION_QUERY)
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 挂载时同步系统设置是一次性初始化
     setSystemReducedMotion(Boolean(mediaQuery?.matches))
 
     const handleSystemChange = (event: MediaQueryListEvent) => setSystemReducedMotion(event.matches)

@@ -19,15 +19,14 @@ import { useI18n } from '@/i18n/provider'
 import { fileApi } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Download, FileText, X } from 'lucide-react'
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area'
-import { PdfPreview } from '@/components/preview/pdf-preview'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { MarkdownContent } from '@/components/markdown/markdown-content'
 import { formatFileSize } from '@/lib/utils'
 import { toast } from 'sonner'
 import { resolvePreviewKind, exceedsPreviewLimit, PREVIEW_LIMITS, type PreviewKind } from '@/lib/files/file-preview'
 import type { AttachmentFile } from '@/lib/session/session-events'
 import { deferTask } from '@/lib/ui/defer'
+import { FilePreviewContent, shouldShowSheetTabs } from './file-preview-content'
+import { applyPreviewOutcome, loadPreviewOutcome, type SheetPreviewData } from './file-preview-loaders'
 
 export type FilePreviewPanelProps = Readonly<{
   /** 要预览的文件信息 */
@@ -47,19 +46,6 @@ async function loadXlsxParser() {
 
 async function loadPptxRenderer() {
   return import('pptx-preview')
-}
-
-/** xlsx工作表预览数据(行数截断防大表DOM爆炸) */
-interface SheetPreviewData {
-  name: string
-  rows: string[][]
-  totalRows: number
-  truncated: boolean
-}
-
-/** 单元格超长文本被列宽上限截断(见globals.css .xlsx-preview-table),超过阈值补title悬浮看全文 */
-function cellTooltip(value: string): string | undefined {
-  return value.length > 20 ? value : undefined
 }
 
 export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
@@ -203,66 +189,47 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
     setTextTruncated(false)
 
     try {
-      if (type === 'image') {
-        const url = await resolveUrl(fileId)
-        if (!isCurrent()) {
-          URL.revokeObjectURL(url)
-          return
-        }
-        setPreviewUrl(url)
-      } else if (type === 'pdf') {
-        // 桌面网页端沿用浏览器内建PDF预览(iframe);
-        // 移动端浏览器不支持iframe内嵌PDF(提示"需要其他应用打开"/空白),
-        // 改为下载原始字节交由 PdfPreview 用 pdf.js 画布渲染
-        if (isMobile) {
-          const blob = await fileApi.downloadFile(fileId)
-          const buffer = await blob.arrayBuffer()
-          if (!isCurrent()) return
-          setPdfData(buffer)
-        } else {
-          const url = await buildTypedBlobUrl(fileId, 'application/pdf')
-          if (!isCurrent()) {
-            URL.revokeObjectURL(url)
-            return
-          }
-          setPreviewUrl(url)
-        }
-      } else if (type === 'html') {
-        // 直链附带response-content-disposition=attachment(友好文件名下载头),
-        // iframe中的html遇该头会触发下载而非渲染;blob URL无disposition语义。
-        // 以字节重建blob并显式声明text/html: 历史文件mime记录为空时响应
-        // Content-Type退化为text/plain,iframe会显示源码而非渲染网页
-        const url = await buildTypedBlobUrl(fileId, 'text/html; charset=utf-8')
-        if (!isCurrent()) {
-          URL.revokeObjectURL(url)
-          return
-        }
-        setPreviewUrl(url)
-      } else if (type === 'text' || type === 'markdown') {
-        // 大文件只读前512KB(防blob.text()全量解码+全量渲染卡死主线程);markdown 读取链路相同
-        const blob = await fileApi.downloadFile(fileId)
-        const oversized = blob.size > PREVIEW_LIMITS.TEXT_MAX_BYTES
-        const slice = oversized ? blob.slice(0, PREVIEW_LIMITS.TEXT_MAX_BYTES) : blob
-        const text = await slice.text()
-        if (!isCurrent()) return
-        setContent(text)
-        setTextTruncated(oversized)
-      } else if (type === 'docx') {
+      if (type === 'docx') {
         // docx渲染需容器已挂载,延后到effect中执行(此处仅慢文档提示)
         if (fileSize > PREVIEW_LIMITS.DOCX_SLOW_HINT_BYTES) {
           toast.info(t('preview.docx.slowHint'))
         }
-      } else if (type === 'pptx') {
+        return
+      }
+      if (type === 'pptx') {
         // pptx渲染需容器已挂载,延后到effect中执行(此处仅慢演示文稿提示)
         if (fileSize > PREVIEW_LIMITS.PPTX_SLOW_HINT_BYTES) {
           toast.info(t('preview.pptx.slowHint'))
         }
-      } else if (type === 'xlsx') {
-        const result = await parseXlsx(fileId)
-        if (!isCurrent()) return
-        setSheets(result)
-        setActiveSheet(0)
+        return
       }
+
+      const outcome = await loadPreviewOutcome(type, {
+        fileId,
+        isCurrent,
+        isMobile,
+        resolveUrl,
+        buildTypedBlobUrl,
+        downloadFile: fileApi.downloadFile,
+        parseXlsx,
+      })
+      if (!outcome) {
+        return
+      }
+      if (!isCurrent()) {
+        if (outcome.type === 'url') {
+          URL.revokeObjectURL(outcome.url)
+        }
+        return
+      }
+      applyPreviewOutcome(outcome, {
+        setPreviewUrl,
+        setPdfData,
+        setContent,
+        setTextTruncated,
+        setSheets,
+        setActiveSheet,
+      })
     } catch (err) {
       if (!isCurrent()) return
       const msg = err instanceof Error ? err.message : t('preview.error.loadFailed')
@@ -432,7 +399,7 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
       </div>
 
       {/* xlsx工作表切换标签 */}
-      {kind === 'xlsx' && sheets.length > 1 && !loading && !error && (
+      {shouldShowSheetTabs(kind, sheets.length, loading, error) && (
         <div className="flex items-center gap-1 px-4 py-2 border-b border-border overflow-x-auto flex-shrink-0 bg-card">
           {sheets.map((sheet, index) => (
             <button
@@ -451,166 +418,24 @@ export function FilePreviewPanel({ file, onClose }: FilePreviewPanelProps) {
       )}
 
       {/* 内容区域 */}
-      <div className="flex-1 overflow-hidden">
-        {loading && (
-          <div className="flex items-center justify-center h-full">
-            <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
-          </div>
-        )}
-
-        {error && !loading && (
-          <div className="flex items-center justify-center h-full px-6">
-            <p className="text-sm text-destructive">{error}</p>
-          </div>
-        )}
-
-        {(!loading && !error && kind === 'unsupported') || (blockedBySize && !loading && !error) ? (
-          <div className="flex flex-col items-center justify-center h-full px-6 gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted text-muted-foreground">
-              <FileText size={32} />
-            </div>
-            <div className="text-center">
-              <p className="text-sm text-foreground font-medium">
-                {blockedBySize
-                  ? t('preview.unsupported.tooLarge')
-                  : t('preview.unsupported.hint')}
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                {t('preview.unsupported.downloadHint')}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleDownload}
-              className="gap-2"
-            >
-              <Download size={16} />
-              {t('preview.unsupported.downloadAction')}
-            </Button>
-          </div>
-        ) : null}
-
-        {!loading && !error && kind === 'image' && previewUrl && (
-          <ScrollArea className="h-full">
-            <div className="p-4">
-              {/* eslint-disable-next-line @next/next/no-img-element -- 预览图来自本地/沙箱文件, 无法走 next/image 静态优化 */}
-              <img
-                src={previewUrl}
-                alt={file.filename}
-                className="max-w-full h-auto rounded-lg border"
-              />
-            </div>
-          </ScrollArea>
-        )}
-
-        {!loading && !error && kind === 'pdf' && isMobile && pdfData && (
-          // 移动端: pdf.js画布渲染, 不依赖浏览器内建PDF插件
-          <ScrollArea className="h-full">
-            <div className="p-3">
-              <PdfPreview data={pdfData} />
-            </div>
-          </ScrollArea>
-        )}
-
-        {!loading && !error && kind === 'pdf' && !isMobile && previewUrl && (
-          // 桌面网页端: 沿用浏览器内建PDF预览
-          <iframe
-            src={previewUrl}
-            title={file.filename}
-            className="w-full h-full border-0"
-          />
-        )}
-
-        {!loading && !error && kind === 'html' && previewUrl && (
-          // sandbox仅放行脚本(自包含报告的内联图表交互);opaque origin隔离,
-          // 禁止same-origin/顶层导航/表单提交,杜绝agent生成内容逃逸预览沙箱
-          <iframe
-            src={previewUrl}
-            title={file.filename}
-            sandbox="allow-scripts"
-            referrerPolicy="no-referrer"
-            className="w-full h-full border-0 bg-white"
-          />
-        )}
-
-        {!loading && !error && kind === 'docx' && (
-          <ScrollArea className="h-full">
-            {/* docx-preview渲染目标: 分页纸张样式由库内嵌,外层提供灰底衬托 */}
-            <div ref={docxContainerRef} className="docx-preview-container bg-muted p-4 min-h-full" />
-            {/* 纸张宽度常超出面板宽度,需横向滚动条(docx表格/宽页面不被裁剪) */}
-            <ScrollBar orientation="horizontal" />
-          </ScrollArea>
-        )}
-
-        {!loading && !error && kind === 'xlsx' && sheets.length > 0 && (
-          <ScrollArea className="h-full">
-            <div className="p-4 xlsx-preview-table">
-              <table>
-                <thead>
-                  <tr>
-                    {(sheets[activeSheet].rows[0] ?? []).map((cell, i) => (
-                      <th key={i} title={cellTooltip(cell)}>{cell}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {sheets[activeSheet].rows.slice(1).map((row, ri) => (
-                    <tr key={ri}>
-                      {row.map((cell, ci) => (
-                        <td key={ci} title={cellTooltip(cell)}>{cell}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {sheets[activeSheet].truncated && (
-                <p className="mt-3 mb-1 text-xs text-muted-foreground">
-                  {t('preview.xlsx.truncated', {
-                    total: sheets[activeSheet].totalRows.toLocaleString(),
-                    limit: PREVIEW_LIMITS.XLSX_MAX_RENDER_ROWS,
-                  })}
-                </p>
-              )}
-            </div>
-            {/* 列数多时表格宽度超出面板宽度,需横向滚动条(否则右侧列被裁剪) */}
-            <ScrollBar orientation="horizontal" />
-          </ScrollArea>
-        )}
-
-        {!loading && !error && kind === 'pptx' && (
-          <ScrollArea className="h-full">
-            {/* pptx-preview渲染目标: 幻灯片宽度取容器实测宽度(容器不留横向内边距,否则等比缩放后会撑出横向溢出) */}
-            <div ref={pptxContainerRef} className="pptx-preview-container bg-muted py-4 min-h-full" />
-            {/* 面板宽度收窄后幻灯片比容器宽,保留横向滚动条避免内容被裁剪 */}
-            <ScrollBar orientation="horizontal" />
-          </ScrollArea>
-        )}
-
-        {!loading && !error && (kind === 'text' || kind === 'markdown') && content !== null && (
-          <ScrollArea className="h-full">
-            {kind === 'markdown' ? (
-              // markdown渲染为富文本(标题/列表/表格/链接),不再以源码形态展示
-              <div className="p-4">
-                <MarkdownContent content={content} className="md-preview" />
-              </div>
-            ) : (
-              <pre className="p-4 text-xs font-mono whitespace-pre-wrap break-words text-foreground">
-                {content}
-              </pre>
-            )}
-            {textTruncated && (
-              <p className="px-4 pb-4 text-xs text-muted-foreground">
-                {t('preview.text.truncated', {
-                  limit: Math.round(PREVIEW_LIMITS.TEXT_MAX_BYTES / 1024),
-                })}
-              </p>
-            )}
-            {/* markdown宽表格/长代码行常超出面板宽度,需横向滚动条(否则右侧内容被裁剪) */}
-            <ScrollBar orientation="horizontal" />
-          </ScrollArea>
-        )}
-      </div>
+      <FilePreviewContent
+        file={file}
+        kind={kind}
+        loading={loading}
+        error={error}
+        blockedBySize={blockedBySize}
+        isMobile={isMobile}
+        previewUrl={previewUrl}
+        pdfData={pdfData}
+        content={content}
+        textTruncated={textTruncated}
+        sheets={sheets}
+        activeSheet={activeSheet}
+        docxContainerRef={docxContainerRef}
+        pptxContainerRef={pptxContainerRef}
+        onDownload={handleDownload}
+        t={t}
+      />
     </div>
   )
 }

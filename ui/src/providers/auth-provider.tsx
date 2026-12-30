@@ -16,7 +16,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { authApi, setToken, removeToken, getToken, setRefreshToken, getRefreshToken, onAuthExpired, API_CONFIG } from '@/lib/api'
+import { authApi, setToken, removeToken, getToken, setRefreshToken, getRefreshToken, onAuthExpired } from '@/lib/api'
 import { useI18n } from '@/i18n/provider'
 import { resolveClientLocale } from '@/i18n/client'
 import { translate } from '@/i18n/translate'
@@ -374,16 +374,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // 2.异步通知后端将令牌加入黑名单(不阻塞跳转)
     if (accessToken) {
-      void fetch(`${API_CONFIG.baseURL}/auth/logout`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`,
-          'X-Refresh-Token': refreshToken || '',
-        },
-      }).catch(() => {
-        // 后端登出失败不影响前端登出流程
-      })
+      void authApi.logout({ accessToken, refreshToken })
     }
 
     // 3.后台尽力清除 IdP 服务端会话(隐藏iframe访问登出页)

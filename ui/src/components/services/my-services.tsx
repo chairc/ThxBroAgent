@@ -14,68 +14,49 @@
 
 'use client'
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { deferTask } from '@/lib/ui/defer'
-import { Pencil, Plus, Search, Trash } from 'lucide-react'
+import { Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
 import { SidebarTrigger, HEADER_SIDEBAR_TRIGGER_CLASS } from '@/components/ui/sidebar'
 import { userServiceApi } from '@/lib/api'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useAssetPermission } from '@/hooks/use-asset-permission'
 import { AssetNoPermission, AssetReadonlyHint } from '@/components/asset-permission-gate'
-import type {
-  CreateUserA2AServerParams,
-  CreateUserMCPServerParams,
-  UserA2AServer,
-  UserMCPServer,
-} from '@/lib/api/types'
+import type { UserA2AServer, UserMCPServer } from '@/lib/api/types'
 import { useI18n } from '@/i18n/provider'
 import { useMotion } from '@/providers/motion-provider'
+import { A2aServiceDialog, McpServiceDialog } from './my-services-form-dialogs'
+import { MyServicesListView, type ServiceTab } from './my-services-list'
 
-type ServiceTab = 'mcp' | 'a2a'
-
-/** 将 "Key: Value" 多行文本解析为请求头字典(空行忽略) */
-function parseHeaders(text: string): Record<string, string> {
-  const headers: Record<string, string> = {}
-  for (const line of text.split('\n')) {
-    const idx = line.indexOf(':')
-    if (idx <= 0) continue
-    const key = line.slice(0, idx).trim()
-    const value = line.slice(idx + 1).trim()
-    if (key && value) headers[key] = value
-  }
-  return headers
+/**
+ * 解析 MCP 删除确认文案中的服务名
+ *
+ * Args:
+ *   target: 待删除的 MCP 服务, 为 null 时返回空字符串
+ *
+ * Returns:
+ *   MCP 服务名或空字符串
+ */
+function mcpDeleteName(target: UserMCPServer | null): string {
+  return target?.server_name ?? ''
 }
 
-/** 将请求头字典格式化为可编辑文本(脱敏值原样保留,提交时会沿用原凭证) */
-function formatHeaders(headers: Record<string, string> | undefined): string {
-  return Object.entries(headers ?? {})
-    .map(([key, value]) => `${key}: ${value}`)
-    .join('\n')
+/**
+ * 解析 A2A 删除确认文案中的服务名(优先 name, 回退 id)
+ *
+ * Args:
+ *   target: 待删除的 A2A 服务, 为 null 时返回空字符串
+ *
+ * Returns:
+ *   A2A 服务名、服务 ID 或空字符串
+ */
+function a2aDeleteName(target: UserA2AServer | null): string {
+  return target?.name || target?.id || ''
 }
 
 /**
@@ -101,26 +82,11 @@ export function MyServices() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
 
-  // ---------- MCP 表单 ----------
+  // ---------- 表单弹窗 ----------
   const [mcpDialogOpen, setMcpDialogOpen] = useState(false)
   const [editingMcp, setEditingMcp] = useState<UserMCPServer | null>(null)
-  const [mcpName, setMcpName] = useState('')
-  const [mcpUrl, setMcpUrl] = useState('')
-  const [mcpDescription, setMcpDescription] = useState('')
-  const [mcpTransport, setMcpTransport] = useState<'streamable_http' | 'sse'>('streamable_http')
-  const [mcpAuthScheme, setMcpAuthScheme] = useState<'none' | 'static_headers'>('none')
-  const [mcpHeaders, setMcpHeaders] = useState('')
-  const [mcpSaving, setMcpSaving] = useState(false)
-
-  // ---------- A2A 表单 ----------
   const [a2aDialogOpen, setA2aDialogOpen] = useState(false)
   const [editingA2a, setEditingA2a] = useState<UserA2AServer | null>(null)
-  const [a2aBaseUrl, setA2aBaseUrl] = useState('')
-  const [a2aAuthScheme, setA2aAuthScheme] =
-    useState<'static_headers' | 'bearer_token' | 'api_key'>('bearer_token')
-  const [a2aTokenHeader, setA2aTokenHeader] = useState('')
-  const [a2aCredential, setA2aCredential] = useState('')
-  const [a2aSaving, setA2aSaving] = useState(false)
 
   const [mcpDeleteTarget, setMcpDeleteTarget] = useState<UserMCPServer | null>(null)
   const [a2aDeleteTarget, setA2aDeleteTarget] = useState<UserA2AServer | null>(null)
@@ -163,71 +129,13 @@ export function MyServices() {
   const openCreateMcp = () => {
     if (!canWriteMcp) return
     setEditingMcp(null)
-    setMcpName('')
-    setMcpUrl('')
-    setMcpDescription('')
-    setMcpTransport('streamable_http')
-    setMcpAuthScheme('none')
-    setMcpHeaders('')
     setMcpDialogOpen(true)
   }
 
   const openEditMcp = (server: UserMCPServer) => {
     if (!canWriteMcp) return
     setEditingMcp(server)
-    setMcpName(server.server_name)
-    setMcpUrl(server.url ?? '')
-    setMcpDescription(server.description ?? '')
-    setMcpTransport(server.transport as 'streamable_http' | 'sse')
-    setMcpAuthScheme(server.auth_scheme)
-    setMcpHeaders(formatHeaders(server.headers_masked))
     setMcpDialogOpen(true)
-  }
-
-  const saveMcp = async () => {
-    if (!canWriteMcp) return
-    const headers = parseHeaders(mcpHeaders)
-    if (editingMcp) {
-      const params: Partial<CreateUserMCPServerParams> = {
-        url: mcpUrl.trim(),
-        description: mcpDescription,
-        transport: mcpTransport,
-        auth_scheme: mcpAuthScheme,
-        headers: mcpAuthScheme === 'static_headers' ? headers : undefined,
-      }
-      setMcpSaving(true)
-      try {
-        await userServiceApi.updateMCPServer(editingMcp.server_name, params)
-        toast.success(t('services.mcp.updated'))
-        setMcpDialogOpen(false)
-        await loadAllowed()
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : t('services.list.updateFailed'))
-      } finally {
-        setMcpSaving(false)
-      }
-      return
-    }
-
-    const params: CreateUserMCPServerParams = {
-      server_name: mcpName.trim(),
-      url: mcpUrl.trim(),
-      description: mcpDescription,
-      transport: mcpTransport,
-      auth_scheme: mcpAuthScheme,
-      headers: mcpAuthScheme === 'static_headers' ? headers : undefined,
-    }
-    setMcpSaving(true)
-    try {
-      await userServiceApi.createMCPServer(params)
-      toast.success(t('services.mcp.created'))
-      setMcpDialogOpen(false)
-      await loadAllowed()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('services.list.createFailed'))
-    } finally {
-      setMcpSaving(false)
-    }
   }
 
   const toggleMcp = async (server: UserMCPServer) => {
@@ -264,83 +172,13 @@ export function MyServices() {
   const openCreateA2a = () => {
     if (!canWriteA2a) return
     setEditingA2a(null)
-    setA2aBaseUrl('')
-    setA2aAuthScheme('bearer_token')
-    setA2aTokenHeader('')
-    setA2aCredential('')
     setA2aDialogOpen(true)
   }
 
   const openEditA2a = (server: UserA2AServer) => {
     if (!canWriteA2a) return
     setEditingA2a(server)
-    setA2aBaseUrl(server.base_url)
-    setA2aAuthScheme(server.auth_scheme)
-    setA2aTokenHeader(server.auth_token_header ?? '')
-    if (server.auth_scheme === 'static_headers') {
-      const headers = Object.fromEntries(
-        Object.entries(server.auth_config_masked)
-          .filter(([key]) => key.startsWith('headers.'))
-          .map(([key, value]) => [key.slice('headers.'.length), value])
-      )
-      setA2aCredential(formatHeaders(headers))
-    } else if (server.auth_scheme === 'bearer_token') {
-      setA2aCredential(server.auth_config_masked.token ?? '')
-    } else {
-      setA2aCredential(server.auth_config_masked.api_key ?? '')
-    }
     setA2aDialogOpen(true)
-  }
-
-  const buildA2aAuthConfig = (): Record<string, unknown> => {
-    if (a2aAuthScheme === 'static_headers') {
-      return { headers: parseHeaders(a2aCredential) }
-    }
-    if (a2aAuthScheme === 'bearer_token') {
-      return { token: a2aCredential }
-    }
-    return { api_key: a2aCredential }
-  }
-
-  const saveA2a = async () => {
-    if (!canWriteA2a) return
-    if (editingA2a) {
-      setA2aSaving(true)
-      try {
-        await userServiceApi.updateA2AServer(editingA2a.id, {
-          base_url: a2aBaseUrl.trim(),
-          auth_scheme: a2aAuthScheme,
-          auth_token_header: a2aTokenHeader || undefined,
-          auth_config: buildA2aAuthConfig(),
-        })
-        toast.success(t('services.a2a.updated'))
-        setA2aDialogOpen(false)
-        await loadAllowed()
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : t('services.list.updateFailed'))
-      } finally {
-        setA2aSaving(false)
-      }
-      return
-    }
-
-    const params: CreateUserA2AServerParams = {
-      base_url: a2aBaseUrl.trim(),
-      auth_scheme: a2aAuthScheme,
-      auth_token_header: a2aTokenHeader || undefined,
-      auth_config: buildA2aAuthConfig(),
-    }
-    setA2aSaving(true)
-    try {
-      await userServiceApi.createA2AServer(params)
-      toast.success(t('services.a2a.created'))
-      setA2aDialogOpen(false)
-      await loadAllowed()
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('services.list.createFailed'))
-    } finally {
-      setA2aSaving(false)
-    }
   }
 
   const toggleA2a = async (server: UserA2AServer) => {
@@ -438,337 +276,51 @@ export function MyServices() {
 
       {!canWriteActive && <AssetReadonlyHint className="mx-4 mt-3" />}
 
-      <RefreshableContent
-        refreshing={refreshing && (mcpServers.length > 0 || a2aServers.length > 0)}
-        className="min-h-0 flex-1"
-        contentClassName="h-full overflow-auto p-4"
-      >
-        {loading && mcpServers.length === 0 && a2aServers.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
-        ) : activeTab === 'mcp' ? (
-          visibleMcp.length === 0 ? (
-            <EmptyHint text={t('services.list.emptyMcp')} motion={motionEnabled} />
-          ) : (
-            <div className="grid gap-3 lg:grid-cols-2">
-              {visibleMcp.map((server, index) => (
-                <div
-                  key={server.server_name}
-                  className={`rounded-lg border bg-card p-4${motionEnabled ? ' motion-list-item' : ''}`}
-                  style={
-                    motionEnabled
-                      ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
-                      : undefined
-                  }
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate font-medium">{server.server_name}</span>
-                        <Badge variant="outline">{server.auth_scheme}</Badge>
-                        {server.enabled ? (
-                          <Badge>{t('services.list.enabled')}</Badge>
-                        ) : (
-                          <Badge variant="secondary">{t('services.list.disabled')}</Badge>
-                        )}
-                      </div>
-                      <p className="mt-1 truncate text-xs text-muted-foreground">
-                        {server.description || t('services.list.noDescription')}
-                      </p>
-                      <p className="mt-1 truncate text-xs text-muted-foreground">{server.url}</p>
-                    </div>
-                    {canWriteMcp && (
-                      <Switch
-                        checked={server.enabled}
-                        onCheckedChange={() => void toggleMcp(server)}
-                      />
-                    )}
-                  </div>
-                  <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                    <span>
-                      {t('services.list.mcpMeta', {
-                        transport: server.transport,
-                        status: server.auth_configured
-                          ? t('services.list.authConfigured')
-                          : t('services.list.authNotConfigured'),
-                      })}
-                    </span>
-                    {canWriteMcp && (
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="icon" onClick={() => openEditMcp(server)}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setMcpDeleteTarget(server)}
-                        >
-                          <Trash className="h-4 w-4 text-destructive" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )
-        ) : visibleA2a.length === 0 ? (
-          <EmptyHint text={t('services.list.emptyA2a')} motion={motionEnabled} />
-        ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {visibleA2a.map((server, index) => (
-              <div
-                key={server.id}
-                className={`rounded-lg border bg-card p-4${motionEnabled ? ' motion-list-item' : ''}`}
-                style={
-                  motionEnabled
-                    ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
-                    : undefined
-                }
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate font-medium">{server.name || server.id}</span>
-                      <Badge variant="outline">{server.auth_scheme}</Badge>
-                      {server.enabled ? (
-                        <Badge>{t('services.list.enabled')}</Badge>
-                      ) : (
-                        <Badge variant="secondary">{t('services.list.disabled')}</Badge>
-                      )}
-                    </div>
-                    <p className="mt-1 truncate text-xs text-muted-foreground">
-                      {server.base_url}
-                    </p>
-                  </div>
-                  {canWriteA2a && (
-                    <Switch
-                      checked={server.enabled}
-                      onCheckedChange={() => void toggleA2a(server)}
-                    />
-                  )}
-                </div>
-                <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                  <span>
-                    {t('services.list.credentials', {
-                      status: server.auth_configured
-                        ? t('services.list.authConfigured')
-                        : t('services.list.authNotConfigured'),
-                    })}
-                  </span>
-                  {canWriteA2a && (
-                    <div className="flex items-center gap-1">
-                      <Button variant="ghost" size="icon" onClick={() => openEditA2a(server)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setA2aDeleteTarget(server)}
-                      >
-                        <Trash className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </RefreshableContent>
+      <MyServicesListView
+        activeTab={activeTab}
+        loading={loading}
+        refreshing={refreshing}
+        motionEnabled={motionEnabled}
+        mcpCount={mcpServers.length}
+        a2aCount={a2aServers.length}
+        visibleMcp={visibleMcp}
+        visibleA2a={visibleA2a}
+        canWriteMcp={canWriteMcp}
+        canWriteA2a={canWriteA2a}
+        onToggleMcp={(server) => void toggleMcp(server)}
+        onToggleA2a={(server) => void toggleA2a(server)}
+        onEditMcp={openEditMcp}
+        onEditA2a={openEditA2a}
+        onDeleteMcp={setMcpDeleteTarget}
+        onDeleteA2a={setA2aDeleteTarget}
+      />
 
       {/* MCP 新增/编辑 */}
-      <Dialog open={mcpDialogOpen} onOpenChange={setMcpDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {editingMcp ? t('services.mcp.editTitle') : t('services.mcp.createTitle')}
-            </DialogTitle>
-            <DialogDescription>{t('services.mcp.description')}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="mcp-name">{t('services.mcp.nameLabel')}</Label>
-              <Input
-                id="mcp-name"
-                value={mcpName}
-                disabled={!!editingMcp}
-                placeholder={t('services.mcp.namePlaceholder')}
-                onChange={(event) => setMcpName(event.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="mcp-url">{t('services.form.urlLabel')}</Label>
-              <Input
-                id="mcp-url"
-                value={mcpUrl}
-                placeholder={t('services.mcp.urlPlaceholder')}
-                onChange={(event) => setMcpUrl(event.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="mcp-desc">{t('services.mcp.descriptionLabel')}</Label>
-              <Input
-                id="mcp-desc"
-                value={mcpDescription}
-                onChange={(event) => setMcpDescription(event.target.value)}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>{t('services.mcp.transportLabel')}</Label>
-                <Select
-                  value={mcpTransport}
-                  onValueChange={(value) =>
-                    setMcpTransport(value as 'streamable_http' | 'sse')
-                  }
-                >
-                  <SelectTrigger className="h-9">
-                    <SelectValue placeholder={mcpTransport} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="streamable_http">streamable_http</SelectItem>
-                    <SelectItem value="sse">sse</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label>{t('services.form.authLabel')}</Label>
-                <Select
-                  value={mcpAuthScheme}
-                  onValueChange={(value) =>
-                    setMcpAuthScheme(value as 'none' | 'static_headers')
-                  }
-                >
-                  <SelectTrigger className="h-9">
-                    <SelectValue placeholder={mcpAuthScheme} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">none</SelectItem>
-                    <SelectItem value="static_headers">static_headers</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            {mcpAuthScheme === 'static_headers' && (
-              <div className="space-y-1.5">
-                <Label htmlFor="mcp-headers">{t('services.form.headersLabel')}</Label>
-                <Textarea
-                  id="mcp-headers"
-                  rows={4}
-                  value={mcpHeaders}
-                  placeholder={t('services.mcp.headersPlaceholder')}
-                  onChange={(event) => setMcpHeaders(event.target.value)}
-                />
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setMcpDialogOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              onClick={() => void saveMcp()}
-              disabled={mcpSaving || !mcpUrl.trim() || (!editingMcp && !mcpName.trim())}
-            >
-              {mcpSaving ? t('services.form.saving') : t('common.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {mcpDialogOpen && (
+        <McpServiceDialog
+          editing={editingMcp}
+          canWrite={canWriteMcp}
+          onClose={() => setMcpDialogOpen(false)}
+          onSaved={loadAllowed}
+        />
+      )}
 
       {/* A2A 新增/编辑 */}
-      <Dialog open={a2aDialogOpen} onOpenChange={setA2aDialogOpen}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>
-              {editingA2a ? t('services.a2a.editTitle') : t('services.a2a.createTitle')}
-            </DialogTitle>
-            <DialogDescription>{t('services.a2a.description')}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="a2a-url">{t('services.form.urlLabel')}</Label>
-              <Input
-                id="a2a-url"
-                value={a2aBaseUrl}
-                placeholder={t('services.a2a.urlPlaceholder')}
-                onChange={(event) => setA2aBaseUrl(event.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>{t('services.form.authLabel')}</Label>
-              <Select
-                value={a2aAuthScheme}
-                onValueChange={(value) =>
-                  setA2aAuthScheme(
-                    value as 'static_headers' | 'bearer_token' | 'api_key'
-                  )
-                }
-              >
-                <SelectTrigger className="h-9">
-                  <SelectValue placeholder={a2aAuthScheme} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="bearer_token">bearer_token</SelectItem>
-                  <SelectItem value="api_key">api_key</SelectItem>
-                  <SelectItem value="static_headers">static_headers</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {a2aAuthScheme === 'api_key' && (
-              <div className="space-y-1.5">
-                <Label htmlFor="a2a-header">{t('services.a2a.tokenHeaderLabel')}</Label>
-                <Input
-                  id="a2a-header"
-                  value={a2aTokenHeader}
-                  onChange={(event) => setA2aTokenHeader(event.target.value)}
-                />
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <Label htmlFor="a2a-credential">
-                {a2aAuthScheme === 'static_headers'
-                  ? t('services.form.headersLabel')
-                  : t('services.form.credentialLabel')}
-              </Label>
-              {a2aAuthScheme === 'static_headers' ? (
-                <Textarea
-                  id="a2a-credential"
-                  rows={4}
-                  value={a2aCredential}
-                  onChange={(event) => setA2aCredential(event.target.value)}
-                />
-              ) : (
-                <Input
-                  id="a2a-credential"
-                  type="password"
-                  value={a2aCredential}
-                  placeholder={t('services.a2a.credentialPlaceholder')}
-                  onChange={(event) => setA2aCredential(event.target.value)}
-                />
-              )}
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setA2aDialogOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              onClick={() => void saveA2a()}
-              disabled={a2aSaving || !a2aBaseUrl.trim()}
-            >
-              {a2aSaving ? t('services.form.saving') : t('common.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {a2aDialogOpen && (
+        <A2aServiceDialog
+          editing={editingA2a}
+          canWrite={canWriteA2a}
+          onClose={() => setA2aDialogOpen(false)}
+          onSaved={loadAllowed}
+        />
+      )}
 
       <ConfirmDialog
         open={mcpDeleteTarget !== null}
         onOpenChange={(open) => !open && setMcpDeleteTarget(null)}
         title={t('common.confirmDelete')}
         description={t('services.mcp.deleteConfirm', {
-          name: mcpDeleteTarget?.server_name ?? '',
+          name: mcpDeleteName(mcpDeleteTarget),
         })}
         confirmText={t('common.confirmDelete')}
         cancelText={t('common.cancel')}
@@ -780,21 +332,13 @@ export function MyServices() {
         onOpenChange={(open) => !open && setA2aDeleteTarget(null)}
         title={t('common.confirmDelete')}
         description={t('services.a2a.deleteConfirm', {
-          name: a2aDeleteTarget?.name || a2aDeleteTarget?.id || '',
+          name: a2aDeleteName(a2aDeleteTarget),
         })}
         confirmText={t('common.confirmDelete')}
         cancelText={t('common.cancel')}
         loading={deleting}
         onConfirm={() => void deleteA2a()}
       />
-    </div>
-  )
-}
-
-function EmptyHint({ text, motion }: { text: string; motion?: boolean }) {
-  return (
-    <div className={`flex flex-col items-center justify-center gap-2 py-16 text-sm text-muted-foreground${motion ? ' motion-fade-up' : ''}`}>
-      <p>{text}</p>
     </div>
   )
 }

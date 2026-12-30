@@ -74,29 +74,35 @@ export function parseCsv(text: string): string[][] {
   for (let index = 0; index < source.length; index += 1) {
     const char = source[index]
     if (inQuotes) {
-      if (char === '"') {
-        if (source[index + 1] === '"') {
-          field += '"'
-          index += 1
-        } else {
-          inQuotes = false
-        }
-      } else {
+      if (char !== '"') {
         field += char
+        continue
       }
+      if (source[index + 1] === '"') {
+        field += '"'
+        index += 1
+        continue
+      }
+      inQuotes = false
       continue
     }
     if (char === '"') {
       inQuotes = true
-    } else if (char === ',') {
+      continue
+    }
+    if (char === ',') {
       row.push(field)
       field = ''
-    } else if (char === '\n') {
+      continue
+    }
+    if (char === '\n') {
       row.push(field)
       rows.push(row)
       row = []
       field = ''
-    } else if (char !== '\r') {
+      continue
+    }
+    if (char !== '\r') {
       field += char
     }
   }

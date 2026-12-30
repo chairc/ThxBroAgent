@@ -21,17 +21,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useI18n } from '@/i18n/provider'
 import { useMotion } from '@/providers/motion-provider'
-import { getApiBaseUrl } from '@/lib/api/fetch'
+import { driveApi, type DrivePublicShareMeta } from '@/lib/api'
 import { cn, formatFileSize } from '@/lib/utils'
-
-type PublicMeta = {
-  name: string
-  extension: string
-  mime_type: string
-  size_bytes: number
-  updated_at: string
-  has_password: boolean
-}
 
 /**
  * 外链公开查看页
@@ -41,7 +32,7 @@ type PublicMeta = {
 export function PublicShareView({ token }: Readonly<{ token: string }>) {
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
-  const [meta, setMeta] = useState<PublicMeta | null>(null)
+  const [meta, setMeta] = useState<DrivePublicShareMeta | null>(null)
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -51,20 +42,12 @@ export function PublicShareView({ token }: Readonly<{ token: string }>) {
       setLoading(true)
       setError('')
       try {
-        const query = withPassword
-          ? `?password=${encodeURIComponent(withPassword)}`
-          : ''
-        const response = await fetch(
-          `${getApiBaseUrl()}/drive/public/${encodeURIComponent(token)}${query}`
-        )
-        const payload = await response.json()
-        if (!response.ok || payload.code !== 200) {
-          throw new Error(payload.msg || t('library.public.invalid'))
-        }
-        setMeta(payload.data as PublicMeta)
+        setMeta(await driveApi.getPublicShare(token, withPassword || undefined))
       } catch (err) {
         setMeta(null)
-        setError(err instanceof Error ? err.message : t('library.public.invalid'))
+        setError(
+          err instanceof Error && err.message ? err.message : t('library.public.invalid')
+        )
       } finally {
         setLoading(false)
       }
@@ -117,9 +100,7 @@ export function PublicShareView({ token }: Readonly<{ token: string }>) {
           {meta && !error && (!meta.has_password || password) && (
             <Button asChild>
               <a
-                href={`${getApiBaseUrl()}/drive/public/${encodeURIComponent(token)}/download${
-                  password ? `?password=${encodeURIComponent(password)}` : ''
-                }`}
+                href={driveApi.getPublicShareDownloadUrl(token, password || undefined)}
                 target="_blank"
                 rel="noreferrer"
               >

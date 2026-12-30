@@ -40,7 +40,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useI18n } from '@/i18n/provider'
-import type { MessageKey } from '@/i18n/types'
 import { adminApi } from '@/lib/api'
 import type {
   AdminOrganization,
@@ -55,20 +54,70 @@ import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import { useRefresh } from '@/hooks/use-refresh'
-import { permissionCategoryKey } from './permission-category'
-import { permissionText } from './permission-label'
+import {
+  RoleEditorPanel,
+  renderCategoryLabel,
+  resolveRoleEditState,
+} from './role-editor-panel'
 import { filterRolePermissionCatalog, filterRolePermissionCodes } from './role-permission-scope'
 import { roleDisplayDescription, roleDisplayName } from './role-label'
 
 const ROLE_KEY_PATTERN = /^[a-z][a-z0-9-]{1,63}$/
 
-/** 渲染权限分类文案 */
-function renderCategoryLabel(
-  translate: (key: MessageKey) => string,
-  category: string,
-): string {
-  const key = permissionCategoryKey(category)
-  return key ? translate(key) : category
+/** 角色面板权限门控与组织作用域派生结果 */
+type RolePanelAccess = {
+  /** 当前生效的组织作用域；平台模式未选组织时为 null */
+  scopedOrgId: string | null
+  /** 是否有角色列表读取权限 */
+  canRead: boolean
+  /** 是否有权限目录读取权限 */
+  canReadCatalog: boolean
+  /** 当前选中角色是否可写 */
+  canWrite: boolean
+  /** 是否可新建角色 */
+  canCreate: boolean
+  /** 是否可删除当前选中角色 */
+  canDelete: boolean
+}
+
+/**
+ * 派生角色面板的作用域与读取/写操作权限
+ *
+ * Args:
+ *   input: 当前组织、作用域、选中组织、权限校验函数与当前选中角色
+ *
+ * Returns:
+ *   作用域与各操作权限标志
+ */
+function resolveRolePanelAccess(input: {
+  orgId?: string | null
+  roleScope: 'organization' | 'platform'
+  selectedOrgId: string
+  can: (code: string, orgId?: string) => boolean
+  selectedRole: AdminRole | null
+}): RolePanelAccess {
+  const { orgId, roleScope, selectedOrgId, can, selectedRole } = input
+  const scopedOrgId = orgId ?? (roleScope === 'organization' ? selectedOrgId : null)
+  /** 角色列表读取：平台按 admin.roles.read，组织按 org.read */
+  const canRead = orgId ? can('org.read', orgId) : can('admin.roles.read')
+  /** 权限目录读取：平台角色 admin.permissions.read；平台视图的组织角色 admin.permissions.org.read；组织模式 org.read */
+  const canReadCatalog = orgId
+    ? can('org.read', orgId)
+    : roleScope === 'platform'
+      ? can('admin.permissions.read')
+      : can('admin.permissions.org.read')
+  /** 当前角色是否可写（超管的 `can()` 恒真） */
+  let canWrite = false
+  if (selectedRole?.scope === 'platform') {
+    canWrite = can('admin.roles.write')
+  } else if (selectedRole) {
+    canWrite = Boolean(scopedOrgId) && can('org.role.manage', scopedOrgId ?? undefined)
+  }
+  const canCreate = roleScope === 'platform'
+    ? can('admin.roles.write') && canReadCatalog
+    : Boolean(scopedOrgId) && can('org.role.manage', scopedOrgId ?? undefined)
+  const canDelete = Boolean(selectedRole && canWrite && !selectedRole.is_system)
+  return { scopedOrgId, canRead, canReadCatalog, canCreate, canDelete, canWrite }
 }
 
 /**
@@ -106,7 +155,6 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
   const draftBaselineRef = useRef({ name: '', description: '' })
   const draftCodesBaselineRef = useRef<string[]>([])
 
-  const scopedOrgId = orgId ?? (roleScope === 'organization' ? selectedOrgId : null)
   const selectedRole = useMemo(
     () => roles.find((role) => role.role_id === selectedId) ?? null,
     [roles, selectedId],
@@ -122,14 +170,14 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     ))
   }, [roles, query, t])
 
-  /** 角色列表读取：平台按 admin.roles.read，组织按 org.read */
-  const canRead = orgId ? can('org.read', orgId) : can('admin.roles.read')
-  /** 权限目录读取：平台角色 admin.permissions.read；平台视图的组织角色 admin.permissions.org.read；组织模式 org.read */
-  const canReadCatalog = orgId
-    ? can('org.read', orgId)
-    : roleScope === 'platform'
-      ? can('admin.permissions.read')
-      : can('admin.permissions.org.read')
+  const {
+    scopedOrgId,
+    canRead,
+    canReadCatalog,
+    canWrite,
+    canCreate,
+    canDelete,
+  } = resolveRolePanelAccess({ orgId, roleScope, selectedOrgId, can, selectedRole })
 
   // 角色切换动效: 已选中角色之间切换时播放, 首次自动选中不播放
   useEffect(() => {
@@ -140,23 +188,13 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
     playContentEnter(contentRef.current)
   }, [selectedId, motionEnabled])
 
-  /** 当前角色是否可写（超管的 `can()` 恒真） */
-  const canWrite = useMemo(() => {
-    if (!selectedRole) return false
-    if (selectedRole.scope === 'platform') return can('admin.roles.write')
-    return Boolean(scopedOrgId) && can('org.role.manage', scopedOrgId ?? undefined)
-  }, [selectedRole, can, scopedOrgId])
-
-  /** 超级管理员平台角色：恒为全部权限 */
-  const isSuperAdminRole = selectedRole?.scope === 'platform' && selectedRole.key === 'super_admin'
-  /** 组织内置角色：名称只读、权限可配置 */
-  const isBuiltinOrgRole = selectedRole?.scope === 'organization' && selectedRole.is_system
-  const nameReadOnly = !canWrite || Boolean(
-    selectedRole?.is_system
-    && (selectedRole.scope !== 'platform' || selectedRole.key === 'super_admin'),
-  )
-  const codesReadOnly = !canWrite || !canReadCatalog || isSuperAdminRole
-  const selectedRoleScope = selectedRole?.scope === 'organization' ? 'organization' : 'platform'
+  const editState = resolveRoleEditState(selectedRole, canWrite, canReadCatalog)
+  const {
+    roleScope: selectedRoleScope,
+    isSuperAdminRole,
+    nameReadOnly,
+    codesReadOnly,
+  } = editState
   /** 当前角色作用域下可显示的权限目录（平台角色不显示组织面码，反之亦然） */
   const displayCatalog = useMemo(
     () => filterRolePermissionCatalog(catalog, selectedRoleScope),
@@ -350,10 +388,6 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
   }
 
   const categories = displayCatalog?.categories ?? {}
-  const canCreate = roleScope === 'platform'
-    ? can('admin.roles.write') && canReadCatalog
-    : Boolean(scopedOrgId) && can('org.role.manage', scopedOrgId ?? undefined)
-  const canDelete = Boolean(selectedRole && canWrite && !selectedRole.is_system)
 
   if (!canRead) {
     return (
@@ -483,102 +517,22 @@ export function UserRolePanel({ orgId }: { orgId?: string | null }) {
             </div>
           </div>
 
-          <div ref={contentRef} className="min-w-0 flex-1 overflow-y-auto rounded-lg border p-4">
-            {!selectedRole ? (
-              <p className="text-sm text-muted-foreground">{t('admin.identity.roles.empty')}</p>
-            ) : (
-              <div className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="role-name">{t('admin.identity.roles.name')}</Label>
-                    <Input
-                      id="role-name"
-                      value={draftName}
-                      disabled={nameReadOnly}
-                      onChange={(event) => setDraftName(event.target.value)}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="role-desc">{t('admin.identity.roles.descriptionField')}</Label>
-                    <Input
-                      id="role-desc"
-                      value={draftDescription}
-                      disabled={nameReadOnly}
-                      onChange={(event) => setDraftDescription(event.target.value)}
-                    />
-                  </div>
-                </div>
-
-                {!canWrite ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.identity.roles.readonlyHint')}
-                  </p>
-                ) : isSuperAdminRole ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.identity.roles.superAdminAllPermissions')}
-                  </p>
-                ) : isBuiltinOrgRole ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.identity.roles.systemNameReadonlyHint')}
-                  </p>
-                ) : null}
-
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">{t('admin.identity.roles.permissions')}</p>
-                  {!canReadCatalog ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t('admin.identity.roles.catalogNoPermission')}
-                    </p>
-                  ) : Object.entries(categories).map(([category, items]) => (
-                    <div key={category} className="rounded-md border p-3">
-                      <p className="mb-2 text-xs font-medium text-muted-foreground">
-                        {renderCategoryLabel(t, category)}
-                      </p>
-                      <div className={cn('grid gap-1.5 sm:grid-cols-2', motionEnabled && 'motion-fade-up')}>
-                        {items.map((permission, index) => (
-                          <label
-                            key={permission.code}
-                            className={cn(
-                              'flex items-start gap-2 text-xs',
-                              codesReadOnly ? 'cursor-not-allowed opacity-80' : 'cursor-pointer',
-                              motionEnabled && 'motion-list-item',
-                            )}
-                            style={
-                              motionEnabled
-                                ? ({ '--motion-index': String(Math.min(index, 7)) } as CSSProperties)
-                                : undefined
-                            }
-                          >
-                            <input
-                              type="checkbox"
-                              className="mt-0.5 accent-primary"
-                              checked={checkedCodes.includes(permission.code)}
-                              disabled={codesReadOnly}
-                              onChange={() => toggleCode(permission.code)}
-                            />
-                            <span className="min-w-0">
-                              <span className="block truncate font-mono">{permission.code}</span>
-                              <span className="block truncate text-muted-foreground">
-                                {permissionText(t, permission).name}
-                              </span>
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {canWrite && canReadCatalog && (
-                  <div className="flex justify-end">
-                    <Button size="sm" onClick={() => void save()} disabled={saving || (!nameReadOnly && !draftName.trim())}>
-                      {saving ? t('admin.identity.saving') : t('admin.identity.save')}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          <RoleEditorPanel
+            contentRef={contentRef}
+            selectedRole={selectedRole}
+            editState={editState}
+            canWrite={canWrite}
+            canReadCatalog={canReadCatalog}
+            draftName={draftName}
+            draftDescription={draftDescription}
+            categories={categories}
+            checkedCodes={checkedCodes}
+            saving={saving}
+            onNameChange={setDraftName}
+            onDescriptionChange={setDraftDescription}
+            onToggleCode={toggleCode}
+            onSave={() => void save()}
+          />
         </div>
       </RefreshableContent>
 

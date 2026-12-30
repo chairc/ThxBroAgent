@@ -15,16 +15,13 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, KeyRound, Loader2, ShieldOff } from 'lucide-react'
+import { KeyRound, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
 import {
   botApi,
-  buildBotInboundBaseUrl,
   type AdminBot,
   type BotInboundClient,
   type BotInboundClientIssued,
@@ -34,24 +31,19 @@ import { deferTask } from '@/lib/ui/defer'
 import { useHydrated } from '@/hooks/use-hydrated'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
+import {
+  BotInboundClientsView,
+  BotInboundEndpointsSection,
+  BotInboundExamplesSection,
+  BotInboundIssuedSecret,
+  buildInboundEndpointUrls,
+} from './bot-inbound-sections'
 
 const SCHEMES = [
   { value: 'bearer', label: 'Bearer' },
   { value: 'api_key', label: 'API Key' },
   { value: 'hmac', label: 'HMAC' },
 ] as const
-
-const SCHEME_LABEL: Record<string, string> = {
-  bearer: 'Bearer',
-  api_key: 'API Key',
-  hmac: 'HMAC',
-}
-
-function formatTime(value: string | null): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
-}
 
 /**
  * U6 入站协议页签
@@ -176,10 +168,10 @@ export function BotInboundPanel({
     )
   }
 
-  const baseUrl = selected ? buildBotInboundBaseUrl(origin, selected.slug) : ''
-  const cardUrl = baseUrl ? `${baseUrl}/.well-known/agent-card.json` : ''
-  const sendUrl = baseUrl ? `${baseUrl}/message/send` : ''
-  const getUrl = baseUrl ? `${baseUrl}/tasks/get` : ''
+  const { cardUrl, sendUrl, getUrl } = buildInboundEndpointUrls(
+    origin,
+    selected?.slug ?? null,
+  )
   const tokenPlaceholder = '<key_id>.<secret>'
 
   // 鉴权头随当前选择的凭证类型生成: HMAC 不使用 Bearer,
@@ -240,33 +232,12 @@ export function BotInboundPanel({
             </Button>
           </div>
 
-          <section className="rounded-lg border bg-card p-4">
-            <h3 className="mb-2 text-sm font-medium">{t('bots.inbound.section.endpoints')}</h3>
-            <div className="flex flex-col gap-2 text-xs">
-              {[
-                { label: 'Agent Card', value: cardUrl },
-                { label: t('bots.inbound.endpoint.send'), value: sendUrl },
-                { label: t('bots.inbound.endpoint.poll'), value: getUrl },
-              ].map((item) => (
-                <div key={item.label} className="flex items-center gap-2">
-                  <span className="w-20 shrink-0 text-muted-foreground">{item.label}</span>
-                  <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1.5">
-                    {item.value || '…'}
-                  </code>
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    className="shrink-0 cursor-pointer"
-                    title={item.value ? t('bots.inbound.copyUrl') : t('bots.inbound.urlUnavailable')}
-                    disabled={!item.value}
-                    onClick={() => void copy(item.value, t('bots.inbound.urlCopied'))}
-                  >
-                    <Copy />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </section>
+          <BotInboundEndpointsSection
+            cardUrl={cardUrl}
+            sendUrl={sendUrl}
+            getUrl={getUrl}
+            onCopy={(value) => void copy(value, t('bots.inbound.urlCopied'))}
+          />
 
           <section className="rounded-lg border bg-card p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -310,106 +281,27 @@ export function BotInboundPanel({
               )}
             </div>
 
-            {canWrite && issued && (
-              <div className="mb-3 rounded-lg border border-primary/40 bg-primary/5 p-3 text-xs">
-                <div className="mb-1 font-medium">{t('bots.inbound.issuedOnce')}</div>
-                <div className="flex items-center gap-2">
-                  <code className="min-w-0 flex-1 break-all rounded bg-background px-2 py-1.5">
-                    {issued.secret}
-                  </code>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="shrink-0 cursor-pointer"
-                    onClick={() => void copy(issued.secret, t('bots.inbound.copied'))}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    {t('bots.inbound.copy')}
-                  </Button>
-                </div>
-                <p className="mt-1 text-muted-foreground">
-                  {t('bots.inbound.secretHint')}
-                </p>
-              </div>
-            )}
+            <BotInboundIssuedSecret
+              canWrite={canWrite}
+              issued={issued}
+              onCopy={(secret) => void copy(secret)}
+            />
 
-            <RefreshableContent refreshing={refreshing && clients.length > 0}>
-            {loading && clients.length === 0 && (
-              <p className="text-xs text-muted-foreground">{t('bots.inbound.loading')}</p>
-            )}
-            {loadError && (
-              <p className="text-xs text-destructive">
-                {t('bots.inbound.loadError', { error: loadError })}
-              </p>
-            )}
-            {!loading && !loadError && clients.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                {t('bots.inbound.empty')}
-              </p>
-            )}
-            {clients.length > 0 && (
-              <div className="flex flex-col divide-y">
-                {clients.map((client) => {
-                  const active = client.status === 'active'
-                  return (
-                    <div
-                      key={client.id}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-xs"
-                    >
-                      <Badge variant={active ? 'secondary' : 'outline'}>
-                        {active
-                          ? t('bots.inbound.status.active')
-                          : t('bots.inbound.status.revoked')}
-                      </Badge>
-                      <span className="font-medium">
-                        {SCHEME_LABEL[client.scheme] || client.scheme}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {client.name || t('bots.inbound.unnamed')}
-                      </span>
-                      <code className="rounded bg-muted px-1.5 py-0.5">
-                        key_id: {client.key_id}
-                      </code>
-                      <span className="text-muted-foreground">
-                        {t('bots.inbound.lastUsed', { time: formatTime(client.last_used_at) })}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {t('bots.inbound.createdAt', { time: formatTime(client.created_at) })}
-                      </span>
-                      {active && canWrite && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="ml-auto cursor-pointer text-destructive hover:text-destructive"
-                          onClick={() => void revoke(client)}
-                        >
-                          <ShieldOff className="h-3.5 w-3.5" />
-                          {t('bots.inbound.revoke')}
-                        </Button>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-            </RefreshableContent>
+            <BotInboundClientsView
+              refreshing={refreshing}
+              loading={loading}
+              loadError={loadError}
+              clients={clients}
+              canWrite={canWrite}
+              onRevoke={(client) => void revoke(client)}
+            />
           </section>
 
-          <section className="rounded-lg border bg-card p-4">
-            <h3 className="mb-2 text-sm font-medium">{t('bots.inbound.section.examples')}</h3>
-            <p className="mb-2 text-xs text-muted-foreground">
-              {t('bots.inbound.examplesHint', { token: tokenPlaceholder })}
-            </p>
-            <pre className="overflow-x-auto rounded bg-muted p-3 text-xs leading-relaxed">
-              {sendExample}
-            </pre>
-            <div className="mt-3 mb-1 text-xs text-muted-foreground">
-              {t('bots.inbound.pollLabel')}
-            </div>
-            <pre className="overflow-x-auto rounded bg-muted p-3 text-xs leading-relaxed">
-              {pollExample}
-            </pre>
-          </section>
+          <BotInboundExamplesSection
+            tokenPlaceholder={tokenPlaceholder}
+            sendExample={sendExample}
+            pollExample={pollExample}
+          />
         </div>
       )}
     </div>

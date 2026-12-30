@@ -8,7 +8,8 @@
 | --- | --- |
 | `use-asset-permission.ts` | 前台 asset 类读/写权限码判定（`useAssetPermission(readCode, writeCode?)`），沿用 `useAuth().can` 的平台/当前组织作用域语义，仅用于 UI 门控 |
 | `use-sessions.ts` | 会话列表 Hook（re-export `SessionsProvider` 的 `useSessions`，保持既有导入路径） |
-| `use-session-detail.ts` | 会话详情加载与事件合并，附件同步通过 `upsertSessionFile` 按编号更新，缺失编号时保留临时路径匹配 |
+| `use-session-detail.ts` | 会话详情加载与事件合并，附件同步通过 `upsertSessionFile` 按编号更新，缺失编号时保留临时路径匹配；状态类事件处理委派给 `session-detail-status-events.ts` |
+| `session-detail-status-events.ts` | 状态类 SSE 事件（step/tool/queued/wait/done/error）到会话状态、流式标记、终局通知与文件补拉副作用的具名处理器，上下文显式注入便于单测 |
 | `use-session-send-queue.ts` | 会话发送队列：排队条目状态与本地偏好 |
 | `use-task-ledger.ts` | 任务账本只读聚合数据（按 `asset.task.overview.read` 门控后调用） |
 | `use-chat-flow-prefs.ts` | 对话流偏好（文件修改过程、运行中发送方式、执行过程展示）读写与订阅 |
@@ -24,7 +25,7 @@
 | `use-horizontal-overflow.ts` | 横向滚动溢出检测与滚动步长计算 |
 | `use-row-selection.ts` | 表格多选状态（已选 id 集合与操作方法） |
 | `use-hydrated.ts` / `use-mobile.ts` | 客户端水合标记与响应式断点判定（`useIsMobile` / `useIsWideScreen`） |
-| `use-execution-history.test.ts` / `use-row-selection.test.ts` / `use-session-send-queue.test.ts` / `use-theme-style.test.tsx` | 对应 Hook 单元测试 |
+| `use-execution-history.test.ts` / `use-row-selection.test.ts` / `use-session-send-queue.test.ts` / `use-theme-style.test.tsx` / `session-detail-status-events.test.ts` | 对应 Hook 与状态事件处理器单元测试 |
 
 ## 依赖边界
 

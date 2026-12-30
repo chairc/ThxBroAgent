@@ -12,9 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { API_CONFIG, get, getToken, post, put } from "./fetch";
+import { API_CONFIG, ApiError, get, getApiBaseUrl, getToken, post, put } from "./fetch";
 import type {
   AdminDriveUserQuotaListData,
+  ApiResponse,
   DriveAttachmentData,
   DriveContentData,
   DriveEntry,
@@ -29,6 +30,20 @@ export type DriveUploadParams = {
   file: File;
   parent_id?: string | null;
 };
+
+/** 公开分享外链元信息(令牌即凭证, 仅暴露展示所需字段) */
+export type DrivePublicShareMeta = {
+  name: string;
+  extension: string;
+  mime_type: string;
+  size_bytes: number;
+  updated_at: string;
+  has_password: boolean;
+};
+
+function publicShareQuery(password?: string): string {
+  return password ? `?password=${encodeURIComponent(password)}` : "";
+}
 
 /** 资料库-文件库 API */
 export const driveApi = {
@@ -154,6 +169,30 @@ export const driveApi = {
     post<null>(`/drive/entries/${encodeURIComponent(entryId)}/agent-grant`, {
       session_id: sessionId,
     }),
+
+  /**
+   * 读取公开分享外链元信息
+   *
+   * 公开入口以令牌为凭证, 使用原生 fetch 避免触发登录态刷新/跳转逻辑;
+   * 非 200 或缺少数据时抛出 ApiError, 由页面按空 msg 回落本地化提示。
+   */
+  getPublicShare: async (
+    token: string,
+    password?: string
+  ): Promise<DrivePublicShareMeta> => {
+    const response = await fetch(
+      `${getApiBaseUrl()}/drive/public/${encodeURIComponent(token)}${publicShareQuery(password)}`
+    );
+    const payload = (await response.json()) as ApiResponse<DrivePublicShareMeta> | null;
+    if (!response.ok || !payload || payload.code !== 200 || !payload.data) {
+      throw new ApiError(payload?.code ?? response.status, payload?.msg ?? "");
+    }
+    return payload.data;
+  },
+
+  /** 公开分享外链下载地址(令牌与可选提取码随查询串透传) */
+  getPublicShareDownloadUrl: (token: string, password?: string): string =>
+    `${getApiBaseUrl()}/drive/public/${encodeURIComponent(token)}/download${publicShareQuery(password)}`,
 
   listUserQuotas: (
     query = "",

@@ -25,14 +25,12 @@ import {
   UserRoundCog,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { MarkdownContent } from '@/components/markdown/markdown-content'
 import { useI18n } from '@/i18n/provider'
 import { useMotion } from '@/providers/motion-provider'
 import { driveApi } from '@/lib/api/drive'
 import type { DriveContentData, DriveEntry } from '@/lib/api/types'
 import { cn, formatFileSize } from '@/lib/utils'
-
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'])
+import { DrivePreviewContent, resolveDrivePreviewKind } from './drive-preview-content'
 
 /**
  * 文件预览
@@ -70,9 +68,9 @@ export function DrivePreview({
   const { t } = useI18n()
   const { enabled: motionEnabled } = useMotion()
   const [mediaUrl, setMediaUrl] = useState<string>('')
-  const extension = entry.extension.toLowerCase()
-  const isImage = IMAGE_EXTENSIONS.has(extension)
-  const isPdf = extension === 'pdf'
+  const kind = resolveDrivePreviewKind(entry.extension, entry.content_kind)
+  const isImage = kind === 'image'
+  const isPdf = kind === 'pdf'
   const isText = entry.content_kind !== 'binary'
 
   useEffect(() => {
@@ -159,49 +157,15 @@ export function DrivePreview({
           motionEnabled && 'motion-fade-up'
         )}
       >
-        {loading && <p className="text-sm text-muted-foreground">{t('library.common.loading')}</p>}
-
-        {!loading && isImage && mediaUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={mediaUrl} alt={entry.name} className="mx-auto max-h-full max-w-full rounded-md" />
-        )}
-        {!loading && isPdf && mediaUrl && (
-          <iframe title={entry.name} src={mediaUrl} className="h-[70vh] w-full rounded-md border" />
-        )}
-        {!loading && !isImage && !isPdf && entry.content_kind === 'markdown' && content && (
-          <MarkdownContent content={content.text_content} />
-        )}
-        {!loading && !isImage && !isPdf && entry.content_kind === 'html' && content && (
-          <iframe
-            title={entry.name}
-            className="h-[70vh] w-full rounded-md border bg-white"
-            sandbox=""
-            srcDoc={content.text_content}
-          />
-        )}
-        {!loading && !isImage && !isPdf && entry.content_kind === 'text' && content && (
-          <pre className="whitespace-pre-wrap break-words text-sm">{content.text_content}</pre>
-        )}
-        {!loading && !isImage && !isPdf && entry.content_kind === 'binary' && (
-          <div className="space-y-3">
-            {content?.text_content ? (
-              <>
-                <p className="text-xs font-medium text-muted-foreground">
-                  {t('library.preview.extractedText')}
-                </p>
-                <pre className="whitespace-pre-wrap break-words text-sm">
-                  {content.text_content}
-                </pre>
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">{t('library.preview.noPreview')}</p>
-            )}
-            <Button variant="outline" size="sm" onClick={onDownload}>
-              <Download className="size-4" />
-              {t('library.preview.download')}
-            </Button>
-          </div>
-        )}
+        <DrivePreviewContent
+          kind={kind}
+          loading={loading}
+          entryName={entry.name}
+          mediaUrl={mediaUrl}
+          content={content}
+          onDownload={onDownload}
+          t={t}
+        />
       </div>
     </div>
   )

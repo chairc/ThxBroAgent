@@ -25,15 +25,14 @@ import {
   buildLocalUserMessageEvent,
   mergeServerEvents,
   messageDedupKey,
-  describeQueuedEvent,
   upsertSessionFile,
 } from '@/lib/session/session-events'
-import type { FileEventPayload, QueuedEventPayload, SessionDetail, SSEEventData, SessionFile, ChatParams } from '@/lib/api/types'
-import { notifySessionEnd, requestNotificationPermission } from '@/lib/ui/web-notify'
+import type { FileEventPayload, SessionDetail, SSEEventData, SessionFile, ChatParams } from '@/lib/api/types'
+import { requestNotificationPermission } from '@/lib/ui/web-notify'
 import { useUiFeatures } from '@/hooks/use-ui-features'
+import { handleSessionStatusEvent } from '@/hooks/session-detail-status-events'
 import { resolveClientLocale } from '@/i18n/client'
 import { translate } from '@/i18n/translate'
-import { toast } from 'sonner'
 
 export type UseSessionDetailResult = {
   session: SessionDetail | null
@@ -214,87 +213,17 @@ export function useSessionDetail(
       setSession((prev) => (prev ? { ...prev, title: nextTitle } : prev))
     }
 
-    // 监听事件更新会话状态
-    if (evToAppend.type === 'step') {
-      const stepData = evToAppend.data as { status?: string }
-      if (stepData.status === 'running') {
-        sessionStatusRef.current = 'running'
-        setSession((prev) => prev ? { ...prev, status: 'running' } : null)
-      }
-      if (stepData.status === 'waiting') {
-        sessionStatusRef.current = 'waiting'
-        setSession((prev) => prev ? { ...prev, status: 'waiting' } : null)
-        setStreaming(false)
-      }
-    }
-
-    // message_ask_user calling → 等待用户输入，切换为 waiting
-    if (evToAppend.type === 'tool') {
-      const toolData = evToAppend.data as { function?: string; status?: string; success?: boolean }
-      if (toolData.function === 'message_ask_user' && toolData.status === 'calling') {
-        sessionStatusRef.current = 'waiting'
-        setSession((prev) => prev ? { ...prev, status: 'waiting' } : null)
-        setStreaming(false)
-      }
-      // BE: web会话本机文件交付成功 → 补拉文件列表(附件已随交付回调入
-      // session.files, 先于CALLED事件落库; 短延迟兜底网络回程, done兜底仍在)
-      if (
-        toolData.function === 'local_upload_file' &&
-        toolData.status === 'called' &&
-        toolData.success !== false
-      ) {
-        window.setTimeout(() => { void refreshFilesRef.current() }, 1200)
-      }
-    }
-
-    // P1-3 排队回执: 服务端确认入队后才提示位次(不做前端预判)。
-    // 回执不进入时间线(无执行内容),乐观回显保留到派发时按内容去重;
-    // 复位发送中标记与流式状态,避免后续事件被误判为本轮发送。
-    if (evToAppend.type === 'queued') {
-      if (uiFeatures.session_input_trigger) {
-        toast.success(describeQueuedEvent(evToAppend.data as QueuedEventPayload))
-      }
-      isSendMessageRef.current = false
-      setStreaming(false)
-      return
-    }
-
-    // wait 事件 → 等待用户输入
-    if (evToAppend.type === 'wait') {
-      sessionStatusRef.current = 'waiting'
-      setSession((prev) => prev ? { ...prev, status: 'waiting' } : null)
-      setStreaming(false)
-    }
-
-    // done 事件时更新为 completed
-    // 但waiting状态不覆盖: ask_user等待用户回复时,空流重连收到的DoneEvent
-    // 仅表示SSE流关闭(后端WAITING分支yield DoneEvent),不代表会话真正完成。
-    // 覆盖为completed会导致用户无法续接会话,且触发空流重连循环。
-    if (evToAppend.type === 'done') {
-      // 同步ref: waiting状态不覆盖,其他状态更新为completed
-      if (sessionStatusRef.current !== 'waiting') {
-        sessionStatusRef.current = 'completed'
-      }
-      // S2终局通知: 页面不可见时浏览器通知/标题角标(waiting续接的流关闭不算终局)
-      if (sessionStatusRef.current === 'completed') {
-        notifySessionEnd('done', sessionTitleRef.current)
-      }
-      setSession((prev) => {
-        if (!prev) return null
-        if (prev.status === 'waiting') return prev
-        return { ...prev, status: 'completed' }
-      })
-      // P1文件晚到兜底: done不再等待后台上传完成,延迟补拉文件列表呈现最终状态
-      // (SYNCING→SYNCED的file事件仅实时流可见,补拉覆盖流已关闭的场景)
-      scheduleDelayedFileRefresh()
-    }
-
-    // error 事件时也可以认为任务结束
-    if (evToAppend.type === 'error') {
-      sessionStatusRef.current = 'completed'
-      notifySessionEnd('error', sessionTitleRef.current)
-      setSession((prev) => prev ? { ...prev, status: 'completed' } : null)
-    }
+    // 状态类事件: 会话状态、流式标记、终局通知与文件补拉
+    handleSessionStatusEvent(evToAppend, {
+      sessionStatusRef,
+      sessionTitleRef,
+      isSendMessageRef,
+      setSession,
+      setStreaming,
+      refreshFilesRef,
+      scheduleDelayedFileRefresh,
+      queuedToastEnabled: uiFeatures.session_input_trigger,
+    })
   }, [scheduleDelayedFileRefresh, uiFeatures.session_input_trigger])
 
   // P6.2: 空流断流后的自愈兜底: refresh拉取最新状态,若会话仍在运行则重启空流。

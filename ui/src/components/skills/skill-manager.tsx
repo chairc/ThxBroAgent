@@ -18,7 +18,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { toast } from 'sonner'
 import {
   Download,
-  PackagePlus,
   Pencil,
   Plus,
   Search,
@@ -28,15 +27,16 @@ import {
 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { PageHeader } from '@/components/ui/page-header'
 import { RefreshableContent } from '@/components/ui/refreshable-content'
 import { RefreshIcon } from '@/components/ui/refresh-icon'
-import { Textarea } from '@/components/ui/textarea'
 import { resolveSkillIcon, resolveSkillIconTone } from '@/components/skills/skill-icon'
-import { MarkdownContent } from '@/components/markdown/markdown-content'
+import {
+  SkillManagerDialogs,
+  type FormState,
+  type SkillDetail,
+} from '@/components/skills/skill-manager-dialogs'
 import { useRefresh } from '@/hooks/use-refresh'
 import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
@@ -46,9 +46,7 @@ import { useMotion } from '@/providers/motion-provider'
 import {
   skillCenterApi,
   type PackageParseResult,
-  type SkillAssetItem,
   type SkillItem,
-  type SkillVersionItem,
 } from '@/lib/api/skill-center'
 
 /**
@@ -58,16 +56,6 @@ import {
 export const SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 
 type TabKey = 'all' | 'created' | 'installed' | 'favorites'
-
-type FormState = {
-  mode: 'create' | 'edit'
-  skillId?: string
-  name: string
-  description: string
-  content: string
-  category: string
-  tags: string
-}
 
 const EMPTY_FORM: FormState = {
   mode: 'create', name: '', description: '', content: '', category: '', tags: '',
@@ -102,11 +90,7 @@ export function SkillManager() {
   // 请求代次: tab/搜索变化后忽略旧响应, 避免分页结果串页
   const generationRef = useRef(0)
 
-  const [detail, setDetail] = useState<{
-    skill: SkillItem
-    versions: SkillVersionItem[]
-    assets: SkillAssetItem[]
-  } | null>(null)
+  const [detail, setDetail] = useState<SkillDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailVersionContent, setDetailVersionContent] = useState<Record<string, string>>({})
 
@@ -123,8 +107,6 @@ export function SkillManager() {
   const [parsed, setParsed] = useState<PackageParseResult | null>(null)
   const [parsing, setParsing] = useState(false)
   const [uploadSaving, setUploadSaving] = useState(false)
-  const uploadInputRef = useRef<HTMLInputElement>(null)
-  const uploadDirRef = useRef<HTMLInputElement>(null)
 
   /** 拉取指定页(服务端分页); replace=true 用于切换页签/搜索 */
   const fetchPage = useCallback(async (targetPage: number, replace: boolean, generation: number) => {
@@ -650,278 +632,41 @@ export function SkillManager() {
       </section>
       </RefreshableContent>
 
-      {/* 详情/版本 */}
-      <Dialog open={detail !== null} onOpenChange={(open) => !open && setDetail(null)}>
-        <DialogContent className="flex max-h-[88vh] max-w-[760px] flex-col">
-          <DialogHeader>
-            <DialogTitle className="font-mono">{detail?.skill.name}</DialogTitle>
-          </DialogHeader>
-          {detailLoading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">{t('skills.manager.loading')}</p>
-          ) : detail ? (
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-              <p className="text-sm text-muted-foreground">{detail.skill.description}</p>
-              <div className="flex flex-wrap gap-1.5 text-xs">
-                <span className="rounded bg-muted px-1.5 py-0.5">{scopeLabels[detail.skill.scope] || detail.skill.scope}</span>
-                <span className="rounded bg-muted px-1.5 py-0.5">{sourceLabels[detail.skill.source_type] || detail.skill.source_type}</span>
-                <span className="rounded bg-muted px-1.5 py-0.5">v{detail.skill.current_version_no}</span>
-                <span className="rounded bg-muted px-1.5 py-0.5">{statsLabel(detail.skill)}</span>
-              </div>
-              <div className="space-y-1.5 rounded-md border p-3 text-xs">
-                <p>
-                  <span className="text-muted-foreground">{t('skills.manager.detail.publicReview')}</span>
-                  {reviewStatusLabels[detail.skill.review_status] || detail.skill.review_status || t('skills.manager.reviewStatus.draft')}
-                </p>
-                {detail.skill.review_status === 'rejected' && detail.skill.review_reason && (
-                  <p className="text-destructive">{t('skills.manager.detail.rejectReason', { reason: detail.skill.review_reason })}</p>
-                )}
-                <p className="text-muted-foreground">
-                  {detail.skill.review_status === 'pending'
-                    ? t('skills.manager.detail.hint.pending')
-                    : detail.skill.review_status === 'approved'
-                      ? t('skills.manager.detail.hint.approved')
-                      : detail.skill.review_status === 'rejected'
-                        ? t('skills.manager.detail.hint.rejected')
-                        : t('skills.manager.detail.hint.draft')}
-                </p>
-                {canWrite && canManage(detail.skill) && detail.skill.review_status !== 'pending' && (
-                  <Button
-                    size="sm"
-                    className="h-7 px-2"
-                    onClick={() => setPendingReview(detail.skill)}
-                  >
-                    {t('skills.manager.detail.reviewSubmit')}
-                  </Button>
-                )}
-              </div>
-              <div>
-                <p className="mb-1 text-sm font-medium">{t('skills.manager.detail.currentContent')}</p>
-                <div className="max-h-72 overflow-y-auto rounded-md bg-muted p-3">
-                  {detail.skill.content ? (
-                    <MarkdownContent content={detail.skill.content} />
-                  ) : (
-                    <p className="text-xs text-muted-foreground">{t('skills.manager.detail.noContent')}</p>
-                  )}
-                </div>
-              </div>
-              {detail.assets.length > 0 && (
-                <div>
-                  <p className="mb-1 text-sm font-medium">{t('skills.manager.detail.assets')}</p>
-                  <ul className="space-y-1 text-xs text-muted-foreground">
-                    {detail.assets.map((a) => (
-                      <li key={a.relative_path} className="font-mono">
-                        {a.relative_path} · {a.size_bytes} B
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <div>
-                <p className="mb-1 text-sm font-medium">{t('skills.manager.detail.versionHistory')}</p>
-                <ul className="space-y-2">
-                  {detail.versions.map((v) => (
-                    <li key={v.version_id} className="rounded-md border p-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium">v{v.version_no}</span>
-                        <span className="text-muted-foreground">
-                          {v.created_at ? new Date(v.created_at).toLocaleString('zh-CN') : ''}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 text-muted-foreground">{v.change_note || '—'}</p>
-                      <div className="mt-1 flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-6 px-2 text-xs"
-                          onClick={() => void loadVersionContent(detail.skill.skill_id, v.version_id)}
-                        >
-                          {t('skills.manager.detail.viewContent')}
-                        </Button>
-                        {canWrite && canManage(detail.skill) && v.version_no !== detail.skill.current_version_no && (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-6 px-2 text-xs"
-                            onClick={() => void handleRollback(v.version_id)}
-                          >
-                            {t('skills.manager.detail.rollbackTo')}
-                          </Button>
-                        )}
-                      </div>
-                      {detailVersionContent[v.version_id] && (
-                        <pre className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted p-2 text-xs">
-                          {detailVersionContent[v.version_id]}
-                        </pre>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ) : null}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDetail(null)}>{t('skills.manager.detail.close')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* 创建/编辑 */}
-      <Dialog open={form !== null} onOpenChange={(open) => !open && setForm(null)}>
-        <DialogContent className="flex max-h-[88vh] max-w-[720px] flex-col">
-          <DialogHeader>
-            <DialogTitle>{form?.mode === 'edit' ? t('skills.manager.form.titleEdit') : t('skills.manager.action.newSkill')}</DialogTitle>
-          </DialogHeader>
-          {form && (
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-              <Input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder={t('skills.manager.form.namePlaceholder')}
-                maxLength={64}
-                disabled={form.mode === 'edit'}
-              />
-              <Input
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                placeholder={t('skills.manager.form.descriptionPlaceholder')}
-                maxLength={60}
-              />
-              <div className="flex gap-2">
-                <Input
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  placeholder={t('skills.manager.form.categoryPlaceholder')}
-                />
-                <Input
-                  value={form.tags}
-                  onChange={(e) => setForm({ ...form, tags: e.target.value })}
-                  placeholder={t('skills.manager.form.tagsPlaceholder')}
-                />
-              </div>
-              <Textarea
-                value={form.content}
-                onChange={(e) => setForm({ ...form, content: e.target.value })}
-                placeholder={t('skills.manager.form.contentPlaceholder')}
-                rows={12}
-                className="font-mono text-xs"
-              />
-              {form.mode === 'create' && (
-                <p className="text-xs text-muted-foreground">
-                  {t('skills.manager.form.quotaHint')}
-                </p>
-              )}
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setForm(null)}>{t('common.cancel')}</Button>
-            <Button onClick={() => void submitForm()} disabled={saving}>
-              {saving ? t('skills.manager.form.saving') : form?.mode === 'edit' ? t('skills.manager.form.saveNewVersion') : t('skills.manager.form.saveSkill')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* 上传技能包 */}
-      <Dialog open={uploadOpen} onOpenChange={(open) => { setUploadOpen(open); if (!open) { setUploadFiles([]); setParsed(null) } }}>
-        <DialogContent className="flex max-h-[88vh] max-w-[760px] flex-col">
-          <DialogHeader>
-            <DialogTitle>{t('skills.manager.action.uploadPackage')}</DialogTitle>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-            <input
-              ref={uploadInputRef}
-              type="file"
-              accept=".zip"
-              className="hidden"
-              onChange={(e) => {
-                const files = Array.from(e.target.files || [])
-                e.target.value = ''
-                void handlePickFiles(files)
-              }}
-            />
-            <input
-              ref={uploadDirRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                const files = Array.from(e.target.files || [])
-                e.target.value = ''
-                void handlePickFiles(files)
-              }}
-              {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
-            />
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={() => uploadInputRef.current?.click()}>
-                <PackagePlus className="mr-1 h-4 w-4" /> {t('skills.manager.upload.pickZip')}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => uploadDirRef.current?.click()}>
-                <Upload className="mr-1 h-4 w-4" /> {t('skills.manager.upload.pickDirectory')}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {t('skills.manager.upload.hint')}
-            </p>
-
-            {parsing && <p className="text-sm text-muted-foreground">{t('skills.manager.upload.parsing')}</p>}
-            {parsed && (
-              <div className="space-y-2 rounded-md border p-3 text-sm">
-                <p>
-                  <span className="text-muted-foreground">{t('skills.manager.upload.name')}</span>
-                  <span className="font-mono">{parsed.name || '—'}</span>
-                </p>
-                <p><span className="text-muted-foreground">{t('skills.manager.upload.description')}</span>{parsed.description || '—'}</p>
-                <p className="text-xs text-muted-foreground">{t('skills.manager.upload.assetCount', { count: parsed.assets.length })}</p>
-                {parsed.assets.length > 0 && (
-                  <ul className="max-h-40 space-y-0.5 overflow-y-auto text-xs text-muted-foreground">
-                    {parsed.assets.map((a) => (
-                      <li key={a.relative_path} className="font-mono">{a.relative_path}</li>
-                    ))}
-                  </ul>
-                )}
-                {parsed.errors.length > 0 && (
-                  <div className="rounded bg-destructive/10 p-2 text-xs text-destructive">
-                    {parsed.errors.map((e) => <p key={e}>{e}</p>)}
-                  </div>
-                )}
-                {parsed.warnings.length > 0 && (
-                  <div className="rounded bg-warning-500/10 p-2 text-xs text-warning-700">
-                    {parsed.warnings.map((w) => <p key={w}>{w}</p>)}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setUploadOpen(false)}>{t('common.cancel')}</Button>
-            <Button onClick={() => void handleSavePackage()} disabled={!parsed?.valid || uploadSaving || parsing}>
-              {uploadSaving ? t('skills.manager.form.saving') : t('skills.manager.upload.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
-        title={t('skills.manager.delete.title')}
-        description={t('skills.manager.delete.description', { name: pendingDelete?.name ?? '' })}
-        confirmText={t('common.confirmDelete')}
-        cancelText={t('common.cancel')}
-        loading={deleting}
-        onConfirm={handleDelete}
-      />
-
-      <ConfirmDialog
-        open={pendingReview !== null}
-        onOpenChange={(open) => !open && setPendingReview(null)}
-        title={t('skills.manager.detail.reviewSubmit')}
-        description={t('skills.manager.review.description', { name: pendingReview?.name ?? '' })}
-        confirmText={t('skills.manager.review.confirm')}
-        cancelText={t('common.cancel')}
-        destructive={false}
-        loading={reviewSubmitting}
-        onConfirm={() => void handleSubmitReview()}
+      <SkillManagerDialogs
+        detail={detail}
+        detailLoading={detailLoading}
+        detailVersionContent={detailVersionContent}
+        canWrite={canWrite}
+        canManage={canManage}
+        scopeLabels={scopeLabels}
+        sourceLabels={sourceLabels}
+        reviewStatusLabels={reviewStatusLabels}
+        statsLabel={statsLabel}
+        onCloseDetail={() => setDetail(null)}
+        onLoadVersionContent={(skillId, versionId) => void loadVersionContent(skillId, versionId)}
+        onRollback={(versionId) => void handleRollback(versionId)}
+        onRequestReview={(skill) => setPendingReview(skill)}
+        form={form}
+        saving={saving}
+        setForm={setForm}
+        onSubmitForm={() => void submitForm()}
+        uploadOpen={uploadOpen}
+        uploadParsing={parsing}
+        parsed={parsed}
+        uploadSaving={uploadSaving}
+        setUploadOpen={setUploadOpen}
+        setUploadFiles={setUploadFiles}
+        setParsed={setParsed}
+        onUploadPickFiles={(files) => void handlePickFiles(files)}
+        onUploadSave={() => void handleSavePackage()}
+        pendingDelete={pendingDelete}
+        deleting={deleting}
+        setPendingDelete={setPendingDelete}
+        onConfirmDelete={() => void handleDelete()}
+        pendingReview={pendingReview}
+        reviewSubmitting={reviewSubmitting}
+        setPendingReview={setPendingReview}
+        onConfirmReview={() => void handleSubmitReview()}
       />
     </div>
   )

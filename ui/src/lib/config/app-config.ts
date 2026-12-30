@@ -35,3 +35,6 @@ export const APP_NICKNAME = configuredNickname || DEFAULT_APP_NICKNAME
 
 /** 桌面端/助手形态名称 */
 export const APP_ASSISTANT_NAME = `${APP_NAME}助手`
+
+/** 官方仓库地址(关于面板与帮助菜单共用单一事实源) */
+export const REPOSITORY_URL = 'https://github.com/chairc/ThxBro'

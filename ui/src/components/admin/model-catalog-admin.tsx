@@ -26,7 +26,6 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
-  CheckCircle2,
   Cpu,
   Loader2,
   MessagesSquare,
@@ -35,34 +34,32 @@ import {
   Star,
   Trash2,
   Users,
-  XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DataPagination } from '@/components/ui/data-pagination'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { SegmentedControl } from '@/components/ui/segmented-control'
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { ModelUsagePanel } from '@/components/admin/model-usage'
 import { AdminSectionLayout, type AdminSectionTab } from '@/components/admin/admin-section-layout'
+import {
+  ModelCatalogEditorSheet,
+  type AdminForm,
+  type EditorKind,
+} from '@/components/admin/model-catalog-editor-sheet'
 import { useI18n } from '@/i18n/provider'
 import { useAuth } from '@/providers/auth-provider'
 import { useMotion } from '@/providers/motion-provider'
 import type { MessageKey } from '@/i18n/types'
 import { cn } from '@/lib/utils'
 import { modelApi } from '@/lib/api'
+import {
+  DEFAULT_MODEL_CONTEXT_WINDOW as DEFAULT_CONTEXT_WINDOW,
+  DEFAULT_MODEL_MAX_OUTPUT_TOKENS as DEFAULT_MAX_OUTPUT_TOKENS,
+  MODEL_PROVIDER_PRESETS as PROVIDER_PRESETS,
+  MODEL_PROVIDERS as PROVIDERS,
+} from '@/lib/api/models'
 import { notifyModelCatalogChanged } from '@/lib/chat/model-selection'
 import type {
   AdminLLMModel,
@@ -74,46 +71,6 @@ import type {
 } from '@/lib/api/types'
 
 type AdminView = 'classification' | 'official' | 'personal' | 'usage'
-type EditorKind = 'official' | 'classification'
-
-/** 各协议默认接入地址(切换协议且地址为空/仍为预设时自动填充) */
-const PROVIDER_PRESETS: Record<ModelProviderKind, string> = {
-  openai: 'https://api.openai.com/v1',
-  anthropic: 'https://api.anthropic.com/v1',
-  gemini: 'https://generativelanguage.googleapis.com/v1beta',
-}
-
-const PROVIDERS: readonly ModelProviderKind[] = ['openai', 'anthropic', 'gemini']
-
-const DEFAULT_CONTEXT_WINDOW = 64000
-const DEFAULT_MAX_OUTPUT_TOKENS = 8192
-
-type VisionState = 'auto' | 'true' | 'false'
-
-/** 编辑抽屉表单(数字用字符串承载, 留空表示使用默认值) */
-type AdminForm = {
-  display_name: string
-  provider: ModelProviderKind
-  base_url: string
-  model_name: string
-  api_key: string
-  context_window: string
-  max_output_tokens: string
-  supports_vision: VisionState
-  supports_tools: boolean
-  supports_thinking: boolean
-  enabled: boolean
-  daily_request_limit: string
-  daily_token_limit: string
-  temperature: string
-  credit_multiplier: string
-  cached_token_weight: string
-  thinking_mode: 'enabled' | 'disabled' | 'off'
-  reasoning_effort: 'low' | 'medium' | 'high' | 'max' | 'xhigh'
-  max_retries: string
-  timeout_seconds: string
-  max_concurrency: string
-}
 
 const EMPTY_FORM: AdminForm = {
   display_name: '',
@@ -159,7 +116,7 @@ const CLASSIFICATION_FORM: AdminForm = {
  */
 function formFromModel(model: AdminLLMModel): AdminForm {
   const params = model.params ?? {}
-  const vision: VisionState =
+  const vision: AdminForm['supports_vision'] =
     model.supports_vision === 'auto' ? 'auto' : model.supports_vision ? 'true' : 'false'
   const asText = (value: unknown) => (value === undefined || value === null ? '' : String(value))
   return {
@@ -1008,6 +965,66 @@ export function ModelCatalogAdmin() {
     )
   }
 
+  /** 标签栏右侧操作按钮: 仅官方视图可新增, 已配置分类模型时可编辑 */
+  const renderActions = () => {
+    if (!canWrite) return undefined
+    if (view === 'official') {
+      return (
+        <Button type="button" size="sm" className="cursor-pointer" onClick={openCreate}>
+          <Plus className="size-4" aria-hidden />
+          {t('admin.models.add')}
+        </Button>
+      )
+    }
+    if (view === 'classification' && classification) {
+      return (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="cursor-pointer"
+          onClick={() => openEdit(classification, 'classification')}
+        >
+          <Pencil className="size-4" aria-hidden />
+          {t('admin.models.classification.edit')}
+        </Button>
+      )
+    }
+    return undefined
+  }
+
+  /** 内容区视图: 用量视图不依赖目录加载态, 其余按加载态与当前视图切换 */
+  const renderContent = () => {
+    if (view === 'usage') return <ModelUsagePanel />
+    if (state === 'loading') {
+      return (
+        <div className="flex items-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          {t('admin.models.loading')}
+        </div>
+      )
+    }
+    if (state === 'error') {
+      return (
+        <div className="flex flex-col items-start gap-3 rounded-lg border p-4">
+          <p className="text-sm text-muted-foreground">{t('admin.models.loadFailed')}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="cursor-pointer"
+            onClick={() => void load()}
+          >
+            {t('admin.models.retry')}
+          </Button>
+        </div>
+      )
+    }
+    if (view === 'official') return renderOfficial()
+    if (view === 'classification') return renderClassification()
+    return renderPersonal()
+  }
+
   if (!canRead) {
     return (
       <div className="flex h-full min-h-0 flex-col gap-3">
@@ -1042,491 +1059,30 @@ export function ModelCatalogAdmin() {
           tabs={viewTabs}
           value={view}
           onChange={setView}
-          actions={
-            !canWrite ? undefined : view === 'official' ? (
-              <Button type="button" size="sm" className="cursor-pointer" onClick={openCreate}>
-                <Plus className="size-4" aria-hidden />
-                {t('admin.models.add')}
-              </Button>
-            ) : view === 'classification' && classification ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="cursor-pointer"
-                onClick={() => openEdit(classification, 'classification')}
-              >
-                <Pencil className="size-4" aria-hidden />
-                {t('admin.models.classification.edit')}
-              </Button>
-            ) : undefined
-          }
+          actions={renderActions()}
         >
-          <div className="flex min-h-0 flex-1 flex-col">
-            {view === 'usage' ? (
-              <ModelUsagePanel />
-            ) : state === 'loading' ? (
-              <div className="flex items-center gap-2 rounded-lg border p-4 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-                {t('admin.models.loading')}
-              </div>
-            ) : state === 'error' ? (
-              <div className="flex flex-col items-start gap-3 rounded-lg border p-4">
-                <p className="text-sm text-muted-foreground">{t('admin.models.loadFailed')}</p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="cursor-pointer"
-                  onClick={() => void load()}
-                >
-                  {t('admin.models.retry')}
-                </Button>
-              </div>
-            ) : view === 'official' ? (
-              renderOfficial()
-            ) : view === 'classification' ? (
-              renderClassification()
-            ) : (
-              renderPersonal()
-            )}
-          </div>
+          <div className="flex min-h-0 flex-1 flex-col">{renderContent()}</div>
         </AdminSectionLayout>
       </div>
 
-      <Sheet open={editorOpen} onOpenChange={setEditorOpen}>
-        <SheetContent className="flex w-full flex-col sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>
-              {editorKind === 'classification'
-                ? t(
-                    editing
-                      ? 'admin.models.classification.editor.editTitle'
-                      : 'admin.models.classification.editor.createTitle',
-                  )
-                : t(editing ? 'admin.models.editor.editTitle' : 'admin.models.editor.createTitle')}
-            </SheetTitle>
-            <SheetDescription>
-              {editorKind === 'classification'
-                ? t('admin.models.classification.editor.description')
-                : t('admin.models.editor.description')}
-            </SheetDescription>
-          </SheetHeader>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2">
-            <div className="flex flex-col gap-4">
-              <fieldset className="space-y-3 rounded-lg border p-3">
-                <legend className="px-1 text-xs font-medium">
-                  {t('admin.models.section.access')}
-                </legend>
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-model-name">{t('admin.models.field.displayName')}</Label>
-                  <Input
-                    id="admin-model-name"
-                    value={form.display_name}
-                    onChange={(event) => patchForm({ display_name: event.target.value })}
-                    placeholder={t('admin.models.field.displayNamePlaceholder')}
-                    maxLength={128}
-                    disabled={saving}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-model-provider">
-                    {t('admin.models.field.provider')}
-                  </Label>
-                  <Select
-                    value={form.provider}
-                    onValueChange={(value) => handleProviderChange(value as ModelProviderKind)}
-                  >
-                    <SelectTrigger id="admin-model-provider" disabled={saving}>
-                      <span className="truncate">{form.provider}</span>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PROVIDERS.map((provider) => (
-                        <SelectItem key={provider} value={provider}>
-                          {provider}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-model-base-url">{t('admin.models.field.baseUrl')}</Label>
-                  <Input
-                    id="admin-model-base-url"
-                    value={form.base_url}
-                    onChange={(event) => patchForm({ base_url: event.target.value })}
-                    placeholder={PROVIDER_PRESETS[form.provider]}
-                    spellCheck={false}
-                    disabled={saving}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.models.field.baseUrlHint')}
-                  </p>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-model-model-name">{t('admin.models.field.modelName')}</Label>
-                  <Input
-                    id="admin-model-model-name"
-                    value={form.model_name}
-                    onChange={(event) => patchForm({ model_name: event.target.value })}
-                    placeholder={t('admin.models.field.modelNamePlaceholder')}
-                    spellCheck={false}
-                    disabled={saving}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-model-api-key">{t('admin.models.field.apiKey')}</Label>
-                  <Input
-                    id="admin-model-api-key"
-                    type="password"
-                    value={form.api_key}
-                    onChange={(event) => patchForm({ api_key: event.target.value })}
-                    placeholder={
-                      editing?.api_key_hint ?? t('admin.models.field.apiKeyPlaceholder')
-                    }
-                    autoComplete="off"
-                    disabled={saving}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {editing
-                      ? t('admin.models.field.apiKeyKeepHint')
-                      : t('admin.models.field.apiKeyHint')}
-                  </p>
-                </div>
-              </fieldset>
-
-              <fieldset className="space-y-3 rounded-lg border p-3">
-                <legend className="px-1 text-xs font-medium">
-                  {t('admin.models.section.capability')}
-                </legend>
-                {editorKind === 'classification' ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.models.classification.capabilityHint')}
-                  </p>
-                ) : (
-                  <>
-                    <div className="space-y-1.5">
-                      <p className="text-xs font-medium">
-                        {t('admin.models.field.supportsVision')}
-                      </p>
-                      <SegmentedControl
-                        ariaLabel={t('admin.models.field.supportsVision')}
-                        value={form.supports_vision}
-                        onChange={(value) => patchForm({ supports_vision: value })}
-                        options={[
-                          { value: 'auto', label: t('admin.models.vision.auto') },
-                          { value: 'true', label: t('admin.models.vision.on') },
-                          { value: 'false', label: t('admin.models.vision.off') },
-                        ]}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-medium">
-                        {t('admin.models.field.supportsTools')}
-                      </span>
-                      <Switch
-                        checked={form.supports_tools}
-                        aria-label={t('admin.models.field.supportsTools')}
-                        onCheckedChange={(checked) => patchForm({ supports_tools: checked })}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs font-medium">
-                        {t('admin.models.field.supportsThinking')}
-                      </span>
-                      <Switch
-                        checked={form.supports_thinking}
-                        aria-label={t('admin.models.field.supportsThinking')}
-                        onCheckedChange={(checked) => patchForm({ supports_thinking: checked })}
-                      />
-                    </div>
-                  </>
-                )}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-context">
-                      {t('admin.models.field.contextWindow')}
-                    </Label>
-                    <Input
-                      id="admin-model-context"
-                      inputMode="numeric"
-                      value={form.context_window}
-                      onChange={(event) =>
-                        patchForm({ context_window: event.target.value.replace(/\D/g, '') })
-                      }
-                      disabled={saving}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-max-output">
-                      {t('admin.models.field.maxOutputTokens')}
-                    </Label>
-                    <Input
-                      id="admin-model-max-output"
-                      inputMode="numeric"
-                      value={form.max_output_tokens}
-                      onChange={(event) =>
-                        patchForm({ max_output_tokens: event.target.value.replace(/\D/g, '') })
-                      }
-                      disabled={saving}
-                    />
-                  </div>
-                </div>
-              </fieldset>
-
-              <fieldset className="space-y-3 rounded-lg border p-3">
-                <legend className="px-1 text-xs font-medium">
-                  {t('admin.models.section.params')}
-                </legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-temperature">
-                      {t('admin.models.field.temperature')}
-                    </Label>
-                    <Input
-                      id="admin-model-temperature"
-                      inputMode="decimal"
-                      value={form.temperature}
-                      onChange={(event) => patchForm({ temperature: event.target.value })}
-                      placeholder="0.7"
-                      disabled={saving}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-credit-multiplier">
-                      {t('admin.models.field.creditMultiplier')}
-                    </Label>
-                    <Input
-                      id="admin-model-credit-multiplier"
-                      inputMode="decimal"
-                      value={form.credit_multiplier}
-                      onChange={(event) => patchForm({ credit_multiplier: event.target.value })}
-                      placeholder="1"
-                      disabled={saving}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {t('admin.models.field.creditMultiplierHint')}
-                    </p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-cached-weight">
-                      {t('admin.models.field.cachedTokenWeight')}
-                    </Label>
-                    <Input
-                      id="admin-model-cached-weight"
-                      inputMode="decimal"
-                      value={form.cached_token_weight}
-                      onChange={(event) =>
-                        patchForm({ cached_token_weight: event.target.value })
-                      }
-                      disabled={saving}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      {t('admin.models.field.cachedTokenWeightHint')}
-                    </p>
-                  </div>
-                  {editorKind !== 'classification' && (
-                    <>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="admin-model-thinking-mode">
-                          {t('admin.models.field.thinkingMode')}
-                        </Label>
-                        <Select
-                          value={form.thinking_mode}
-                          onValueChange={(value) =>
-                            patchForm({ thinking_mode: value as AdminForm['thinking_mode'] })
-                          }
-                        >
-                          <SelectTrigger id="admin-model-thinking-mode" disabled={saving}>
-                            <span className="truncate">{form.thinking_mode}</span>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="enabled">
-                              {t('admin.models.thinkingMode.enabled')}
-                            </SelectItem>
-                            <SelectItem value="disabled">
-                              {t('admin.models.thinkingMode.disabled')}
-                            </SelectItem>
-                            <SelectItem value="off">
-                              {t('admin.models.thinkingMode.off')}
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label htmlFor="admin-model-reasoning-effort">
-                          {t('admin.models.field.reasoningEffort')}
-                        </Label>
-                        <Select
-                          value={form.reasoning_effort}
-                          onValueChange={(value) =>
-                            patchForm({
-                              reasoning_effort: value as AdminForm['reasoning_effort'],
-                            })
-                          }
-                        >
-                          <SelectTrigger id="admin-model-reasoning-effort" disabled={saving}>
-                            <span className="truncate">
-                              {t(`admin.models.reasoningEffort.${form.reasoning_effort}`)}
-                            </span>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {(['low', 'medium', 'high', 'max', 'xhigh'] as const).map(
-                              (effort) => (
-                                <SelectItem key={effort} value={effort}>
-                                  {t(`admin.models.reasoningEffort.${effort}`)}
-                                </SelectItem>
-                              ),
-                            )}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </>
-                  )}
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-max-retries">
-                      {t('admin.models.field.maxRetries')}
-                    </Label>
-                    <Input
-                      id="admin-model-max-retries"
-                      inputMode="numeric"
-                      value={form.max_retries}
-                      onChange={(event) =>
-                        patchForm({ max_retries: event.target.value.replace(/\D/g, '') })
-                      }
-                      placeholder="5"
-                      disabled={saving}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-timeout">
-                      {t('admin.models.field.timeoutSeconds')}
-                    </Label>
-                    <Input
-                      id="admin-model-timeout"
-                      inputMode="numeric"
-                      value={form.timeout_seconds}
-                      onChange={(event) =>
-                        patchForm({ timeout_seconds: event.target.value.replace(/\D/g, '') })
-                      }
-                      placeholder="300"
-                      disabled={saving}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-concurrency">
-                      {t('admin.models.field.maxConcurrency')}
-                    </Label>
-                    <Input
-                      id="admin-model-concurrency"
-                      inputMode="numeric"
-                      value={form.max_concurrency}
-                      onChange={(event) =>
-                        patchForm({ max_concurrency: event.target.value.replace(/\D/g, '') })
-                      }
-                      placeholder="0"
-                      disabled={saving}
-                    />
-                  </div>
-                </div>
-                {editorKind === 'classification' && (
-                  <p className="text-xs text-muted-foreground">
-                    {t('admin.models.classification.paramsHint')}
-                  </p>
-                )}
-              </fieldset>
-
-              {editorKind !== 'classification' && (
-                <fieldset className="space-y-3 rounded-lg border p-3">
-                  <legend className="px-1 text-xs font-medium">
-                    {t('admin.models.section.quota')}
-                  </legend>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-daily-requests">
-                      {t('admin.models.field.dailyRequestLimit')}
-                    </Label>
-                    <Input
-                      id="admin-model-daily-requests"
-                      inputMode="numeric"
-                      value={form.daily_request_limit}
-                      onChange={(event) =>
-                        patchForm({ daily_request_limit: event.target.value.replace(/\D/g, '') })
-                      }
-                      disabled={saving}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="admin-model-daily-tokens">
-                      {t('admin.models.field.dailyTokenLimit')}
-                    </Label>
-                    <Input
-                      id="admin-model-daily-tokens"
-                      inputMode="numeric"
-                      value={form.daily_token_limit}
-                      onChange={(event) =>
-                        patchForm({ daily_token_limit: event.target.value.replace(/\D/g, '') })
-                      }
-                      disabled={saving}
-                    />
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {t('admin.models.field.quotaHint')}
-                </p>
-              </fieldset>
-              )}
-
-              {formError && <p className="text-xs text-destructive">{t(formError)}</p>}
-
-              {probe && (
-                <div
-                  className={cn(
-                    'flex items-start gap-2 rounded-md border p-2 text-xs',
-                    probe.success
-                      ? 'border-success-500/40 bg-success-500/5 text-success-600 dark:text-success-400'
-                      : 'border-destructive/40 bg-destructive/5 text-destructive',
-                  )}
-                >
-                  {probe.success ? (
-                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                  ) : (
-                    <XCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-                  )}
-                  <span className="min-w-0 break-words">
-                    {probe.success
-                      ? t('admin.models.test.success', { latency: probe.latency_ms })
-                      : probe.message}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <SheetFooter className="flex-row justify-between gap-2 border-t">
-            <Button
-              type="button"
-              variant="outline"
-              className="cursor-pointer"
-              disabled={!canWrite || testing || saving}
-              onClick={() => void handleTest()}
-            >
-              {testing && <Loader2 className="size-4 animate-spin" aria-hidden />}
-              {testing ? t('admin.models.test.running') : t('admin.models.test.action')}
-            </Button>
-            <Button
-              type="button"
-              className="cursor-pointer"
-              disabled={!canWrite || saving || testing}
-              onClick={() => void handleSave()}
-            >
-              {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
-              {saving ? t('admin.models.saving') : t('admin.models.save')}
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+      <ModelCatalogEditorSheet
+        open={editorOpen}
+        onOpenChange={setEditorOpen}
+        kind={editorKind}
+        editing={editing}
+        form={form}
+        formError={formError}
+        saving={saving}
+        testing={testing}
+        probe={probe}
+        canWrite={canWrite}
+        providerPresets={PROVIDER_PRESETS}
+        providers={PROVIDERS}
+        onPatchForm={patchForm}
+        onProviderChange={handleProviderChange}
+        onTest={() => void handleTest()}
+        onSave={() => void handleSave()}
+      />
 
       <ConfirmDialog
         open={deleteTarget !== null}

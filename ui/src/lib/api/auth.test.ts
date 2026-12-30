@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -24,6 +24,7 @@ vi.mock('./fetch', () => ({
   get: mocks.get,
   post: mocks.post,
   del: mocks.del,
+  getApiBaseUrl: () => 'https://api.example.com/api',
   getCurrentCallbackUri: () => 'https://app.example.com/callback',
 }))
 
@@ -199,5 +200,52 @@ describe('authApi 账号注销与恢复', () => {
       challenge_id: 'c1',
       verification_code: '123456',
     })
+  })
+})
+
+describe('authApi.logout', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('显式携带访问令牌与刷新令牌通知后端登出', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+
+    await authApi.logout({ accessToken: 'access-1', refreshToken: 'refresh-1' })
+
+    expect(fetchMock).toHaveBeenCalledWith('https://api.example.com/api/auth/logout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer access-1',
+        'X-Refresh-Token': 'refresh-1',
+      },
+    })
+  })
+
+  it('缺少刷新令牌时发送空刷新头', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+
+    await authApi.logout({ accessToken: 'access-1' })
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.example.com/api/auth/logout',
+      expect.objectContaining({
+        headers: expect.objectContaining({ 'X-Refresh-Token': '' }),
+      })
+    )
+  })
+
+  it('后端不可达时静默忽略不影响本地登出', async () => {
+    fetchMock.mockRejectedValue(new Error('network down'))
+
+    await expect(authApi.logout({ accessToken: 'access-1' })).resolves.toBeUndefined()
   })
 })
