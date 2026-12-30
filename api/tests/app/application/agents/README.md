@@ -12,4 +12,6 @@
 
 `test_turn_model_injection.py` 验证每轮 `model_id` 注入、Bot 会话忽略选择与开关关闭零行为。
 
+`test_personal_model_fallback.py` 验证仅个人模型场景下意图分类/检索重排回落本轮模型，以及无任何可用模型时任务创建阶段抛 46001。
+
 `test_chat_stream_cursor.py` 验证输出流续传游标兜底：UUID/空游标回退 `0-0`，合法 Redis Stream ID 原样透传。

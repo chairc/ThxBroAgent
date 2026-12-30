@@ -44,6 +44,8 @@ task/
 | --- | --- | --- |
 | `service.py` | `AgentService` | Agent 会话应用服务 |
 
+`task/factory.py` 与 `context/tools.py` 在未配置官方部署模型时以本轮个人模型兜底意图分类、浏览器摘要与检索重排；无任何可用模型时在任务创建阶段抛 46001 业务错误，由聊天管线以错误事件返回。
+
 - `chat/`：聊天轮次管线、任务等待与事件流
 - `context/`：Bot 上下文与工具装配
 - `direct_reply/`：简单问答直答路径

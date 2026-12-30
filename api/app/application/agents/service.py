@@ -81,7 +81,7 @@ class AgentService(
     def __init__(
             self,
             uow_factory: Callable[[], IUnitOfWork],
-            llm: LLM,
+            llm: Optional[LLM],
             agent_config: AgentConfig,
             mcp_config: MCPConfig,
             a2a_config: A2AConfig,

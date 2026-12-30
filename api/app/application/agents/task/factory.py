@@ -17,6 +17,7 @@
 """任务工厂 mixin：按会话创建 Task（意图分流、沙箱获取、Runner 装配）。"""
 import logging
 from app.application.agents.direct_reply.runner import DirectReplyRunner
+from app.application.errors.exceptions import ModelNotConfiguredError
 from app.application.memory.user.service import UserMemoryService, resolve_session_scope
 from app.application.sessions.recall.service import SessionRecallService
 from app.application.skills.service import SkillCatalogService
@@ -27,6 +28,7 @@ from app.core.features import (
     is_project_memory_enabled,
     is_turn_usage_enabled,
 )
+from app.core.i18n import localized
 from app.domain.agents.classification.query_intent_classifier import DIRECT_REPLY_QUERY_TYPES, classify_query_with_llm
 from app.domain.agents.core.llm_tier_router import resolve_fast_llm
 from app.domain.agents.language import resolve_session_working_language
@@ -97,7 +99,9 @@ class TaskFactoryMixin:
             return None
         query_type = await classify_query_with_llm(
             message_event.message or "",
-            llm=resolve_fast_llm(self._fast_llm, self._planner_llm, self._llm),  # E1: fast→planner→main
+            # E1: fast→planner→main; 平台档位缺失时回落本轮模型(仅个人模型场景)
+            llm=resolve_fast_llm(self._fast_llm, self._planner_llm, self._llm)
+            or (turn_model.llm if turn_model is not None else None),
             has_attachments=bool(message_event.attachments),
         )
         if query_type not in DIRECT_REPLY_QUERY_TYPES:
@@ -344,6 +348,15 @@ class TaskFactoryMixin:
         style_block = await self._load_user_style_block(session, message_event)
         # 消息级模型选择: 普通会话按 model_id 解析; Bot 会话按 G8 忽略(始终弹出防串轮)
         turn_model = await self._consume_turn_model(session, bot_profile)
+        # 无部署模型且本轮未解析出模型(如未配置任何官方/个人模型)时显式拒绝,
+        # 不再在装配入口抛错, 由聊天管线以 46001 错误事件返回
+        if turn_model is None and self._llm is None:
+            raise ModelNotConfiguredError(localized(
+                "No model is configured. Please add one in Settings - Custom Models."
+            ))
+        turn_llm = turn_model.llm if turn_model is not None else None
+        # 平台轻量/部署档位缺失时(如仅配置个人模型), 浏览器摘要与检索重排回落本轮模型
+        fallback_llm = turn_llm or self._llm
         # 积分额度预检（位于模型解析之后以识别免费模型；开关默认关闭）
         if message_event is not None and session.user_id:
             credit_service = getattr(self, "_credit_service", None)
@@ -371,7 +384,15 @@ class TaskFactoryMixin:
         sandbox = await self._acquire_session_sandbox(session)
 
         # 4.从沙箱中获取浏览器实例(注入LLM: 文本LLM用于摘要,多模态LLM用于visual_click视觉兜底)
-        browser = await sandbox.get_browser(llm=self._llm, multimodal_llm=self._multimodal_llm)
+        multimodal_llm = self._multimodal_llm
+        if (
+                multimodal_llm is None
+                and turn_llm is not None
+                and getattr(turn_model, "supports_vision", False)
+        ):
+            # 无官方视觉档位时, 本轮个人模型具备视觉能力则用于visual_click兜底
+            multimodal_llm = turn_llm
+        browser = await sandbox.get_browser(llm=fallback_llm, multimodal_llm=multimodal_llm)
         if not browser:
             logger.error(f"get sandbox[{sandbox.id}] browser instance failed")
             raise RuntimeError(f"获取沙箱[{sandbox.id}]中的浏览器实例失败")
@@ -389,7 +410,9 @@ class TaskFactoryMixin:
         # 文件库工具按需注入: 开关关闭/存储不可用时为None(工具列表零变化)
         drive_tool = await self._build_user_drive_tool(session.user_id, session.id)
         # C3检索语义化组件: 三线检索工具共用(LLM轻量重排+扩展词组)
-        retrieval_reranker, expansion_groups = self._build_retrieval_semantics()
+        retrieval_reranker, expansion_groups = self._build_retrieval_semantics(
+            fallback_llm=fallback_llm,
+        )
         # 跨会话召回工具(L3): 检索范围恒为该用户属主历史会话(隔离红线)
         session_recall_tool = SessionRecallTool(
             recall_service=SessionRecallService(uow_factory=self._uow_factory),
@@ -622,7 +645,7 @@ class TaskFactoryMixin:
             image_compressor = None
         task_runner = AgentTaskRunner(
             uow_factory=runtime_uow_factory,
-            llm=turn_model.llm if turn_model is not None else (bot_llm or self._llm),
+            llm=bot_llm or fallback_llm,
             planner_llm=bot_llm or self._planner_llm,  # PlanAgent轻量化: 规划Agent专用LLM(可选,G6 恒为部署级)
             fast_llm=self._fast_llm,  # E1快慢分级: 轻量任务快档LLM(可选,任务分类优先)
             agent_config=session_agent_config,  # S1子预算: 派生会话按登记覆盖工具预算
