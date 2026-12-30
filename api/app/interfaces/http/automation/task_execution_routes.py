@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.application.automation.service import AutomationService
 from app.core.security import get_current_user_id
+from app.interfaces.http.dependencies import get_request_locale
 from app.domain.automation.models.automation import TaskType
 from app.interfaces.schemas import Response
 from app.interfaces.schemas.automation.automation import (
@@ -56,6 +57,7 @@ async def list_executions(
         page_size: int = Query(default=20, ge=1, le=100, description="每页数量(1-100)"),
         current_user_id: str = Depends(get_current_user_id),
         service: AutomationService = Depends(get_automation_service),
+        locale: str = Depends(get_request_locale),
 ) -> Response[ListTaskExecutionResponse]:
     # task_id + task_type 同时指定: 走任务级查询(含任务表归属校验, 不分页)
     # 其他情况: 走分页查询(支持task_name搜索)
@@ -79,7 +81,7 @@ async def list_executions(
         )
         return Response.success(
             data=ListTaskExecutionResponse(
-                executions=[to_execution_item(e) for e in executions]
+                executions=[to_execution_item(e, locale) for e in executions]
             )
         )
     # 分页查询(支持task_name模糊搜索)
@@ -90,7 +92,7 @@ async def list_executions(
     total_pages = (total + page_size - 1) // page_size if page_size > 0 else 0
     return Response.success(
         data=ListTaskExecutionResponse(
-            executions=[to_execution_item(e) for e in executions],
+            executions=[to_execution_item(e, locale) for e in executions],
             pagination=ExecutionPaginationMeta(
                 page=page, page_size=page_size, total=total, total_pages=total_pages,
             ),
@@ -107,6 +109,7 @@ async def get_execution(
         execution_id: str,
         current_user_id: str = Depends(get_current_user_id),
         service: AutomationService = Depends(get_automation_service),
+        locale: str = Depends(get_request_locale),
 ) -> Response[TaskExecutionItem]:
     """获取执行
 
@@ -114,9 +117,10 @@ async def get_execution(
         execution_id: 执行 ID
         current_user_id: 当前用户 ID
         service: 服务对象
+        locale: 请求语言（失败原因按此渲染）
     """
     execution = await service.get_execution(current_user_id, execution_id)
-    return Response.success(data=to_execution_item(execution))
+    return Response.success(data=to_execution_item(execution, locale))
 
 
 @router.delete(

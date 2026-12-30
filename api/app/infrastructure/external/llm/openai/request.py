@@ -164,9 +164,14 @@ class OpenaiLlmRequestMixin:
             temperature=self._temperature,
             max_tokens=self._max_tokens,
             messages=req_messages,
-            response_format=response_format,
             timeout=self._timeout,
         )
+        # OpenAI SDK 会把显式传入的 None 序列化为 JSON null 下发,
+        # 严格网关(MiniMax等)见到 response_format 键即按对象绑定字段,
+        # null 触发 400 "expr_path=response_format.type missing required parameter";
+        # 故无格式约束时不传该键(与未声明等价),有值才下发
+        if response_format:
+            create_kwargs["response_format"] = response_format
 
         # 强制工具调用判定: required + 思考开启 + 网关接受thinking参数 + 未被运行时拒绝
         # 限定tools非空: 无工具时required无意义,保持思考配置(兼容既有调用形态)

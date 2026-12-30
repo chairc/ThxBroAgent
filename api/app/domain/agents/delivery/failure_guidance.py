@@ -20,7 +20,8 @@
 - 开关关闭：`apply_guidance` 原样返回事件，前端走旧渲染（逐行为不变）；
 - 只填不覆盖：调用方显式设置的 `hint` / `actions` 优先；
 - 动作枚举与 `ErrorAction` 一致，单卡片最多 3 条；
-- 每条失败至少一个"人类可执行"的动作，不允许只给错误码。
+- 每条失败至少一个"人类可执行"的动作，不允许只给错误码；
+- A2A 入站 hint 由调用方传入本次请求语言，未传时保持中文（与改动前逐字一致）。
 """
 from __future__ import annotations
 
@@ -28,7 +29,11 @@ import logging
 from typing import List, Tuple
 
 from app.core.features import is_failure_card_enabled
-from app.domain.agents.language import active_language, pick_localized
+from app.domain.agents.language import (
+    active_language,
+    normalize_language_code,
+    pick_localized,
+)
 from app.domain.sessions.models.event import ErrorAction, ErrorEvent
 
 logger = logging.getLogger(__name__)
@@ -82,32 +87,120 @@ _BOT_REASON_GUIDANCE_EN = {
 }
 
 # 入站（A2A）错误：给调用方的机器可读建议
-# (提示文案, suggested_action) —— suggested_action 取值见测试与文档：
-# retry_later / fix_request / retry_with_new_key / contact_admin
+# (中文提示, 英文提示, suggested_action) —— suggested_action 与语言无关，取值见
+# 测试与文档：retry_later / fix_request / retry_with_new_key / contact_admin
 _INBOUND_SUGGESTIONS = {
-    "A2A_MESSAGE_INVALID": ("检查 message.messageId 与 text 是否填写完整", "fix_request"),
-    "A2A_BODY_TOO_LARGE": ("缩小请求体后重试", "fix_request"),
-    "A2A_RATE_LIMITED": ("等待约 1 分钟后重试，或降低调用频率", "retry_later"),
-    "A2A_BOT_OVERLOADED": ("该 Bot 并发已满，稍后重试或联系管理员扩容", "retry_later"),
-    "A2A_IDEMPOTENCY_CONFLICT": ("换一个新的 messageId 重新提交", "retry_with_new_key"),
-    "A2A_TEMPORARILY_UNAVAILABLE": ("服务繁忙，指数退避后重试", "retry_later"),
-    "A2A_AUTH_MISSING": ("缺少调用凭证，请在 Authorization 头携带 access key", "fix_request"),
-    "A2A_AUTH_EXPIRED": ("调用凭证已过期，请重新签发后重试", "retry_with_new_key"),
-    "A2A_AUTH_INVALID": ("核对 access key / 签名与时间戳，或联系管理员", "contact_admin"),
-    "A2A_CREDENTIAL_REVOKED": ("凭证已撤销，请联系 Bot 管理员重新签发", "contact_admin"),
-    "A2A_BAD_REQUEST": ("请求体不是合法的 A2A 消息，请核对后重试", "fix_request"),
-    "A2A_FORBIDDEN": ("调用方无权访问该 Bot，请联系 Bot 管理员授权", "contact_admin"),
-    "A2A_BOT_NOT_FOUND": ("Bot 不存在或未发布，请核对 slug", "fix_request"),
-    "A2A_BOT_UNAVAILABLE": ("目标 Bot 当前不可用，稍后重试或联系管理员", "retry_later"),
-    "A2A_DELEGATION_BLOCKED": ("该 Bot 未被授权向目标 Bot 委派，请联系管理员", "contact_admin"),
-    "A2A_TASK_NOT_FOUND": ("核对 taskId 与调用身份是否一致", "fix_request"),
-    "A2A_TASK_FAILED": ("任务执行失败，请稍后重试；持续失败请联系管理员", "retry_later"),
-    "A2A_TASK_TIMED_OUT": ("任务执行超时，建议缩小任务范围后重试", "retry_later"),
-    "A2A_INIT_TIMEOUT": ("Bot 初始化超时，请稍后重试", "retry_later"),
-    "A2A_INTERNAL": ("Bot 内部处理异常，请稍后重试；持续失败请联系管理员", "retry_later"),
-    "A2A_INBOUND_DISABLED": ("该 Bot 未开启对外接入，请联系管理员", "contact_admin"),
+    "A2A_MESSAGE_INVALID": (
+        "检查 message.messageId 与 text 是否填写完整",
+        "Check that message.messageId and text are both filled in",
+        "fix_request",
+    ),
+    "A2A_BODY_TOO_LARGE": (
+        "缩小请求体后重试",
+        "Shrink the request body and retry",
+        "fix_request",
+    ),
+    "A2A_RATE_LIMITED": (
+        "等待约 1 分钟后重试，或降低调用频率",
+        "Wait about 1 minute and retry, or lower the call rate",
+        "retry_later",
+    ),
+    "A2A_BOT_OVERLOADED": (
+        "该 Bot 并发已满，稍后重试或联系管理员扩容",
+        "This Bot is at its concurrency limit; retry later or contact the administrator to scale it",
+        "retry_later",
+    ),
+    "A2A_IDEMPOTENCY_CONFLICT": (
+        "换一个新的 messageId 重新提交",
+        "Resubmit with a new messageId",
+        "retry_with_new_key",
+    ),
+    "A2A_TEMPORARILY_UNAVAILABLE": (
+        "服务繁忙，指数退避后重试",
+        "The service is busy; retry with exponential backoff",
+        "retry_later",
+    ),
+    "A2A_AUTH_MISSING": (
+        "缺少调用凭证，请在 Authorization 头携带 access key",
+        "Missing credentials; send the access key in the Authorization header",
+        "fix_request",
+    ),
+    "A2A_AUTH_EXPIRED": (
+        "调用凭证已过期，请重新签发后重试",
+        "Credentials have expired; reissue them and retry",
+        "retry_with_new_key",
+    ),
+    "A2A_AUTH_INVALID": (
+        "核对 access key / 签名与时间戳，或联系管理员",
+        "Verify the access key, signature, and timestamp, or contact the administrator",
+        "contact_admin",
+    ),
+    "A2A_CREDENTIAL_REVOKED": (
+        "凭证已撤销，请联系 Bot 管理员重新签发",
+        "The credential has been revoked; contact the Bot administrator to reissue it",
+        "contact_admin",
+    ),
+    "A2A_BAD_REQUEST": (
+        "请求体不是合法的 A2A 消息，请核对后重试",
+        "The request body is not a valid A2A message; fix it and retry",
+        "fix_request",
+    ),
+    "A2A_FORBIDDEN": (
+        "调用方无权访问该 Bot，请联系 Bot 管理员授权",
+        "The caller is not authorized for this Bot; contact the Bot administrator for access",
+        "contact_admin",
+    ),
+    "A2A_BOT_NOT_FOUND": (
+        "Bot 不存在或未发布，请核对 slug",
+        "The Bot does not exist or is not published; verify the slug",
+        "fix_request",
+    ),
+    "A2A_BOT_UNAVAILABLE": (
+        "目标 Bot 当前不可用，稍后重试或联系管理员",
+        "The target Bot is currently unavailable; retry later or contact the administrator",
+        "retry_later",
+    ),
+    "A2A_DELEGATION_BLOCKED": (
+        "该 Bot 未被授权向目标 Bot 委派，请联系管理员",
+        "This Bot is not authorized to delegate to the target Bot; contact the administrator",
+        "contact_admin",
+    ),
+    "A2A_TASK_NOT_FOUND": (
+        "核对 taskId 与调用身份是否一致",
+        "Verify that the taskId matches the calling identity",
+        "fix_request",
+    ),
+    "A2A_TASK_FAILED": (
+        "任务执行失败，请稍后重试；持续失败请联系管理员",
+        "The task failed; retry later, and contact the administrator if it keeps failing",
+        "retry_later",
+    ),
+    "A2A_TASK_TIMED_OUT": (
+        "任务执行超时，建议缩小任务范围后重试",
+        "The task timed out; narrow the task scope and retry",
+        "retry_later",
+    ),
+    "A2A_INIT_TIMEOUT": (
+        "Bot 初始化超时，请稍后重试",
+        "Bot initialization timed out; retry later",
+        "retry_later",
+    ),
+    "A2A_INTERNAL": (
+        "Bot 内部处理异常，请稍后重试；持续失败请联系管理员",
+        "The Bot hit an internal error; retry later, and contact the administrator if it keeps failing",
+        "retry_later",
+    ),
+    "A2A_INBOUND_DISABLED": (
+        "该 Bot 未开启对外接入，请联系管理员",
+        "Inbound access is disabled for this Bot; contact the administrator",
+        "contact_admin",
+    ),
 }
-_INBOUND_DEFAULT = ("稍后重试；若持续失败请联系管理员", "retry_later")
+_INBOUND_DEFAULT = (
+    "稍后重试；若持续失败请联系管理员",
+    "Retry later; contact the administrator if it keeps failing",
+    "retry_later",
+)
 
 
 def _action(action: str, label: str = "", target: str = "") -> ErrorAction:
@@ -286,12 +379,22 @@ def apply_guidance(
     return event
 
 
-def inbound_suggestion(error_code: str) -> Tuple[str, str]:
+def inbound_suggestion(
+        error_code: str, *, language: str | None = None,
+) -> Tuple[str, str]:
     """入站错误码 → (提示文案, suggested_action)；未知码走可重试兜底
 
     Args:
         error_code: 错误码
+        language: 请求语言（`zh-CN` / `en-US` 等）；`None`、未登记语言或中文返回中文文案
+
+    Returns:
+        (按语言渲染的提示文案, 与语言无关的机器可读动作)
     """
-    return _INBOUND_SUGGESTIONS.get(
+    hint_cn, hint_en, suggested_action = _INBOUND_SUGGESTIONS.get(
         (error_code or "").strip().upper(), _INBOUND_DEFAULT,
+    )
+    return (
+        pick_localized(hint_cn, hint_en, normalize_language_code(language)),
+        suggested_action,
     )

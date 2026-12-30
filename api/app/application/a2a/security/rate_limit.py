@@ -30,6 +30,7 @@ from app.application.a2a.base import (
     _LOCAL_BUCKET_IDLE_SECONDS,
     _LOCAL_BUCKET_PRUNE_THRESHOLD,
 )
+from app.core.i18n import localized
 from app.core.config import get_settings
 from app.core.metrics import observe_a2a_rate_limit_fallback
 
@@ -74,7 +75,7 @@ class A2ARateLimitMixin:
             if count > limit:
                 raise A2AInboundError(
                     429, "A2A_RATE_LIMITED",
-                    "请求过于频繁，请稍后重试", retryable=True,
+                    localized("Too many requests; retry later"), retryable=True,
                 )
         except A2AInboundError:
             raise
@@ -119,7 +120,7 @@ class A2ARateLimitMixin:
             bucket[1] = now
             raise A2AInboundError(
                 429, "A2A_RATE_LIMITED",
-                "请求过于频繁，请稍后重试", retryable=True,
+                localized("Too many requests; retry later"), retryable=True,
             )
         bucket[0] = tokens - 1.0
         bucket[1] = now

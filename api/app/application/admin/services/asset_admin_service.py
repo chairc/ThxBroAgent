@@ -26,7 +26,7 @@ from datetime import timedelta
 from typing import Dict, List, Optional
 from urllib.parse import urlparse
 from app.application.admin.base import AdminSubService, logger
-from app.core.i18n import localized
+from app.core.i18n import localize_message, localized
 
 
 class AssetAdminService(AdminSubService):
@@ -96,43 +96,78 @@ class AssetAdminService(AdminSubService):
     @staticmethod
     def deletion_blockers(
             impact: AdminAssetImpactResponse, force_public: bool, revoke_inbound: bool,
+            locale: Optional[str] = None,
     ) -> List[str]:
-        """未开启全量归档时的精确阻断项(逐类资产给出对应放行位)"""
+        """未开启全量归档时的精确阻断项(逐类资产给出对应放行位)
+
+        Args:
+            impact: 资产影响面
+            force_public: 是否已显式放行公开 Bot
+            revoke_inbound: 是否已显式放行活跃入站凭证
+            locale: 请求语言（阻断文案按此渲染）
+        """
         blockers: List[str] = []
         if impact.bots.public and not force_public:
-            blockers.append(
-                f"{impact.bots.public}个公开Bot需先转移/下架(或force_public=true)"
-            )
+            blockers.append(AssetAdminService._t(
+                localized(
+                    "{count} public Bots must be transferred or unpublished first (or force_public=true)",
+                    count=impact.bots.public,
+                ),
+                locale,
+            ))
         if impact.inbound_clients.active_last_30d and not revoke_inbound:
-            blockers.append(
-                f"{impact.inbound_clients.active_last_30d}个近30天活跃入站凭证需吊销"
-                "(或revoke_inbound=true)"
-            )
+            blockers.append(AssetAdminService._t(
+                localized(
+                    "{count} inbound credentials active in the last 30 days must be revoked first (or revoke_inbound=true)",
+                    count=impact.inbound_clients.active_last_30d,
+                ),
+                locale,
+            ))
         others = (
             impact.bots.private + impact.bots.team
             + impact.mcp_servers + impact.a2a_servers + impact.skills_personal
         )
         if others:
-            blockers.append(
-                f"{others}个私有资产(私有/团队Bot、自建MCP/A2A、个人技能)"
-                "需转移或归档(archive_assets=true)"
-            )
+            blockers.append(AssetAdminService._t(
+                localized(
+                    "{count} private assets (private/team Bots, custom MCP/A2A, personal skills) "
+                    "must be transferred or archived (archive_assets=true)",
+                    count=others,
+                ),
+                locale,
+            ))
         return blockers
 
-    async def get_user_asset_impact(self, user_id: str) -> AdminAssetImpactResponse:
+    @staticmethod
+    def _t(source, locale: Optional[str]) -> str:
+        """按请求语言渲染英文源文案
+
+        Args:
+            source: 英文源文案或 `localized(...)` 构造的动态文案
+            locale: 请求语言；`None` 走默认语言
+
+        Returns:
+            目标语言文案
+        """
+        return localize_message(source, locale)
+
+    async def get_user_asset_impact(
+            self, user_id: str, locale: Optional[str] = None,
+    ) -> AdminAssetImpactResponse:
         """获取用户资产影响面(删除前预检,只读统计)
 
         Args:
             user_id: 用户 ID
+            locale: 请求语言（处置方案文案按此渲染）
         """
         async with self._uow_factory() as uow:
             user = await uow.user.get_by_id(user_id)
             if not user:
                 raise NotFoundError(localized("User [{user_id}] not found", user_id=user_id))
-            return await self.collect_asset_impact(uow, user_id)
+            return await self.collect_asset_impact(uow, user_id, locale)
 
     async def collect_asset_impact(
-            self, uow: IUnitOfWork, user_id: str,
+            self, uow: IUnitOfWork, user_id: str, locale: Optional[str] = None,
     ) -> AdminAssetImpactResponse:
         """汇总用户资产影响面(全部走仓库层SQL聚合,不加载整表)"""
         now = utc_now()
@@ -157,66 +192,96 @@ class AssetAdminService(AdminSubService):
                 user_id, now - timedelta(days=7),
             ),
         )
-        impact.disposition = self.build_disposition_plan(impact)
+        impact.disposition = self.build_disposition_plan(impact, locale)
         return impact
 
     @staticmethod
     def build_disposition_plan(
             impact: AdminAssetImpactResponse,
+            locale: Optional[str] = None,
     ) -> List[AdminAssetDispositionItem]:
-        """生成删号处置方案(确认前即可看清每类资产会怎么处置)"""
+        """生成删号处置方案(确认前即可看清每类资产会怎么处置)
+
+        Args:
+            impact: 资产影响面
+            locale: 请求语言（标签与说明按此渲染）
+        """
         plan: List[AdminAssetDispositionItem] = []
         if impact.bots.total:
             parts = []
             if impact.bots.private:
-                parts.append(f"私有{impact.bots.private}")
+                parts.append(AssetAdminService._t(
+                    localized("{count} private", count=impact.bots.private), locale,
+                ))
             if impact.bots.team:
-                parts.append(f"团队{impact.bots.team}")
+                parts.append(AssetAdminService._t(
+                    localized("{count} team", count=impact.bots.team), locale,
+                ))
             if impact.bots.public:
-                parts.append(f"公开{impact.bots.public}")
+                parts.append(AssetAdminService._t(
+                    localized("{count} public", count=impact.bots.public), locale,
+                ))
             plan.append(AdminAssetDispositionItem(
                 asset_type="bot",
                 label="Bot",
                 total=impact.bots.total,
                 action="archive_transfer",
-                action_label="归档并转交超管",
+                action_label=AssetAdminService._t(
+                    localized("Archive and transfer to super admin"), locale,
+                ),
                 detail=" / ".join(parts),
             ))
         if impact.mcp_servers:
             plan.append(AdminAssetDispositionItem(
                 asset_type="mcp",
-                label="自建MCP",
+                label=AssetAdminService._t(localized("Custom MCP"), locale),
                 total=impact.mcp_servers,
                 action="disable_transfer",
-                action_label="停用并转交超管",
-                detail="配置与凭证保留,可恢复",
+                action_label=AssetAdminService._t(
+                    localized("Disable and transfer to super admin"), locale,
+                ),
+                detail=AssetAdminService._t(
+                    localized("Configuration and credentials retained; recoverable"), locale,
+                ),
             ))
         if impact.a2a_servers:
             plan.append(AdminAssetDispositionItem(
                 asset_type="a2a",
-                label="自建A2A",
+                label=AssetAdminService._t(localized("Custom A2A"), locale),
                 total=impact.a2a_servers,
                 action="disable_transfer",
-                action_label="停用并转交超管",
-                detail="配置与凭证保留,可恢复",
+                action_label=AssetAdminService._t(
+                    localized("Disable and transfer to super admin"), locale,
+                ),
+                detail=AssetAdminService._t(
+                    localized("Configuration and credentials retained; recoverable"), locale,
+                ),
             ))
         if impact.skills_personal:
             plan.append(AdminAssetDispositionItem(
                 asset_type="skill",
-                label="个人技能",
+                label=AssetAdminService._t(localized("Personal skills"), locale),
                 total=impact.skills_personal,
                 action="archive",
-                action_label="归档",
-                detail="保留审计线索,不再占用配额",
+                action_label=AssetAdminService._t(localized("Archive"), locale),
+                detail=AssetAdminService._t(
+                    localized("Audit trail retained; quota released"), locale,
+                ),
             ))
         if impact.inbound_clients.total:
             plan.append(AdminAssetDispositionItem(
                 asset_type="inbound",
-                label="入站凭证",
+                label=AssetAdminService._t(localized("Inbound credentials"), locale),
                 total=impact.inbound_clients.total,
                 action="revoke",
-                action_label="吊销",
-                detail=f"其中近30天活跃{impact.inbound_clients.active_last_30d}个",
+                action_label=AssetAdminService._t(localized("Revoke"), locale),
+                detail=AssetAdminService._t(
+                    localized(
+                        "Inbound {count} active in last 30 days",
+                        count=impact.inbound_clients.active_last_30d,
+                    ),
+                    locale,
+                ),
             ))
         return plan
 
@@ -322,13 +387,35 @@ class AssetAdminService(AdminSubService):
         )
 
     @staticmethod
-    def delete_block_remediation() -> List[str]:
-        """删除阻断时的处置建议(人读文本)"""
+    def delete_block_remediation(locale: Optional[str] = None) -> List[str]:
+        """删除阻断时的处置建议(人读文本)
+
+        Args:
+            locale: 请求语言（建议文案按此渲染）
+        """
         return [
-            "公开Bot需先转移给其他用户或下架(或由超管以force_public=true确认强制删除)",
-            "活跃入站凭证需先吊销(或由超管以revoke_inbound=true确认随删除失效)",
-            "私有Bot/自建MCP/A2A/个人技能需先转移,"
-            "或由超管以archive_assets=true归档并转交(SQL批量处置,不删除数据)",
+            AssetAdminService._t(
+                localized(
+                    "Public Bots must be transferred to another user or unpublished first "
+                    "(or a super admin can pass force_public=true to force deletion)",
+                ),
+                locale,
+            ),
+            AssetAdminService._t(
+                localized(
+                    "Active inbound credentials must be revoked first "
+                    "(or a super admin can pass revoke_inbound=true to confirm they expire with the deletion)",
+                ),
+                locale,
+            ),
+            AssetAdminService._t(
+                localized(
+                    "Private Bots, custom MCP/A2A and personal skills must be transferred first, "
+                    "or a super admin can pass archive_assets=true to archive and hand them over "
+                    "(batch SQL disposition; no data deleted)",
+                ),
+                locale,
+            ),
         ]
 
     # ==================== 所有权转移(管理端, 仅超管) ====================
@@ -400,7 +487,7 @@ class AssetAdminService(AdminSubService):
             if not config.owner_user_id:
                 raise BadRequestError("Use the original admin endpoints for platform services")
             await self.validate_transfer_target(
-                uow, to_user_id, config.owner_user_id, "MCP服务",
+                uow, to_user_id, config.owner_user_id,
             )
             previous_owner = config.owner_user_id
             if not await uow.mcp_server.transfer_owner(server_name, to_user_id):
@@ -442,7 +529,7 @@ class AssetAdminService(AdminSubService):
             if not config.owner_user_id:
                 raise BadRequestError("Use the original admin endpoints for platform services")
             await self.validate_transfer_target(
-                uow, to_user_id, config.owner_user_id, "A2A服务",
+                uow, to_user_id, config.owner_user_id,
             )
             previous_owner = config.owner_user_id
             if not await uow.a2a_server.transfer_owner(server_id, to_user_id):
@@ -466,7 +553,6 @@ class AssetAdminService(AdminSubService):
     @staticmethod
     async def validate_transfer_target(
             uow: IUnitOfWork, to_user_id: str, current_owner: Optional[str],
-            label: str,
     ) -> None:
         """转移接收人校验: 必须存在、启用, 且不同于当前属主"""
         target = await uow.user.get_by_id(to_user_id)
@@ -475,7 +561,9 @@ class AssetAdminService(AdminSubService):
         if not target.is_active:
             raise BadRequestError(localized("Recipient [{to_user_id}] has been disabled and cannot receive assets", to_user_id=to_user_id))
         if current_owner and current_owner == to_user_id:
-            raise BadRequestError(localized("{label} already belongs to this user, no transfer is needed", label=label))
+            raise BadRequestError(localized(
+                "The asset already belongs to this user, no transfer is needed",
+            ))
 
     # ==================== 孤儿资产报告与清理(管理端, 仅超管) ====================
 

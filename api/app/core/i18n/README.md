@@ -23,7 +23,8 @@ i18n/
 
 - 文案在代码里写成**英文源模板**（gettext msgid 风格），译文写在 `locales/<locale>.json` 的 `source` 中，键就是英文模板本身。
 - 静态文案直接传英文；带参数的动态文案把模板与参数交给异常（`msg_source` + `params`），由统一出口按请求语言渲染。
-- 成功响应的 `msg` 不翻译；代码注释、日志、Agent 产物、SSE 内容不参与翻译。
+- 成功响应的 `msg` 不翻译；代码注释、日志、Agent 产物不参与翻译。
+- SSE 的事件内容不整体翻译，但失败事件（`ErrorEvent` 的 `error` / `user_message` / `hint`）按执行语言渲染。
 - 开关为环境变量 `I18N_MODE`（缺省 `on`；显式 `off` 时输出与改动前逐字节一致），由 `app/core/features.py::is_i18n_enabled` 判定。
 
 ## 新增语言

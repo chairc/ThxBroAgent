@@ -49,6 +49,7 @@ from contextlib import suppress
 from datetime import datetime, timedelta
 from typing import Any, Awaitable, Callable, Optional, List
 
+from app.core.i18n import localized
 from app.application.agents.service import AgentService
 from app.application.sessions.lifecycle.service import SessionService
 from app.domain.app_config.models.app_config import AutomationConfig
@@ -161,7 +162,7 @@ class TaskExecutor:
                 count = await uow.task_execution.fail_expired_running(
                     now=now,
                     stale_before=stale_before,
-                    error="执行租约已过期, 判定为孤儿任务",
+                    error=localized("The execution lease expired, so the run was marked as orphaned"),
                 )
             if count:
                 logger.info(f"orphan execution record reclamation completed: {count} expired running records marked as failed")
@@ -240,7 +241,10 @@ class TaskExecutor:
                 status=ExecutionStatus.FAILED,
                 message_snapshot=message,
                 attachments_snapshot=attachments,
-                error="本机节点离线, 本地任务未执行(节点上线后下次调度自动重试)",
+                error=localized(
+            "The local node is offline, so this local task did not run "
+            "(it retries on the next schedule after the node comes back online)",
+        ),
                 started_at=now,
                 finished_at=now,
             )

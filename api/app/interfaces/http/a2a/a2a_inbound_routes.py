@@ -42,6 +42,8 @@ from app.application.a2a.service import (
 )
 from app.core.features import is_a2a_inbound_enabled, is_failure_card_enabled
 from app.bootstrap.wiring.a2a import get_a2a_inbound_service
+from app.core.i18n import localize_message, localized
+from app.core.i18n.locale import resolve_request_locale
 from app.domain.agents.delivery.failure_guidance import inbound_suggestion
 from app.core.config import get_settings
 
@@ -58,22 +60,31 @@ def _request_id(request: Request) -> str:
     return (request.headers.get("x-request-id") or uuid.uuid4().hex)[:64]
 
 
+def _language(request: Request) -> str:
+    """本次请求的文案语言（`I18N_MODE=off` 时恒为 legacy 中文）"""
+    return resolve_request_locale(
+        request.headers.get("X-Locale"), request.headers.get("Accept-Language"),
+    )
+
+
 def _error(
         status_code: int,
         code: str,
         message: str,
         request_id: str,
         retryable: bool = False,
+        language: str = "",
 ) -> JSONResponse:
     error: dict = {
         "code": code,
-        "message": message,
+        "message": localize_message(message, language),
         "retryable": retryable,
         "request_id": request_id,
     }
     # U1: 开关开启时补充"为什么 + 可执行建议"（只增不改；关闭时响应体与现状一致）
+    # hint 按调用方请求语言渲染，未声明语言时保持中文
     if is_failure_card_enabled():
-        hint, suggested_action = inbound_suggestion(code)
+        hint, suggested_action = inbound_suggestion(code, language=language)
         error["hint"] = hint
         error["suggested_action"] = suggested_action
     return JSONResponse(
@@ -82,8 +93,11 @@ def _error(
     )
 
 
-def _disabled(request_id: str) -> JSONResponse:
-    return _error(404, "A2A_INBOUND_DISABLED", "A2A 入站未启用", request_id)
+def _disabled(request_id: str, language: str = "") -> JSONResponse:
+    return _error(
+        404, "A2A_INBOUND_DISABLED", "A2A inbound is disabled", request_id,
+        language=language,
+    )
 
 
 async def _read_limited_body(
@@ -92,13 +106,15 @@ async def _read_limited_body(
 ) -> Tuple[Optional[bytes], Optional[JSONResponse]]:
     """读取请求体并强制大小上限（chunked 请求也受控）"""
     limit = get_settings().a2a_inbound_max_body_bytes
+    language = _language(request)
     declared = request.headers.get("content-length")
     if declared:
         try:
             if int(declared) > limit:
                 return None, _error(
                     413, "A2A_BODY_TOO_LARGE",
-                    f"请求体超过 {limit} 字节上限", request_id,
+                    localized("Request body exceeds the {limit} byte limit", limit=limit),
+                    request_id, language=language,
                 )
         except ValueError:
             pass
@@ -108,7 +124,8 @@ async def _read_limited_body(
         if len(chunks) > limit:
             return None, _error(
                 413, "A2A_BODY_TOO_LARGE",
-                f"请求体超过 {limit} 字节上限", request_id,
+                localized("Request body exceeds the {limit} byte limit", limit=limit),
+                request_id, language=language,
             )
     return bytes(chunks), None
 
@@ -166,8 +183,9 @@ async def get_agent_card(
         request: 请求对象
     """
     request_id = _request_id(request)
+    language = _language(request)
     if not is_a2a_inbound_enabled():
-        return _disabled(request_id)
+        return _disabled(request_id, language)
     service = await _service_factory()
     try:
         card = await service.get_agent_card(
@@ -176,6 +194,7 @@ async def get_agent_card(
     except A2AInboundError as exc:
         return _error(
             exc.status_code, exc.code, exc.message, request_id, exc.retryable,
+            language=language,
         )
     return JSONResponse(status_code=200, content=card)
 
@@ -196,8 +215,9 @@ async def send_message(
         request: 请求对象
     """
     request_id = _request_id(request)
+    language = _language(request)
     if not is_a2a_inbound_enabled():
-        return _disabled(request_id)
+        return _disabled(request_id, language)
     raw_body, error_response = await _read_limited_body(request, request_id)
     if error_response is not None:
         return error_response
@@ -206,7 +226,11 @@ async def send_message(
         if not isinstance(payload, dict):
             raise ValueError("payload must be an object")
     except (ValueError, UnicodeDecodeError):
-        return _error(400, "A2A_BAD_REQUEST", "请求体必须是 JSON 对象", request_id)
+        return _error(
+            400, "A2A_BAD_REQUEST", "Request body must be a JSON object",
+            request_id,
+            language=language,
+        )
 
     message_id, text = _parse_message(payload)
     service = await _service_factory()
@@ -229,11 +253,13 @@ async def send_message(
         )
         return _error(
             exc.status_code, exc.code, exc.message, request_id, exc.retryable,
+            language=language,
         )
     except Exception:
         logger.exception("A2A inbound submit error slug=%s", slug)
         return _error(
-            500, "A2A_INTERNAL", "服务内部错误", request_id,
+            500, "A2A_INTERNAL", "Internal server error", request_id,
+            language=language,
         )
 
     return JSONResponse(
@@ -261,8 +287,9 @@ async def get_task(
         request: 请求对象
     """
     request_id = _request_id(request)
+    language = _language(request)
     if not is_a2a_inbound_enabled():
-        return _disabled(request_id)
+        return _disabled(request_id, language)
     raw_body, error_response = await _read_limited_body(request, request_id)
     if error_response is not None:
         return error_response
@@ -271,7 +298,11 @@ async def get_task(
         if not isinstance(payload, dict):
             raise ValueError("payload must be an object")
     except (ValueError, UnicodeDecodeError):
-        return _error(400, "A2A_BAD_REQUEST", "请求体必须是 JSON 对象", request_id)
+        return _error(
+            400, "A2A_BAD_REQUEST", "Request body must be a JSON object",
+            request_id,
+            language=language,
+        )
 
     service = await _service_factory()
     try:
@@ -287,15 +318,27 @@ async def get_task(
     except A2AInboundError as exc:
         return _error(
             exc.status_code, exc.code, exc.message, request_id, exc.retryable,
+            language=language,
         )
     except Exception:
         logger.exception("A2A inbound query error slug=%s", slug)
-        return _error(500, "A2A_INTERNAL", "服务内部错误", request_id)
+        return _error(
+            500, "A2A_INTERNAL", "Internal server error", request_id,
+            language=language,
+        )
 
     task_view = task.to_public_dict()
+    # 失败任务的 message 按调用方请求语言渲染（英文为源，词典为 zh-CN 译文）
+    if isinstance(task_view.get("error"), dict):
+        task_view["error"]["message"] = localize_message(
+            task_view["error"].get("message") or "", language,
+        )
     # U1: 失败任务补充"为什么 + 可执行建议"（开关关闭时不加，视图与现状一致）
+    # hint 按调用方请求语言渲染，未声明语言时保持中文
     if is_failure_card_enabled() and isinstance(task_view.get("error"), dict):
-        hint, suggested_action = inbound_suggestion(task_view["error"].get("code", ""))
+        hint, suggested_action = inbound_suggestion(
+            task_view["error"].get("code", ""), language=language,
+        )
         task_view["error"]["hint"] = hint
         task_view["error"]["suggested_action"] = suggested_action
     return JSONResponse(status_code=200, content={"task": task_view})

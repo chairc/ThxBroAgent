@@ -36,6 +36,7 @@ from app.application.a2a.base import (
 )
 from app.core.config import get_settings
 from app.core.features import is_a2a_inbound_enabled
+from app.core.i18n import localized
 from app.core.timeutil import utc_now
 from app.domain.a2a.models.a2a_inbound import (
     A2AInboundTask,
@@ -76,11 +77,11 @@ class A2AProtocolMixin:
         if not message_id or len(message_id) > 128:
             raise A2AInboundError(
                 400, "A2A_MESSAGE_INVALID",
-                "message.messageId 必填且长度不超过 128",
+                localized("message.messageId is required and must be at most 128 characters"),
             )
         if not message_text:
             raise A2AInboundError(
-                400, "A2A_MESSAGE_INVALID", "message 至少包含一段非空 text",
+                400, "A2A_MESSAGE_INVALID", localized("message must contain at least one non-empty text part"),
             )
 
         identity = await self._authenticate(slug, headers, method, path, raw_body)
@@ -110,7 +111,7 @@ class A2AProtocolMixin:
                 if active >= settings.a2a_inbound_max_concurrent_tasks:
                     raise A2AInboundError(
                         429, "A2A_BOT_OVERLOADED",
-                        "该 Bot 的并发任务已达上限，请稍后重试",
+                        localized("This Bot has reached its concurrent task limit; retry later"),
                         retryable=True,
                     )
 
@@ -133,7 +134,7 @@ class A2AProtocolMixin:
                     if task is None:
                         raise A2AInboundError(
                             409, "A2A_IDEMPOTENCY_CONFLICT",
-                            "幂等键冲突，请重试", retryable=True,
+                            localized("Idempotency key conflict; please retry"), retryable=True,
                         )
                     return task, True
         except A2AInboundError:
@@ -143,7 +144,7 @@ class A2AProtocolMixin:
             logger.warning("inbound task submission failed bot=%s: %s", identity.bot.id, exc)
             raise A2AInboundError(
                 503, "A2A_TEMPORARILY_UNAVAILABLE",
-                "服务繁忙，请稍后重试", retryable=True,
+                localized("Service is busy; retry later"), retryable=True,
             ) from exc
 
         _spawn_background(self._execute_task(task.id))
@@ -185,7 +186,7 @@ class A2AProtocolMixin:
                 or task.bot_id != identity.bot.id
         ):
             # 不区分“不存在”和“无权查看”，避免泄露任务存在性
-            raise A2AInboundError(404, "A2A_TASK_NOT_FOUND", "任务不存在")
+            raise A2AInboundError(404, "A2A_TASK_NOT_FOUND", localized("Task not found"))
         audit_logger.info(
             "bot_audit action=a2a_task_get client=%s bot=%s task=%s status=%s "
             "request_id=%s",
@@ -216,7 +217,7 @@ class A2AProtocolMixin:
                 expired = await uow.a2a_inbound.expire_overdue_tasks(
                     overdue_before, now,
                     "A2A_TASK_TIMED_OUT",
-                    "任务已超过执行期限，已终止",
+                    localized("The task exceeded its execution deadline and was terminated"),
                 )
                 purged = await uow.a2a_inbound.purge_terminal_tasks(
                     retention_before,

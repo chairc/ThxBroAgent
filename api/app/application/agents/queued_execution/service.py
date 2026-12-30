@@ -36,6 +36,8 @@ from typing import TYPE_CHECKING, Optional, Set
 from app.core import metrics
 from app.core.timeutil import utc_now
 from app.domain.sessions.models.event import ErrorEvent
+from app.domain.agents.delivery.failure_guidance import apply_guidance
+from app.domain.agents.language import pick_localized, resolve_session_working_language
 from app.domain.sessions.models.session_queue import (
     QueuedMessage,
     QueuedMessagePayload,
@@ -381,14 +383,22 @@ class QueuedExecutionService:
             return
         for item in expired:
             metrics.observe_queue_expired()
+            language = await resolve_session_working_language(
+                self._uow_factory, item.session_id,
+            )
+            text = pick_localized(
+                "排队消息等待超时，未执行，请重新发送",
+                "The queued message timed out and was not executed; please send it again",
+                language,
+            )
             try:
                 async with self._uow_factory() as uow:
-                    await uow.session.add_event(item.session_id, ErrorEvent(
-                        error="排队消息等待超时，未执行，请重新发送",
+                    await uow.session.add_event(item.session_id, apply_guidance(ErrorEvent(
+                        error=text,
                         error_code="QUEUE_EXPIRED",
                         retryable=False,
-                        user_message="排队消息等待超时，未执行，请重新发送",
-                    ))
+                        user_message=text,
+                    ), language=language))
             except Exception as exc:
                 logger.warning("queue[%s] failed to write expiry event: %s", item.session_id, exc)
 

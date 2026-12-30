@@ -25,7 +25,11 @@ from app.domain.agents.delivery.batch_verifier import (
     get_consolidation_guidance,
     verify_batch_completeness,
 )
-from app.domain.agents.delivery.failure_guidance import apply_guidance, build_guidance
+from app.domain.agents.delivery.failure_guidance import (
+    apply_guidance,
+    build_guidance,
+    inbound_suggestion,
+)
 from app.domain.agents.delivery.tool_call_verifier import build_missing_tool_error
 from app.domain.agents.language import (
     active_language,
@@ -173,6 +177,25 @@ def test_apply_guidance_english_for_enabled_card(monkeypatch: pytest.MonkeyPatch
     )
     assert event.hint and "No progress event arrived" in event.hint
     assert event.actions
+
+
+def test_inbound_suggestion_follows_language_and_keeps_action() -> None:
+    zh_hint, zh_action = inbound_suggestion("A2A_RATE_LIMITED")
+    zh_locale_hint, _ = inbound_suggestion("A2A_RATE_LIMITED", language="zh-CN")
+    en_hint, en_action = inbound_suggestion("A2A_RATE_LIMITED", language="en-US")
+
+    assert "1 分钟" in zh_hint and zh_locale_hint == zh_hint
+    assert "1 minute" in en_hint
+    assert zh_action == en_action == "retry_later"
+
+
+def test_inbound_suggestion_unknown_code_falls_back() -> None:
+    zh_hint, action = inbound_suggestion("A2A_NOT_REGISTERED")
+    en_hint, _ = inbound_suggestion("A2A_NOT_REGISTERED", language="en")
+
+    assert "联系管理员" in zh_hint
+    assert "contact the administrator" in en_hint
+    assert action == "retry_later"
 
 
 def test_worker_report_follows_language_and_keeps_chinese_default() -> None:

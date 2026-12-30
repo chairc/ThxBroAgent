@@ -106,8 +106,8 @@ class A2ACardMixin:
                     "in": "header",
                     "name": "X-A2A-Signature",
                     "description": (
-                        f"{_HMAC_SIGNATURE_LABEL}; 签名串为 "
-                        "timestamp.METHOD.path.sha256(body)，密钥为 sha256(secret)"
+                        f"{_HMAC_SIGNATURE_LABEL}; the signature string is "
+                        "timestamp.METHOD.path.sha256(body), and the key is sha256(secret)"
                     ),
                 },
             },

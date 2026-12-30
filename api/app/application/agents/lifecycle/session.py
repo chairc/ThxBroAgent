@@ -21,6 +21,7 @@ from app.core.config import get_settings
 from app.core.features import is_queued_execution_enabled
 from app.core.timeutil import utc_now
 from app.domain.agents.delivery.failure_guidance import apply_guidance
+from app.domain.agents.language import pick_localized, resolve_session_working_language
 from app.domain.sessions.models.event import ErrorEvent, MessageEvent
 from app.domain.sessions.models.session import SessionStatus
 from app.domain.ports.runtime.providers import publish_node_notify
@@ -77,6 +78,7 @@ class SessionLifecycleMixin:
             error_code: str = "INTERNAL", retryable: bool = True,
             user_message: str = "",
             bot_reason: str = "",
+            language: Optional[str] = None,
     ) -> None:
         """持久化本轮失败的ErrorEvent(后台创建/启动异常时调用)
 
@@ -92,7 +94,7 @@ class SessionLifecycleMixin:
                 await uow.session.add_event(session_id, apply_guidance(ErrorEvent(
                     error=error, error_code=error_code,
                     retryable=retryable, user_message=user_message,
-                ), bot_reason=bot_reason))
+                ), bot_reason=bot_reason, language=language))
                 # C1.4: error轮is_final摘要消息(列表预览/未读计数感知失败)
                 await uow.session.add_event(session_id, MessageEvent(
                     role="assistant",
@@ -222,8 +224,17 @@ class SessionLifecycleMixin:
                     logger.warning(f"zombie session[{session.id}] task liveness check failed (treating as dead): {e}")
                     live_task = None
                 if live_task is None:
+                    language = await resolve_session_working_language(
+                        self._uow_factory, session.id,
+                    )
                     asyncio.create_task(self._persist_round_error(
-                        session.id, "任务执行环境异常终止,请重试"
+                        session.id,
+                        pick_localized(
+                            "任务执行环境异常终止,请重试",
+                            "The execution environment terminated unexpectedly; please retry",
+                            language,
+                        ),
+                        language=language,
                     ))
                 asyncio.create_task(self._safe_complete_session(session.id))
                 logger.info(

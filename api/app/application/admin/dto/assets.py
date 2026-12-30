@@ -41,10 +41,10 @@ class AdminAssetInboundImpact(BaseModel):
 class AdminAssetDispositionItem(BaseModel):
     """删除用户时某一类资产的处置方案(删除前影响面清单)"""
     asset_type: str = Field(..., description="资产类型(bot/mcp/a2a/skill/inbound)")
-    label: str = Field(..., description="资产类型中文名")
+    label: str = Field(..., description="资产类型名称(按请求语言渲染)")
     total: int = Field(0, description="该类资产数量")
     action: str = Field(..., description="处置动作(archive_transfer/disable_transfer/archive/revoke)")
-    action_label: str = Field(..., description="处置动作中文说明")
+    action_label: str = Field(..., description="处置动作说明(按请求语言渲染)")
     detail: Optional[str] = Field(None, description="补充说明(可见性分布/活跃凭证数等)")
 
 

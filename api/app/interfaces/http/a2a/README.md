@@ -20,6 +20,8 @@ a2a/
 
 - 只做协议转换：参数校验 → 调用 `application` 服务 → 统一响应；不写业务规则。
 - 不得直接访问数据库或基础设施客户端；跨层能力经应用服务注入。
+- 失败卡片的 `hint`/`suggested_action` 由 `failure_guidance.inbound_suggestion` 生成，
+  语言按 `X-Locale` > `Accept-Language` 解析（`I18N_MODE=off` 时恒为中文）。
 
 ## 验证
 
