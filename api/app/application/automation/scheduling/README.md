@@ -42,4 +42,4 @@ scheduler.py
 
 `scheduler.py` 使用与保存相同的构造函数并隔离历史非法排程。`scheduled_tasks.py` 创建、编辑和启用均先校验，显式空值只允许可空字段；`_apply_task_updates` 采用直接字段表驱动赋值，事件配置收敛与必填校验由 `_converge_task_schedule` 承载。`triggers.py` 统一时间与五段 Cron 的构造和报错。
 
-`executor.py` 按明确结束、等待、异常区分自动执行结果，等待释放租约不终止会话。
+`executor.py` 按明确结束、等待、异常区分自动执行结果，等待释放租约不终止会话。`executor.py` 的 AgentService 经提供者惰性解析并缓存，未配置可用模型时执行器仍可构建（任务列表/调度不受阻），仅实际触发对话时抛出未配置模型错误。

@@ -38,7 +38,7 @@ wiring/
 | `a2a.py` | A2A 入站协议服务装配。 |
 | `admin.py` | 管理端服务装配（用户/组织/角色权限/订阅计划/MCP/A2A/用量）与第三方登录平台配置（`get_identity_provider_admin_service`）。 |
 | `agents.py` | Agent 执行面装配：LLM/搜索/缓存/沙箱池/分布式锁/TTL 与 AgentService 单例。 |
-| `automation.py` | 自动化域装配：任务执行器/调度器/MCP 事件订阅/语义过滤/例程服务。 |
+| `automation.py` | 自动化域装配：任务执行器/调度器/MCP 事件订阅/语义过滤/例程服务；执行器经提供者惰性解析 AgentService，未配置模型时列表/调度仍可用。 |
 | `bots.py` | Bot 域装配：注册表/管理面/运行时/群聊编排。 |
 | `config.py` | 应用配置与文件配置仓库的装配（config.yaml + DB 覆盖）。 |
 | `drive.py` | 文件库域服务装配。 |
